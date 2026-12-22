@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
+/** Words half written, and the ones they started from: someone else may change those meanwhile. */
+export type Draft = { text: string; from: string };
+
 /**
  * What one has written on the meals and not sent yet: the comment, a comment being edited, the
  * note, the free text. It lives in the page, not in the panel: a press outside, Escape, «Chiudi» or
@@ -10,10 +13,10 @@ export type MealDrafts = {
   comment?: string;
   /** The key of the last try to send, by its text: a retry of the same text is the same comment, also from a panel opened again. */
   commentKey?: { body: string; key: string };
-  /** By comment: the text, and the one it started from. */
-  edits?: Readonly<Record<string, { text: string; from: string }>>;
-  note?: string;
-  freeText?: string;
+  /** By comment. */
+  edits?: Readonly<Record<string, Draft>>;
+  note?: Draft;
+  freeText?: Draft;
 };
 
 const NONE: MealDrafts = {};
@@ -50,7 +53,16 @@ export function useMealDrafts(mealId: string) {
 }
 
 /** An edit opened and left as it was is not half written. */
-export const editUnsaved = (edit: { text: string; from: string } | undefined) => !!edit && edit.text !== edit.from;
+export const editUnsaved = (edit: Draft | undefined) => !!edit && edit.text !== edit.from;
+
+/** A field of the meal written over what it says `now`; back to the words it started from, it is no draft. */
+export function written(draft: Draft | undefined, now: string, text: string): Draft | undefined {
+  const from = draft?.from ?? now;
+  return text === from ? undefined : { text, from };
+}
+
+/** Whether there is something to save: not the words it started from, nor what the meal says by now. */
+export const draftUnsaved = (draft: Draft | undefined, now: string) => !!draft && ![draft.from.trim(), now].includes(draft.text.trim());
 
 export function withoutEdit(now: MealDrafts, id: string): MealDrafts {
   if (!now.edits?.[id]) return now;

@@ -4,7 +4,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { addTo, openRow, regionOf } from "./test-rows.ts";
 
 const CAL = "11111111-1111-4111-8111-111111111111";
@@ -626,5 +626,193 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     await user.click(within(content).getByRole("button", { name: "Sposta" }));
     expect(within(content).queryByRole("button", { name: "Sposta qui" })).toBeNull();
     expect(within(content).getByRole("button", { name: "Sposta" })).toHaveFocus();
+  });
+});
+
+describe("the panel over the week", { timeout: 20_000 }, () => {
+  const A = "aaaaaaaa-0000-4000-8000-000000000001";
+  const B = "aaaaaaaa-0000-4000-8000-000000000002";
+  const user = () => userEvent.setup();
+  const free = (id: string, title: string, over: Partial<Meal> = {}) => meal(id, { date: today, kind: "free", title, recipe: null, servings: null, ...over });
+  const openTile = async (u: ReturnType<typeof user>, name: RegExp) => {
+    await u.click(await screen.findByRole("button", { name }, LAZY));
+    return screen.findByRole("dialog");
+  };
+  const escape = async (u: ReturnType<typeof user>) => {
+    await u.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  };
+  const noteOf = async (u: ReturnType<typeof user>, panel: HTMLElement) => within((await openRow(u, panel, "Modifica")).content).getByLabelText("Nota");
+
+  it("keeps Tab inside also when the last thing in it is a closed row", async () => {
+    const u = user();
+    // A full place: no «Aggiungi un altro pasto» after the rows.
+    renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })]);
+    const panel = await openTile(u, /^Gricia/);
+    const last = within(panel).getByRole("button", { name: /^Modifica/ });
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveFocus();
+    await u.tab({ shift: true });
+    expect(last).toHaveFocus();
+    await u.tab();
+    expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
+  });
+
+  it("a note written and deleted is no draft: saving the free text leaves someone else's note alone", async () => {
+    const u = user();
+    const bodies: unknown[] = [];
+    const { setMeals, client } = renderCalendar([free(A, "pizza")], {
+      [`PATCH /meals/${A}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return json(free(A, "pizza fuori", { version: 2, note: "senza glutine" }));
+      },
+    });
+    const panel = await openTile(u, /^pizza/);
+    const note = await noteOf(u, panel);
+    await u.type(note, "x");
+    await u.clear(note);
+    setMeals([free(A, "pizza", { version: 1, note: "senza glutine" })]);
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(note).toHaveValue("senza glutine"));
+    await u.type(within(panel).getByLabelText("Voce libera"), " fuori");
+    await u.click(within(panel).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(bodies).toEqual([{ expectedVersion: 1, text: "pizza fuori" }]));
+  });
+
+  it("says next to the field that the note, or the free text, changed under what one is writing", async () => {
+    const u = user();
+    const bodies: unknown[] = [];
+    const { setMeals, client } = renderCalendar([free(A, "pizza", { note: "alle otto" })], {
+      [`PATCH /meals/${A}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        const saved = free(A, "sushi", { version: 3, note: "alle otto e mezza" });
+        setMeals([saved]);
+        return json(saved);
+      },
+    });
+    const panel = await openTile(u, /^pizza/);
+    const note = await noteOf(u, panel);
+    await u.type(note, " e mezza");
+    expect(note).not.toHaveAccessibleDescription();
+    setMeals([free(A, "sushi", { version: 1, note: "alle nove" })]);
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(note).toHaveAccessibleDescription("Intanto la nota è cambiata: ora dice «alle nove». Se salvi, la tua la sostituisce."));
+    expect(note).toHaveValue("alle otto e mezza");
+    // The other field had no words half written: it follows, and says nothing.
+    const text = within(panel).getByLabelText("Voce libera");
+    expect(text).toHaveValue("sushi");
+    expect(text).not.toHaveAccessibleDescription();
+    await u.type(text, " bar");
+    setMeals([free(A, "ramen", { version: 2 })]);
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(text).toHaveAccessibleDescription("Intanto la voce è cambiata: ora dice «ramen». Se salvi, la tua la sostituisce."));
+    expect(note).toHaveAccessibleDescription("Intanto la nota è stata tolta. Se salvi, resta la tua.");
+    // Back to the words it started from, it is what the meal says by now.
+    await u.clear(text);
+    await u.type(text, "sushi");
+    expect(text).toHaveValue("ramen");
+    await u.click(within(panel).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(bodies).toEqual([{ expectedVersion: 2, note: "alle otto e mezza" }]));
+    await waitFor(() => expect(within(panel).queryByRole("button", { name: "Salva" })).toBeNull());
+    expect(note).not.toHaveAccessibleDescription();
+  });
+
+  it("«Aggiungi» refused after its form closed is said on the page", async () => {
+    const u = user();
+    const answer = deferred<Response>();
+    renderCalendar([], { [`POST /calendars/${CAL}/meals`]: () => answer.promise });
+    const form = await addTo(u, await regionOf(today), "Cena");
+    await u.type(within(form).getByLabelText("Cosa mangiate"), "pizza fuori");
+    await u.click(within(form).getByRole("button", { name: "Aggiungi" }));
+    await escape(u);
+    await act(async () => answer.resolve(apiError(500, "INTERNAL", "Qualcosa non va.")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Cena, .+: Qualcosa non va\.$/);
+  });
+
+  it("an answer that comes late leaves open the panel of another meal: added, deleted", async () => {
+    const u = user();
+    const [adding, deleting] = [deferred<Response>(), deferred<Response>()];
+    const gricia = free(B, "Gricia", { slot: "lunch" });
+    const { setMeals } = renderCalendar([free(A, "pizza"), gricia], {
+      [`POST /calendars/${CAL}/meals`]: () => adding.promise,
+      [`DELETE /meals/${A}`]: () => deleting.promise,
+    });
+    const form = await addTo(u, await regionOf(today), "Dolce");
+    await u.type(within(form).getByLabelText("Cosa mangiate"), "torta");
+    await u.click(within(form).getByRole("button", { name: "Aggiungi" }));
+    await escape(u);
+    await u.click(within((await openRow(u, await openTile(u, /^pizza/), "Modifica")).content).getByRole("button", { name: "Elimina" }));
+    await escape(u);
+    const panel = await openTile(u, /^Gricia/);
+
+    const cake = free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { slot: "dessert" });
+    setMeals([free(A, "pizza"), gricia, cake]);
+    await act(async () => adding.resolve(json(cake, 201)));
+    await screen.findByRole("button", { name: /^torta/ });
+    expect(screen.getByRole("dialog")).toBe(panel);
+    setMeals([gricia, cake]);
+    await act(async () => deleting.resolve(new Response(null, { status: 204 })));
+    expect(await screen.findByText("Hai eliminato «pizza».")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^pizza/ })).toBeNull());
+    expect(screen.getByRole("dialog")).toBe(panel);
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it("what happened to a meal isn't said in the panel of another one, but on the page once that closes", async () => {
+    const u = user();
+    const answer = deferred<Response>();
+    renderCalendar([free(A, "pizza"), free(B, "Gricia", { slot: "lunch" })], { [`PATCH /meals/${A}`]: () => answer.promise });
+    const first = await openTile(u, /^pizza/);
+    await u.type(await noteOf(u, first), "alle otto");
+    await u.click(within(first).getByRole("button", { name: "Salva" }));
+    await escape(u);
+    const panel = await openTile(u, /^Gricia/);
+    await act(async () => answer.resolve(apiError(500, "INTERNAL", "Qualcosa non va.")));
+    expect(within(panel).queryByRole("alert")).toBeNull();
+    await escape(u);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Qualcosa non va.");
+  });
+
+  it("Escape in a menu inside closes the menu, not the panel", async () => {
+    const u = user();
+    renderCalendar([free(A, "pizza")]);
+    const panel = await openTile(u, /^pizza/);
+    const { content } = await openRow(u, panel, "Modifica");
+    await u.click(within(content).getByRole("button", { name: "Sposta" }));
+    await u.click(within(content).getByRole("button", { name: /Pasto/ }));
+    await screen.findByRole("listbox");
+    await u.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(panel).toBeInTheDocument();
+    await escape(u);
+  });
+
+  it("the browser's «back» closes «Aggiungi», which was about the week before", async () => {
+    const u = user();
+    const { router } = renderCalendar([free(A, "pizza")]);
+    await u.click(await screen.findByRole("button", { name: "Settimana dopo" }, LAZY));
+    await waitFor(() => expect(router.state.location.search).toContain(addDays(monday, 7)));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^pizza/ })).toBeNull());
+    await addTo(u, (await screen.findAllByRole("region"))[0]!, "Cena");
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: /–|\d/ })).toHaveFocus());
+  });
+
+  it("holds the page still while it is open, and always lets it go", async () => {
+    const u = user();
+    const { router, unmount } = renderCalendar([free(A, "pizza")]);
+    const locked = () => document.documentElement.hasAttribute("data-scroll-lock");
+    await openTile(u, /^pizza/);
+    expect(locked()).toBe(true);
+    await escape(u);
+    expect(locked()).toBe(false);
+    await openTile(u, /^pizza/);
+    await act(() => router.navigate("/impostazioni"));
+    await waitFor(() => expect(locked()).toBe(false));
+    await act(() => router.navigate("/calendario"));
+    await openTile(u, /^pizza/);
+    expect(locked()).toBe(true);
+    unmount();
+    expect(locked()).toBe(false);
   });
 });

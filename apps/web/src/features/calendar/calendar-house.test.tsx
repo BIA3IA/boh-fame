@@ -476,6 +476,19 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     await waitFor(() => expect(table.getByRole("button", { name: "Aggiungi un ospite" })).toHaveFocus());
   });
 
+  it("Escape in the list of what a guest doesn't eat closes the list, then the panel", async () => {
+    const { user, panel, table } = await withRow({}, { "GET /ingredients/suggest": () => json({ items: [{ id: RECIPE, name: "sedano" }] }) });
+    await user.click(table.getByRole("button", { name: "Aggiungi un ospite" }));
+    const field = table.getByRole("combobox");
+    await user.type(field, "sed");
+    await waitFor(() => expect(field).toHaveAttribute("aria-expanded", "true"));
+    await user.keyboard("{Escape}");
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    expect(panel).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("warns without saying who or what, and gives the reader their own detail", async () => {
     const { panel } = await openMeal({
       warning: { you: ["uova"], yourGuests: [GUEST], someone: true },

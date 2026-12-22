@@ -5227,3 +5227,12 @@ Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre
   intero è nel nome accessibile.
 - **«0 a tavola» non si scrive accanto alle porzioni**: lo dice già la riga «A tavola», «nessuno».
 - **La riga «Commenti» aperta non ripete l'ultimo commento**, che è subito sotto.
+- **Una bozza ricorda da che parole è partita.** Tornata a quelle, non è più una bozza e il campo segue il
+  pasto; si salvano solo i campi cambiati davvero. Se intanto la nota o la voce libera è cambiata, una riga
+  accanto al campo dice com'è adesso: salvare la sostituisce, ma sapendolo. Le porzioni no: quelle di adesso
+  sono già scritte in testa al pannello.
+- **Una risposta che arriva tardi non tocca il pannello di un altro pasto**: non lo chiude, non gli prende il
+  fuoco e non ci scrive dentro. L'esito si legge sulla pagina, a pannello chiuso.
+- **Cambiare settimana, giorno o vista chiude il pannello**, anche con «indietro» del browser.
+- **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
+  non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.

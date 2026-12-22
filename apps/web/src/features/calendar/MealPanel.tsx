@@ -14,7 +14,7 @@ import { useSearchContext } from "../../lib/context.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
-import { editUnsaved, useMealDrafts } from "./kept-drafts.ts";
+import { type Draft, draftUnsaved, editUnsaved, useMealDrafts, written } from "./kept-drafts.ts";
 import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, peopleLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
 import { canProposeAlternative } from "./choice.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
@@ -44,15 +44,26 @@ function Panel({ title, wide, onClose, children }: { title: string; wide: boolea
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // Escape taken by something open inside, a list or a menu, closes only that.
+      if (e.key === "Escape" && !e.defaultPrevented) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // The page behind stays still: a rule of ours in base.css, because the content security policy
+  // refuses the <style> React Aria's own lock adds on iOS.
+  useEffect(() => {
+    const page = document.documentElement;
+    // The room of the scrollbar stays only where there was one, or the page would shift.
+    page.dataset.scrollLock = window.innerWidth > page.clientWidth ? "gutter" : "";
+    return () => void delete page.dataset.scrollLock;
+  }, []);
   // Modal: Tab cycles inside it instead of reaching the week behind.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== "Tab") return;
-    const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")];
+    const focusable = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")]
+      // Closed rows keep their controls in the page, where Tab doesn't stop.
+      .filter((el) => !el.closest("[hidden]"));
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (!first || !last) return;
@@ -160,8 +171,11 @@ export function MealPanel({
   const [servings, setServings] = useState(savedServings);
   // Without a draft the fields are what the server says, and follow it.
   const [drafts, updateDrafts] = useMealDrafts(meal.id);
-  const text = (meal.kind === "free" ? drafts.freeText : undefined) ?? (meal.kind === "free" ? meal.title : "");
-  const note = drafts.note ?? meal.note ?? "";
+  const savedText = meal.kind === "free" ? meal.title : "";
+  const savedNote = meal.note ?? "";
+  const textDraft = meal.kind === "free" ? drafts.freeText : undefined;
+  const text = textDraft?.text ?? savedText;
+  const note = drafts.note?.text ?? savedNote;
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const [action, setAction] = useState<EditAction | null>(null);
   // Half done in a row and not saved: a guest, a day to move to.
@@ -206,17 +220,14 @@ export function MealPanel({
     serverServings.current = savedServings;
     setServings((v) => (v === before ? savedServings : v));
   }, [savedServings]);
-  // The same for the words: a draft that says what the meal said, or says now, is not one.
-  const serverWords = useRef({ freeText: meal.title, note: meal.note ?? "" });
+  // The same for the words: a draft with nothing to save gives way to what the meal says now.
   useEffect(() => {
-    const before = serverWords.current;
-    const now = { freeText: meal.title, note: meal.note ?? "" };
-    serverWords.current = now;
+    const now = { freeText: savedText, note: savedNote };
     updateDrafts((d) => {
-      const drop = (["freeText", "note"] as const).filter((k) => d[k] !== undefined && [before[k], now[k]].includes(d[k].trim()));
+      const drop = (["freeText", "note"] as const).filter((k) => d[k] && !draftUnsaved(d[k], now[k]));
       return drop.length ? { ...d, ...Object.fromEntries(drop.map((k) => [k, undefined])) } : d;
     });
-  }, [meal.title, meal.note, updateDrafts]);
+  }, [savedText, savedNote, updateDrafts]);
 
   // What an open form was about is gone when the meal becomes to be decided, or is decided.
   const kind = useRef(meal.kind);
@@ -236,10 +247,12 @@ export function MealPanel({
       // Only once the page has the meal again, or the field would show the words of before; and
       // here, not in an effect, because the panel may be closed by now.
       if (!now) return;
+      // What was written while it was being saved starts from what was saved.
+      const after = (draft: Draft | undefined, saved: string) => (draft && draft.text.trim() !== saved ? { ...draft, from: saved } : undefined);
       updateDrafts((d) => ({
         ...d,
-        freeText: sent.text !== undefined && d.freeText?.trim() === sent.text ? undefined : d.freeText,
-        note: sent.note !== undefined && d.note?.trim() === (sent.note ?? "") ? undefined : d.note,
+        ...(sent.text !== undefined ? { freeText: after(d.freeText, sent.text) } : {}),
+        ...(sent.note !== undefined ? { note: after(d.note, sent.note ?? "") } : {}),
       }));
     },
   });
@@ -258,12 +271,20 @@ export function MealPanel({
 
   const table = meal.table;
   const servingsDirty = hasPeople && servings !== meal.servings && !follow.isPending;
-  const textDirty = meal.kind === "free" && text.trim() !== meal.title;
-  const noteDirty = (note.trim() || null) !== meal.note;
+  const textDirty = draftUnsaved(textDraft, savedText);
+  const noteDirty = draftUnsaved(drafts.note, savedNote);
   // With the thread closed or full there is nowhere to send a new one.
   const canComment = !!meal.comments?.open && meal.comments.count < CALENDAR_LIMITS.commentsPerMeal;
   const commentDirty = (canComment && !!drafts.comment?.trim()) || Object.values(drafts.edits ?? {}).some(editUnsaved);
   const saving = (key: "servings" | "words") => save.isPending && ("servings" in save.variables ? "servings" : "words") === key;
+  // Changed by someone else under what one is writing: said next to the field, before saving over it.
+  const changedText = textDirty && !saving("words") && textDraft?.from !== savedText ? `Intanto la voce è cambiata: ora dice «${savedText}». Se salvi, la tua la sostituisce.` : null;
+  const changedNote =
+    noteDirty && !saving("words") && drafts.note?.from !== savedNote
+      ? savedNote
+        ? `Intanto la nota è cambiata: ora dice «${savedNote}». Se salvi, la tua la sostituisce.`
+        : "Intanto la nota è stata tolta. Se salvi, resta la tua."
+      : null;
   // «Salva» goes once saved: the row it was in takes the focus it had.
   useFocusWhenGone(servingsDirty, tableToggle);
   useFocusWhenGone(textDirty || noteDirty, editToggle);
@@ -433,8 +454,8 @@ export function MealPanel({
               }}
               noValidate
             >
-              {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(v) => updateDrafts((d) => ({ ...d, freeText: v }))} /> : null}
-              <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" onChange={(v) => updateDrafts((d) => ({ ...d, note: v }))} />
+              {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} warning={changedText} onChange={(v) => updateDrafts((d) => ({ ...d, freeText: written(d.freeText, savedText, v) }))} /> : null}
+              <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" warning={changedNote} onChange={(v) => updateDrafts((d) => ({ ...d, note: written(d.note, savedNote, v) }))} />
               {textDirty || noteDirty ? (
                 <Button type="submit" variant="secondary" disabled={textDirty && !text.trim()} aria-disabled={saving("words") || undefined}>
                   {saving("words") ? "Salvo…" : "Salva"}
@@ -484,15 +505,20 @@ function useFocusWhenGone(shown: boolean, to: RefObject<HTMLElement | null>) {
   }, [shown, to]);
 }
 
-function TextField({ label, value, onChange, maxLength, placeholder, lines }: { label: string; value: string; onChange: (v: string) => void; maxLength: number; placeholder?: string; lines?: number }) {
+function TextField({ label, value, onChange, maxLength, placeholder, lines, warning }: { label: string; value: string; onChange: (v: string) => void; maxLength: number; placeholder?: string; lines?: number; warning: string | null }) {
   const id = useId();
-  const common = { id, value, maxLength, placeholder, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value) };
+  const common = { id, "aria-describedby": warning ? `${id}-w` : undefined, value, maxLength, placeholder, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value) };
   return (
     <div className={`${f.field} ${styles.shortField}`}>
       <label htmlFor={id} className={f.label}>
         {label}
       </label>
       {lines ? <textarea {...common} rows={lines} className={`${f.input} ${styles.textarea}`} /> : <input {...common} className={f.input} autoComplete="off" />}
+      {warning ? (
+        <p id={`${id}-w`} role="status" className={styles.warn}>
+          {warning}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -515,6 +541,7 @@ export function AddPanel({
   wide,
   onClose,
   onAdded,
+  onLateError,
 }: {
   calendarId: string;
   house: HouseSummary | null;
@@ -529,6 +556,8 @@ export function AddPanel({
   wide: boolean;
   onClose: () => void;
   onAdded: (meal: Meal) => void;
+  /** What went wrong, when the answer came after the panel closed. */
+  onLateError: (n: PanelNotice) => void;
 }) {
   const [context] = useSearchContext();
   const qc = useQueryClient();
@@ -543,6 +572,13 @@ export function AddPanel({
   const [text, setText] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
+  // Closed before the answer: the page says it, and which place it was about.
+  const fail = (n: PanelNotice) => (closed.current ? onLateError({ ...n, text: `${SLOT_LABEL[slot]}, ${dayLong(date)}: ${n.text}` }) : setNotice(n));
   const suggestionsId = useId();
   const searchId = useId();
   const textId = useId();
@@ -577,7 +613,7 @@ export function AddPanel({
         // a house that answers 404 takes the page back to «Mie».
         void qc.invalidateQueries({ queryKey: calendarKeys.shares(house.id) });
         void qc.invalidateQueries({ queryKey: calendarKeys.daysOf(calendarId) });
-        setNotice({
+        fail({
           tone: "error",
           text:
             body.kind === "recipe"
@@ -586,7 +622,7 @@ export function AddPanel({
         });
       } else {
         const n = noticeOf(err);
-        setNotice({ ...n, text: n.text + shared });
+        fail({ ...n, text: n.text + shared });
       }
     },
   });

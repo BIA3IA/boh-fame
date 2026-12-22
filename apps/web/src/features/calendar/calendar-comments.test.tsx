@@ -468,6 +468,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}&settimana=${date}`));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Nothing in this week opened it: the focus goes to its tile.
+    expect(screen.getByRole("button", { name: /^Amatriciana/ })).toHaveFocus();
   });
 
   it("«Vedi» from a day goes to the other day, still in the day, on the comments", async () => {

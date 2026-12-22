@@ -251,7 +251,11 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const qc = useQueryClient();
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
-  const [notice, setNotice] = useState<PanelNotice | null>(null);
+  // With the meal it is about: its answer may come when another one is open.
+  const [said, setSaid] = useState<{ of: string | null; notice: PanelNotice } | null>(null);
+  const setNotice = (notice: PanelNotice | null) => setSaid(notice && { of: null, notice });
+  const noticeFor = (mealId: string) => (said?.of === mealId ? said.notice : null);
+  const setNoticeFor = (mealId: string, notice: PanelNotice | null) => setSaid((s) => (notice ? { of: mealId, notice } : s?.of === mealId ? null : s));
   // «Mostra colazione e merenda» is for the week or the day on screen only.
   const [allSlotsWeek, setAllSlotsWeek] = useState<string | null>(null);
   const allSlots = allSlotsWeek === (daily ? date : monday);
@@ -272,6 +276,12 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const today = data?.today ?? todayInRome();
   const meals = data ? data.days.flatMap((d) => d.meals) : [];
   const selectedMeal = selection?.kind === "meal" ? (meals.find((m) => m.id === selection.id) ?? null) : null;
+  const panelOpen = (!daily && selectedMeal !== null) || selection?.kind === "add";
+  // For the answers that come late, to a panel closed or changed meanwhile.
+  const now = useRef({ selection, panelOpen });
+  useEffect(() => {
+    now.current = { selection, panelOpen };
+  });
   // While the next week loads the previous one stays on screen, but nothing in it can be pressed.
   const stale = days.isPlaceholderData;
 
@@ -283,6 +293,17 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     setSelection(null);
     setFocusTarget("week");
   }, [orphan]);
+
+  // Other days or the other view, also with the browser's «back»: what was open was about the ones
+  // before. Ahead of `?pasto=`, whose meal is opened in the days that just came.
+  const place = daily ? `day:${date}` : `week:${monday}`;
+  const shownPlace = useRef(place);
+  useEffect(() => {
+    if (shownPlace.current === place) return;
+    shownPlace.current = place;
+    setSelection(null);
+    if (now.current.panelOpen) setFocusTarget("week");
+  }, [place]);
 
   // `?pasto=<id>` («Vedi» for another day or week): the meal opens once its days are here, on its
   // comments with `&commenti=1`, and the address goes back to the plain one, so closing it is not
@@ -317,14 +338,31 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const [added, setAdded] = useState<string | null>(null);
   useEffect(() => {
     if (!added) return;
-    if (document.activeElement === document.body) document.getElementById(daily ? mealCardId(added) : tileId(added))?.focus();
+    if (!now.current.panelOpen && document.activeElement === document.body) document.getElementById(daily ? mealCardId(added) : tileId(added))?.focus();
     setAdded(null);
   }, [added, daily]);
 
   const close = useCallback(() => {
+    const closing = now.current.selection;
     setSelection(null);
-    returnFocus.current?.focus();
+    // Opened by «Vedi» from another week, nothing here opened it: its tile, or the week.
+    const from = returnFocus.current?.isConnected ? returnFocus.current : null;
+    const tile = closing?.kind === "meal" ? document.getElementById(tileId(closing.id)) : null;
+    (from ?? tile ?? weekTitle.current)?.focus();
   }, []);
+
+  const onDeleted = (meal: Meal) => {
+    setUndo({ meal });
+    void refresh();
+    const { selection: open, panelOpen: over } = now.current;
+    const mine = open?.kind === "meal" && open.id === meal.id;
+    // Another panel opened meanwhile stays, with its focus.
+    if (over && !mine) return;
+    setSelection(null);
+    const at = document.activeElement;
+    const inside = [tileId(meal.id), mealCardId(meal.id)].some((id) => document.getElementById(id)?.contains(at));
+    if (mine || inside || at === document.body) setFocusTarget("undo");
+  };
 
   const open = (next: Selection, from: HTMLElement | null) => {
     returnFocus.current = from;
@@ -421,7 +459,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
-  const panelOpen = (!daily && selectedMeal !== null) || selection?.kind === "add";
   // «Fai la spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
   const shop = <ShopForDays calendar={calendar} monday={monday} today={today} quiet={panelOpen} />;
 
@@ -499,7 +536,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </div>
         ) : null}
         {/* In the day a card says it itself, unless one is adding elsewhere: that choice stays. */}
-        {(daily ? !selectedMeal : !panelOpen) ? <Notice notice={notice} /> : null}
+        {(daily ? !selectedMeal || said?.of !== selectedMeal.id : !panelOpen) ? <Notice notice={said?.notice ?? null} /> : null}
 
         {days.isPending ? (
           <Loading />
@@ -523,14 +560,15 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               onAdd={(day, slot, el) => open({ kind: "add", date: day, slot }, el)} swapping={swapFrom !== null} onSwapTarget={onMealPress}
               panelProps={(meal) => ({ meal, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
                 window: { from: data.writableFrom, to: data.writableTo }, today: data.today, wide,
-                notice: selectedMeal?.id === meal.id ? notice : null, 
+                notice: selectedMeal?.id === meal.id ? noticeFor(meal.id) : null,
                 onNotice: (n) => {
-                  if (n) setSelection((s) => (s?.kind === "add" || (s?.kind === "meal" && s.id === meal.id) ? s : { kind: "meal", id: meal.id }));
-                  setNotice(n);
+                  // Not when its day is gone from the screen: the page says it.
+                  if (n && document.getElementById(mealCardId(meal.id))) setSelection((s) => (s?.kind === "add" || (s?.kind === "meal" && s.id === meal.id) ? s : { kind: "meal", id: meal.id }));
+                  setNoticeFor(meal.id, n);
                 },
                 showComments: selection?.kind === "meal" && selection.id === meal.id ? selection.comments : undefined,
                 onClose: close, onChanged: refresh,
-                onDeleted: (deleted) => { setUndo({ meal: deleted }); setSelection(null); setFocusTarget("undo"); void refresh(); },
+                onDeleted,
                 onSwap: (from) => { setSwapFrom(from); setSelection(null); setFocusTarget("swap"); },
                 ownInSlot: meal.readOnly && meals.some((m) => m.slot === meal.slot && !m.readOnly),
               })} /> : wide ? (
@@ -578,8 +616,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           window={{ from: data.writableFrom, to: data.writableTo }}
           today={data.today}
           wide={wide}
-          notice={notice}
-          onNotice={setNotice}
+          notice={noticeFor(selectedMeal.id)}
+          onNotice={(n) => setNoticeFor(selectedMeal.id, n)}
           onClose={close}
           onChanged={refresh}
           // The focus still goes back to the tile, which is what opened this panel.
@@ -592,12 +630,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               : undefined
           }
           showComments={selection.comments}
-          onDeleted={(meal) => {
-            setUndo({ meal });
-            setSelection(null);
-            setFocusTarget("undo");
-            void refresh();
-          }}
+          onDeleted={onDeleted}
           onSwap={(meal) => {
             setSwapFrom(meal);
             setSelection(null);
@@ -627,9 +660,10 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               });
             }
             void refresh().then(() => setAdded(meal.id));
-            setSelection(null);
-            returnFocus.current?.focus();
+            // Closed by hand meanwhile, and maybe another one opened: that one stays.
+            if (now.current.selection === selection) close();
           }}
+          onLateError={setNotice}
         />
       ) : null}
     </>

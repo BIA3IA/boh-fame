@@ -60,7 +60,10 @@
   font-size: var(--text-s);
 }
 
+/* Above the title's taller tap area, which reaches the first pixels of these buttons. */
 .optionActions {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-5);

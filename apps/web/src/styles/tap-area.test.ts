@@ -13,6 +13,8 @@ describe("tap area of a meal's options", () => {
     expect(rule("optionLink")).toContain("position: relative;");
     expect(rule("optionLink::after")).toMatch(/position: absolute;[^]*height: max\(100%, var\(--tap\)\);/);
     expect(rule("optionAction")).toContain("min-width: var(--tap);");
+    // The buttons below keep all of their own area.
+    expect(rule("optionActions")).toMatch(/position: relative;\s*z-index: 1;/);
   });
 });
 
