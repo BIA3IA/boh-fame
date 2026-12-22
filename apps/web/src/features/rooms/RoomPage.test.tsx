@@ -314,6 +314,8 @@ describe("room list", { timeout: 20_000 }, () => {
     // The live region says it; the page keeps its own line too.
     expect(screen.getAllByRole("status").some((s) => s.classList.contains("visually-hidden") && /stata chiusa/.test(s.textContent ?? ""))).toBe(true);
     expect(screen.queryByRole("button", { name: "Salva" })).toBeNull();
+    // The focus was in the form that went away: it goes back to the button that opened it.
+    expect(screen.getByRole("button", { name: "Modifica spaghetti" })).toHaveFocus();
     expect(screen.getByRole("note")).toHaveTextContent(/non è stato salvato/);
     // A closed room does not open the form at all: the reason is there instead.
     await user.click(screen.getByRole("button", { name: "Modifica spaghetti" }));

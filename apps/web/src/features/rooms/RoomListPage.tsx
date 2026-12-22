@@ -162,11 +162,11 @@ export function RoomListPage() {
   const open = room.data ? !finished : false;
   const [announcement, say] = useAnnouncer();
   // A room that closes or runs out while someone is looking: the page changes under them, so it is said.
-  const state = useRef(room.data?.state);
+  const state = useRef({ id: room.data?.id, state: room.data?.state });
   useEffect(() => {
     const was = state.current;
-    state.current = room.data?.state;
-    if (was && room.data && was !== room.data.state && finished) say(`${room.data.state === "expired" ? "La stanza è scaduta" : "La stanza è stata chiusa"}: la lista non si può più cambiare, solo leggere e copiare.`);
+    state.current = { id: room.data?.id, state: room.data?.state };
+    if (was.state && room.data && was.id === room.data.id && was.state !== room.data.state && finished) say(`${room.data.state === "expired" ? "La stanza è scaduta" : "La stanza è stata chiusa"}: la lista non si può più cambiare, solo leggere e copiare.`);
   }, [room.data, finished, say]);
 
   const patchItem = useMutation({

@@ -1,6 +1,6 @@
 import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
 import { Ellipsis } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
@@ -50,7 +50,15 @@ export function ItemRow({
   // Saving and its error belong to this row: on a phone the top of the page is far away.
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const unsaved = note !== (item.note ?? "") || department !== item.department || paid !== (item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
+  // Set by typing, not by comparing with the row: a poll or a rounding of the price is not «something written».
+  const [unsaved, setUnsaved] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  // The form goes when the list closes under it, and with it the focus (it falls on the page): back to the
+  // button that opened it. Whoever is somewhere else keeps their place.
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (locked && editing && lost) moreButton.current?.focus();
+  }, [locked, editing]);
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
@@ -116,6 +124,7 @@ export function ItemRow({
         <div className={styles.itemSide}>
           {cost && !notNeeded ? <span className={styles.itemCost}>{cost}</span> : null}
           <button
+            ref={moreButton}
             type="button"
             className={styles.more}
             aria-expanded={editing}
@@ -169,7 +178,10 @@ export function ItemRow({
             setSaving(true);
             setSaveError(null);
             onPatch({ note: note.trim() || null, ...(canEditDepartment ? { department } : {}), paidCents: paid.trim() ? parseEuroToCents(paid) : null })
-              .then(() => setEditing(false))
+              .then(() => {
+                setUnsaved(false);
+                setEditing(false);
+              })
               .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
               .finally(() => setSaving(false));
           }}
@@ -178,16 +190,30 @@ export function ItemRow({
             <label className={f.label} htmlFor={`${id}-note`}>
               Nota
             </label>
-            <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="es. quella integrale" />
+            <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => {
+                setNote(e.target.value);
+                setUnsaved(true);
+              }} placeholder="es. quella integrale" />
           </div>
           {canEditDepartment ? (
-            <Select label="Reparto" value={department} onChange={(v) => setDepartment(v as Department)} options={DEPARTMENT_OPTIONS} />
+            <Select
+              label="Reparto"
+              value={department}
+              onChange={(v) => {
+                setDepartment(v as Department);
+                setUnsaved(true);
+              }}
+              options={DEPARTMENT_OPTIONS}
+            />
           ) : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-paid`}>
               Prezzo pagato (facoltativo, €)
             </label>
-            <input id={`${id}-paid`} className={f.input} inputMode="decimal" value={paid} aria-invalid={paidInvalid} onChange={(e) => setPaid(e.target.value)} />
+            <input id={`${id}-paid`} className={f.input} inputMode="decimal" value={paid} aria-invalid={paidInvalid} onChange={(e) => {
+                setPaid(e.target.value);
+                setUnsaved(true);
+              }} />
             <p className={f.hint}>Resta nella lista: non cambia i prezzi del negozio.</p>
           </div>
           <div className={f.actions}>
