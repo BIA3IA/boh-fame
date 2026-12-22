@@ -257,7 +257,7 @@ export function ContextFilters({ open, onOpenChange }: { open: FilterId | null; 
         <Select
           label="Prezzi di"
           value={places.salesContextId ?? ""}
-          onChange={(v) => places.setContextId(v || null)}
+          onChange={places.setContextId}
           options={[
             { value: "", label: "Nessuno: niente costi" },
             ...places.contexts.map((c) => ({

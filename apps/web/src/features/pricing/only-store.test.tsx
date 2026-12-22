@@ -1,0 +1,144 @@
+import type { Me, RecipeDetail, SalesContext } from "@boh/contracts";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+import { readPreference, writePreference } from "../../lib/preferences.ts";
+import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { onlyPricedStore } from "./labels.ts";
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const LAZY = { timeout: 8000 };
+const HINT = /è l'unico negozio con i prezzi/;
+
+const ME: Me = {
+  principalId: id(5),
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: "persona@example.com" },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
+
+const store = (n: number, storeName: string, pricedProducts: number): SalesContext => ({
+  id: id(n),
+  providerId: id(90),
+  storeId: id(n + 100),
+  retailerName: null,
+  storeName,
+  address: null,
+  city: null,
+  postalCode: null,
+  area: null,
+  channel: "physical",
+  fulfillment: "in_store",
+  currency: "EUR",
+  scope: "public",
+  dataMode: "provider",
+  osmId: null,
+  coverage: { pricedProducts, lastObservedAt: null },
+});
+const PRICED = store(10, "Bottega Finta", 12);
+const EMPTY = store(11, "Emporio Vuoto", 0);
+const SECOND = store(12, "Mercato Inventato", 3);
+
+const versionRef = { id: id(2), revision: 1, createdAt: "2026-12-18T10:00:00.000Z" };
+const recipe = {
+  id: id(1),
+  slug: "pane",
+  title: "Pane",
+  description: null,
+  visibility: "public",
+  status: "ready",
+  isOwn: false,
+  isFavorite: false,
+  attribution: { sourceKey: "own", sourceName: "Boh, fame.", author: null, url: null },
+  imageUrl: null,
+  imageAlt: null,
+  categories: ["pane_lievitati"],
+  difficulty: "easy",
+  times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+  yield: { raw: "4 persone", kind: "servings", value: "4" },
+  version: 0,
+  currentVersion: versionRef,
+  shownVersion: versionRef,
+  versions: [versionRef],
+  occasions: [],
+  attributes: [],
+  ingredients: [],
+  steps: [],
+  dietary: null,
+  capabilities: { canEdit: false, canScale: true, canShowInstructions: true, canShowImage: false, canEstimateCost: true },
+} as unknown as RecipeDetail;
+
+/** The recipe page with these stores; `quoted` collects the store of every estimate asked for. */
+async function openCost(items: SalesContext[]) {
+  const quoted: string[] = [];
+  stubApi({
+    "GET /meta": () => json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
+    "GET /me": () => json(ME),
+    [`GET /recipes/${id(1)}`]: () => json(recipe),
+    "GET /sales-contexts": () => json({ items }),
+    "GET /pantries": () => json([]),
+    "GET /houses": () => json([]),
+    "GET /shopping-lists": () => json({ items: [] }),
+    "POST /sessions/guest": () => json(ME),
+    "POST /quotes": (init) => {
+      quoted.push((JSON.parse(String(init?.body)) as { salesContextId: string }).salesContextId);
+      return apiError(422, "VALIDATION_FAILED");
+    },
+  });
+  renderRoutes(routes, `/ricette/${id(1)}/pane`);
+  const panel = await screen.findByRole("region", { name: "Costo" }, LAZY);
+  return { panel, quoted, trigger: () => within(panel).getByRole("button", { name: /Negozio/ }) };
+}
+
+beforeEach(() => localStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
+
+describe("onlyPricedStore", () => {
+  it("is the one store with prices, and nothing with none or several", () => {
+    expect(onlyPricedStore([EMPTY, PRICED])).toBe(PRICED);
+    expect(onlyPricedStore([EMPTY])).toBeNull();
+    expect(onlyPricedStore([PRICED, SECOND])).toBeNull();
+    expect(onlyPricedStore([])).toBeNull();
+  });
+});
+
+describe("the store in «Costo»", { timeout: 20_000 }, () => {
+  it("is the only one with prices when none was ever chosen: it says so and saves nothing", async () => {
+    const { panel, quoted, trigger } = await openCost([EMPTY, PRICED]);
+    expect(await within(panel).findByText(HINT, {}, LAZY)).toBeInTheDocument();
+    expect(trigger()).toHaveTextContent("Bottega Finta");
+    await waitFor(() => expect(quoted).toContain(PRICED.id), LAZY);
+    expect(readPreference("salesContextId")).toBeNull();
+  });
+
+  it("can be changed to none, and stays none", async () => {
+    const user = userEvent.setup();
+    const { panel, trigger } = await openCost([PRICED]);
+    await within(panel).findByText(HINT, {}, LAZY);
+    await user.click(trigger());
+    await user.click(await screen.findByRole("option", { name: "Scegli un negozio…" }));
+    await waitFor(() => expect(trigger()).toHaveTextContent("Scegli un negozio…"));
+    expect(within(panel).queryByText(HINT)).not.toBeInTheDocument();
+    expect(readPreference("salesContextId")).toBe("");
+  });
+
+  it("is not guessed after «none»", async () => {
+    writePreference("salesContextId", "");
+    const none = await openCost([PRICED]);
+    await waitFor(() => expect(none.trigger()).toBeEnabled());
+    expect(none.trigger()).toHaveTextContent("Scegli un negozio…");
+    expect(none.quoted).toEqual([]);
+  });
+
+  it("is not guessed with two stores that have prices", async () => {
+    const user = userEvent.setup();
+    const two = await openCost([PRICED, SECOND]);
+    await user.click(two.trigger());
+    // Both are listed, so the stores have been read and still none is in use.
+    expect(await screen.findByRole("option", { name: "Mercato Inventato" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Scegli un negozio…" })).toHaveAttribute("aria-selected", "true");
+    expect(two.quoted).toEqual([]);
+  });
+});

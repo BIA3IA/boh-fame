@@ -29,6 +29,12 @@ export const coverageLabel = (ctx: SalesContext) => {
   return n === 1 ? "1 prodotto con prezzo" : `${n} prodotti con prezzo`;
 };
 
+/** The only store with prices, if it is the only one: with several, which one to use is for the person to say. */
+export function onlyPricedStore(stores: readonly SalesContext[]): SalesContext | null {
+  const priced = stores.filter((c) => (c.coverage?.pricedProducts ?? 0) > 0);
+  return priced.length === 1 ? priced[0]! : null;
+}
+
 export const SHOP_KIND: Record<NearbyStore["kind"], string> = { supermarket: "Supermercato", convenience: "Alimentari" };
 
 /** "350 m", "1,2 km": metres to the nearest 10 under a kilometre, then one decimal. */

@@ -29,7 +29,7 @@ import { useAccess } from "../account/account.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
-import { contextName } from "./labels.ts";
+import { contextName, onlyPricedStore } from "./labels.ts";
 import styles from "./cost.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -244,7 +244,7 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
 export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
   const me = useQuery(meQuery);
   const access = useAccess();
-  const [contextId, setContextId] = usePreference("salesContextId");
+  const [chosenId, setContextId] = usePreference("salesContextId");
   const [pantryId, setPantryId] = usePreference("pantryId");
   const [loyalty, setLoyalty] = usePreference("loyalty");
   const contexts = useQuery(salesContextsQuery(""));
@@ -257,6 +257,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const [requested, setRequested] = useState(false);
   const ids = { budget: useId() };
 
+  // Never saved: with a second store with prices there is nothing to guess any more.
+  const suggested = chosenId === null ? onlyPricedStore(contexts.data?.items ?? []) : null;
+  const contextId = suggested?.id ?? chosenId;
   const contextKnown = contexts.data?.items.some((c) => c.id === contextId) ?? false;
   useEffect(() => {
     if (contexts.data && contextId && !contextKnown) setContextId(null);
@@ -376,7 +379,8 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
         <Select
           label="Negozio"
           value={contextKnown ? contextId! : ""}
-          onChange={(v) => setContextId(v || null)}
+          // "" stays saved: «none» is a choice too.
+          onChange={setContextId}
           options={[
             { value: "", label: "Scegli un negozio…" },
             ...(contexts.data?.items ?? []).map((c) => ({
@@ -384,7 +388,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
               label: `${contextName(c)}${c.city ? ` · ${c.city}` : ""}${c.dataMode === "demo" ? " (demo)" : ""}`,
             })),
           ]}
-        />
+        >
+          {suggested ? <p className={f.hint}>Per ora è l'unico negozio con i prezzi: lo usiamo finché non ne scegli un altro.</p> : null}
+        </Select>
         {access === "account" ? (
           <Select
             label="Dispensa"
