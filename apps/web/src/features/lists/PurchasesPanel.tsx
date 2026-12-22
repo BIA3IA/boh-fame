@@ -13,6 +13,7 @@ import { queryKeys } from "../../lib/queries.ts";
 import { cap, keepUnits } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { usePantryOptions } from "../houses/data.ts";
+import { housePantryHref } from "../pantry/open.ts";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
 import styles from "./lists.module.css";
 
@@ -196,7 +197,7 @@ export function PurchasesPanel({
       {pantries.length === 0 ? (
         <p className={f.hint}>
           {list.owner.kind === "house" ? "La casa non ha ancora una dispensa: " : "Non hai ancora una dispensa: "}
-          <Link to="/dispense">creane una</Link>, poi torna qui.
+          <Link to={list.owner.kind === "house" ? housePantryHref(list.owner.houseId) : "/dispense"}>creane una</Link>, poi torna qui.
         </p>
       ) : (
         <Select label="In quale dispensa" value={pantryId ?? ""} onChange={setPantry} options={pantries} className={styles.pantryPick} />

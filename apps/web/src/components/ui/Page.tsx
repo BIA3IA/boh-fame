@@ -4,28 +4,50 @@ import styles from "./Page.module.css";
 
 /**
  * Page title + lead. The h1 receives focus after client navigation so screen
- * reader users hear where they landed (spec §6.2).
+ * reader users hear where they landed (spec §6.2). `detail`: which one of the page's things is on
+ * screen, when a control below the title already shows it: only read aloud, and in the tab's title.
+ * `arrived`: what was pressed to come here is gone, so the focus is on nothing, and still comes here.
  */
-export function PageHeader({ title, lead, children, actions }: { title: string; lead?: ReactNode; children?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  detail,
+  arrived = false,
+  lead,
+  children,
+  actions,
+}: {
+  title: string;
+  detail?: string;
+  arrived?: boolean;
+  lead?: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+}) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    document.title = `${title} · Boh, fame.`;
-    if (document.activeElement && document.activeElement !== document.body) ref.current?.focus({ preventScroll: true });
+    document.title = `${detail ? `${detail} · ` : ""}${title} · Boh, fame.`;
+  }, [title, detail]);
+  // Not when only the detail changes: a pantry renamed from its own form keeps the focus there.
+  const comes = useRef(arrived);
+  useEffect(() => {
+    if (comes.current || (document.activeElement && document.activeElement !== document.body)) ref.current?.focus({ preventScroll: true });
   }, [title]);
+  const heading = (
+    <h1 ref={ref} tabIndex={-1} className={styles.title}>
+      <BrandText text={title} />
+      {detail ? <span className="visually-hidden">: {detail}</span> : null}
+    </h1>
+  );
   return (
     <header className={styles.header}>
       {actions ? (
         // A control that belongs to the title (the favourite heart) sits on its line, after it.
         <div className={styles.titleRow}>
-          <h1 ref={ref} tabIndex={-1} className={styles.title}>
-            <BrandText text={title} />
-          </h1>
+          {heading}
           <div className={styles.titleActions}>{actions}</div>
         </div>
       ) : (
-        <h1 ref={ref} tabIndex={-1} className={styles.title}>
-          <BrandText text={title} />
-        </h1>
+        heading
       )}
       {lead ? <p className={styles.lead}>{lead}</p> : null}
       {children}

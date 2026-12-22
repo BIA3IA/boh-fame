@@ -41,9 +41,12 @@ export function renderUi(ui: ReactNode, { path = "/" }: { path?: string } = {}) 
   return renderRoutes([{ path: "*", element: ui }], path);
 }
 
-/** Renders the given routes (the app's, for a whole page) at `path`. */
-export function renderRoutes(routes: RouteObject[], path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+/**
+ * Renders the given routes (the app's, for a whole page) at `path`. `staleTime`: how long an answer
+ * is good for; the app's is 30 s, and with 0 every page asks again and hides what is out of date.
+ */
+export function renderRoutes(routes: RouteObject[], path: string, { staleTime = 0 }: { staleTime?: number } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime }, mutations: { retry: false } } });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const utils = render(
     <QueryClientProvider client={client}>

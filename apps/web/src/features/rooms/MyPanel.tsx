@@ -10,6 +10,7 @@ import { pantriesQuery, pantryDetailQuery } from "../../lib/queries.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
+import { OWN_PANTRY_HREF } from "../pantry/open.ts";
 import { qtyLabel } from "../pricing/format.ts";
 import { ConstraintsEditor, type ConstraintsDraft, draftOf, sameDraft, toConstraints } from "./ConstraintsEditor.tsx";
 import { useRoomAction } from "./hooks.ts";
@@ -76,7 +77,7 @@ function SharePantry({ room }: { room: RoomView }) {
   if (list.length === 0)
     return (
       <p className={f.hint}>
-        Non hai dispense. Se vuoi dire cosa hai in casa, <Link to="/dispense">creane una</Link> e torna qui.
+        Non hai dispense. Se vuoi dire cosa hai in casa, <Link to={OWN_PANTRY_HREF}>creane una</Link> e torna qui.
       </p>
     );
   const lots = (pantry.data?.lots ?? []).filter((l) => !l.expired && l.quantityState !== "absent");

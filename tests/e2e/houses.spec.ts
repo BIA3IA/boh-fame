@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 
 /**
@@ -55,6 +55,48 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(bruno.getByRole("button", { name: "Togli dalla casa" })).toHaveCount(0);
   await expect(bruno.getByRole("button", { name: "Elimina la casa" })).toHaveCount(0);
   await expect(bruno.getByText(/I link d'invito li crea chi amministra la casa/)).toBeVisible();
+
+  // The house has no pantry yet: its page makes it, and «Boh, dispensa» then opens there.
+  const houseUrl = bruno.url();
+  await bruno.getByRole("link", { name: "Dispensa di casa" }).click();
+  await expect(bruno.getByText(`${house} non ha ancora una dispensa`)).toBeVisible();
+  await bruno.getByLabel("Nome della dispensa").fill("Cucina");
+  await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
+  await expect(bruno).toHaveURL(/\/dispense\/[0-9a-f-]{36}$/);
+  await expect(bruno.getByRole("heading", { level: 1, name: /^Boh, dispensa ?: Cucina$/ })).toBeFocused();
+  // One of his own too: the choice says which is which, and the house's page leads to the house's.
+  await bruno.getByRole("button", { name: "Nuova dispensa" }).click();
+  await bruno.getByLabel("Nome della dispensa").fill("Casa");
+  await expect(bruno.getByRole("radiogroup", { name: "Di chi è" }).getByRole("radio", { name: "Mia" })).toBeChecked();
+  await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
+  const pantries = bruno.getByRole("navigation", { name: "Dispense" });
+  await expect(pantries.getByRole("link", { name: "La mia" })).toHaveAttribute("aria-current", "page");
+  // One under the other on a phone they share their edges with the field; with room, one row.
+  const newOne = bruno.getByRole("button", { name: "Nuova dispensa" });
+  const edges = async (l: Locator) => {
+    const b = (await l.boundingBox())!;
+    return [Math.round(b.x), Math.round(b.x + b.width)];
+  };
+  const before = bruno.viewportSize()!;
+  for (const width of [320, 390]) {
+    await bruno.setViewportSize({ width, height: 800 });
+    const field = await edges(bruno.getByRole("form", { name: "Aggiungi un ingrediente" }));
+    expect(await edges(pantries)).toEqual(field);
+    expect(await edges(newOne)).toEqual(field);
+  }
+  for (const width of [700, 1440]) {
+    await bruno.setViewportSize({ width, height: 800 });
+    const [choice, button] = [(await pantries.boundingBox())!, (await newOne.boundingBox())!];
+    expect(button.x).toBeGreaterThan(choice.x + choice.width);
+    expect(button.y).toBeLessThan(choice.y + choice.height);
+  }
+  await bruno.setViewportSize(before);
+  await bruno.goto(houseUrl);
+  await bruno.getByRole("link", { name: "Dispensa di casa" }).click();
+  await expect(pantries.getByRole("link", { name: house })).toHaveAttribute("aria-current", "page");
+  // «Indietro» goes back to the house, not into the page that only opens a pantry.
+  await bruno.goBack();
+  await expect(bruno).toHaveURL(houseUrl);
 
   // The used link is gone from Anna's list.
   await anna.reload();

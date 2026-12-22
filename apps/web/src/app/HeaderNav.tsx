@@ -72,6 +72,12 @@ function split(to: string): { path: string; query: string } {
 }
 
 /**
+ * `/dispense` opens a pantry in its place: pressed from a pantry it must not leave a second step
+ * for «Indietro» to go through.
+ */
+export const opensInPlace = (to: string, pathname: string) => to === "/dispense" && pathname.startsWith("/dispense");
+
+/**
  * How well an item matches the address: the length of its longest path that is the current
  * path or a parent of it, plus a half when its query matches too. 0 means no match; an item
  * with a query that the address lacks never matches.
@@ -183,12 +189,13 @@ function Dropdown({
 }
 
 function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: string }) {
-  const current = currentItem(section, useLocation());
+  const location = useLocation();
+  const current = currentItem(section, location);
   return (
     <ul className={styles.panelList} aria-labelledby={labelledBy}>
       {section.items.map((item) => (
         <li key={item.to}>
-          <Link to={item.to} className={styles.panelLink} aria-current={item === current ? "page" : undefined}>
+          <Link to={item.to} replace={opensInPlace(item.to, location.pathname)} className={styles.panelLink} aria-current={item === current ? "page" : undefined}>
             <span className={styles.panelLabel}>
               <BrandText text={item.label} />
             </span>
