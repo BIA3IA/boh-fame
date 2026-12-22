@@ -1,6 +1,6 @@
 import { expect, type Locator } from "@playwright/test";
 
-type Row = "A tavola" | "Porzioni" | "Commenti" | "Modifica";
+type Row = "Ho cucinato" | "Cucinato" | "A tavola" | "Porzioni" | "Commenti" | "Modifica";
 
 /** Opens a row of a meal, in its panel or in its card, if it is closed; all of them are at first. */
 export async function openRow(meal: Locator, title: Row): Promise<void> {
