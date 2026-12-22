@@ -126,6 +126,8 @@ export const sessionRoutes = new Hono<AppEnv>()
         feedback: s.cookingRecords.feedback,
         note: s.cookingRecords.note,
         consumption: s.cookingRecords.consumption,
+        // Cooked from a calendar (calendario.md §9.1): which meal, never whose or who was there.
+        mealId: s.cookingRecords.mealId,
       })
       .from(s.cookingRecords)
       .where(eq(s.cookingRecords.ownerPrincipalId, session.principalId))

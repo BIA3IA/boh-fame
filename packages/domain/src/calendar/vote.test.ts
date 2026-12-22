@@ -47,6 +47,8 @@ describe("proposing (§4.1, §5.6)", () => {
     const at = (kind: "recipe" | "free" | "leftovers" | "undecided", round = 0, date = DAY) => alternativeRefusal({ kind, date, round }, DAY);
     expect([at("recipe"), at("free"), at("free", 9)]).toEqual([null, null, null]);
     expect([at("undecided"), at("leftovers"), at("recipe", 0, "2026-12-23"), at("recipe", 10)]).toEqual(["undecided", "leftovers", "past", "round_limit"]);
+    // What was cooked is no longer to choose, also past its day (calendario.md §9.1).
+    expect(alternativeRefusal({ kind: "recipe", date: DAY, round: 0, cooked: true }, DAY)).toBe("cooked");
   });
 });
 

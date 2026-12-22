@@ -487,6 +487,8 @@ export async function openAlternative(tx: Tx, ctx: OptionContext, meal: MealRow,
       // 2 only holds the place: the caller recounts the table right after.
       ...(meal.servings === null && house ? { servings: 2, servingsFollowTable: true } : {}),
       ...CLEAR_DECISION,
+      // «Saltato» was said of what the meal was (A.4).
+      skippedAt: null,
       updatedByPrincipalId: ctx.principalId,
       version: sql`${s.meals.version} + 1`,
       updatedAt: sql`now()`,

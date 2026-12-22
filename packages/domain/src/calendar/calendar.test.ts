@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, atTableOn, commentsOpenOn, compareMeals, daysBetween, daysFrom, inWriteWindow, isIsoDate, isUnread, mondayOf, placeInSlot, readRangeProblem, slotHasRoom, tableSizeOn, unreadFloor, weekdayIndex, writeWindow } from "./calendar.ts";
+import { addDays, atTableOn, commentsOpenOn, compareMeals, cookingOpenOn, daysBetween, daysFrom, inWriteWindow, isIsoDate, isUnread, mondayOf, placeInSlot, readRangeProblem, skippingOpenOn, slotHasRoom, tableSizeOn, unreadFloor, weekdayIndex, writeWindow } from "./calendar.ts";
 
 describe("days as plain dates (calendario.md §3.2)", () => {
   it("knows real days", () => {
@@ -91,6 +91,13 @@ describe("who is at a house table on a day (calendario.md §6, A.1)", () => {
     expect(tableSizeOn([bianca, giulia, marco], "2026-12-23")).toBe(3);
     expect(tableSizeOn([bianca, giulia, marco], "2026-12-24")).toBe(2);
     expect(tableSizeOn([giulia], "2026-12-20")).toBe(0);
+  });
+});
+
+describe("«Ho cucinato» and «saltato» (calendario.md §9.1, §9.3)", () => {
+  it("cooked from seven days after the meal to the evening before; skipped from its day", () => {
+    const open = (today: string) => [cookingOpenOn("2026-12-23", today), skippingOpenOn("2026-12-23", today)];
+    expect([open("2026-12-21"), open("2026-12-22"), open("2026-12-23"), open("2026-12-30"), open("2026-12-31")]).toEqual([[false, false], [true, false], [true, true], [true, true], [false, false]]);
   });
 });
 

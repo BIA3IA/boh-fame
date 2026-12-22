@@ -180,6 +180,16 @@ const recipeMeal = async (w: World, slot: string) => {
   await ctx.db.execute(sql`delete from meals where calendar_id = ${w.calendarId} and kind = 'recipe'`);
   expect((await w.c.admin.req("POST", `${C(w)}/meals`, { kind: "recipe", date: tomorrow(), slot, recipeId })).status).toBe(201);
 };
+/** A dish of today, one per house: only from its day on a meal can be skipped (calendario.md §9.3). */
+const todays = new WeakMap<object, string>();
+const todaysMeal = async (w: World) => {
+  if (!todays.has(w)) {
+    const res = await w.c.admin.req("POST", `${C(w)}/meals`, { kind: "recipe", date: addDays(tomorrow(), -1), slot: "snack", recipeId });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    todays.set(w, (res.json as Meal).id);
+  }
+  return todays.get(w)!;
+};
 const M = (w: World) => `/meals/${w.mealId}`;
 const ANY_ID = "00000000-0000-4000-8000-00000000abcd";
 const canAct = (who: Who) => who === "admin" || who === "member";
@@ -309,6 +319,28 @@ const CASES: Case[] = [
   { method: "POST", route: "/meals/:id/copy", path: (w) => `${M(w)}/copy`, body: () => ({ date: addDays(tomorrow(), 1), slot: "dinner" }), admin: 201, member: 201 },
   { method: "DELETE", route: "/meals/:id", path: (w) => `${M(w)}?expectedVersion=0`, admin: 204, member: 204 },
   { method: "POST", route: "/meals/:id/restore", path: (w) => `${M(w)}/restore`, admin: 200, member: 200 },
+  // «Ho cucinato» and «Saltato» are of the whole house (calendario.md §9): whoever is in marks and unmarks.
+  { method: "POST", route: "/meals/:id/skip", path: async (w) => `/meals/${await todaysMeal(w)}/skip`, admin: 200, member: 200 },
+  { method: "DELETE", route: "/meals/:id/skip", path: (w) => `${M(w)}/skip`, admin: 200, member: 200 },
+  { method: "DELETE", route: "/meals/:id/cooked", path: (w) => `${M(w)}/cooked?expectedVersion=0`, admin: 200, member: 200 },
+  {
+    method: "POST",
+    route: "/cooking-records",
+    label: "su un pasto di casa",
+    path: () => "/cooking-records",
+    body: async (w) => ({ operationId: crypto.randomUUID(), recipeVersionId: versionId, mealId: await todaysMeal(w), consumption: null }),
+    admin: 201,
+    member: 201,
+  },
+  {
+    method: "POST",
+    route: "/cooking-records/preview",
+    label: "su un pasto di casa",
+    path: () => "/cooking-records/preview",
+    body: (w) => ({ recipe: { recipeVersionId: versionId }, pantryId: w.pantry.id, mealId: w.mealId }),
+    admin: 200,
+    member: 200,
+  },
   {
     method: "POST",
     route: "/meals/swap",

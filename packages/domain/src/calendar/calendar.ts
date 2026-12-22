@@ -62,6 +62,16 @@ export function inWriteWindow(date: string, today: string): boolean {
   return date >= w.from && date <= w.to;
 }
 
+/** «Ho cucinato» on a meal (calendario.md §9.1): from 7 days ago to tomorrow, for who cooks the evening before. */
+export function cookingOpenOn(date: string, today: string): boolean {
+  return date >= addDays(today, -CALENDAR_LIMITS.cookDaysBack) && date <= addDays(today, CALENDAR_LIMITS.cookDaysAhead);
+}
+
+/** «L'hai cucinata?» and «saltato» (§9.3): the past days of that window; «No» also for today. */
+export function skippingOpenOn(date: string, today: string): boolean {
+  return cookingOpenOn(date, today) && date <= today;
+}
+
 /** A read covers at least one day and at most 42, in order. */
 export function readRangeProblem(from: string, to: string): "order" | "too_long" | null {
   if (to < from) return "order";

@@ -97,5 +97,11 @@ export const RecalculateFromCalendar = z.object({ listedMealIds: z.array(Id).max
 export type RecalculateFromCalendar = z.input<typeof RecalculateFromCalendar>;
 
 /** The meal a recipe of the list comes from. */
-export const SelectionMeal = z.object({ id: Id, date: IsoDate, slot: MealSlot });
+export const SelectionMeal = z.object({
+  id: Id,
+  date: IsoDate,
+  slot: MealSlot,
+  /** «Ho cucinato» on it: it needs no more shopping (§8.1). Missing from an older server. */
+  cooked: z.boolean().optional(),
+});
 export type SelectionMeal = z.infer<typeof SelectionMeal>;

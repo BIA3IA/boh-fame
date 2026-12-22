@@ -1304,6 +1304,8 @@ export const cookingRecords = pgTable(
     inventoryEventId: uuid("inventory_event_id").references(() => inventoryEvents.id, { onDelete: "set null" }),
     /** What was asked and what really happened (names, quantities not subtracted). */
     consumption: jsonb("consumption"),
+    /** The calendar meal it comes from (calendario.md §9.4); null for the others, and once the meal is gone for good. */
+    mealId: uuid("meal_id").references((): AnyPgColumn => meals.id, { onDelete: "set null" }),
     cookedAt: timestamp("cooked_at", { withTimezone: true }).notNull().defaultNow(),
     version: version(),
     createdAt: createdAt(),
@@ -1311,6 +1313,7 @@ export const cookingRecords = pgTable(
   (t) => [
     uniqueIndex("cooking_records_operation_uq").on(t.ownerPrincipalId, t.operationId),
     index("cooking_records_owner_cooked_idx").on(t.ownerPrincipalId, t.cookedAt),
+    index("cooking_records_meal_idx").on(t.mealId),
     check("cooking_records_note_len", sql`${t.note} is null or char_length(${t.note}) <= 2000`),
     check("cooking_records_servings_pos", sql`${t.servings} is null or ${t.servings} > 0`),
   ],
@@ -1917,11 +1920,19 @@ export const calendars = pgTable(
     houseId: uuid("house_id").references(() => houses.id, { onDelete: "cascade" }),
     /** CalendarSettings as validated (`pinnedSlots`, `weekdayMaxMinutes`). */
     settings: jsonb("settings").notNull().default(sql`'{"pinnedSlots":[],"weekdayMaxMinutes":null}'::jsonb`),
+    /**
+     * The pantry «Ho cucinato» takes from (calendario.md §9.2); null: the only one there is, if one. The
+     * code checks it: a house calendar holds a pantry of that house, a personal one also of one's houses.
+     */
+    pantryId: uuid("pantry_id").references((): AnyPgColumn => pantries.id, { onDelete: "set null" }),
+    /** `pantry_left_house`: the pantry it used was of a house one left; cleared by choosing another. */
+    notice: text("notice"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    index("calendars_pantry_idx").on(t.pantryId),
     uniqueIndex("calendars_owner_uq").on(t.ownerPrincipalId).where(sql`${t.ownerPrincipalId} is not null`),
     uniqueIndex("calendars_house_uq").on(t.houseId).where(sql`${t.houseId} is not null`),
     check("calendars_one_owner", sql`num_nonnulls(${t.ownerPrincipalId}, ${t.houseId}) = 1`),
@@ -1965,6 +1976,19 @@ export const meals = pgTable(
     decidedHow: mealDecidedHow("decided_how"),
     /** `version` right after the decision: «Annulla» only while it is still that one. */
     decidedVersion: integer("decided_version"),
+    /**
+     * «Ho cucinato» (calendario.md §9.1): when, by whom and which version, kept whatever happens to their
+     * history. These two foreign keys, `cooking_records.meal_id` and `calendars.pantry_id` are DEFERRABLE
+     * INITIALLY DEFERRED in the database, like those of `meal_options`: deleting an account or a house can
+     * empty two of a row's columns in one transaction, and Postgres would check the row in between.
+     */
+    cookedAt: timestamp("cooked_at", { withTimezone: true }),
+    cookedByPrincipalId: uuid("cooked_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    cookedRecipeVersionId: uuid("cooked_recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
+    /** +1 at every «Ho cucinato», never back: it names the pantry event, `meal:<id>:<n>` (A.4). */
+    cookCount: integer("cook_count").notNull().default(0),
+    /** «No» to «L'hai cucinata?» (§9.3); never together with `cooked_at`. */
+    skippedAt: timestamp("skipped_at", { withTimezone: true }),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1986,6 +2010,11 @@ export const meals = pgTable(
     check("meals_undecided_shape", sql`${t.kind}::text <> 'undecided' or (${t.recipeId} is null and ${t.title} = 'Da decidere' and ${t.decidedAt} is null)`),
     check("meals_decided_together", sql`num_nonnulls(${t.decidedAt}, ${t.decidedHow}, ${t.decidedVersion}) in (0, 3)`),
     check("meals_vote_round_range", sql`${t.voteRound} between 0 and 10`),
+    index("meals_cooked_by_idx").on(t.cookedByPrincipalId),
+    index("meals_cooked_version_idx").on(t.cookedRecipeVersionId),
+    check("meals_cooked_or_skipped", sql`num_nonnulls(${t.cookedAt}, ${t.skippedAt}) <= 1`),
+    check("meals_cook_count_range", sql`${t.cookCount} >= 0`),
+    check("meals_cooked_not_undecided", sql`${t.cookedAt} is null or ${t.kind}::text <> 'undecided'`),
   ],
 );
 

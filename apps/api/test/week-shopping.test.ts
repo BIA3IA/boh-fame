@@ -66,9 +66,9 @@ describe("«Fai la spesa» (§8.1)", () => {
     expect(list.owner).toEqual({ kind: "me" });
     expect(list.freeEntries).toEqual([{ id: w.sat.id, date: SAT, slot: "dinner", title: "pizza fuori", reason: "free" }]);
     expect(list.selections.map((x) => [x.title, x.meal, x.input.targetYield?.value ?? null])).toEqual([
-      ["Carbonara", { id: w.mon.id, date: MON, slot: "dinner" }, null],
-      ["Amatriciana", { id: w.wed.id, date: WED, slot: "dinner" }, "4"],
-      ["Frittata di cipolle", { id: w.fri.id, date: FRI, slot: "lunch" }, "2"],
+      ["Carbonara", { id: w.mon.id, date: MON, slot: "dinner", cooked: false }, null],
+      ["Amatriciana", { id: w.wed.id, date: WED, slot: "dinner", cooked: false }, "4"],
+      ["Frittata di cipolle", { id: w.fri.id, date: FRI, slot: "lunch", cooked: false }, "2"],
     ]);
     expect(list.calendar).toEqual({ id: w.cal.id, days: [MON, "2026-12-22", WED, THU, FRI, SAT], changes: [] });
 

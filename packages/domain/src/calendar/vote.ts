@@ -60,12 +60,13 @@ export function proposeOption(open: readonly OpenOption[], incoming: { key: stri
   return { kind: "add" };
 }
 
-export type AlternativeRefusal = "undecided" | "leftovers" | "past" | "round_limit";
+export type AlternativeRefusal = "undecided" | "leftovers" | "cooked" | "past" | "round_limit";
 
 /** Whether «Proponi un'alternativa» can open a new round on a meal (§3.4). */
-export function alternativeRefusal(meal: { kind: MealKind; date: string; round: number }, today: string): AlternativeRefusal | null {
+export function alternativeRefusal(meal: { kind: MealKind; date: string; round: number; cooked?: boolean }, today: string): AlternativeRefusal | null {
   if (meal.kind === "undecided") return "undecided";
   if (meal.kind === "leftovers") return "leftovers";
+  if (meal.cooked) return "cooked";
   if (!proposalsOpenOn(meal.date, today)) return "past";
   if (meal.round >= CALENDAR_LIMITS.voteRoundsPerMeal) return "round_limit";
   return null;

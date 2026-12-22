@@ -242,7 +242,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                   Togli<span className="visually-hidden"> {s.title}{s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}</span>
                 </Button>
               </div>
-              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
+              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{s.meal.cooked ? ". Già cucinato: non conta più nella spesa" : isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
               {s.yieldKind === "servings" || s.yieldKind === "pieces" ? (
                 <Stepper
                   label={`${s.yieldKind === "servings" ? "Persone" : "Pezzi"} per ${s.title}${s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}`}

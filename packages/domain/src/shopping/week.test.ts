@@ -72,6 +72,8 @@ function meal(id: string, date: string, slot: ShoppingMeal["slot"], card: Card |
     version: 1,
     recipe: card ? { id: card.id, versionId: `${card.id}@1`, title: card.title, yield: { kind: "servings", value: card.servings } } : null,
     unavailable: null,
+    cooked: false,
+    skipped: false,
     ...extra,
   };
 }
@@ -167,6 +169,14 @@ describe("chooseMeals: what goes in (calendario.md §8.1)", () => {
     expect(asked.take.map((m) => m.id)).toEqual(["m-wed", "m-fri"]);
     expect(asked.leaveOut).toEqual([]);
     expect(asked.listed.map((m) => m.id)).toEqual(["m-wed"]);
+  });
+
+  it("does not buy for what was already cooked, nor for what was skipped", () => {
+    const [mon, wed, fri] = WEEK as [ShoppingMeal, ShoppingMeal, ShoppingMeal];
+    const done = [{ ...mon, cooked: true }, { ...wed, skipped: true }, fri];
+    const out = chooseMeals(done, { inThisList: NONE, listedElsewhere: NONE, include: new Set([mon.id, wed.id]) });
+    expect(out.take.map((m) => m.id)).toEqual(["m-fri"]);
+    expect([out.leaveOut, out.already, out.listed]).toEqual([[], [], []]);
   });
 
   it("puts recipes one can't read, leftovers and kinds it does not know in «Non nella spesa»", () => {
@@ -276,6 +286,14 @@ describe("the calendar changed after the list: every row of the table (calendari
     silent([{ ...monday, recipe: wednesday.recipe, version: 2 }, wednesday, friday], { today: "2026-12-22" });
     // Today's dinner is still to cook.
     expect(changes([{ ...monday, servings: 5 }, wednesday, friday], { today: "2026-12-21" })).toHaveLength(1);
+  });
+
+  it("cooked before its day is over, or skipped: nothing by itself, like one gone by (§9.1, §9.3)", () => {
+    silent([{ ...monday, cooked: true, servings: 5, version: 2 }, wednesday, friday]);
+    silent([{ ...monday, skipped: true, version: 2 }, wednesday, friday]);
+    // Cooked or skipped before the list knew it: not a new meal to buy for.
+    silent([...WEEK, { ...thursday, cooked: true }]);
+    silent([...WEEK, { ...thursday, skipped: true }]);
   });
 
   it("stops comparing when the calendar of those days can't change any more", () => {

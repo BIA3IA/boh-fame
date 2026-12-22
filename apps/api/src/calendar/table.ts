@@ -46,6 +46,7 @@ export async function syncTableServings(db: Db, scope: { mealIds: string[] } | {
       from meals m2
       join calendars c on c.id = m2.calendar_id
       where c.house_id is not null and m2.servings_follow_table and m2.deleted_at is null
+        and m2.cooked_at is null and m2.skipped_at is null
         and m2.servings is not null and ${where}
     ) t
     where m.id = t.id and t.n > 0 and m.servings <> least(${CALENDAR_LIMITS.servingsMax}, t.n)
@@ -71,7 +72,7 @@ export async function syncHouseTable(tx: Tx, houseId: string, today: string): Pr
 export async function resyncHouseTables(db: Database, today: string): Promise<number> {
   const stale = await db.execute<{ calendar_id: string }>(sql`
     select distinct m.calendar_id from meals m join calendars c on c.id = m.calendar_id
-    where c.house_id is not null and m.servings_follow_table and m.deleted_at is null and m.servings is not null and m.date >= ${today}::date`);
+    where c.house_id is not null and m.servings_follow_table and m.deleted_at is null and m.cooked_at is null and m.skipped_at is null and m.servings is not null and m.date >= ${today}::date`);
   let changed = 0;
   for (const { calendar_id } of stale) {
     changed += await inTransaction(db, async (tx) => {

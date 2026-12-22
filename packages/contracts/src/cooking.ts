@@ -46,6 +46,8 @@ export type CookingProgressPut = z.input<typeof CookingProgressPut>;
 export const ConsumptionPreviewRequest = z.object({
   recipe: QuoteRecipeInput,
   pantryId: Id,
+  /** «Ho cucinato» on a calendar meal: the pantry must be one that calendar can use (calendario.md §9.2). */
+  mealId: Id.optional(),
 });
 export type ConsumptionPreviewRequest = z.input<typeof ConsumptionPreviewRequest>;
 
@@ -96,6 +98,11 @@ export const CookingRecordCreate = z.object({
     })
     .nullable()
     .default(null),
+  /**
+   * «Ho cucinato» on a calendar meal (calendario.md §9.1): it also marks the meal, once for the whole
+   * house. On a meal already cooked only the caller's history gets a line: the pantry is not touched.
+   */
+  mealId: Id.optional(),
 });
 export type CookingRecordCreate = z.input<typeof CookingRecordCreate>;
 
@@ -118,6 +125,11 @@ export const CookingRecord = z.object({
       notSubtracted: z.array(z.object({ ingredientId: Id, quantity: Quantity })),
     })
     .nullable(),
+  /**
+   * «Dal calendario di Casa Milano»: null when not from a calendar, or from one the reader no longer
+   * sees; `houseName` null: their own. Missing from an older server.
+   */
+  calendar: z.object({ houseName: z.string().nullable() }).nullable().optional(),
   version: z.int().nonnegative(),
 });
 export type CookingRecord = z.infer<typeof CookingRecord>;
@@ -126,6 +138,11 @@ export const CookingRecordResult = z.object({
   record: CookingRecord,
   replayed: z.boolean(),
   pantry: PantryDetail.nullable(),
+  /**
+   * With `mealId`: the meal was already cooked, so the pantry was not touched, and by whom (null:
+   * oneself, or an account that is gone). null when this confirmation is the one that marked it.
+   */
+  alreadyCooked: z.object({ byMe: z.boolean(), name: z.string().nullable() }).nullable().optional(),
 });
 export type CookingRecordResult = z.infer<typeof CookingRecordResult>;
 
