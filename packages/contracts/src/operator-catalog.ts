@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ALLERGEN_KEYS, Allergen } from "./dietary.ts";
+import { ProductDoubt } from "./ingest.ts";
 import { Department } from "./lists.ts";
 import { DecimalString, Dimension, Id, ResolutionStatus, Timestamp, Unit } from "./primitives.ts";
 import { IngredientRef } from "./recipes.ts";
@@ -106,6 +107,7 @@ export const OperatorQueueQuery = z.object({
   pendingIngredients: sectionLimit,
   corrections: sectionLimit,
   curatedReviews: sectionLimit,
+  products: sectionLimit,
 });
 export type OperatorQueueSection = Exclude<keyof OperatorQueueQuery, "limit">;
 export type OperatorQueueQuery = z.infer<typeof OperatorQueueQuery>;
@@ -180,6 +182,18 @@ export const CuratedReviewItem = z.object({
 });
 export type CuratedReviewItem = z.infer<typeof CuratedReviewItem>;
 
+/** A loaded product whose name is not enough to link it to a food (docs/algoritmi/prodotti.md §4). */
+export const ProductReviewItem = z.object({
+  productId: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  /** In how many stores it has a price. */
+  stores: z.int().nonnegative(),
+  candidates: z.array(IngredientRef.extend({ why: ProductDoubt })),
+});
+export type ProductReviewItem = z.infer<typeof ProductReviewItem>;
+
 const queueSection = <T extends z.ZodType>(item: T) =>
   z.object({
     total: z.int().nonnegative(),
@@ -193,6 +207,7 @@ export const OperatorCatalogQueue = z.object({
     pendingIngredients: z.int().nonnegative(),
     corrections: z.int().nonnegative(),
     curatedReviews: z.int().nonnegative(),
+    products: z.int().nonnegative(),
   }),
   unrecognized: queueSection(UnrecognizedNameItem),
   aliasProposals: queueSection(AliasProposalItem),
@@ -201,6 +216,7 @@ export const OperatorCatalogQueue = z.object({
   pendingIngredients: queueSection(PendingIngredientItem),
   corrections: queueSection(CorrectionProposalItem),
   curatedReviews: queueSection(CuratedReviewItem),
+  products: queueSection(ProductReviewItem),
 });
 export type OperatorCatalogQueue = z.infer<typeof OperatorCatalogQueue>;
 
@@ -308,6 +324,13 @@ export const OperatorCuratedLineReviewResponse = z.object({
   resolutionStatus: ResolutionStatus,
 });
 export type OperatorCuratedLineReviewResponse = z.infer<typeof OperatorCuratedLineReviewResponse>;
+
+/** PUT /operator/catalog/products/:productId/match: any public food, or null for «Nessuno di questi». */
+export const OperatorProductMatchRequest = z.object({ ingredientId: Id.nullable() });
+export type OperatorProductMatchRequest = z.input<typeof OperatorProductMatchRequest>;
+
+export const OperatorProductMatchResponse = z.object({ productId: Id, ingredient: IngredientRef.nullable() });
+export type OperatorProductMatchResponse = z.infer<typeof OperatorProductMatchResponse>;
 
 // ---------------------------------------------------------------------------
 // Duplicates: suspicious pairs, merge and undo (§3.6, step 9b)

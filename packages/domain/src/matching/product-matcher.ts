@@ -1,4 +1,4 @@
-import type { Allergen, Unit } from "@boh/contracts";
+import type { Allergen, ProductDoubt, Unit } from "@boh/contracts";
 import { allergensInName } from "../dietary/allergens.ts";
 import {
   buildMatcherIndex,
@@ -43,28 +43,17 @@ export interface ProductInput {
   variableWeight: boolean;
 }
 
-/** Why a food is only a candidate. */
-export type ProductDoubt =
-  /** The name starts with this food, but says something more. */
-  | "extra_words"
-  /** Recipes use this name for the food, a shop may use it for something else. */
-  | "generic_name"
-  /** The name belongs to several foods. */
-  | "several_foods"
-  /** Same name for forms that cost differently: fresh or dried, tinned, in the shell. */
-  | "form_unknown"
-  /** The package is measured in a way this food is not sold. */
-  | "unit"
-  /** The brand makes «free from» or plant-based versions. */
-  | "special_brand"
-  /** The words name an allergen the food does not have, or declare one absent. */
-  | "allergens"
-  /** Only a similar spelling. */
-  | "similar_name";
-
 export interface ProductCandidate {
   id: string;
-  why: ProductDoubt;
+  /**
+   * `extra_words`: the name starts with this food, but says something more. `generic_name`: recipes
+   * use this name, a shop may use it for something else. `several_foods`: the name belongs to more
+   * than one. `form_unknown`: the same name for forms that cost differently (fresh or dried, tinned,
+   * in the shell). `unit`: the package is measured in a way this food is not sold. `special_brand`:
+   * a brand of plant-based or «free from» versions. `allergens`: the words name an allergen the food
+   * does not have, or declare one absent. `similar_name`: only a similar spelling.
+   */
+  why: Exclude<ProductDoubt, "same_name">;
 }
 
 export interface ProductMatch {
@@ -375,7 +364,7 @@ function notSurelyFresh(food: ProductFood, text: string, input: ProductInput): b
 }
 
 /** What still speaks against a food whose name is the product's. */
-function objection(food: ProductFood, text: string, input: ProductInput, words: { contains: Allergen[]; declaredFree: Allergen[] }): ProductDoubt | null {
+function objection(food: ProductFood, text: string, input: ProductInput, words: { contains: Allergen[]; declaredFree: Allergen[] }): ProductCandidate["why"] | null {
   if (NEVER_SURE.has(food.key)) return "generic_name";
   if (input.brand && !PLANT_BASED.has(food.key) && SPECIAL_BRAND.test(input.brand.toLowerCase())) return "special_brand";
   const has = new Set([...(food.allergens ?? []), ...(food.mayContain ?? [])]);
@@ -423,4 +412,4 @@ export function matchProduct(index: ProductIndex, input: ProductInput): ProductM
   return ids.length ? { ingredientId: null, candidates: candidates(ids, "similar_name") } : none;
 }
 
-const candidates = (ids: readonly string[], why: ProductDoubt): ProductCandidate[] => ids.slice(0, PRODUCT_CANDIDATES_MAX).map((id) => ({ id, why }));
+const candidates = (ids: readonly string[], why: ProductCandidate["why"]): ProductCandidate[] => ids.slice(0, PRODUCT_CANDIDATES_MAX).map((id) => ({ id, why }));

@@ -5,6 +5,7 @@ import {
   OperatorAliasProposalDecision,
   OperatorApproveIngredientRequest,
   OperatorCorrectionDecision,
+  OperatorProductMatchRequest,
   OperatorQueueQuery,
   OperatorRejectIngredientRequest,
   type AliasProposalItem,
@@ -12,19 +13,25 @@ import {
   type CuratedReviewItem,
   type DismissedAliasItem,
   type OperatorCatalogQueue,
+  type OperatorProductMatchResponse,
   type PendingIngredientItem,
+  type ProductReviewItem,
   type UnrecognizedNameItem,
 } from "@boh/contracts";
 import { matchKey, normalizeIngredientName } from "@boh/domain";
 import {
   acceptedByParent as canBeAcceptedByParent,
   loadEffectiveIngredients,
+  loadProductLinks,
+  loadProductsInDoubt,
+  type ProductLink,
   publicRecipeSql,
   schema as s,
   type Database,
   type Tx,
   holdVocabulary,
   lockVocabulary,
+  writeProductLink,
 } from "@boh/db";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -405,6 +412,22 @@ async function checkPublicNames(tx: Tx, names: string[], excludeId: string, code
   });
 }
 
+/** Loaded products whose name is not enough to link them to a food (docs/algoritmi/prodotti.md §4). */
+async function loadProductReviews(db: Database, limit: number): Promise<{ total: number; items: ProductReviewItem[] }> {
+  const { total, items } = await loadProductsInDoubt(db, limit);
+  return {
+    total,
+    items: items.map(({ id, name, brand, packageLabel, stores, proposals }) => ({
+      productId: id,
+      name,
+      brand,
+      packageLabel,
+      stores,
+      candidates: proposals.map((p) => ({ id: p.id, name: p.name, why: p.why })),
+    })),
+  };
+}
+
 export const operatorCatalogRoutes = new Hono<AppEnv>()
   .get("/operator/catalog/queue", async (c) => {
     requireOperator(c);
@@ -413,12 +436,13 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     const { limit, ...own } = parsed.data;
     const page = <T,>(items: T[], max = limit) => ({ total: items.length, items: items.slice(0, max) });
     const { db } = c.get("deps");
-    const [unrecognized, aliases, pendingIngredients, corrections, curatedReviews] = await Promise.all([
+    const [unrecognized, aliases, pendingIngredients, corrections, curatedReviews, products] = await Promise.all([
       loadUnrecognized(db, own.unrecognized ?? limit),
       loadAliasProposals(db),
       loadPendingIngredients(db, own.pendingIngredients ?? limit),
       loadCorrections(db, own.corrections ?? limit),
       loadCuratedReviews(db, own.curatedReviews ?? limit),
+      loadProductReviews(db, own.products ?? limit),
     ]);
     const aliasProposals = page(aliases.proposals, own.aliasProposals);
     const payload: OperatorCatalogQueue = {
@@ -428,6 +452,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         pendingIngredients: pendingIngredients.total,
         corrections: corrections.total,
         curatedReviews: curatedReviews.total,
+        products: products.total,
       },
       unrecognized,
       aliasProposals,
@@ -435,6 +460,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
       pendingIngredients,
       corrections,
       curatedReviews,
+      products,
     };
     c.header("Cache-Control", "private, no-store");
     return c.json(payload);
@@ -997,6 +1023,47 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
         ingredient: chosen,
         resolutionStatus: nextStatus,
       };
+    });
+    return c.json(result);
+  })
+  /** The food of a loaded product in doubt, or none of the catalogue's: the name never changes it again. */
+  .put("/operator/catalog/products/:productId/match", async (c) => {
+    const session = requireOperator(c);
+    const productId = uuidParam(c, "productId");
+    const body = await jsonBody(c, OperatorProductMatchRequest);
+    const { db } = c.get("deps");
+    const result = await db.transaction(async (tx): Promise<OperatorProductMatchResponse> => {
+      await holdVocabulary(tx);
+      const [product] = await tx
+        .select({ id: s.products.id })
+        .from(s.products)
+        .where(and(eq(s.products.id, productId), eq(s.products.scope, "public")))
+        .for("update");
+      if (!product) throw notFound();
+      const before = (await loadProductLinks(tx, [product.id])).get(product.id)!;
+
+      const chosen = body.ingredientId ? (await loadEffectiveIngredients(tx, [body.ingredientId], null)).get(body.ingredientId) : null;
+      if (chosen === undefined) {
+        throw new AppError(422, "VALIDATION_FAILED", "Scegli un ingrediente pubblico approvato.", {
+          fieldErrors: { ingredientId: ["Ingrediente non trovato nel catalogo pubblico."] },
+        });
+      }
+      const after: ProductLink = { mark: { by: "person", outcome: chosen ? "linked" : "none" }, ingredientId: chosen?.id ?? null };
+      const answer = { productId: product.id, ingredient: chosen ? { id: chosen.id, name: chosen.canonicalName } : null };
+      if (before.mark?.outcome !== "doubt") {
+        // The same answer sent twice.
+        if (before.mark?.by === "person" && before.mark.outcome === after.mark!.outcome && before.ingredientId === after.ingredientId) return answer;
+        throw new AppError(409, "VERSION_CONFLICT", "Questo prodotto non è più da abbinare. Ricarica la coda.", { retryable: true });
+      }
+      await writeProductLink(tx, product.id, before, after);
+      await tx.insert(s.auditEvents).values({
+        actorPrincipalId: session.principalId,
+        action: "catalog.product.match",
+        resourceType: "products",
+        resourceId: product.id,
+        diff: { before, after },
+      });
+      return answer;
     });
     return c.json(result);
   });

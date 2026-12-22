@@ -19,8 +19,11 @@ import {
   type OperatorApproveIngredientRequest,
   type OperatorCatalogQueue,
   type OperatorCorrectionDecision,
+  type OperatorProductMatchRequest,
   type OperatorQueueSection,
   type PendingIngredientItem,
+  type ProductDoubt,
+  type ProductReviewItem,
   type UnrecognizedNameItem,
 } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,6 +54,19 @@ const DEPARTMENT_OPTIONS: SelectOption[] = [
   { value: "", label: "Non indicato" },
   ...DEPARTMENT_ORDER.map((value) => ({ value, label: DEPARTMENT_LABELS[value] })),
 ];
+
+/** Why the name of a product is not enough to link it to this food (docs/algoritmi/prodotti.md §2). */
+const PRODUCT_DOUBT_LABELS: Record<ProductDoubt, string> = {
+  same_name: "il nome è lo stesso, ma chi carica ha mandato una chiave sconosciuta",
+  extra_words: "il nome dice anche altro",
+  generic_name: "nel negozio il nome può voler dire altro",
+  several_foods: "il nome va bene per più alimenti",
+  form_unknown: "non si capisce se è fresco, secco o in scatola",
+  unit: "la confezione è misurata in un altro modo",
+  special_brand: "la marca fa versioni senza glutine, senza lattosio o vegetali",
+  allergens: "il nome dice allergeni diversi",
+  similar_name: "il nome è solo simile",
+};
 
 type Pair = Pick<AliasProposalItem, "aliasNormalized" | "ingredient">;
 /** What just happened; `undo` is a dismissal that can be taken back right from the message. */
@@ -94,7 +110,7 @@ export function OperatorCatalogPage() {
     <div className={styles.page}>
       <PageHeader
         title="Coda del catalogo"
-        lead="Nomi non riconosciuti nelle ricette pubbliche, sinonimi proposti da più persone, alimenti in attesa, correzioni, righe curate da rivedere e alimenti doppi."
+        lead="Nomi non riconosciuti nelle ricette pubbliche, sinonimi proposti da più persone, alimenti in attesa, correzioni, righe curate da rivedere, prodotti da abbinare e alimenti doppi."
       />
       {feedback ? (
         <div className={styles.notice} role="status" aria-live="polite">
@@ -158,7 +174,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
   const pendingTitle = useRef<HTMLHeadingElement>(null);
   const { counts } = data;
   const totalAll =
-    counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews;
+    counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews + counts.products;
 
   // With something dismissed the sections stay: their «Annulla» lives there. So does the outcome of a merge.
   const empty = totalAll === 0 && data.dismissedAliases.total === 0 && !merged;
@@ -176,7 +192,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
     return (
       <div ref={emptyRef} tabIndex={-1}>
         <Empty title="La coda è vuota" art="list">
-          <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione o riga curata da rivedere.</p>
+          <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione, riga curata da rivedere o prodotto da abbinare.</p>
         </Empty>
       </div>
     );
@@ -188,6 +204,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
     { id: "alimenti", label: "Alimenti in attesa", count: counts.pendingIngredients },
     { id: "correzioni", label: "Correzioni", count: counts.corrections },
     { id: "curate", label: "Righe curate da rivedere", count: counts.curatedReviews },
+    { id: "prodotti", label: "Prodotti da abbinare", count: counts.products },
     { id: "doppioni", label: "Doppioni", count: null },
   ];
 
@@ -341,6 +358,30 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
           </ul>
         )}
         <MoreRows section="curatedReviews" what="righe curate" {...more} />
+      </section>
+
+      <section id="prodotti" className={styles.section} aria-labelledby="sec-prodotti">
+        <div className={styles.sectionHeader}>
+          <h2 id="sec-prodotti" className={styles.sectionTitle}>
+            Prodotti da abbinare
+          </h2>
+          <Badge tone={counts.products > 0 ? "warning" : "muted"}>
+            <span className="num">{counts.products}</span>
+          </Badge>
+        </div>
+        <p className={styles.sectionLead}>
+          Prodotti caricati con i prezzi dei negozi, con un nome che non basta per sapere che alimento sono. Finché non scegli, i loro prezzi non entrano nei costi delle ricette.
+        </p>
+        {data.products.items.length === 0 ? (
+          <p className={styles.sectionEmpty}>Nessun prodotto da abbinare.</p>
+        ) : (
+          <ul className={styles.rows}>
+            {data.products.items.map((item) => (
+              <ProductReviewRow key={item.productId} item={item} onFeedback={onFeedback} />
+            ))}
+          </ul>
+        )}
+        <MoreRows section="products" what="prodotti da abbinare" {...more} />
       </section>
     </>
   );
@@ -768,6 +809,84 @@ function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFee
           {item.current ? `Tieni ${item.current.name}` : "Lasciala non riconosciuta"}
         </Button>
       </div>
+      <RowError error={settle.error} onReload={settle.reset} />
+    </li>
+  );
+}
+
+function ProductReviewRow({ item, onFeedback }: { item: ProductReviewItem; onFeedback: OnFeedback }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState<IngredientRef | null>(null);
+  const settle = useMutation({
+    mutationFn: (food: IngredientRef | null) =>
+      api(`/operator/catalog/products/${item.productId}/match`, { method: "PUT", body: { ingredientId: food?.id ?? null } satisfies OperatorProductMatchRequest }),
+    onSuccess: (_res, food) => {
+      onFeedback(food ? `Prodotto «${item.name}» abbinato a «${food.name}».` : `Prodotto «${item.name}» lasciato senza alimento.`);
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
+    },
+  });
+
+  return (
+    <li className={styles.item}>
+      <div>
+        <p className={styles.itemTitle}>{item.name}</p>
+        <p className={styles.itemMeta}>
+          {item.brand ? `${item.brand} · ` : null}
+          {item.packageLabel} · in <span className="num">{item.stores}</span> {item.stores === 1 ? "negozio" : "negozi"}
+        </p>
+      </div>
+      {item.candidates.length > 0 ? (
+        <ul className={styles.examples} aria-label={`Alimenti possibili per ${item.name}`}>
+          {item.candidates.map((c) => (
+            <li key={c.id} className={styles.example}>
+              «{c.name}»: {PRODUCT_DOUBT_LABELS[c.why]}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {open ? (
+        <form
+          className={styles.inlineForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (target && !settle.isPending) settle.mutate(target);
+          }}
+        >
+          <div className={styles.narrowField}>
+            <IngredientPicker label={`Alimento per «${item.name}»`} value={target} onChange={setTarget} required />
+          </div>
+          <div className={f.actions}>
+            <Button type="submit" disabled={!target || settle.isPending}>
+              {settle.isPending ? "Salvo…" : "Abbina"}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={settle.isPending}
+              onClick={() => {
+                setOpen(false);
+                settle.reset();
+              }}
+            >
+              Annulla
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className={f.actions}>
+          {item.candidates.map((c) => (
+            <Button key={c.id} variant="secondary" disabled={settle.isPending} onClick={() => settle.mutate({ id: c.id, name: c.name })}>
+              Usa {c.name}
+            </Button>
+          ))}
+          <Button variant="secondary" disabled={settle.isPending} onClick={() => setOpen(true)}>
+            Scegli un altro alimento
+          </Button>
+          <Button variant="secondary" disabled={settle.isPending} onClick={() => settle.mutate(null)}>
+            {item.candidates.length > 0 ? "Nessuno di questi" : "Nessun alimento"}
+          </Button>
+        </div>
+      )}
       <RowError error={settle.error} onReload={settle.reset} />
     </li>
   );

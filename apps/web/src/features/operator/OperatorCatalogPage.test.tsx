@@ -25,17 +25,18 @@ const meOf = (kind: Me["kind"]): Me => ({
 });
 
 const emptyQueue = (): OperatorCatalogQueue => ({
-  counts: { unrecognized: 0, aliasProposals: 0, pendingIngredients: 0, corrections: 0, curatedReviews: 0 },
+  counts: { unrecognized: 0, aliasProposals: 0, pendingIngredients: 0, corrections: 0, curatedReviews: 0, products: 0 },
   unrecognized: { total: 0, items: [] },
   aliasProposals: { total: 0, items: [] },
   dismissedAliases: { total: 0, items: [] },
   pendingIngredients: { total: 0, items: [] },
   corrections: { total: 0, items: [] },
   curatedReviews: { total: 0, items: [] },
+  products: { total: 0, items: [] },
 });
 
 const fullQueue = (): OperatorCatalogQueue => ({
-  counts: { unrecognized: 1, aliasProposals: 1, pendingIngredients: 1, corrections: 1, curatedReviews: 1 },
+  counts: { unrecognized: 1, aliasProposals: 1, pendingIngredients: 1, corrections: 1, curatedReviews: 1, products: 1 },
   unrecognized: {
     total: 1,
     items: [
@@ -103,6 +104,22 @@ const fullQueue = (): OperatorCatalogQueue => ({
       },
     ],
   },
+  products: {
+    total: 1,
+    items: [
+      {
+        productId: ID(60),
+        name: "Passata rustica di prova",
+        brand: "Marca Prova",
+        packageLabel: "700 g",
+        stores: 2,
+        candidates: [
+          { id: ID(25), name: "passata di pomodoro", why: "extra_words" },
+          { id: ID(26), name: "polpa di pomodoro", why: "similar_name" },
+        ],
+      },
+    ],
+  },
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -121,7 +138,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
     }
   });
 
-  it("shows empty state when all 5 sections are empty", async () => {
+  it("shows empty state when all 6 sections are empty", async () => {
     stubQueue({
       "GET /me": () => json(meOf("operator")),
       "GET /operator/catalog/queue": () => json(emptyQueue()),
@@ -131,7 +148,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
     expect(await screen.findByText("La coda è vuota")).toBeInTheDocument();
   });
 
-  it("renders all 5 sections and executes operator actions with confirmations", async () => {
+  it("renders all 6 sections and executes operator actions with confirmations", async () => {
     const user = userEvent.setup();
     const sent: Array<{ method: string; path: string; body: unknown }> = [];
     let currentQueue = fullQueue();
@@ -244,7 +261,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
   it("«Mostra altri» shows every section's rows past the first 25", async () => {
     const user = userEvent.setup();
     const full = fullQueue();
-    const sections = ["unrecognized", "aliasProposals", "dismissedAliases", "pendingIngredients", "corrections", "curatedReviews"] as const;
+    const sections = ["unrecognized", "aliasProposals", "dismissedAliases", "pendingIngredients", "corrections", "curatedReviews", "products"] as const;
     const make = (n: number) => ({
       unrecognized: { ...full.unrecognized.items[0]!, normalizedName: `nome ${n}`, examples: [] },
       aliasProposals: { ...full.aliasProposals.items[0]!, aliasNormalized: `sinonimo ${n}` },
@@ -252,6 +269,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
       pendingIngredients: { ...full.pendingIngredients.items[0]!, id: ID(1000 + n) },
       corrections: { ...full.corrections.items[0]!, id: ID(2000 + n) },
       curatedReviews: { ...full.curatedReviews.items[0]!, lineId: ID(3000 + n) },
+      products: { ...full.products.items[0]!, productId: ID(4000 + n), name: `prodotto ${n}` },
     });
     const rows = Array.from({ length: 30 }, (_, n) => make(n));
     stubQueue({
@@ -259,13 +277,13 @@ describe("OperatorCatalogPage (step 9a)", () => {
       "GET /operator/catalog/queue": (_init, url) => {
         const params = new URL(url!, "http://localhost").searchParams;
         const page = Object.fromEntries(sections.map((k) => [k, { total: 30, items: rows.map((r) => r[k]).slice(0, Number(params.get(k) ?? 25)) }]));
-        return json({ counts: { unrecognized: 30, aliasProposals: 30, pendingIngredients: 30, corrections: 30, curatedReviews: 30 }, ...page });
+        return json({ counts: { unrecognized: 30, aliasProposals: 30, pendingIngredients: 30, corrections: 30, curatedReviews: 30, products: 30 }, ...page });
       },
     });
     renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
     expect(await screen.findByText("nome 24")).toBeInTheDocument();
     expect(screen.queryByText("nome 25")).not.toBeInTheDocument();
-    for (const what of ["nomi non riconosciuti", "sinonimi proposti", "sinonimi scartati", "alimenti in attesa", "correzioni", "righe curate"]) {
+    for (const what of ["nomi non riconosciuti", "sinonimi proposti", "sinonimi scartati", "alimenti in attesa", "correzioni", "righe curate", "prodotti da abbinare"]) {
       await user.click(await screen.findByRole("button", { name: `Mostra altri ${what}` }));
       await waitFor(() => expect(screen.queryByRole("button", { name: `Mostra altri ${what}` })).not.toBeInTheDocument());
     }
@@ -273,7 +291,38 @@ describe("OperatorCatalogPage (step 9a)", () => {
     expect(screen.getByText(/«sinonimo 29»/)).toBeInTheDocument();
     expect(screen.getByText(/«scartato 29»/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Accetta" })).toHaveLength(30);
+    expect(screen.getByText("prodotto 29")).toBeInTheDocument();
   }, 20_000);
+
+  it("a product in doubt: why each food is only proposed, one of them, another food or none", async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    stubQueue({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": () => json(fullQueue()),
+      "GET /ingredients": () => json({ items: [{ id: ID(27), name: "sugo pronto", pluralName: null }] }),
+      [`PUT /operator/catalog/products/${ID(60)}/match`]: (init) => {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        return json({ productId: ID(60), ingredient: null });
+      },
+    });
+    renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
+    const section = within((await screen.findByRole("heading", { name: "Prodotti da abbinare" })).closest("section")!);
+    expect(section.getByText("Passata rustica di prova")).toBeInTheDocument();
+    expect(section.getByText(/Marca Prova · 700 g · in/)).toHaveTextContent("in 2 negozi");
+    expect(section.getByText("«passata di pomodoro»: il nome dice anche altro")).toBeInTheDocument();
+    expect(section.getByText("«polpa di pomodoro»: il nome è solo simile")).toBeInTheDocument();
+
+    await user.click(section.getByRole("button", { name: "Usa passata di pomodoro" }));
+    expect(await screen.findByText("Prodotto «Passata rustica di prova» abbinato a «passata di pomodoro».")).toBeInTheDocument();
+    await user.click(section.getByRole("button", { name: "Nessuno di questi" }));
+    expect(await screen.findByText("Prodotto «Passata rustica di prova» lasciato senza alimento.")).toBeInTheDocument();
+    await user.click(section.getByRole("button", { name: "Scegli un altro alimento" }));
+    expect(section.getByRole("combobox", { name: /Alimento per «Passata rustica di prova»/ })).toBeInTheDocument();
+    expect(section.getByRole("button", { name: "Abbina" })).toBeDisabled();
+    expect(sent).toEqual([{ ingredientId: ID(25) }, { ingredientId: null }]);
+  });
 
   it("shows an error alert when an operator action fails", async () => {
     const user = userEvent.setup();

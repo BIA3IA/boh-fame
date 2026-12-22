@@ -116,7 +116,8 @@ export const IngestProduct = z
     variableWeight: z.boolean().default(false),
     /**
      * Catalogue ingredient this product is (a key from `GET /api/v1/ingest/ingredients`, e.g. "farina-00").
-     * Without it the price is stored but no recipe cost uses it.
+     * Optional: without it the server links the product by its name when the match is sure
+     * (docs/algoritmi/prodotti.md), and otherwise answers with candidates in `unmatched`.
      */
     ingredientKey: z
       .string()
@@ -155,17 +156,60 @@ export type IngestProductsBody = z.input<typeof IngestProductsBody>;
 export const IngestSkipReason = z.enum(["unknown_store", "future_date"]);
 export type IngestSkipReason = z.infer<typeof IngestSkipReason>;
 
+/**
+ * Why a food is only proposed for a product (docs/algoritmi/prodotti.md §2). `same_name`: the name
+ * is surely this food's, but the caller sent a key we do not know, so nothing was linked.
+ */
+export const ProductDoubt = z.enum([
+  "same_name",
+  "extra_words",
+  "generic_name",
+  "several_foods",
+  "form_unknown",
+  "unit",
+  "special_brand",
+  "allergens",
+  "similar_name",
+]);
+export type ProductDoubt = z.infer<typeof ProductDoubt>;
+
+/** Why an item is in `unmatched`. */
+export const IngestUnmatchedReason = z.enum([
+  /** The key is not in the catalogue. An earlier match, if any, stays. */
+  "unknown_key",
+  /** No key, and the name is not enough to be sure. */
+  "doubtful",
+  /** No key, and nothing in the catalogue looks like it. */
+  "no_match",
+  /** The owner said that none of the catalogue's foods is this product. */
+  "refused",
+]);
+export type IngestUnmatchedReason = z.infer<typeof IngestUnmatchedReason>;
+
+export const IngestCandidate = z.object({ key: z.string(), name: z.string(), why: ProductDoubt });
+export type IngestCandidate = z.infer<typeof IngestCandidate>;
+
 export const IngestProductsResult = z.object({
   received: z.int().nonnegative(),
   products: z.object({ created: z.int().nonnegative(), updated: z.int().nonnegative() }),
   prices: z.object({ inserted: z.int().nonnegative(), alreadyKnown: z.int().nonnegative() }),
   /** Items not stored, by position in the request. */
   skipped: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), reason: IngestSkipReason })),
+  /** Sent without a key and linked by name, now or earlier: to check, and to correct by sending a key. */
+  autoMatched: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), ingredientKey: z.string(), ingredientName: z.string() })),
   /**
-   * Stored, but this item's ingredient was not taken: no key and no earlier match, or a key we do not
-   * know (an earlier match, if any, stays).
+   * Stored, but this item's ingredient was not taken: a key we do not know, or no key and no sure
+   * match. `candidates` are keys to choose from: send the product again with the right one.
    */
-  unmatched: z.array(z.object({ index: z.int().nonnegative(), externalId: z.string(), ingredientKey: z.string().nullable() })),
+  unmatched: z.array(
+    z.object({
+      index: z.int().nonnegative(),
+      externalId: z.string(),
+      ingredientKey: z.string().nullable(),
+      reason: IngestUnmatchedReason,
+      candidates: z.array(IngestCandidate),
+    }),
+  ),
 });
 export type IngestProductsResult = z.infer<typeof IngestProductsResult>;
 

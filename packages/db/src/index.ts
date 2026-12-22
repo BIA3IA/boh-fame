@@ -10,6 +10,20 @@ export { acceptedByParent, seedTags, seedIngredients, seedConversions, seedCatal
 export { loadMatcherCatalog, resolveIngredientLines, resolveIngredientNames, resolveWithIndex, suggestIngredients, type LineResolution } from "./recipes/resolve.ts";
 export { relinkRecipeLines, RELINK_AUDIT_ACTION, type RelinkCounts, type RelinkOptions } from "./recipes/relink.ts";
 export {
+  linkByName,
+  loadProductLinks,
+  loadProductMatcher,
+  loadProductsInDoubt,
+  productInputOf,
+  productMarkOf,
+  relinkProducts,
+  RELINK_PRODUCTS_AUDIT_ACTION,
+  writeProductLink,
+  type ProductLink,
+  type ProductMark,
+  type RelinkProductsCounts,
+} from "./products/auto-match.ts";
+export {
   effectiveIngredients,
   fileAllergensOf,
   holdEffectiveIngredients,

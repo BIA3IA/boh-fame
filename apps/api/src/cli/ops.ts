@@ -13,7 +13,7 @@
  *
  * In the production image: `docker compose exec app node dist/ops.js <command>`.
  */
-import { createDb, relinkRecipeLines, schema as s } from "@boh/db";
+import { createDb, relinkProducts, relinkRecipeLines, schema as s } from "@boh/db";
 import { zonedDate } from "@boh/domain";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { loadConfig } from "../config.ts";
@@ -125,8 +125,11 @@ try {
     case "relink": {
       if (args.some((a) => a !== "--apply")) fail("Uso: relink [--apply]");
       const apply = args.includes("--apply");
+      console.log("Righe delle ricette");
       console.table(await relinkRecipeLines(db, { apply }));
-      console.log(apply ? "Righe aggiornate." : "Giro di prova: non è cambiato niente. Con --apply si scrive.");
+      console.log("Prodotti caricati");
+      console.table(await relinkProducts(db, { apply }));
+      console.log(apply ? "Righe e prodotti aggiornati." : "Giro di prova: non è cambiato niente. Con --apply si scrive.");
       break;
     }
     default:

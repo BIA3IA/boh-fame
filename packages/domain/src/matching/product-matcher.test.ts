@@ -5,7 +5,7 @@ import corpusFile from "./products.corpus.it.json" with { type: "json" };
 import { buildProductIndex, matchProduct, PRODUCT_NAMES, type ProductCatalog, type ProductFood, type ProductInput } from "./product-matcher.ts";
 
 /**
- * The labelled products of docs/algoritmi/prodotti.md §5, on the catalogue of the seed file. Names
+ * The labelled products of docs/algoritmi/prodotti.md §6, on the catalogue of the seed file. Names
  * and brands are written by hand for this test, none comes from a shop; a few well-known «free from»
  * brands are there because the rules name them. `food` is the right ingredient, null when the catalogue has none or the name alone cannot tell; `trap` marks the
  * flavours, prepared foods, other uses and ambiguous names.

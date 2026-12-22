@@ -125,8 +125,8 @@ describe("products and prices", () => {
         { index: 5, externalId: "cat-prod-y", reason: "future_date" },
       ],
       unmatched: [
-        { index: 2, externalId: "cat-prod-misterioso", ingredientKey: null },
-        { index: 3, externalId: "cat-prod-chiave", ingredientKey: "non-esiste" },
+        { index: 2, externalId: "cat-prod-misterioso", ingredientKey: null, reason: "no_match", candidates: [] },
+        { index: 3, externalId: "cat-prod-chiave", ingredientKey: "non-esiste", reason: "unknown_key" },
       ],
     });
 
@@ -156,7 +156,7 @@ describe("products and prices", () => {
 
   it("an unknown key is reported even for a product matched before, and the old match stays", async () => {
     const res = await call("POST", "/products", { products: [product({ ingredientKey: "chiave-inventata", observedAt: "2026-12-17" })] });
-    expect(res.json.unmatched).toEqual([{ index: 0, externalId: "cat-prod-farina", ingredientKey: "chiave-inventata" }]);
+    expect(res.json.unmatched).toMatchObject([{ index: 0, externalId: "cat-prod-farina", ingredientKey: "chiave-inventata", reason: "unknown_key" }]);
     const none = await call("POST", "/products", { products: [product({ ingredientKey: null, observedAt: "2026-12-16" })] });
     expect(none.json.unmatched).toEqual([]);
   });
