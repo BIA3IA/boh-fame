@@ -5821,6 +5821,12 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
 
 - **Precisione prima del recupero**: si abbina solo se tutto il nome, tolti marca, formato e una lista chiusa di
   parole innocue, è il nome di un solo alimento. L'abbinatore delle ricette qui propone soltanto.
+- **Le marche sono un elenco di quelle ammesse, non di quelle vietate**: senza marca, con il marchio normale di
+  un'insegna, o con un produttore elencato per quel tipo di alimento, il nome può bastare. Una marca che non
+  conosciamo è un dubbio (`brand_unknown`) con l'alimento già proposto. Una marca nota per altro non fa mai un
+  frutto. Si abbina meno, e va bene: un dubbio si conferma una volta, un abbinamento sbagliato non si nota.
+- **Anche la confezione deve essere plausibile** (`pack_size`), e frutta e verdura vogliono un segno che sono
+  fresche.
 - **La chiave di chi carica vince sempre**, anche su una scelta fatta nella pagina operatore: è la sola via per
   correggere un abbinamento da fuori. Il nome invece non cambia mai la scelta di qualcuno, né un «Nessuno di
   questi».
@@ -5833,7 +5839,8 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
   sbagliato.
 - **Il giro notturno usa l'interruttore che c'è**, `CATALOG_RELINK`: con `count`, il default, i prodotti già salvati
   si contano e basta.
-- **Nella pagina operatore solo i dubbi con una proposta**, non tutto quello che il catalogo non ha. Correggere da lì
-  un abbinamento automatico sbagliato: non in questo passo.
-- **La fonte `ingest` resta in valutazione.** La precisione è provata solo su nomi scritti da noi: prima di
+- **Nella pagina operatore solo i dubbi con una proposta**, non tutto quello che il catalogo non ha.
+- **Un abbinamento automatico sbagliato si corregge dalla stessa pagina**, nella riga chiusa «Abbinati dal nome»
+  sotto «Prodotti da abbinare»: chiusa perché di solito non serve. La correzione conta come scelta di una persona.
+- **La fonte `ingest` resta in valutazione.** La precisione è provata solo su nomi scritti a mano: prima di
   accenderla serve un campione vero guardato a mano (`docs/sources.md#ingest`).

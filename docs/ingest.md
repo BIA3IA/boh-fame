@@ -75,9 +75,14 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
 - `usableQuantity`: solo se diversa (peso sgocciolato). `multipackCount`: confezioni multiple (2-48).
   `variableWeight: true` per i prodotti a peso variabile.
 - `ingredientKey`: l'ingrediente del catalogo (`GET /ingredients`). **Facoltativa**: senza, lo cerchiamo
-  noi dal nome e lo abbiniamo solo se è sicuro (`docs/algoritmi/prodotti.md`). Aiuta mandare il nome intero
-  e la marca in `brand`. Se la mandate vince sempre, anche su un abbinamento già fatto. Una chiave che non
-  esiste torna in `unmatched`, e un abbinamento fatto prima resta com'era.
+  noi dal nome e lo abbiniamo solo se è sicuro (`docs/algoritmi/prodotti.md`). Se la mandate vince sempre, anche
+  su un abbinamento già fatto. Una chiave che non esiste torna in `unmatched`, e un abbinamento fatto prima
+  resta com'era.
+- **La vostra chiave resta anche se il prodotto cambia nome.** Se rimandate lo stesso `externalId` senza
+  chiave, teniamo quella di prima e il nome nuovo non si guarda. Se quell'id ora è un altro prodotto, mandate
+  la chiave giusta, o un `externalId` nuovo.
+- **Mandate `brand` ogni volta che il negozio la mostra**, e il nome intero. Senza la marca non possiamo
+  accorgerci che una «Mozzarella» è vegetale.
 - `priceCents`: il prezzo pieno della confezione, in centesimi interi. Mai il prezzo al kg, mai un'offerta.
 - `observedAt`: quando il prezzo era quello, come data (`2026-12-18`) o istante con fuso
   (`2026-12-18T09:30:00+01:00`). Nel futuro: `skipped` (`future_date`). Un prezzo vale come «fresco»
@@ -87,7 +92,8 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
   prezzo). Un `priceId` già visto in quel negozio non si salva di nuovo: un prezzo nuovo vuole un id
   nuovo, non l'id della riga del prodotto. Nel dubbio non mandatelo.
 
-La risposta dice cosa è successo:
+La risposta dice cosa è successo. **Ignorate i campi che non conoscete**: ne possiamo aggiungere, anche dentro
+`unmatched` e fra i valori di `reason` e `why`, senza cambiare indirizzo.
 
 ```json
 {
@@ -121,7 +127,8 @@ La risposta dice cosa è successo:
   - `no_match`: senza chiave, e nel catalogo non c'è niente di simile;
   - `refused`: qui è già stato deciso che nessun alimento del catalogo va bene.
 - `candidates`: al massimo tre proposte, con la chiave da rimandare se una è giusta. `why` dice perché non
-  l'abbiamo abbinata: l'elenco è in `docs/algoritmi/prodotti.md` §2. Se nessuna va bene non serve fare niente.
+  l'abbiamo abbinata: l'elenco è in `docs/algoritmi/prodotti.md` §2. Il più comune è
+  `brand_unknown`: l'alimento sembra giusto, ma non conosciamo la marca. Se nessuna va bene non serve fare niente.
 
 Un blocco con una voce non valida (campo mancante, prezzo zero, quantità zero) è rifiutato tutto con
 `422` e `fieldErrors` che dicono quale voce: niente viene salvato.

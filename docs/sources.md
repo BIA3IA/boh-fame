@@ -594,7 +594,7 @@ con data e prodotti annotati qui.
 - Abbinamenti: se il carico dà `ingredientKey`, lo script se ne assume la responsabilità. Senza chiave
   l'abbinamento lo fa il nome, solo se è sicuro (`docs/algoritmi/prodotti.md`); gli altri restano
   inutilizzati, con le proposte nella risposta (`unmatched`) e nella pagina operatore. L'abbinamento è
-  pubblico. Le regole sono provate solo su nomi scritti da noi: **prima di accendere la fonte** si guarda
+  pubblico. Le regole sono provate solo su nomi scritti a mano: **prima di accendere la fonte** si guarda
   a mano anche un campione di quelli fatti in automatico (`autoMatched`).
 - Da chiedere a chi carica: `docs/ingest.md`, «Cosa ci serve sapere da chi carica».
 

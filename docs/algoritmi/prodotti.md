@@ -7,7 +7,7 @@ nessun costo di ricetta usa il prezzo. Qui è deciso quando lo facciamo noi, dal
 **Una regola sopra tutte**: meglio un abbinamento in meno che uno sbagliato. Un prezzo che nessuno usa
 si nota (torna in `unmatched`); un costo sbagliato no.
 
-Codice: `packages/domain/src/matching/product-matcher.ts` (le regole),
+Codice: `packages/domain/src/matching/product-matcher.ts` (le regole), `product-brands.ts` lì accanto (le marche),
 `packages/db/src/products/auto-match.ts` (chi decide, la rilettura, la coda).
 
 ## 1. Perché non basta l'abbinatore delle ricette
@@ -23,15 +23,16 @@ abbinare un prodotto.
 
 Un prodotto si abbina da solo solo se **tutto** il suo nome è il nome di **un** alimento, tolte tre cose:
 
-1. la marca mandata con il prodotto, se è un nome proprio (mai se contiene una parola come «yogurt» o il
-   nome di un alimento: «Frutta Viva Yogurt» resta);
+1. la marca, mandata in `brand` o scritta all'inizio o alla fine del nome. Quella in `brand` si toglie se la
+   conosciamo o se è un nome proprio (mai se contiene una parola come «yogurt» o il nome di un alimento:
+   «Frutta Viva Yogurt» resta); quella nel nome, solo se la conosciamo;
 2. pesi e formati («500 g», «6 x 1,5 l», «conf. da 4»);
 3. una lista chiusa di parole che non cambiano cosa si compra: bio, DOP, IGP, italiano, UHT, sottovuoto…
    Alcune valgono solo per certi alimenti: «da allevamento a terra» per le uova, «trafilata al bronzo» per
-   la pasta, «24 mesi» per parmigiano e grana, «surgelato» per verdura, carne e pesce.
+   la pasta, «24 mesi» per parmigiano e grana, «omogeneizzato» per il latte, «surgelato» per verdura, carne e pesce.
 
-Qualunque altra parola che resta («al limone», «per lavastoviglie», una marca scritta nel nome ma non
-mandata in `brand`) rende il prodotto dubbio.
+Qualunque altra parola che resta («al limone», «per lavastoviglie», una marca che non conosciamo scritta nel
+nome) rende il prodotto dubbio.
 
 Il nome deve poi essere uno di questi: il nome o il plurale del catalogo; un sinonimo che dice tutto quello
 che dice il nome («petti di pollo»); un nome della lista rivista a mano `PRODUCT_NAMES` («semola
@@ -45,10 +46,11 @@ Anche con il nome giusto il prodotto resta dubbio se c'è un'obiezione:
 | `extra_words` | Il nome comincia con quell'alimento e dice altro | «Farina 00 per pizza», «Spaghetti senza glutine» |
 | `generic_name` | Per una ricetta basta, su uno scaffale può essere altro | «Acqua», «Cioccolato», «Coppa» |
 | `several_foods` | Il nome è di più alimenti | «Panna 200 ml»: fresca o da cucina |
-| `form_unknown` | Fresco, secco, in scatola o con il guscio: non si capisce | «Melanzane 280 g», «Noci 500 g» |
+| `form_unknown` | Fresco, secco, in scatola o con il guscio: non si capisce | «Melanzane 280 g», «Fagioli neri 400 g», «Noci 500 g» |
 | `unit` | La confezione è misurata in un modo in cui quell'alimento non si vende | «Latte intero 500 g» |
-| `special_brand` | Marca di versioni vegetali o «senza» | «Burro» di una marca vegetale |
-| `allergens` | Nome o marca nominano un allergene che l'alimento non ha, o ne escludono uno: una rete di sicurezza, di solito basta `extra_words` | |
+| `pack_size` | Quell'alimento non si vende in confezioni così | «Petto di tacchino 120 g» (affettato), «Curry 150 g» (patatine), «Uovo 1 pz» (cioccolato) |
+| `brand_unknown` | La marca non è fra quelle ammesse per quell'alimento (§2.1) | «Mozzarella» di una marca vegetale, «Limone» di una marca di tisane |
+| `allergens` | Il nome, senza la marca, nomina un allergene che l'alimento non ha, o ne esclude uno: una rete di sicurezza, di solito basta `extra_words` | |
 | `similar_name` | Solo un nome simile | |
 | `same_name` | Il nome sarebbe sicuro, ma è arrivata una chiave che non conosciamo (§3) | |
 
@@ -58,6 +60,40 @@ cibo per animali riconoscibile) non propone niente.
 
 Il catalogo che si legge è solo quello **pubblico**. L'unità decide se il nome è sicuro, non come si calcola
 un costo: pezzi contro grammi resta alle regole dei costi, e quello che non si sa resta `null`.
+
+### 2.1 La marca: un elenco di quelle ammesse
+
+La stessa parola su una marca diversa è un altro prodotto: «Mozzarella» può essere vegetale, «Limone» una
+tisana, «Pesca» un tè, «Uovo» cioccolato. Vietare quelle marche una per una non finisce mai, quindi l'elenco è
+di quelle **ammesse** (`product-brands.ts`). Un nome sicuro si abbina solo se:
+
+- non c'è nessuna marca; oppure
+- è il marchio normale di un'insegna (Esselunga, Coop, Conad, Carrefour, Lidl…), che vale per ogni alimento. Le
+  loro linee vegetali, «senza» e per bambini hanno un altro nome e non ci sono; oppure
+- è un produttore elencato **per quel tipo di alimento**: Barilla per pasta e farina, Mutti per il pomodoro,
+  Lindt per il cioccolato e mai per la frutta.
+
+Tutto il resto è `brand_unknown`: non si abbina, l'alimento va in revisione come prima proposta e una persona
+lo conferma una volta. Se il prodotto porta due marche (una in `brand`, una nel nome) devono andare bene tutte e due.
+
+**Aggiungere una marca**: solo se *tutto* quello che vende con il nome semplice di quell'alimento è
+quell'alimento. Mai una marca vegetale, «senza» o per bambini, né una che ha una linea così con lo stesso nome.
+Poi si alza `PRODUCT_MATCHER_VERSION`.
+
+Senza marca il nome decide da solo: per questo `docs/ingest.md` chiede di mandarla sempre quando c'è.
+
+### 2.2 La confezione
+
+- **Frutta e verdura** si abbinano solo con un segno che sono fresche: a peso variabile, una parola («fresche»,
+  «surgelati», «in rete», «sfuse»), un chilo o più, oppure pochi pezzi (al massimo 12, e al plurale: «Limoni 4 pz»
+  sì, «Limone 20 pz» sono bustine). Insalate, broccoli e verze bastano a sé da 50 g in su. Conta la quantità,
+  non come è scritta: 0,82 kg vale 820 g. Pomodori, asparagi, erbe, pesce e altri che si vendono anche in
+  barattolo o secchi vogliono la parola o il peso variabile anche sopra il chilo.
+- **«Vaschetta»** non dice che è fresco: anche il gelato è in vaschetta. Si ignora solo per latticini, carne e
+  pesce, e mai come prima parola.
+- **Pesi plausibili** (`PACKS`): spezie fino a 80 g, carne cruda da 200 g, uova da 4 a 30, riso e cereali da
+  300 g, pasta da 250 g… Una quantità che non si sa non passa.
+- **Bevande e brodo a peso** non sono mai sicuri: sono latte in polvere, dadi, dolci al rum.
 
 ## 3. Chi decide, e dove è scritto
 
@@ -90,8 +126,11 @@ mandato due volte dà la stessa risposta e non scrive niente di nuovo.
   Le proposte si ricalcolano ogni volta, con il catalogo di oggi. La lista c'è anche con la fonte spenta,
   così si può sistemare prima di accenderla.
 
-Un abbinamento automatico sbagliato si corregge rimandando il prodotto con la chiave. Nella pagina operatore
-non c'è ancora un modo.
+Un abbinamento automatico sbagliato si corregge in due modi: rimandando il prodotto con la chiave, oppure nella
+stessa pagina. Sotto «Prodotti da abbinare» c'è una riga chiusa, «Abbinati dal nome», con tutti gli
+abbinamenti fatti dal nome: si cerca per prodotto, marca o alimento, e ognuno ha «Scegli un altro alimento» e
+«Nessuno di questi». Quella risposta è di una persona: né il nome né il giro notturno la cambiano più. La
+pagina manda anche l'alimento che mostrava: se nel frattempo è cambiato, l'API risponde 409 e si ricarica.
 
 ## 5. Quando il catalogo cresce
 
@@ -111,19 +150,32 @@ regole; nei log ci sono solo i conteggi.
 
 ## 6. Il corpus
 
-`packages/domain/src/matching/products.corpus.it.json`: 896 nomi di prodotto in italiano con l'alimento
-giusto, di cui 364 hanno un alimento nel catalogo che il nome basta a dire. Sono **scritti a mano**, nessuno
-viene da un negozio. Il test pretende **zero abbinamenti sbagliati** e scrive il recupero.
+`packages/domain/src/matching/products.corpus.it.json`: 1345 nomi di prodotto in italiano, con marca e
+confezione, e l'alimento giusto. 589 hanno un alimento nel catalogo che il nome basta a dire; gli altri sono
+trappole o prodotti che il catalogo non ha. Sono **scritti a mano**, nessuno viene da un negozio. Il test
+pretende **zero abbinamenti sbagliati** e scrive il recupero.
 
-- Oggi: 339 abbinati, tutti giusti; recupero 339 su 364, **93%**.
-- **Quanto fidarsi**: i nomi li ha scritti chi ha scritto le regole, e quasi tutti sono serviti a correggerle.
-  Il numero onesto è quello dei blocchi mai visti: 4 sbagliati su 37 abbinamenti nel secondo blocco, 12 su
-  circa 60 nel terzo; dopo le regole più strette, 0 su 35 nel quarto, che però aveva trappole di tipi già
-  visti. Su un catalogo vero **la precisione non è misurata**, e qualche errore è probabile.
-- Per questo, al primo carico vero e **prima di accendere la fonte**, si guarda a mano un campione di
-  `autoMatched`. Ogni errore diventa una riga del corpus e una regola.
-- **Limite noto**: il cibo per animali di una marca che non conosciamo, senza una parola che lo dica («Petto
-  di pollo 70 g»), si abbina al pollo. Chi carica non deve mandare prodotti che non sono alimenti per persone
-  (`docs/ingest.md`).
+- Oggi: 522 abbinati, tutti giusti; recupero 522 su 589, **88,6%**.
+- **Questo numero non è una misura**: i nomi sono serviti a scrivere le regole. Contano i blocchi mai visti, al
+  primo giro:
 
-Cambiando una regola si alza `PRODUCT_MATCHER_VERSION`.
+| Blocco | Chi l'ha scritto | Abbinati | Sbagliati |
+| --- | --- | --- | --- |
+| Secondo | chi ha scritto le regole | 37 | 4 |
+| Terzo | chi ha scritto le regole | circa 60 | 12 |
+| Quarto, regole più strette | chi ha scritto le regole | 35 | 0 |
+| Revisione, nomi scelti per ingannare | un revisore indipendente | 153 | **117** |
+| Revisione, nomi alla cieca | un revisore indipendente | 162 | 1 |
+| Quinto, dopo l'elenco delle marche (153 nomi) | chi ha scritto le regole | 54 | 0 |
+
+- Nel quinto blocco 63 nomi si potevano abbinare: 54 abbinati, 9 rimasti in dubbio. Zero sbagliati su 54 è
+  compatibile con un errore vero fino a circa il 6%, e chi l'ha scritto conosceva le regole: il quarto blocco
+  aveva dato zero anche lui, prima che la revisione trovasse 117 errori. I nomi sbagliati della revisione sono ora
+  nel corpus come trappole.
+- Su un catalogo vero **la precisione non è misurata**. Al primo carico vero e **prima di accendere la fonte**
+  si guarda a mano un campione di `autoMatched`. Ogni errore diventa una riga del corpus e una regola.
+- **Limite noto**: senza `brand`, e con un nome e una confezione normali, non c'è niente che faccia venire un
+  dubbio: «Mozzarella 125 g» vegetale mandata senza marca si abbina alla mozzarella. Lo stesso vale per il cibo
+  per animali. Chi carica deve mandare la marca e solo alimenti per persone (`docs/ingest.md`).
+
+Cambiando una regola o una marca si alza `PRODUCT_MATCHER_VERSION`.
