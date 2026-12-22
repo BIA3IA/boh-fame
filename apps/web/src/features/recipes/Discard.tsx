@@ -1,4 +1,5 @@
-import { ImportLimits, type ImportItem, type RecipeDraft } from "@boh/contracts";
+import type { ImportItem, RecipeDraft } from "@boh/contracts";
+import { zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -6,6 +7,7 @@ import { api } from "../../lib/api.ts";
 import { importBatchQuery, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
+import { outcomeOf } from "./importReport.ts";
 
 /** «Non la voglio», «Annulla» and «Rimettila» on a draft to check (docs/algoritmi/import.md §4.3). */
 
@@ -18,11 +20,10 @@ export interface DiscardedState {
 
 export const restoreDraft = (id: string, expectedVersion: number) => api<RecipeDraft>(`/recipe-drafts/${id}/restore`, { method: "POST", body: { expectedVersion } });
 
-/** The last day «Rimettila» is sure to work: the cleanup runs the night after. */
-export function restorableUntil(discardedAt: string): string {
-  const d = new Date(discardedAt);
-  d.setDate(d.getDate() + ImportLimits.discardedDraftDays);
-  return d.toLocaleDateString("it-IT", { day: "numeric", month: "long" });
+/** «28 dicembre», the last day «Rimettila» is sure to work; null when it is past and the draft is still there. */
+export function restorableDay(until: string | null): string | null {
+  if (!until || until < zonedDate(new Date())) return null;
+  return new Date(`${until}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" });
 }
 
 /** What just happened, with its way back. It takes the focus when it appears: the button pressed is gone. */
@@ -47,6 +48,24 @@ export function Outcome({ children, action, error, focusRef }: { children: React
   );
 }
 
+/** Its page was saved meanwhile, by you or by someone else: there is nothing to check any more. */
+export function AlreadyThere({ item, title, focusRef, onOpen }: { item: ImportItem; title: string; focusRef?: RefObject<HTMLDivElement | null>; onOpen?: (e: MouseEvent) => void }) {
+  return (
+    <Outcome
+      focusRef={focusRef}
+      action={
+        item.recipeId ? (
+          <ButtonLink to={`/ricette/${item.recipeId}`} variant="secondary" onClick={onOpen} aria-label={`Apri la ricetta: ${title}`}>
+            Apri la ricetta
+          </ButtonLink>
+        ) : null
+      }
+    >
+      {outcomeOf(item) === "yours" ? "È già tra le tue ricette" : "È già nel catalogo"}: «{title}».
+    </Outcome>
+  );
+}
+
 /**
  * «Scartata: «Titolo».» with «Annulla», on the page that follows. What it says comes from the
  * import as it is now, so it stays true after a reload, or if the row was used instead.
@@ -58,7 +77,7 @@ export function DiscardNotice({
 }: {
   discarded: NonNullable<DiscardedState["discarded"]>;
   batchId: string | null;
-  /** Before «Aprila» leaves the page (a form with changes asks first). */
+  /** Before «Aprila» or «Apri la ricetta» leaves the page (a form with changes asks first). */
   onOpen?: (e: MouseEvent) => void;
 }) {
   const qc = useQueryClient();
@@ -75,6 +94,7 @@ export function DiscardNotice({
   });
   // Not loaded yet, or deleted by the cleanup: nothing to say.
   if (batchId && !item) return null;
+  if (item?.status === "duplicate") return <AlreadyThere item={item} title={discarded.title} focusRef={box} onOpen={onOpen} />;
   const back = item?.status === "ready" || (item?.status !== "cancelled" && restore.isSuccess);
   if (back && !restore.isSuccess) return null;
   return back ? (

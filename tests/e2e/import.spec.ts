@@ -234,6 +234,20 @@ test("«Non la voglio»: from the review to the next one, from the list, all tog
   await report.getByRole("button", { name: "Scarta le 2 da controllare" }).click();
   await expect(report).toContainText("3 link: 3 scartate");
 
+  // On a small phone, after the last one, «Annulla» is there without scrolling.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await rows.nth(2).getByRole("button", { name: /^Rimettila/ }).click();
+  await rows.nth(2).getByRole("link", { name: /^Controlla e salva/ }).click();
+  await page.getByRole("button", { name: "Non la voglio" }).click();
+  await expect(page).toHaveURL(batchUrl);
+  const undo = page.getByRole("button", { name: /^Annulla: rimetti / });
+  await expect(undo).toBeVisible();
+  // Not only inside the window: nothing, like the bar at the bottom, is over it.
+  await expect.poll(() => undo.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  })).toBe(true);
+
   // Nothing on hold any more, and the same link can be read again.
   await page.goto("/importa");
   await expect(page.getByRole("region", { name: "Da dove si importa" })).toBeVisible();

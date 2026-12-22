@@ -60,11 +60,9 @@ export function importHandlers(options: ImportRuntimeOptions): Record<string, Jo
     resolver: options.resolver ?? injected?.resolver,
     transport: options.transport ?? injected?.transport,
   });
-  // The pace is kept for the real sites: a local fixture server (browser tests) does not need it.
-  const limiter = injected ? { take: () => ({ ok: true }) as const } : new SourceRateLimiter();
   const captionAI =
     options.captionAI !== undefined ? options.captionAI : options.config.ANTHROPIC_API_KEY ? new AnthropicCaptionAI(options.config.ANTHROPIC_API_KEY) : null;
-  const deps = { db: options.db, fetcher, limiter, now: options.now, maxBytes: options.config.IMPORT_MAX_BYTES, captionAI };
+  const deps = { db: options.db, fetcher, limiter: new SourceRateLimiter(), now: options.now, maxBytes: options.config.IMPORT_MAX_BYTES, captionAI };
   return { [IMPORT_JOB_TYPE]: importJobHandler(deps) };
 }
 

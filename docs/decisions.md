@@ -4927,6 +4927,9 @@ delega, si può cambiare**:
   quindi non c'è niente da scartare.
 - **La bozza si rilegge ogni volta che si apre la pagina.** Prima, riaperta entro cinque minuti,
   mostrava il testo di quando era stata aperta la prima volta, anche dopo «Salva la bozza per dopo».
-- **Il ritmo di lettura delle fonti (6 pagine al minuto) non vale verso il server finto dei test**
-  (`IMPORT_TEST_UPSTREAM`, che in produzione fa fallire l'avvio): gli e2e dell'importazione, insieme,
-  lo superavano e aspettavano un minuto. Verso i siti veri non cambia.
+- **La data è l'ultimo giorno intero sicuro**, non il settimo: la pulizia passa di notte, o più tardi
+  se il server era spento. Le bozze scartate restano 7 giorni, come dice la specifica.
+- **«Rimettila» dopo aver salvato la stessa pagina da un'altra importazione** avvisa che la bozza
+  aggiorna quella ricetta. L'avviso non dice più «sulla fonte è cambiata»: qui può non esserlo.
+- **Gli e2e alzano il ritmo di lettura delle fonti nel loro database** (`tests/e2e/setup.ts`) e alla fine
+  lo rimettono: insieme superavano le 6 pagine al minuto. Il codice dell'app non cambia.

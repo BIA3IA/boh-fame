@@ -16,7 +16,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 import { type Outcome, outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
 import { BookmarkActions } from "./Bookmarks.tsx";
-import { DISCARD_LABEL, type DiscardedState, DiscardNotice, Outcome as OutcomeNotice, restorableUntil } from "./Discard.tsx";
+import { DISCARD_LABEL, type DiscardedState, DiscardNotice, Outcome as OutcomeNotice, restorableDay } from "./Discard.tsx";
 import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
@@ -67,8 +67,10 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
       return { label: "Non riuscita", detail: item.message };
     case "cancelled":
       return { label: "Fermata", detail: null };
-    case "discarded":
-      return { label: "Scartata", detail: item.draftId ? `puoi rimetterla fino al ${restorableUntil(item.updatedAt)}` : null };
+    case "discarded": {
+      const day = restorableDay(item.restorableUntil);
+      return { label: "Scartata", detail: item.draftId ? (day ? `puoi rimetterla fino al ${day}` : "puoi ancora rimetterla") : null };
+    }
   }
 }
 
@@ -178,7 +180,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
       const ids = items.map((i) => i.draftId!);
       const done = b.items.filter((i) => i.draftId && ids.includes(i.draftId) && outcomeOf(i) === (action === "discard" ? "discarded" : "ready")).length;
       // All of them saved or changed in another tab: the list says how they are now.
-      if (!done) throw new Error("Nel frattempo sono cambiate tutte: guarda l'elenco e riprova.");
+      if (!done) throw new Error("Nel frattempo sono cambiate tutte: guarda qui sopra come sono adesso.");
       setTogether({ ids, kept: ids.length - done, ...(action === "restore" ? { restored: done } : {}) });
       outcomeRef.current?.focus();
     },
@@ -210,7 +212,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
   const done = c.total - c.pending;
   const retryable = b.items.filter((i) => i.status === "failed" && i.retryable).length;
   const pct = c.total === 0 ? 100 : Math.round((done / c.total) * 100);
-  const actionError = (retry.error ?? cancel.error ?? decideAll.error) as Error | null;
+  const actionError = (retry.error ?? cancel.error) as Error | null;
   const toCheck = b.items.filter((i) => outcomeOf(i) === "ready" && i.draftId);
   // Those still discarded: some may have been put back from their row.
   const ofTogether = (o: Outcome) => b.items.filter((i) => i.draftId && together?.ids.includes(i.draftId) && outcomeOf(i) === o);
@@ -256,7 +258,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
         <p className={f.hint}>Leggiamo le pagine con calma, poche al minuto, per non disturbare i siti. Puoi chiudere la pagina: l'importazione continua.</p>
       ) : null}
 
-      {retryable > 0 || c.pending > 0 || toCheck.length > 1 ? (
+      {retryable > 0 || c.pending > 0 ? (
         <div className={f.actions}>
           {retryable > 0 ? (
             <Button variant="secondary" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>
@@ -268,33 +270,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
               {cancel.isPending ? "Fermo…" : "Ferma quelle in coda"}
             </Button>
           ) : null}
-          {toCheck.length > 1 ? (
-            <Button
-              variant="secondary"
-              disabled={decideAll.isPending}
-              onClick={() => {
-                if (window.confirm(`Scartare tutte le ${toCheck.length} ricette ancora da controllare? Puoi rimetterle entro ${ImportLimits.discardedDraftDays} giorni.`)) decideAll.mutate({ action: "discard", items: toCheck });
-              }}
-            >
-              {decideAll.isPending ? "Un attimo…" : `Scarta le ${toCheck.length} da controllare`}
-            </Button>
-          ) : null}
         </div>
-      ) : null}
-      {together?.restored && ofTogether("ready").length >= together.restored ? (
-        <OutcomeNotice focusRef={outcomeRef}>{together.restored === 1 ? "Rimessa una ricetta" : `Rimesse ${together.restored} ricette`} tra quelle da controllare.</OutcomeNotice>
-      ) : together && undoable.length ? (
-        <OutcomeNotice
-          focusRef={outcomeRef}
-          action={
-            <Button variant="secondary" disabled={decideAll.isPending} onClick={() => decideAll.mutate({ action: "restore", items: undoable })} aria-label="Annulla: rimettile tra quelle da controllare">
-              {decideAll.isPending ? "Le rimetto…" : "Annulla"}
-            </Button>
-          }
-        >
-          {undoable.length === 1 ? "Scartata una ricetta." : `Scartate ${undoable.length} ricette.`}
-          {together.kept ? (together.kept === 1 ? " Una nel frattempo è cambiata ed è rimasta com'è." : ` ${together.kept} nel frattempo sono cambiate e sono rimaste come sono.`) : null}
-        </OutcomeNotice>
       ) : null}
       {actionError ? (
         <p className={f.error} role="alert">
@@ -313,6 +289,40 @@ function BatchProgress({ batchId }: { batchId: string }) {
           />
         ))}
       </ul>
+
+      {/* At the end, after every row's own answer: a way out, not the first thing to do. */}
+      {together?.restored && ofTogether("ready").length >= together.restored ? (
+        <OutcomeNotice focusRef={outcomeRef}>{together.restored === 1 ? "Rimessa una ricetta" : `Rimesse ${together.restored} ricette`} tra quelle da controllare.</OutcomeNotice>
+      ) : together && undoable.length ? (
+        <OutcomeNotice
+          focusRef={outcomeRef}
+          action={
+            <Button variant="secondary" disabled={decideAll.isPending} onClick={() => decideAll.mutate({ action: "restore", items: undoable })} aria-label="Annulla: rimettile tra quelle da controllare">
+              {decideAll.isPending ? "Le rimetto…" : "Annulla"}
+            </Button>
+          }
+        >
+          {undoable.length === 1 ? "Scartata una ricetta." : `Scartate ${undoable.length} ricette.`}
+          {together.kept ? (together.kept === 1 ? " Una nel frattempo è cambiata ed è rimasta com'è." : ` ${together.kept} nel frattempo sono cambiate e sono rimaste come sono.`) : null}
+        </OutcomeNotice>
+      ) : null}
+      {toCheck.length > 1 ? (
+        <Button
+          variant="quiet"
+          className={styles.discardAll}
+          disabled={decideAll.isPending}
+          onClick={() => {
+            if (window.confirm(`Scartare tutte le ${toCheck.length} ricette ancora da controllare? Per qualche giorno puoi rimetterle.`)) decideAll.mutate({ action: "discard", items: toCheck });
+          }}
+        >
+          {decideAll.isPending ? "Un attimo…" : `Scarta le ${toCheck.length} da controllare`}
+        </Button>
+      ) : null}
+      {decideAll.error ? (
+        <p className={f.error} role="alert">
+          {decideAll.error.message}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -614,6 +624,9 @@ function ImportPageContent() {
         lead="Incolla un link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi nel catalogo: la leggono tutti, con il link all'originale."
       />
 
+      {/* First on the page: on a phone «Annulla» must be there without scrolling. */}
+      {discarded ? <DiscardNotice discarded={discarded} batchId={validId} /> : null}
+
       <div className={styles.grid}>
         <div className={styles.main}>
           <div className={styles.forms}>
@@ -626,7 +639,6 @@ function ImportPageContent() {
             />
             <BatchForm open={batchOpen} onOpenChange={setBatchOpen} text={batchText} onText={setBatchText} onStarted={onStarted} />
           </div>
-          {discarded ? <DiscardNotice discarded={discarded} batchId={validId} /> : null}
           <div ref={progressRef} className={styles.progressAnchor}>
             {validId ? <BatchProgress key={validId} batchId={validId} /> : null}
           </div>

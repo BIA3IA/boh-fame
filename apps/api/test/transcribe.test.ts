@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ImportBatch, RecipeDetail, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createImportWorker } from "../src/import/runtime.ts";
 import type { Resolver, Transport } from "../src/import/safe-fetch.ts";
 import { HttpTranscriberClient } from "../src/import/transcriber-client.ts";
@@ -385,14 +385,15 @@ describe("a video added to a TikTok draft", () => {
   it("drops what is being heard while the draft is discarded", async () => {
     const c = await ctx.account();
     const d = await draftFrom(ctx, c, HASHTAGS_ONLY);
-    expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN, sleepMs: 800 }))).status).toBe(202);
+    expect((await c.upload(`/recipe-drafts/${d.id}/video`, syntheticVideo({ say: SPOKEN, sleepMs: 3000 }))).status).toBe(202);
     const run = transcribeWorker.drain();
-    await new Promise((r) => setTimeout(r, 300));
+    const state = async () => (await ctx.db.select({ t: s.recipeDrafts.transcription }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, d.id)))[0]!.t;
+    // Once it is being heard, not after a fixed time: on a busy machine it could be over, and words already heard stay.
+    await vi.waitFor(async () => expect(await state()).toMatchObject({ status: "running" }), { timeout: 5_000 });
     expect((await c.req("POST", `/recipe-drafts/${d.id}/discard`, { expectedVersion: d.version })).status).toBe(200);
     await run;
     expect(await workFiles()).toEqual([]);
-    const [row] = await ctx.db.select({ t: s.recipeDrafts.transcription }).from(s.recipeDrafts).where(eq(s.recipeDrafts.id, d.id));
-    expect(row!.t).toMatchObject({ status: "failed", audioId: null, text: null });
+    expect(await state()).toMatchObject({ status: "failed", audioId: null, text: null });
   });
 
   it("puts a transcription back in the queue when the app shuts down, keeping the audio", async () => {

@@ -686,15 +686,17 @@ export function RecipeForm({
             {saveSecondary.isPending ? secondary.pendingLabel : secondary.label}
           </Button>
         ) : null}
-        {tertiary ? (
-          <Button variant="secondary" disabled={busy} onClick={() => { save.reset(); saveSecondary.reset(); runTertiary.mutate(); }}>
-            {runTertiary.isPending ? tertiary.pendingLabel : tertiary.label}
-          </Button>
-        ) : null}
         {secondary && saveSecondary.isSuccess && !saveSecondary.isPending ? (
           <p className={f.hint} role="status">
             {secondary.doneLabel}
           </p>
+        ) : null}
+        {tertiary ? (
+          <div className={styles.apart}>
+            <Button variant="quiet" disabled={busy} onClick={() => { save.reset(); saveSecondary.reset(); runTertiary.mutate(); }}>
+              {runTertiary.isPending ? tertiary.pendingLabel : tertiary.label}
+            </Button>
+          </div>
         ) : null}
       </div>
       {notice ? <p className={f.notice}>{notice}</p> : null}

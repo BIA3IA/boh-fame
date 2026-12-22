@@ -30,7 +30,7 @@ import {
 import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import { closedDraft, committedAlready, discardDraft, restoreDraft } from "../import/discard.ts";
+import { assertSameDiscard, closedDraft, committedAlready, discardDraft, lockRecipesOf, restorableUntil, restoreDraft } from "../import/discard.ts";
 import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
 import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "../import/jsonld.ts";
 import { IMPORT_MESSAGES } from "../import/messages.ts";
@@ -114,6 +114,8 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
       sourceLimits: s.recipeSources.limits,
       draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
       draftVersion: s.recipeDrafts.version,
+      draftStatus: s.recipeDrafts.status,
+      draftUpdatedAt: s.recipeDrafts.updatedAt,
       updatesExisting: sql<boolean>`${s.recipeDrafts.existingRecipeId} is not null`,
       recipeTitle: s.recipeVersions.title,
       // Saved from this row, or the same link saved before (docs/algoritmi/import.md §3.3).
@@ -130,7 +132,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(eq(s.importItems.batchId, batchId))
     .orderBy(s.importItems.position);
-  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, draftVersion, updatesExisting, recipeTitle, bookmarkId, bookmarkTitle }) => ({
+  const items: ImportItem[] = rows.map(({ item, sourceName, sourceLimits, draftTitle, draftVersion, draftStatus, draftUpdatedAt, updatesExisting, recipeTitle, bookmarkId, bookmarkTitle }) => ({
     id: item.id,
     position: item.position,
     url: item.inputUrl,
@@ -143,6 +145,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     title: recipeTitle ?? draftTitle ?? null,
     draftId: item.draftId,
     draftVersion: draftVersion ?? null,
+    restorableUntil: draftStatus && draftUpdatedAt ? restorableUntil({ status: draftStatus, updatedAt: draftUpdatedAt }, batch.createdAt) : null,
     // Only a recipe the caller can open: a link to one gone private or deleted would 404.
     recipeId: recipeTitle !== null ? item.recipeId : null,
     updatesExisting: item.status === "ready" && !!updatesExisting,
@@ -197,6 +200,7 @@ export async function draftView(deps: Deps, row: DraftRow, principalId: string):
     committedRecipeId: d.committedRecipeId,
     importedAt: d.createdAt.toISOString(),
     batchId: row.batchId ?? null,
+    restorableUntil: restorableUntil(d, row.batchCreatedAt),
     video: (d.extracted as { video?: RecipeDraft["video"] }).video ?? null,
     ...video,
   };
@@ -254,8 +258,8 @@ async function lockDraft(tx: Tx, id: string, principalId: string) {
 
 /**
  * «Scarta quelle da controllare» and its «Annulla» (docs/algoritmi/import.md §4.3): only the drafts
- * the page showed, at the version it showed. The rest of them is left alone, never an error: what
- * happened is in the batch that comes back.
+ * the page showed, at the version it showed. The rest of them, one deleted included, is left alone,
+ * never an error: what happened is in the batch that comes back. 404 only when none is left.
  */
 async function decideBatchDrafts(c: Context<AppEnv>, action: "discard" | "restore") {
   const session = requireAccount(c);
@@ -266,6 +270,7 @@ async function decideBatchDrafts(c: Context<AppEnv>, action: "discard" | "restor
   const body = await jsonBody(c, BatchDraftsRequest);
   const seen = new Map(body.drafts.map((d) => [d.id, d.expectedVersion]));
   const audio = await db.transaction(async (tx) => {
+    if (action === "restore") await lockRecipesOf(tx, session.principalId);
     const rows = await tx
       .select({ draft: s.recipeDrafts })
       .from(s.recipeDrafts)
@@ -274,7 +279,7 @@ async function decideBatchDrafts(c: Context<AppEnv>, action: "discard" | "restor
       // Always in the same order: two tabs at once wait, they do not block each other.
       .orderBy(s.recipeDrafts.id)
       .for("update", { of: s.recipeDrafts });
-    if (rows.length !== seen.size) throw notFound();
+    if (!rows.length) throw notFound();
     const forget: (string | null)[] = [];
     for (const { draft } of rows) {
       if (draft.status !== (action === "discard" ? "ready" : "discarded") || draft.version !== seen.get(draft.id)) continue;
@@ -562,7 +567,8 @@ export const importRoutes = new Hono<AppEnv>()
     const audioId = await deps.db.transaction(async (tx) => {
       const draft = await lockDraft(tx, id, session.principalId);
       if (draft.status === "committed") throw committedAlready();
-      if (draft.status === "ready" && draft.version !== body.expectedVersion) throw versionConflict(draft.version);
+      if (draft.status === "discarded") assertSameDiscard(draft, body.expectedVersion, body.recipe);
+      else if (draft.version !== body.expectedVersion) throw versionConflict(draft.version);
       return discardDraft(tx, draft, body.recipe);
     });
     await forgetAudio(deps, [audioId]);
@@ -576,6 +582,7 @@ export const importRoutes = new Hono<AppEnv>()
     await requireDraft(deps.db, id, session.principalId);
     const body = await jsonBody(c, RestoreDraftRequest);
     await deps.db.transaction(async (tx) => {
+      await lockRecipesOf(tx, session.principalId);
       const draft = await lockDraft(tx, id, session.principalId);
       if (draft.status === "committed") throw committedAlready();
       if (draft.status === "ready") return;
@@ -603,7 +610,7 @@ export const importRoutes = new Hono<AppEnv>()
     try {
       response = await db.transaction(async (tx): Promise<CommitDraftResponse | { duplicateOf: DuplicateRecipeDetails }> => {
         // Same lock as manual creation: the private-recipe limit and URL dedupe hold under concurrency.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recipes:${session.principalId}`}))`);
+        await lockRecipesOf(tx, session.principalId);
         const draft = await lockDraft(tx, id, session.principalId);
         if (draft.status === "committed" && draft.committedRecipeId) {
           // A repeated commit (double click, retry after a lost answer) returns the same recipe.

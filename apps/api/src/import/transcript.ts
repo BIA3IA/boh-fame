@@ -80,10 +80,11 @@ export const TRANSCRIPT_MESSAGES = {
 /** The owner's draft with its source and batch; foreign or missing ids answer 404. */
 export async function requireDraft(db: Database, id: string, principalId: string) {
   const [row] = await db
-    .select({ draft: s.recipeDrafts, source: s.recipeSources, batchId: s.importItems.batchId })
+    .select({ draft: s.recipeDrafts, source: s.recipeSources, batchId: s.importItems.batchId, batchCreatedAt: s.importBatches.createdAt })
     .from(s.recipeDrafts)
     .innerJoin(s.recipeSources, eq(s.recipeSources.id, s.recipeDrafts.sourceId))
     .leftJoin(s.importItems, eq(s.importItems.id, s.recipeDrafts.importItemId))
+    .leftJoin(s.importBatches, eq(s.importBatches.id, s.importItems.batchId))
     .where(and(eq(s.recipeDrafts.id, id), eq(s.recipeDrafts.ownerPrincipalId, principalId)));
   if (!row) throw notFound();
   return row;

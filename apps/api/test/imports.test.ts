@@ -9,6 +9,7 @@ import { SourceRateLimiter } from "../src/import/rate-limit.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
 import { runRetention } from "../src/jobs/retention.ts";
+import { restorableUntil } from "../src/import/discard.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -878,6 +879,12 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     // Again (double tap, answer lost): the same answer, nothing written.
     const tag = await etag(c, b.id);
     expect((await discard(c, draft.id, 0)).json).toMatchObject({ status: "discarded", version: 1 });
+    expect((await discard(c, draft.id, 0, edited)).json).toMatchObject({ status: "discarded", version: 1 });
+    expect((await discard(c, draft.id, 1)).status).toBe(200);
+    // Other changes, or a version nobody has: refused, never a 200 that drops them.
+    for (const v of [0, 1]) expect((await discard(c, draft.id, v, { ...edited, title: "Altra correzione" })).status).toBe(409);
+    for (const v of [2, 7]) expect((await discard(c, draft.id, v)).json.error).toMatchObject({ code: "VERSION_CONFLICT", currentVersion: 1 });
+    expect((await readDraft(c, draft.id)).recipe).toMatchObject({ title: "Scarto uno, corretta" });
     expect(await etag(c, b.id)).toBe(tag);
 
     // Discarded means closed: no saving, no «Salva la bozza», with a reason that can be read.
@@ -969,6 +976,69 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     const both = await Promise.all([rest, [...rest].reverse()].map((d) => c.req("POST", `/recipe-imports/${b.id}/discard`, { drafts: d })));
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     expect((await batch(c, b.id)).counts).toMatchObject({ ready: 0, cancelled: 3 });
+  });
+
+  it("leaves out a draft deleted meanwhile, and answers 404 only when none is left", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Sparita uno", "Sparita due"]);
+    const drafts = b.items.map((i) => ({ id: i.draftId!, expectedVersion: 0 }));
+    await ctx.db.delete(s.recipeDrafts).where(eq(s.recipeDrafts.id, drafts[0]!.id));
+    const res = await c.req("POST", `/recipe-imports/${b.id}/discard`, { drafts });
+    expect(res.status).toBe(200);
+    expect((res.json as ImportBatch).items[1]).toMatchObject({ status: "cancelled", errorCode: "DISCARDED" });
+    expect((await c.req("POST", `/recipe-imports/${b.id}/discard`, { drafts: drafts.slice(0, 1) })).status).toBe(404);
+  });
+
+  it("put back after the same link was saved from another import, it says it updates that recipe", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Rimessa dopo", "Rimessa insieme"]);
+    for (const it of b.items) await discard(c, it.draftId!, 0);
+    const again = await startImport(c, b.items.map((i) => i.url));
+    await settle();
+    const saved: string[] = [];
+    for (const it of (await batch(c, again.id)).items) saved.push((await commitDraft(c, it.draftId!)).json.recipeId);
+    // From the draft, and from the list.
+    expect((await restore(c, b.items[0]!.draftId!, 1)).json).toMatchObject({ status: "ready", existingRecipeId: saved[0] });
+    await c.req("POST", `/recipe-imports/${b.id}/restore`, { drafts: [{ id: b.items[1]!.draftId!, expectedVersion: 1 }] });
+    const rows = (await batch(c, b.id)).items;
+    expect(rows).toMatchObject(saved.map((recipeId) => ({ status: "ready", updatesExisting: true, recipeId })));
+    // The recipe deleted, then put back once more: nothing to update.
+    await discard(c, rows[0]!.draftId!, 2);
+    await ctx.db.delete(s.recipes).where(eq(s.recipes.id, saved[0]!));
+    expect((await restore(c, rows[0]!.draftId!, 3)).json).toMatchObject({ existingRecipeId: null });
+    expect((await batch(c, b.id)).items[0]).toMatchObject({ status: "ready", updatesExisting: false, recipeId: null });
+  });
+
+  it("put back after someone else saved the same page, the row says it is in the catalog", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Rimessa di altri"]);
+    const id = b.items[0]!.draftId!;
+    await discard(c, id, 0);
+    const other = await newUser();
+    const theirs = await startImport(other, [b.items[0]!.url]);
+    await settle();
+    const { recipeId } = (await commitDraft(other, (await batch(other, theirs.id)).items[0]!.draftId!)).json;
+    expect((await restore(c, id, 1)).json).toMatchObject({ status: "ready", existingRecipeId: null });
+    expect((await batch(c, b.id)).items[0]).toMatchObject({ status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId, updatesExisting: false });
+  });
+
+  it("promises only days on which the draft is sure to be there", async () => {
+    const at = (iso: string) => new Date(iso);
+    const day = (updatedAt: string, batchAt: string | null = updatedAt) => restorableUntil({ status: "discarded", updatedAt: at(updatedAt) }, batchAt ? at(batchAt) : null);
+    // Discarded at 01:00 in Rome: it goes on the 29th, the 28th is the last whole day.
+    expect(day("2026-12-22T00:00:00Z")).toBe("2026-12-28");
+    expect(day("2026-12-22T14:00:00Z")).toBe("2026-12-28");
+    // The import goes 30 days after it began, and its rows with it.
+    expect(day("2026-12-22T14:00:00Z", "2026-11-25T14:00:00Z")).toBe("2026-12-24");
+    expect(day("2026-12-22T14:00:00Z", null)).toBe("2026-12-28");
+    expect(restorableUntil({ status: "ready", updatedAt: at("2026-12-22T14:00:00Z") }, null)).toBeNull();
+
+    const c = await newUser();
+    const b = await readyBatch(c, ["Data promessa"]);
+    expect(b.items[0]!.restorableUntil).toBeNull();
+    const gone = (await discard(c, b.items[0]!.draftId!, 0)).json as RecipeDraft;
+    expect(gone.restorableUntil).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect((await batch(c, b.id)).items[0]!.restorableUntil).toBe(gone.restorableUntil);
   });
 
   it("reads the same link again after discarding it, into a new draft", async () => {

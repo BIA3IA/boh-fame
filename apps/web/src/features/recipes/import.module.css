@@ -426,9 +426,16 @@
   min-width: 0;
 }
 
-/* On the review page it sits right above the page title. */
-.back + .outcome {
+/* Right above the title of the review page, or above the two columns of «Importa». */
+.back + .outcome,
+.outcome:has(+ .grid) {
   margin-bottom: var(--space-4);
+}
+
+/* «Scarta le N da controllare»: under the rows, its words in line with them. */
+.discardAll {
+  align-self: start;
+  margin-inline-start: calc(-1 * var(--space-4));
 }
 
 /* Imports with work left: rows with thin rules, each a link back to its batch. */

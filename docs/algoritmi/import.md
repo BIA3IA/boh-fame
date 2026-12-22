@@ -170,7 +170,7 @@ Ogni riga ha tre cose: cosa hai incollato (il link accorciato), cosa è successo
 | in coda | «In coda: GialloZafferano ne legge 6 al minuto» | aspettare o annullare |
 | in lettura | «Sto leggendo la pagina» | annullare |
 | pronta | «Pronta da controllare», più «3 righe da confermare» se ce ne sono | Controlla, Non la voglio |
-| scartata | «Scartata · puoi rimetterla fino al 29 dicembre» | Rimettila, finché la bozza c'è (4.3) |
+| scartata | «Scartata · puoi rimetterla fino al 28 dicembre» | Rimettila, finché la bozza c'è (4.3) |
 | salvata | «Salvata» | Apri |
 | già tua | «È già tra le tue ricette, uguale» | Apri |
 | già nel catalogo | «Qualcuno l'ha importata prima di te» | Apri |
@@ -198,26 +198,34 @@ di non inserirla, senza lasciarla in sospeso.
 
 - **Dove**: nella revisione, accanto a «Salva nel catalogo» e «Salva la bozza per dopo»; su ogni
   riga «Pronta da controllare» e «Solo titolo» del resoconto; e, con almeno due da controllare,
-  «Scarta le N da controllare» sopra l'elenco.
+  «Scarta le N da controllare» in fondo all'elenco. Pesa meno delle altre azioni: è una via d'uscita.
 - **Una alla volta non chiede conferma**, perché si annulla. Dalla revisione si passa alla prossima
   da controllare, o al resoconto se era l'ultima, con «Scartata: «Titolo».» e «Annulla». Dalla riga,
   la risposta è la riga stessa: «Scartata» con «Rimettila». Tutte insieme chiede conferma, e ha
   «Annulla» lo stesso.
 - **Le modifiche non salvate** entrano nella bozza nella stessa richiesta dello scarto: «Annulla» le
   ridà. Solo se la bozza non può tenerle (un campo troppo lungo) la pagina chiede.
+  Dopo «Salva la bozza per dopo» il modulo viaggia sempre.
 - **Gli stati** sono quelli che c'erano: bozza `discarded`, elemento `cancelled` con il codice
   `DISCARDED`, che lo distingue da uno fermato in coda e resta anche quando la bozza non c'è più.
   Una scartata non è tra le «pronte» in nessun conto. Rimessa, torna com'era (anche «Solo titolo»).
+- **Se intanto la stessa pagina è stata salvata** da un'altra importazione, «Rimettila» lo dice: se la
+  ricetta è tua la bozza la aggiorna («aggiorna una ricetta che hai già»), se è di altri la riga
+  diventa «Già nel catalogo» con «Apri la ricetta». Una «Solo titolo» diventa «già tua» o «già nel
+  catalogo».
 - **L'API**: `POST /recipe-drafts/:id/discard` (`expectedVersion`, `recipe` facoltativa) e
   `/restore`; `POST /recipe-imports/:batchId/discard` e `/restore` con l'elenco delle bozze viste e
-  la loro versione. Ripetere la richiesta dà la stessa risposta. Una bozza già salvata risponde 409.
-  Insieme, quelle salvate o cambiate nel frattempo restano come sono. «Salva» e «Non la voglio»
+  la loro versione. Ripetere la stessa richiesta dà la stessa risposta; con altre modifiche, o una
+  versione che non c'entra, 409. Una bozza già salvata risponde 409. Insieme, quelle salvate, cambiate
+  o cancellate nel frattempo restano fuori: 404 solo se non ne resta nessuna. «Salva» e «Non la voglio»
   bloccano la stessa riga della bozza: vince la prima, l'altra dice cosa è successo.
 - **L'audio di un video** che aspetta di essere ascoltato si cancella subito; se la bozza torna, lo
   dice e se ne può caricare un altro. Le parole già sentite restano con la bozza (7.5).
 - **La ricetta che la bozza aggiornava** non cambia.
 - **Dopo 7 giorni** la pulizia notturna cancella la bozza (`ImportLimits.discardedDraftDays`): la riga
-  resta «Scartata», senza «Rimettila». Lo stesso link si può reimportare subito: dà una bozza nuova.
+  resta «Scartata», senza «Rimettila». La data mostrata (`restorableUntil`, dall'API) è l'ultimo giorno
+  intero sicuro, quello prima della possibile cancellazione, e non supera i 30 giorni del lotto. Lo stesso
+  link si può reimportare subito: dà una bozza nuova.
 
 ## 5. Le righe degli ingredienti
 

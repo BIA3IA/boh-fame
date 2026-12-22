@@ -1,4 +1,4 @@
-import type { ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
+import type { ImportItem, ImportBatch, ImportedRecipeList, ImportSelectionList, Me, RecipeDraft, RecipeInput, RecipeSummary, SourceRegistry } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -81,6 +81,7 @@ const item = (over: Partial<ImportBatch["items"][number]>): ImportBatch["items"]
   title: null,
   draftId: null,
   draftVersion: over.draftId ? 0 : null,
+  restorableUntil: null,
   recipeId: null,
   updatesExisting: false,
   bookmarkId: null,
@@ -127,6 +128,7 @@ const draft: RecipeDraft = {
   committedRecipeId: null,
   importedAt: new Date().toISOString(),
   batchId: BATCH,
+  restorableUntil: null,
   video: null,
   transcript: null,
   videoUpload: null,
@@ -593,13 +595,16 @@ describe("/importazioni/:draftId", () => {
 describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
   const OTHER = "99999999-9999-4999-8999-999999999999";
   const THIRD = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const inDays = (n: number) => new Date(Date.now() + n * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const UNTIL = inDays(6);
+  const UNTIL_LABEL = new Date(`${UNTIL}T12:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" });
   /** A small server: three drafts to check, each discarded and put back with its version. */
   function server(ids = [DRAFT, OTHER, THIRD]) {
     const titles: Record<string, string> = { [DRAFT]: "Pasta di prova", [OTHER]: "Pasta dopo", [THIRD]: "Torta" };
-    const drafts = new Map(ids.map((id) => [id, { status: "ready" as RecipeDraft["status"], version: 0, title: titles[id]! }]));
+    const drafts = new Map(ids.map((id) => [id, { status: "ready" as RecipeDraft["status"], version: 0, title: titles[id]!, until: UNTIL, item: {} as Partial<ImportItem> }]));
     const view = (id: string): RecipeDraft => {
       const d = drafts.get(id)!;
-      return { ...draft, id, status: d.status, version: d.version, recipe: { ...(draft.recipe as RecipeInput), title: d.title } };
+      return { ...draft, id, status: d.status, version: d.version, restorableUntil: d.status === "discarded" ? d.until : null, recipe: { ...(draft.recipe as RecipeInput), title: d.title } };
     };
     const items = () =>
       ids.map((id, position) => {
@@ -610,8 +615,7 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
           title: d.title,
           draftId: id,
           draftVersion: d.version,
-          ...(d.status === "ready" ? { status: "ready" as const } : { status: "cancelled" as const, errorCode: "DISCARDED" as const }),
-          updatedAt: "2026-12-22T10:00:00.000Z",
+          ...(d.status === "ready" ? { status: "ready" as const, ...d.item } : { status: "cancelled" as const, errorCode: "DISCARDED" as const, restorableUntil: d.until }),
         });
       });
     const decide = (id: string, action: string) => {
@@ -669,7 +673,7 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     expect(await screen.findByText("Scartata: «Pasta di prova bis».")).toBeInTheDocument();
     expect(calls.find((c) => c.url.endsWith("/discard"))!.body).toMatchObject({ expectedVersion: 0, recipe: { title: "Pasta di prova bis" } });
     const row = within(screen.getByRole("region", { name: "La tua importazione" })).getByRole("listitem");
-    expect(row).toHaveTextContent("Scartata · puoi rimetterla fino al 29 dicembre");
+    expect(row).toHaveTextContent(`Scartata · puoi rimetterla fino al ${UNTIL_LABEL}`);
     // Put back from the row: «Scartata…» above has nothing more to say.
     await userEvent.click(within(row).getByRole("button", { name: /^Rimettila/ }));
     expect(await within(row).findByRole("link", { name: /^Controlla e salva/ })).toBeInTheDocument();
@@ -707,13 +711,59 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     const { drafts, handler } = server([DRAFT]);
     Object.assign(drafts.get(DRAFT)!, { status: "discarded", version: 1 });
     const calls = renderAt(`/importazioni/${DRAFT}`, handler);
-    expect(await screen.findByText(/Questa bozza l'hai scartata/)).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`Questa bozza l'hai scartata. La teniamo fino al ${UNTIL_LABEL}, poi si cancella`))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Rimettila" }));
     await titleField();
     await waitFor(() => expect(screen.getByText("Rimessa tra quelle da controllare.").parentElement).toHaveFocus());
     // The form works on the version the draft has now.
     await userEvent.click(screen.getByRole("button", { name: "Non la voglio" }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/discard"))?.body).toEqual({ expectedVersion: 2 }));
+  });
+
+  it("«Annulla» on a page saved meanwhile says it is in the catalog, not among those to check", async () => {
+    const { drafts, handler } = server();
+    drafts.get(DRAFT)!.item = { status: "duplicate", errorCode: "DUPLICATE_RECIPE", recipeId: OTHER };
+    renderAt(`/importazioni/${DRAFT}`, handler);
+    await titleField();
+    await userEvent.click(screen.getByRole("button", { name: "Non la voglio" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Annulla/ }));
+    const outcome = await screen.findByText("È già nel catalogo: «Pasta di prova».");
+    expect(outcome.parentElement).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Apri la ricetta: Pasta di prova" })).toHaveAttribute("href", `/ricette/${OTHER}`);
+    expect(screen.queryByText(/Rimessa tra quelle/)).toBeNull();
+  });
+
+  it("says the same from the discarded draft's own page, for a recipe of yours", async () => {
+    const { drafts, handler } = server([DRAFT]);
+    Object.assign(drafts.get(DRAFT)!, { status: "discarded", version: 1, item: { status: "duplicate", errorCode: "ALREADY_IMPORTED", recipeId: OTHER } });
+    renderAt(`/importazioni/${DRAFT}`, handler);
+    await userEvent.click(await screen.findByRole("button", { name: "Rimettila" }));
+    expect(await screen.findByText("È già tra le tue ricette: «Pasta di prova».")).toBeInTheDocument();
+    expect(screen.queryByText(/Rimessa tra quelle/)).toBeNull();
+  });
+
+  it("sends the form after «Salva la bozza per dopo», even when it is back as it was opened", async () => {
+    const { drafts, handler } = server([DRAFT]);
+    const calls = renderAt(`/importazioni/${DRAFT}`, (url, method) => {
+      if (method === "PATCH") drafts.get(DRAFT)!.version++;
+      return handler(url, method);
+    });
+    await userEvent.type(await titleField(), " bis");
+    await userEvent.click(screen.getByRole("button", { name: "Salva la bozza per dopo" }));
+    await screen.findByText(/^Bozza salvata/);
+    await userEvent.type(await titleField(), "{Backspace}{Backspace}{Backspace}{Backspace}");
+    expect(await titleField()).toHaveValue("Pasta di prova");
+    await userEvent.click(screen.getByRole("button", { name: "Non la voglio" }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/discard"))?.body).toMatchObject({ expectedVersion: 1, recipe: { title: "Pasta di prova" } }));
+  });
+
+  it("promises no day once the last sure one is past", async () => {
+    const { drafts, handler } = server([DRAFT]);
+    Object.assign(drafts.get(DRAFT)!, { status: "discarded", version: 1, until: inDays(-2) });
+    renderAt(`/importa?lotto=${BATCH}`, handler);
+    const row = within(await screen.findByRole("region", { name: "La tua importazione" })).getByRole("listitem");
+    expect(row).toHaveTextContent("Scartata · puoi ancora rimetterla");
+    expect(row).not.toHaveTextContent("fino al");
   });
 
   it("discards a row from the list, where it stays with «Rimettila» and the focus", async () => {

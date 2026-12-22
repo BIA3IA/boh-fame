@@ -2,7 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Link, type LinkProps } from "react-router";
 import styles from "./Button.module.css";
 
-type Variant = "primary" | "accent" | "secondary" | "danger";
+type Variant = "primary" | "accent" | "secondary" | "quiet" | "danger";
 type Size = "normal" | "large";
 
 const cls = (variant: Variant, size: Size, extra?: string) =>

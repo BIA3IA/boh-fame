@@ -23,7 +23,7 @@ export const IMPORT_JOB_TYPE = "recipe_import.item";
 export interface ImportPipelineDeps {
   db: Database;
   fetcher: SafeFetcher;
-  limiter: Pick<SourceRateLimiter, "take">;
+  limiter: SourceRateLimiter;
   now?: () => Date;
   /** Global cap from IMPORT_MAX_BYTES; a source may only be stricter. */
   maxBytes?: number;
