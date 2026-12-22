@@ -244,6 +244,8 @@ describe("the food that went was measured another way", () => {
     // One product for two foods: how much was for each is not known.
     const shared = bought("i", amountOf("s", 200, "ml", { key: "ing:s:volume|ing:x:volume", requirementIds: ["ing:s:volume", "ing:x:volume"], ingredientId: null }));
     expect(plan([shared], [of(["t"], 300, { key: "ing:t:mass|ing:x:volume", requirementIds: ["ing:t:mass", "ing:x:volume"], ingredientId: null })], {}, CONVERTED).ops).toMatchObject([{ op: "to_check", itemId: "i" }]);
+    // Each its own need now: both are asked again, and the row says it is not needed any more.
+    expect(plan([shared], [of(["t"], 300), amountOf("x", 100, "ml")], {}, CONVERTED).ops.map((o) => o.op)).toEqual(["add", "add", "not_needed"]);
   });
 
   it("the food that stayed got a conversion with the merge: its own rows are converted too; with none they are another need, as always", () => {
@@ -260,6 +262,24 @@ describe("the food that went was measured another way", () => {
   it("the rounding of a conversion is not something to buy", () => {
     const third: FoodsNow = { ...MERGED, conversions: [conversion("t", "ml", "3")] };
     expect(plan([bought("i", { ...amountOf("s", 1, "ml"), missing: { value: "33.333333", unit: "ml" } })], [of(["t"], 100)], {}, third).ops).toMatchObject([{ op: "keep_checked", topUp: null }]);
+  });
+
+  it.each([[3000, 1000], [6000, 2000]])("nor when a piece weighs %i g, which makes the rounding bigger; what is really missing is, however little", (weight, grams) => {
+    const foods: FoodsNow = { ...MERGED, conversions: [conversion("t", "piece", String(weight))] };
+    const third: Quantity = { value: "0.333333", unit: "piece" };
+    const content = { ...amountOf("s", 1, "piece"), required: third, missing: third };
+    const looked = { entered: [{ here: false, quantity: null }], checkedFor: { required: third, gaps: [], hasUnknownPart: false } };
+    const topUp = (row: ExistingItem, now: number) => plan([row], [of(["t"], now)], {}, foods).ops;
+    expect(topUp(bought("i", content), grams)).toMatchObject([{ op: "keep_checked", topUp: null }]);
+    expect(topUp(bought("i", content), grams + 0.5)).toMatchObject([{ op: "keep_checked", topUp: { unit: "g", value: expect.stringMatching(/^0\.50/) } }]);
+    // Said to be enough: not asked again for the rounding, asked again for half a gram.
+    expect(topUp(bought("i", content, looked), grams)).toMatchObject([{ op: "to_check", check: { open: false } }]);
+    expect(topUp(bought("i", content, looked), grams + 0.5)).toMatchObject([{ op: "to_check", check: { open: true } }]);
+  });
+
+  it("a small need is still to buy: half a gram of saffron, and what is missing of it", () => {
+    expect(plan([bought("i", of(["t"], 0.5))], [of(["t"], 0.6)]).ops).toMatchObject([{ op: "keep_checked", topUp: g(0.1) }]);
+    expect(plan([bought("i", of(["t"], 0.1))], [of(["t"], 0.102)]).ops).toMatchObject([{ op: "keep_checked", topUp: g(0.002) }]);
   });
 
   it("«Basta così» stays said, for the converted amount and no more", () => {
