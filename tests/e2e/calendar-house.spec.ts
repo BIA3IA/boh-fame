@@ -6,7 +6,7 @@ import { openRow } from "./meal.ts";
  * The house calendar, step 2 of docs/algoritmi/calendario.md §14. Anna and Bruno share a
  * house. Anna puts next Monday's dinner in the house's week; Bruno, who has the house calendar open,
  * sees it arrive by itself, with who put it, and changes the portions; Anna sees the change
- * arrive the same way. In «Mie» the house dinner is there for both, but read-only, with a
+ * arrive the same way. In «Il mio» the house dinner is there for both, but read-only, with a
  * link back to the house's week.
  */
 
@@ -57,7 +57,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   await bruno.goto("/calendario");
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
   await expect(bruno.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();
-  // Next week: its Monday is never before today, the day Bruno joined, so «Mie» will show it too.
+  // Next week: its Monday is never before today, the day Bruno joined, so «Il mio» will show it too.
   await bruno.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(bruno).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   await expect(bruno.getByText("Nessun pasto in questa settimana")).toBeVisible();
@@ -92,7 +92,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   // Anna sees the change arrive the same way.
   await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible(POLL);
 
-  // In «Mie» the house dinner is there, read-only, with the way back to the house's week.
+  // In «Il mio» the house dinner is there, read-only, with the way back to the house's week.
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Il mio" }).click();
   const mine = mondayCell(bruno, "Cena").getByRole("button", { name: `Spaghetti alla carbonara, pasto di ${house}, 3 porzioni` });
   await expect(mine).toBeVisible();

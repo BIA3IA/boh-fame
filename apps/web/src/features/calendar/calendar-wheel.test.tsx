@@ -264,6 +264,22 @@ describe("«Gira la ruota»", () => {
     expect(within(sheet).getByRole("button", { name: "Annulla" })).toHaveFocus();
   });
 
+  it("focuses «Annulla» without scrolling to it: the pointer and the slice stay where they are", async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    const { user } = open([undecided(three)], spinsTo(draw()));
+    const panel = await panelOf(user);
+    await askWheel(user, panel);
+    const sheet = await wheelSheet();
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    await waitFor(() => expect(announced(sheet)).toContain("La ruota gira…"));
+    await pass(TURN);
+    const annulla = within(sheet).getByRole("button", { name: "Annulla" });
+    expect(annulla).toHaveFocus();
+    const calls = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === annulla);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [options] of calls) expect(options).toEqual({ preventScroll: true });
+  });
+
   it("never turns again when the week is read again", async () => {
     const { user, week } = open([undecided(three)], spinsTo(draw()));
     await askWheel(user, await panelOf(user));
@@ -612,6 +628,27 @@ describe("a spin whose answer gets lost", () => {
     expect(second!.key).toBe(first!.key);
     expect(third!.key).not.toBe(first!.key);
     expect(third!.body).toEqual({ expectedRound: 1, expectedDraws: 1, scope: "tied" });
+  });
+
+  it("sent again by hand, taken back, and the meal decided otherwise since: says so instead of staying silent", async () => {
+    const undone = draw({ undone: true });
+    const { user, fetchMock } = open(
+      [undecided(three)],
+      losing(draw(), (week) => {
+        // Someone took the spin back and chose something else: the meal is no longer waiting.
+        week.meals = [decidedBy(undone, { title: "Carbonara", wheel: { draws: 1, last: undone }, decided: { round: 1, how: "chosen", at: NOW, by: { name: "Giulia", inHouse: true }, tally: null, undoUntil: NOW, decidedVersion: 2 } })];
+        return json({ draw: undone, meal: week.meals[0] }, 201);
+      }),
+    );
+    await askWheel(user, await panelOf(user));
+    const sheet = await wheelSheet();
+    slowWeek(fetchMock).hold(); // the page still has the options of before
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Non salvato");
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    expect(await screen.findByText(/già stata girata e annullata, e il pasto è stato deciso in un altro modo/)).toBeInTheDocument();
+    // The wheel has nothing left to say: its sheet is gone.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^La ruota per / })).not.toBeInTheDocument());
   });
 });
 

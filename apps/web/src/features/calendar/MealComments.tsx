@@ -116,27 +116,27 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
       {list.isPending ? (
         <p className={f.hint}>Carico i commenti…</p>
       ) : list.isError ? (
-        <p className={f.hint}>
-          Non riusciamo a leggere i commenti adesso.{" "}
-          <button type="button" className={styles.linkButton} onClick={() => void list.refetch()}>
+        <div className={styles.retry}>
+          <p className={f.hint}>Non riusciamo a leggere i commenti adesso.</p>
+          <Button variant="secondary" className={styles.rowButton} onClick={() => void list.refetch()}>
             Riprova
-          </button>
-        </p>
+          </Button>
+        </div>
       ) : shown.length === 0 ? (
         <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
       ) : (
         <>
           {from > 0 ? (
-            <button
-              type="button"
-              className={styles.linkButton}
+            <Button
+              variant="secondary"
+              className="fill-narrow"
               onClick={() => {
                 setAll(true);
                 listRef.current?.focus();
               }}
             >
               Mostra tutti i commenti ({shown.length})
-            </button>
+            </Button>
           ) : null}
           <ol ref={listRef} tabIndex={-1} className={styles.commentList} aria-label="Commenti">
             {shown.map(({ comment, deleted }, index) =>
@@ -272,7 +272,7 @@ function CommentRow({
                 <textarea id={fieldId} className={`${f.input} ${styles.textarea}`} value={draft} rows={3} maxLength={CALENDAR_LIMITS.commentLength} onChange={(e) => setDraft(e.target.value)} />
                 <Counter length={draft.length} />
               </div>
-              <div className={styles.commentActions}>
+              <div className={`${styles.commentActions} fill-rows`}>
                 <Button type="submit" variant="secondary" disabled={!normalized || save.isPending}>
                   {save.isPending ? "Salvo…" : "Salva"}
                 </Button>
@@ -287,7 +287,7 @@ function CommentRow({
           {confirmRemove ? (
             <div className={styles.commentConfirm} role="group" aria-label="Togliere il commento">
               <p className={styles.commentSystem}>Togliere il commento di {name}? Al suo posto resta «Commento tolto da te».</p>
-              <div className={styles.commentActions}>
+              <div className={`${styles.commentActions} fill-rows`}>
                 <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
                   Togli
                 </Button>
@@ -299,19 +299,19 @@ function CommentRow({
           ) : !editing && (c.canEdit || c.canDelete || c.canRemove) ? (
             <div className={styles.commentActions}>
               {c.canEdit ? (
-                <button type="button" className={styles.linkButton} onClick={() => setDraft(c.body ?? "")}>
+                <Button variant="secondary" className={styles.rowButton} onClick={() => setDraft(c.body ?? "")}>
                   Modifica
-                </button>
+                </Button>
               ) : null}
               {c.canDelete ? (
-                <button type="button" className={styles.linkButton} onClick={() => remove.mutate()} disabled={remove.isPending}>
+                <Button variant="secondary" className={styles.rowButton} onClick={() => remove.mutate()} disabled={remove.isPending}>
                   Elimina
-                </button>
+                </Button>
               ) : null}
               {c.canRemove ? (
-                <button type="button" className={styles.linkButton} onClick={() => setConfirmRemove(true)}>
+                <Button variant="secondary" className={styles.rowButton} onClick={() => setConfirmRemove(true)}>
                   Togli
-                </button>
+                </Button>
               ) : null}
             </div>
           ) : null}

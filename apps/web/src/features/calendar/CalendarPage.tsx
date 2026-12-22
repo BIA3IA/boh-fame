@@ -4,8 +4,8 @@ import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { useSearchParams } from "react-router";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
@@ -173,12 +173,7 @@ function CalendarContent() {
         title="Boh, calendario"
         lead={
           house ? (
-            <>
-              {wide ? `Il calendario di ${house.name}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."}{" "}
-              <Link to={`/casa/${house.id}`} className={styles.textLink}>
-                Gestisci la casa
-              </Link>
-            </>
+            wide ? `Il calendario di ${house.name}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."
           ) : wide ? (
             `Cosa mangi nei prossimi giorni: lo vedi solo tu${houses.length > 0 ? ", e i pasti di casa si cambiano nel calendario della casa" : ""}.`
           ) : (
@@ -186,7 +181,14 @@ function CalendarContent() {
             "I tuoi pasti: li vedi solo tu."
           )
         }
-      />
+      >
+        {house ? (
+          // A command on the house sits next to the words about the house, not at the end of the selectors.
+          <ButtonLink variant="secondary" to={`/casa/${house.id}`} className={`${styles.manageHouse} fill-narrow`}>
+            Gestisci la casa
+          </ButtonLink>
+        ) : null}
+      </PageHeader>
       {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" mine="Il mio" /> : null}
       {left ? (
         <p className={styles.notice} role="status">
@@ -498,9 +500,9 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </button>
           </div>
           {elsewhere ? (
-            <button
-              type="button"
-              className={styles.linkButton}
+            <Button
+              variant="quiet"
+              className={styles.today}
               onClick={() => {
                 if (daily) navigateView(today, true);
                 else goTo(thisWeek);
@@ -509,7 +511,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               }}
             >
               {daily || !wide ? "Oggi" : "Questa settimana"}
-            </button>
+            </Button>
           ) : null}
         </div>
         <div className={styles.tools}>
@@ -533,26 +535,26 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                   : "Hai letto tutte le novità."}
             </span>
             {hasNews ? (
-              <button type="button" className={styles.linkButton} onClick={(e) => seeNew(e.currentTarget)}>
+              <Button variant="secondary" className={styles.rowButton} onClick={(e) => seeNew(e.currentTarget)}>
                 Vedi
-              </button>
+              </Button>
             ) : null}
           </p>
         ) : null}
         {toDecide ? (
           <p className={styles.commentsNews}>
             <span>{toDecide.text}</span>
-            <button type="button" className={styles.linkButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
+            <Button variant="secondary" className={styles.rowButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
               Vedi
-            </button>
+            </Button>
           </p>
         ) : null}
         {leftOver[0] ? (
           <p className={styles.commentsNews}>
             <span>{leftUndecidedLine(leftOver[0], leftOver.length - 1)}</span>
-            <button type="button" className={styles.linkButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
+            <Button variant="secondary" className={styles.rowButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
               Decidi
-            </button>
+            </Button>
           </p>
         ) : null}
         {swapFrom ? (

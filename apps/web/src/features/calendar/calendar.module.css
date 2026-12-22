@@ -35,7 +35,8 @@
   margin-left: calc(-1 * var(--space-4));
 }
 
-.when > .linkButton {
+/* «Oggi»: a soft button after the arrows; the words, not the row. */
+.today {
   flex: none;
 }
 
@@ -86,24 +87,46 @@
   }
 }
 
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  text-underline-offset: 3px;
+/* A button that repeats (a comment's, a guest's, an option's) or sits in a sentence's row: smaller words,
+   the same height for the finger (docs/design.md, «Link e pulsanti»). */
+.rowButton {
+  padding-inline: var(--space-3);
+  font-size: var(--text-s);
 }
 
-.linkButton:hover {
-  text-decoration: underline;
+/* «Gestisci la casa», under the sentence about the house. */
+.manageHouse {
+  margin-top: var(--space-2);
+  font-size: var(--text-s);
+}
+
+.openHouse {
+  margin-top: var(--space-2);
+}
+
+.addGuest {
+  align-self: flex-start;
+  margin-top: var(--space-2);
+}
+
+/* A line that could not be read, and the button that tries again under it. */
+.retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.retry p {
+  margin: 0;
+}
+
+/* «Proposte per questo posto»: icon, words and chevron; the words wrap inside, to the left. */
+.suggestionsToggle > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
 }
 
 .textLink {
@@ -420,52 +443,39 @@ textarea.textarea {
   gap: var(--space-2);
 }
 
-/* What one can do to a meal: words in a grid, a hairline above each. */
+/* Short pairs («Salva», «Lascia stare»): side by side where they fit, stacked at the same width
+   on a phone (`fill-rows`, base.css). */
+.formActions,
+.actionRow,
+.commentActions {
+  --side-by-side: 20rem;
+}
+
+/* What one can do to a meal: soft buttons in a grid, the one that deletes outlined in red. */
 .actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0 var(--space-5);
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
 .action {
-  min-height: 48px;
-  padding: var(--space-1) 0;
-  border: 0;
-  border-top: 1px solid var(--border-soft);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
+  width: 100%;
 }
 
-.action:hover:not(:disabled, [aria-disabled="true"]),
+/* The one that is open shows it with a border, whatever its colour. */
 .action[aria-expanded="true"] {
-  color: var(--primary);
+  border-color: var(--primary);
 }
 
-.action:disabled,
-.action[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.actionDanger,
-.actionDanger:hover:not(:disabled, [aria-disabled="true"]),
 .actionDanger[aria-expanded="true"] {
-  color: var(--danger);
-}
-
-.actionDanger:hover:not(:disabled) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  border-color: var(--danger);
 }
 
 .order {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
 }
 
 .actionForm {

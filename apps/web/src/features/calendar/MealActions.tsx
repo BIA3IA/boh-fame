@@ -93,26 +93,26 @@ export function MealActions({
     },
   });
 
-  const opener = (a: EditAction, label: ReactNode, className = styles.action) => (
-    <button
-      type="button"
+  const opener = (a: EditAction, label: ReactNode, variant: "quiet" | "danger" = "quiet") => (
+    <Button
+      variant={variant}
       ref={(el) => {
         if (el) buttons.current.set(a, el);
         else buttons.current.delete(a);
       }}
-      className={className}
+      className={variant === "danger" ? `${styles.action} ${styles.actionDanger}` : styles.action}
       aria-expanded={action === a}
       aria-controls={action === a ? formId : undefined}
       onClick={() => onAction(action === a ? null : a)}
     >
       {label}
-    </button>
+    </Button>
   );
   // Off without `disabled`: at the end of the row the one just pressed would drop the focus.
   const step = (label: string, position: number, possible: boolean) => (
-    <button type="button" className={styles.action} aria-disabled={!possible || reorder.isPending || undefined} onClick={() => possible && !reorder.isPending && reorder.mutate(position)}>
+    <Button variant="quiet" className={styles.action} aria-disabled={!possible || reorder.isPending || undefined} onClick={() => possible && !reorder.isPending && reorder.mutate(position)}>
       {label}
-    </button>
+    </Button>
   );
 
   return (
@@ -121,9 +121,9 @@ export function MealActions({
         {meal.kind === "recipe" ? opener("recipe", "Cambia ricetta") : null}
         {alternative ? opener("alternative", alternative) : null}
         {opener("move", "Sposta")}
-        <button type="button" className={styles.action} onClick={() => onSwap(meal)}>
+        <Button variant="quiet" className={styles.action} onClick={() => onSwap(meal)}>
           Scambia con un altro pasto
-        </button>
+        </Button>
         {opener("copy", "Copia in un altro giorno")}
         {slotSize > 1 ? (
           <div className={styles.order} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
@@ -132,11 +132,11 @@ export function MealActions({
           </div>
         ) : null}
         {goesWithIt.length ? (
-          opener("delete", "Elimina", `${styles.action} ${styles.actionDanger}`)
+          opener("delete", "Elimina", "danger")
         ) : (
-          <button type="button" className={`${styles.action} ${styles.actionDanger}`} onClick={() => remove.mutate()} disabled={remove.isPending}>
+          <Button variant="danger" className={styles.action} onClick={() => remove.mutate()} disabled={remove.isPending}>
             Elimina
-          </button>
+          </Button>
         )}
       </div>
       {action ? (
@@ -168,7 +168,7 @@ export function MealActions({
           {action === "delete" && goesWithIt.length ? (
             <div className={styles.commentConfirm} role="group" aria-label="Eliminare il pasto">
               <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p>
-              <div className={styles.actionRow}>
+              <div className={`${styles.actionRow} fill-rows`}>
                 <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
                   Elimina comunque
                 </Button>
@@ -276,7 +276,7 @@ function MoveForm({
       <DateField label="Giorno" value={date} onChange={setDate} min={window.from} max={window.to} className={styles.dateField} />
       <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
       {asksOptions ? <CopyOptions meal={meal} chosen={optionIds} onChange={setTicked} /> : null}
-      <div className={styles.formActions}>
+      <div className={`${styles.formActions} fill-rows`}>
         <Button type="submit" variant="secondary" disabled={!valid || same || nothingToCopy || run.isPending}>
           {mode === "move" ? "Sposta qui" : "Copia qui"}
         </Button>

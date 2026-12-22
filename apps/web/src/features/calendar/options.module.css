@@ -314,6 +314,14 @@
   }
 }
 
+/* A lone «Chiudi» in the drawer of a wide screen is as wide as its words, not the whole column;
+   on a phone it fills it like any button left alone. */
+@media (min-width: 1024px) {
+  .wheelActions.wheelActions > :only-child {
+    --side-by-side: 0rem;
+  }
+}
+
 /* One per discarded option: smaller words, same height for the finger. */
 .repropose {
   padding-inline: var(--space-3);

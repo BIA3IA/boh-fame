@@ -129,9 +129,9 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}`));
-    // One sentence, and the house is managed from its end, not from the row of the choice.
-    const about = await screen.findByText(/Lo cambiate tutti\./);
-    expect(within(about).getByRole("link", { name: "Gestisci la casa" })).toHaveAttribute("href", `/casa/${HOUSE}`);
+    // One sentence, and the house is managed from a button under it, not from the row of the choice.
+    await screen.findByText(/Lo cambiate tutti\./);
+    expect(screen.getByRole("link", { name: "Gestisci la casa" })).toHaveAttribute("href", `/casa/${HOUSE}`);
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByText("Messo da Anna.")).toBeInTheDocument();
@@ -523,7 +523,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     expect(within(panel).queryByRole("button", { name: /^Modifica/ })).toBeNull();
     await user.click(within(content).getByRole("switch", { name: "Tu a tavola" }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(await screen.findByText(/Il pasto esce da «Mie»: se cambi idea, lo trovi nel calendario di casa/)).toBeInTheDocument();
+    expect(await screen.findByText(/Il pasto esce dal tuo calendario: se cambi idea, lo trovi nel calendario di casa/)).toBeInTheDocument();
   });
 
   it("after a move to another day, says everyone is back at the table and asks about the guests (§4.4)", async () => {

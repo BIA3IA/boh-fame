@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Plus, Sparkles } from "lucide-react";
 import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
@@ -325,13 +325,15 @@ export function MealPanel({
             </p>
           ) : null}
           {meal.readOnly && meal.houseId && meal.houseName ? (
-            <p className={styles.readOnlyLine}>
-              Pasto di {meal.houseName}: si cambia nel calendario della casa
-              {meal.comments?.count ? ` (${commentsLabel(meal.comments.count)}: si leggono lì)` : ""}.{" "}
-              <Link to={houseCalendarHref(meal.houseId, meal.date)} className={styles.textLink}>
+            <>
+              <p className={styles.readOnlyLine}>
+                Pasto di {meal.houseName}: si cambia nel calendario della casa
+                {meal.comments?.count ? ` (${commentsLabel(meal.comments.count)}: si leggono lì)` : ""}.
+              </p>
+              <ButtonLink variant="secondary" to={houseCalendarHref(meal.houseId, meal.date)} className={`${styles.openHouse} fill-narrow`}>
                 Apri in {meal.houseName}
-              </Link>
-            </p>
+              </ButtonLink>
+            </>
           ) : !writable ? (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
           ) : null}
@@ -439,10 +441,10 @@ export function MealPanel({
         ) : null}
       </div>
       {onAddAnother ? (
-        <button type="button" className={`${styles.linkButton} ${styles.addAnother}`} aria-label={`Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`} onClick={onAddAnother}>
+        <Button variant="secondary" className={`${styles.addAnother} fill-narrow`} aria-label={`Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`} onClick={onAddAnother}>
           <Icon as={Plus} size={18} />
           Aggiungi un altro pasto
-        </button>
+        </Button>
       ) : null}
     </>
   );
@@ -593,10 +595,10 @@ export function AddPanel({
       {places ? <Segmented wrap name={slotName} label="Pasto" options={places.map((value) => ({ value, label: SLOT_LABEL[value] }))} value={slot} onChange={setSlot} /> : null}
       <Notice notice={notice} />
       <section className={styles.addSection} aria-label="Proposte per questo posto">
-        <div className={styles.formActions}>
-          <Button variant="secondary" aria-expanded={showSuggestions} aria-controls={suggestionsId} onClick={() => setShowSuggestions((v) => !v)}>
+        <div className={`${styles.formActions} fill-rows`}>
+          <Button variant="secondary" className={`${styles.suggestionsToggle} fill-narrow`} aria-expanded={showSuggestions} aria-controls={suggestionsId} onClick={() => setShowSuggestions((v) => !v)}>
             <Icon as={Sparkles} size={18} />
-            Proposte per questo posto
+            <span>Proposte per questo posto</span>
             <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
           </Button>
         </div>
@@ -671,7 +673,7 @@ export function AddPanel({
                 condivisione si toglie dalla pagina della ricetta.
               </p>
             ) : null}
-            <div className={styles.formActions}>
+            <div className={`${styles.formActions} fill-rows`}>
               <Button type="submit" disabled={add.isPending}>
                 {add.isPending ? "Metto…" : picked.needsShare && house ? `Condividi con ${house.name} e metti in calendario` : "Metti in calendario"}
               </Button>
@@ -698,7 +700,7 @@ export function AddPanel({
             <input id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} placeholder="Es. pizza fuori, da mamma" autoComplete="off" />
             <p className={f.hint}>Non è una ricetta: non entra nella spesa.</p>
           </div>
-          <div className={styles.formActions}>
+          <div className={`${styles.formActions} fill-rows`}>
             <Button type="submit" variant="secondary" disabled={!text.trim() || add.isPending}>
               Aggiungi
             </Button>
@@ -709,7 +711,7 @@ export function AddPanel({
       {canDecideLater ? (
         <section className={styles.addSection} aria-label="Pasto da decidere">
           <p className={f.hint}>{house ? "Non sapete ancora? Metti il pasto e proponete le opzioni." : "Non hai ancora deciso? Metti il pasto e scegli dopo tra più opzioni."}</p>
-          <div className={styles.formActions}>
+          <div className={`${styles.formActions} fill-rows`}>
             <Button variant="secondary" disabled={add.isPending} onClick={() => add.mutate({ body: { kind: "undecided", servings: house ? null : context.people } })}>
               Metti un pasto da decidere
             </Button>

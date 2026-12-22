@@ -178,7 +178,7 @@ export function OptionPicker({
       ) : results.isError ? (
         <p className={f.hint}>Non riusciamo a cercare adesso. Riprova tra poco.</p>
       ) : null}
-      <div className={styles.formActions}>
+      <div className={`${styles.formActions} fill-rows`}>
         <Button variant="secondary" onClick={onClose}>
           {mode === "option" ? "Fatto" : "Lascia stare"}
         </Button>

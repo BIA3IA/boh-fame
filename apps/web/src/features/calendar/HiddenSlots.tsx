@@ -1,6 +1,7 @@
 import type { MealSlot } from "@boh/contracts";
 import { MEAL_SLOTS } from "@boh/contracts";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { SLOT_LABEL } from "./data.ts";
 import styles from "./calendar.module.css";
@@ -14,9 +15,9 @@ export function HiddenSlotsToggle({ slots, open, onToggle }: { slots: readonly M
   const hidden = MEAL_SLOTS.filter((s) => !slots.includes(s)).map((s) => SLOT_LABEL[s].toLowerCase());
   if (hidden.length === 0) return null;
   return (
-    <button type="button" className={`${styles.linkButton} ${styles.hiddenSlots}`} onClick={() => onToggle(!open)}>
+    <Button variant="quiet" className={`${styles.hiddenSlots} fill-narrow`} onClick={() => onToggle(!open)}>
       {open ? "Nascondi" : "Mostra"} {new Intl.ListFormat("it").format(hidden)}
       <Icon as={open ? ChevronUp : ChevronDown} size={18} />
-    </button>
+    </Button>
   );
 }
