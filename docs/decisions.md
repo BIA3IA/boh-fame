@@ -4741,7 +4741,7 @@ Dopo la seconda review, sempre **deciso su delega della proprietaria, 22/12/2026
   necessario». Una differenza sotto 0,001 è arrotondamento, non roba da comprare.
 - **L'alimento privato di un altro**, in una ricetta condivisa con la casa, per chi non lo vede è solo una riga
   di ricetta (`line:<id>`). Se viene unito a un alimento pubblico, quella riga si legge come l'alimento pubblico.
-  Se resta privato, resta una riga: il suo nome non compare in nessuna risposta, e nemmeno che esiste.
+  Se resta privato, resta una riga, e il suo nome non compare in nessuna risposta.
 - **L'account di chi l'aveva proposto non c'è più**: l'alimento e il rimando se ne sono andati con lui, e la
   riga si ritrova dal registro dell'operatrice (`catalog.ingredient.merge`), che ha già i due id. Non si
   conserva nessun dato personale in più. Quello che era stato comprato conta come per ogni altro alimento.
