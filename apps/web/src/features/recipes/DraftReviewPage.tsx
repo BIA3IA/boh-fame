@@ -188,7 +188,7 @@ export function tagHintsOf(d: Pick<RecipeDraft, "resolutions" | "recipe">): TagH
     hints.categories = {
       ...categories,
       text:
-        cat.method === "category-from-title"
+        cat.method === "category-from-title" || cat.method === "ai-page"
           ? "Dedotta dal titolo: la fonte non la dice. Controlla."
           : cat.method === "category-map:keywords"
             ? "Dedotta dalle parole chiave della fonte. Controlla."
@@ -360,7 +360,7 @@ const NOTE_PLACES = [
  * What to check, right under the title: each field to go to, and why. The reason is said only
  * here, once even when it is about more fields; next to the field there are a few words.
  */
-function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readonly ReviewNote["field"][] }) {
+function ToCheck({ notes, dealt, readByAI }: { notes: readonly ReviewNote[]; dealt: readonly ReviewNote["field"][]; readByAI: boolean }) {
   const warnings = notes.filter((n) => n.level === "warning" && !dealt.includes(n.field));
   const read = notes.filter((n) => n.level === "info");
   const said = new Set<string>();
@@ -378,9 +378,11 @@ function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readon
   const loose = once(warnings.filter((n) => !NOTE_PLACES.some(([p]) => p === n.field)));
   const count = places.length + loose.length;
   if (!notes.length) return null;
+  // Right above, the AI's reading asks to check amounts and times: «niente di urgente» would deny it.
+  const none = readByAI ? "Nessun altro dubbio" : "Niente di urgente da controllare";
   return (
     <section className={styles.toCheck} data-pending={count > 0 || undefined} aria-labelledby="notes-title">
-      <h2 id="notes-title">{count ? `Da controllare (${count})` : "Niente di urgente da controllare"}</h2>
+      <h2 id="notes-title">{count ? `Da controllare (${count})` : none}</h2>
       {places.length ? (
         <ul className={styles.places}>
           {places.map(({ field, name, messages }) => (
@@ -544,7 +546,15 @@ function DraftReviewPageContent() {
                 </ButtonLink>
               </div>
             ) : null}
-            <ToCheck notes={d.notes} dealt={dealt} />
+            {d.readByAI ? (
+              <div className={styles.outcome} role="note">
+                <p>Letta dall'AI: controlla dosi e tempi con la pagina originale.</p>
+                <ButtonAnchor variant="secondary" href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
+                  Apri la ricetta originale
+                </ButtonAnchor>
+              </div>
+            ) : null}
+            <ToCheck notes={d.notes} dealt={dealt} readByAI={d.readByAI} />
             <SourceRow d={d} control={control} open={sourceOpen ?? WAITING.has(d.transcript?.status ?? "")} onToggle={setSourceOpen}>
               <VideoVoice
                 d={d}

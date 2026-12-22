@@ -137,7 +137,7 @@ export const GATES = {
   },
   aiKey: {
     title: "La chiave AI è per chi ha un account",
-    text: "Serve per importare le ricette dai video TikTok. Per salvarla qui serve prima un account.",
+    text: "Serve per importare le ricette dai video TikTok e per leggere le pagine dove da soli troviamo solo titolo e foto. Per salvarla qui serve prima un account.",
     art: null,
   },
   calendar: {

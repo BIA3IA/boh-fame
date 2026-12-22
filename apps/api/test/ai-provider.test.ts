@@ -120,6 +120,19 @@ describe("reading a caption", () => {
     expect(seen).toHaveLength(1); // never tried twice: it would be paid twice
   });
 
+  it("reads a page in the same way, with its own instructions", async () => {
+    reply = message(JSON.stringify(RECIPE));
+    expect(await provider.extractPage(KEY, CAPTION, "it")).toEqual({ ok: true, extraction: RECIPE });
+    const body = JSON.parse(seen[0]!.body);
+    expect(body.model).toBe(CAPTION_AI_MODEL);
+    expect(body.system).toContain("<page>");
+    expect(body.system).not.toContain("900 g di sale");
+    expect(body.messages[0].content).toMatch(/<page>\n.*900 g di sale.*\n<\/page>$/);
+    reply = failed(429, "rate_limit_error");
+    expect(await provider.extractPage(KEY, CAPTION, "it")).toEqual({ ok: false, reason: "rate_limited" });
+    expect(seen).toHaveLength(2);
+  });
+
   it("gives up on a provider that does not answer", async () => {
     const timeout = AbortSignal.timeout.bind(AbortSignal);
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(80));

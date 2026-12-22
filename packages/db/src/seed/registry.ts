@@ -85,7 +85,7 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     // Owner's request (16/12/2026, docs/sources.md#tiktok): public oEmbed only (caption, author,
     // thumbnail link). Since 18/12/2026 (owner's decision) a saved import is public, with author
     // and link to the video. Video, audio and thumbnail are never downloaded or rehosted.
-    // sendToAIAllowed: the owner's decision of 22/12/2026, for TikTok only. The caption goes to the
+    // sendToAIAllowed: the owner's decision of 22/12/2026. The caption goes to the
     // AI provider with the key of who is importing (docs/algoritmi/chiavi-ai.md), never ours.
     status: "enabled",
     permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, sendToAIAllowed: true, ...PUBLISH_AS_LINKED },
@@ -101,9 +101,11 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     allowedHosts: [],
     // Owner's decision (22/12/2026, docs/sources.md#web): a recipe imported from any site is public
     // at once, with source and link, without approving the site first. robots.txt is read before
-    // each page; the limits below are per site. Nothing is sent to AI models.
+    // each page; the limits below are per site.
+    // sendToAIAllowed (22/12/2026, docs/decisions.md): only the visible text of a page without a structured
+    // recipe, with the key of who is importing, and never where the site's robots.txt turns AI systems away.
     status: "enabled",
-    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, ...PUBLISH_AS_LINKED },
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, sendToAIAllowed: true, ...PUBLISH_AS_LINKED },
     limits: DEFAULT_LIMITS,
     rightsReference: "docs/sources.md#web",
     reviewedAt: new Date("2026-12-22T00:00:00Z"),

@@ -1,17 +1,18 @@
 import { ANY_SITE_SOURCE_KEY, Limits, type SourceLimits, type SourcePermissions } from "@boh/contracts";
 import { schema as s, type Database } from "@boh/db";
-import type { CaptionLanguage } from "@boh/domain";
+import { detectLanguage } from "@boh/domain";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { keyFailure, lookupKey, markRefused } from "../ai/keys.ts";
-import type { AiProvider, CaptionAnswer } from "../ai/provider.ts";
+import type { AiFailure, AiProvider, CaptionAnswer } from "../ai/provider.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import { errorFields, type Logger } from "../log.ts";
 import { inTransaction } from "../transaction.ts";
 import { type DraftContent, titleOnlyDraft } from "./draft.ts";
 import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
 import { MICRODATA_ADAPTER_VERSION } from "./microdata.ts";
+import { AI_PAGE_ADAPTER_VERSION, AI_PAGE_FAILURES, buildPageAIDraft } from "./page-ai.ts";
 import { readPageApart } from "./page-apart.ts";
-import { PAGE_META_ADAPTER_VERSION } from "./page-meta.ts";
+import { PAGE_META_ADAPTER_VERSION, type PageMeta } from "./page-meta.ts";
 import { readPage } from "./page-read.ts";
 import { IMPORT_MESSAGES, type ItemFailure } from "./messages.ts";
 import type { SourceRateLimiter } from "./rate-limit.ts";
@@ -19,7 +20,7 @@ import type { RobotsCache } from "./robots.ts";
 import { type AllowedHosts, normalizeHost, type SafeFetcher, SafeFetchError, type SafeFetchResult } from "./safe-fetch.ts";
 import { storable } from "./text.ts";
 import { buildTikTokDraft, fetchTikTokOEmbed, resolveTikTokVideo, TIKTOK_ADAPTER_VERSION, TIKTOK_SOURCE_KEY, TikTokError, withDeadline } from "./tiktok.ts";
-import { isOwnCanonical, isWebHost, paceKey, sourceLabel } from "./web-source.ts";
+import { isOwnCanonical, isWebHost, mayGoToAI, paceKey, sourceLabel } from "./web-source.ts";
 
 /**
  * Import pipeline for one item (spec §8.4): provider check → fetch → extraction →
@@ -42,7 +43,7 @@ export interface ImportPipelineDeps {
   maxBytes?: number;
   /** Opens the personal AI keys (docs/algoritmi/chiavi-ai.md). Unset: no TikTok imports. */
   aiKeysSecret?: string;
-  /** Reads video captions, only where the source allows sendToAIAllowed and only with the owner's key. */
+  /** Reads video captions and pages without a structured recipe, only where the source allows sendToAIAllowed and only with the owner's key. */
   aiProvider: AiProvider;
   log?: Logger;
 }
@@ -62,6 +63,8 @@ interface PreparedDraft {
    * and image for «Salva il link», and the item ends TITLE_ONLY instead of ready.
    */
   titleOnly?: boolean;
+  /** With `titleOnly`: why the person's AI could not read the page. */
+  aiFailure?: AiFailure;
   /** The person's AI was asked: from here on nothing may start the import over (chiavi-ai.md §5). */
   aiAsked?: boolean;
 }
@@ -96,6 +99,45 @@ async function markAIAsked(db: Database, jobId: string | null, attempt: number, 
 
 /** The AI was not asked, so nothing was paid: `cause` is the database error, or nothing when the job is no longer ours. */
 class NotAsked extends Error {}
+
+type UsableKey = { key: string; rowId: string; iv: string };
+
+/**
+ * The one question an attempt may ask with the person's key, marked as asked right before (chiavi-ai.md
+ * §5): for a caption and for a page alike. `asked` tells whether it was sent.
+ */
+function askingOnce(deps: ImportPipelineDeps, jobId: string | null, attempt: number, aiKey: UsableKey) {
+  const once = {
+    asked: false,
+    async ask(question: (provider: AiProvider, key: string) => Promise<CaptionAnswer>): Promise<CaptionAnswer> {
+      once.asked = await markAIAsked(deps.db, jobId, attempt, deps.now?.() ?? new Date()).catch((cause: unknown) => {
+        throw new NotAsked("mark_failed", { cause });
+      });
+      if (!once.asked) throw new NotAsked("job_lost");
+      try {
+        return await question(deps.aiProvider, aiKey.key);
+      } catch {
+        // A provider must not throw: if one does, what we read by ourselves stays. Its error is not logged, it could quote the key.
+        return { ok: false, reason: "unreachable" };
+      }
+    },
+  };
+  return once;
+}
+
+/** The outcome of an attempt that could not ask. */
+function notAsked(err: NotAsked): JobOutcome {
+  if (err.cause) throw err.cause;
+  // The attempt that took the job over writes the outcome.
+  return { kind: "done" };
+}
+
+async function noteAIFailure(deps: ImportPipelineDeps, event: "caption_ai_failed" | "page_ai_failed", reason: AiFailure, aiKey: UsableKey) {
+  // The reason only: what the provider answered never reaches a log.
+  deps.log?.warn(event, { provider: deps.aiProvider.name, reason });
+  // Not worth losing the draft: the next import finds out again.
+  if (reason === "key_refused") await markRefused(deps.db, aiKey).catch((err: unknown) => deps.log?.error("ai_key_mark_failed", errorFields(err)));
+}
 
 type SourceRow = typeof s.recipeSources.$inferSelect;
 
@@ -148,7 +190,7 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     return { kind: "fail", error: "SOURCE_DISABLED" };
   }
   // An attempt before this one asked the AI and ended without a draft (a crash, the database away).
-  if (source.key === TIKTOK_SOURCE_KEY && (await aiAlreadyAsked(db, item.jobId))) {
+  if (await aiAlreadyAsked(db, item.jobId)) {
     await failItem(db, itemId, AI_ASKED_FAILURE);
     return { kind: "fail", error: AI_ASKED_FAILURE.code };
   }
@@ -194,7 +236,7 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   const read =
     aiKey
       ? await prepareTikTok(deps, source, item, aiKey, attempt, settings, now, temporary, permanent)
-      : await prepareJsonLd(deps, source, item.inputUrl, settings, now, temporary, permanent);
+      : await prepareJsonLd(deps, source, item, attempt, settings, now, temporary, permanent);
   if ("kind" in read) return read;
   // Again here: our own cuts can split an emoji, and pages and the AI's answer are text from outside too.
   const prepared = storable(read);
@@ -353,7 +395,7 @@ async function finishTitleOnly(tx: Tx, itemId: string, owner: string, sourceId: 
     .set({
       status: "failed",
       errorCode: "TITLE_ONLY",
-      errorMessage: prepared.imageUrl ? IMPORT_MESSAGES.titleAndImage : IMPORT_MESSAGES.titleOnly,
+      errorMessage: `${prepared.aiFailure ? `${AI_PAGE_FAILURES[prepared.aiFailure]} ` : ""}${prepared.imageUrl ? IMPORT_MESSAGES.titleAndImage : IMPORT_MESSAGES.titleOnly}`,
       retryable: false,
       draftId: draftId ?? null,
       updatedAt: sql`now()`,
@@ -394,6 +436,7 @@ const externalIdOf = (source: SourceRow, canonicalUrl: string) => {
   return `${canonical.pathname}${canonical.search}`.slice(0, 500);
 };
 
+type ImportedItem = Pick<typeof s.importItems.$inferSelect, "inputUrl" | "ownerPrincipalId" | "jobId">;
 type Finish = (f: ItemFailure, delayMs?: number) => Promise<JobOutcome>;
 type FetchSettings = { allowedHosts: AllowedHosts; maxBytes: number; timeoutMs: number };
 
@@ -403,15 +446,18 @@ const WEB_DEADLINE_MS = 15_000;
 /**
  * The page of a site nobody checked (docs/algoritmi/import.md §3.4). Redirects are followed here, one
  * at a time: every address is opened only after its own site's robots.txt, and within that site's pace.
+ * `mayGoToAI`: no address on the way belongs to a site that keeps its pages from AI systems.
  */
-async function openWebPage(deps: ImportPipelineDeps, source: SourceRow, inputUrl: string, settings: FetchSettings, now: Date): Promise<SafeFetchResult | "forbidden" | { retryAt: number }> {
+async function openWebPage(deps: ImportPipelineDeps, source: SourceRow, inputUrl: string, settings: FetchSettings, now: Date): Promise<(SafeFetchResult & { mayGoToAI: boolean }) | "forbidden" | { retryAt: number }> {
   const { allowedHosts } = settings;
   if (typeof allowedHosts !== "function" || !deps.robots) return "forbidden";
   let url = new URL(inputUrl);
+  let toAI = true;
   for (let hop = 0; ; hop++) {
     if (!(await deps.robots.allows(deps.fetcher, url, allowedHosts, now.getTime(), settings.timeoutMs))) return "forbidden";
     const res = await deps.fetcher.fetch(url, { ...settings, followRedirects: false });
-    if (!res.location) return res;
+    toAI &&= mayGoToAI(url) && deps.robots.allowsAI(url);
+    if (!res.location) return { ...res, mayGoToAI: toAI };
     if (hop === 3) throw new SafeFetchError("redirect_limit");
     const next = new URL(res.location);
     // As for the links people paste: https is the only way we open them.
@@ -426,18 +472,21 @@ async function openWebPage(deps: ImportPipelineDeps, source: SourceRow, inputUrl
 
 /**
  * schema.org Recipe pages (spec §8.4, import.md §3.1): one fetch, then JSON-LD, then microdata,
- * then only title and image from the page's metadata. The first that finds something wins.
+ * then, for «Altri siti», the AI of the person importing (./page-ai.ts), then only title and image from
+ * the page's metadata. The first that finds something wins.
  */
 async function prepareJsonLd(
   deps: ImportPipelineDeps,
   source: SourceRow,
-  inputUrl: string,
+  item: ImportedItem,
+  attempt: number,
   settings: FetchSettings,
   now: Date,
   temporary: Finish,
   permanent: Finish,
 ): Promise<PreparedDraft | JobOutcome> {
   const anySite = source.key === ANY_SITE_SOURCE_KEY;
+  const { inputUrl } = item;
   // 1. Fetch through the shared safe client.
   let page;
   try {
@@ -470,10 +519,31 @@ async function prepareJsonLd(
     : readPage(page.body, page.contentType, page.url);
   if (read.kind === "none") return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notRecipe, retryable: false });
   if (read.kind === "title") {
-    // 5. Only title and image: a bookmark to propose. No AI and no site selectors yet (§3.1, 3–4).
     const { meta } = read;
     const canonicalUrl = canonicalOnSource(source, meta.canonicalCandidates, page.url);
+    const from = { parserVersion: source.parserVersion, sourceKey: source.key, fetchedUrl: page.url.href, fetchedAt: now.toISOString() };
+    // 4. The text of the page, read by the AI of who is importing. No site selectors yet (§3.1, 3).
+    const canonical = new URL(canonicalUrl);
+    const mayAsk =
+      "mayGoToAI" in page && page.mayGoToAI && mayGoToAI(canonical) && !!deps.robots?.allowsAI(new URL(`${canonical.pathname}${canonical.search}`, page.url));
+    const byAI = mayAsk && read.text ? await readWithAI(deps, source, item, attempt, canonicalUrl, meta, read.text) : null;
+    if (byAI && "kind" in byAI) return byAI;
+    if (byAI && "draft" in byAI) {
+      return {
+        aiAsked: true,
+        canonicalUrl,
+        externalId: externalIdOf(source, canonicalUrl),
+        draft: byAI.draft,
+        author: null,
+        imageUrl: meta.imageUrl,
+        // The text sent is not kept, nor the answer as it came: only the draft.
+        extracted: { title: meta.title, imageUrl: meta.imageUrl, provenance: { adapter: "ai-page", adapterVersion: AI_PAGE_ADAPTER_VERSION, extraction: "ai", ...from } },
+      };
+    }
+    // 5. Only title and image: a bookmark to propose.
     return {
+      aiAsked: !!byAI,
+      aiFailure: byAI?.failure ?? undefined,
       canonicalUrl,
       externalId: externalIdOf(source, canonicalUrl),
       draft: titleOnlyDraft(meta.title, meta.imageUrl),
@@ -487,10 +557,7 @@ async function prepareJsonLd(
         provenance: {
           adapter: "page-meta",
           adapterVersion: PAGE_META_ADAPTER_VERSION,
-          parserVersion: source.parserVersion,
-          sourceKey: source.key,
-          fetchedUrl: page.url.href,
-          fetchedAt: now.toISOString(),
+          ...from,
         },
       },
     };
@@ -533,6 +600,45 @@ async function publicByOthers(db: Database, canonicalUrl: string, owner: string)
   return rows.length > 0 && !rows.some((r) => r.owner === owner);
 }
 
+/**
+ * A page of «Altri siti» without a structured recipe, read by the AI of who is importing
+ * (docs/algoritmi/import.md §3.2). null: not asked, for want of a key that works or because someone
+ * already published this page. `failure` null: asked, and there is no recipe.
+ */
+async function readWithAI(
+  deps: ImportPipelineDeps,
+  source: SourceRow,
+  item: ImportedItem,
+  attempt: number,
+  canonicalUrl: string,
+  meta: PageMeta,
+  text: string,
+): Promise<{ draft: DraftContent } | { failure: AiFailure | null } | JobOutcome | null> {
+  if (!(source.permissions as SourcePermissions).sendToAIAllowed || (await publicByOthers(deps.db, canonicalUrl, item.ownerPrincipalId))) return null;
+  const aiKey = await lookupKey(deps.db, deps.aiKeysSecret, item.ownerPrincipalId);
+  if (aiKey.state !== "ok") return null;
+  const language = detectLanguage(text);
+  const once = askingOnce(deps, item.jobId, attempt, aiKey);
+  let answer;
+  try {
+    answer = await once.ask((provider, key) => provider.extractPage(key, text, language));
+  } catch (err) {
+    if (err instanceof NotAsked) return notAsked(err);
+    throw err;
+  }
+  if (!answer.ok) {
+    await noteAIFailure(deps, "page_ai_failed", answer.reason, aiKey);
+    return { failure: answer.reason };
+  }
+  try {
+    const draft = buildPageAIDraft(answer.extraction, text, language, meta.title);
+    return draft ? { draft } : { failure: null };
+  } catch {
+    // Paid already: nothing may start the import over.
+    return { failure: "invalid" };
+  }
+}
+
 /** All the requests to TikTok for one video: with the AI's 30 seconds they end before the job's 60-second lease. */
 const TIKTOK_DEADLINE_MS = 25_000;
 
@@ -540,8 +646,8 @@ const TIKTOK_DEADLINE_MS = 25_000;
 async function prepareTikTok(
   deps: ImportPipelineDeps,
   source: SourceRow,
-  item: { inputUrl: string; ownerPrincipalId: string; jobId: string | null },
-  aiKey: { key: string; rowId: string; iv: string },
+  item: ImportedItem,
+  aiKey: UsableKey,
   attempt: number,
   settings: FetchSettings,
   now: Date,
@@ -586,38 +692,17 @@ async function prepareTikTok(
     if (current.state !== "ok") return permanent(keyFailure(current.state));
     aiKey = current;
   }
-  let aiAsked = false;
-  const extract = async (caption: string, language: CaptionLanguage | null): Promise<CaptionAnswer> => {
-    aiAsked = await markAIAsked(deps.db, item.jobId, attempt, deps.now?.() ?? new Date()).catch((cause: unknown) => {
-      throw new NotAsked("mark_failed", { cause });
-    });
-    if (!aiAsked) throw new NotAsked("job_lost");
-    try {
-      return await deps.aiProvider.extractCaption(aiKey.key, caption, language);
-    } catch {
-      // A provider must not throw: if one does, the rules' draft stays. Its error is not logged, it could quote the key.
-      return { ok: false, reason: "unreachable" };
-    }
-  };
+  const once = askingOnce(deps, item.jobId, attempt, aiKey);
   let built;
   try {
-    built = await buildTikTokDraft(video, oembed, useAI ? { extract } : null);
+    built = await buildTikTokDraft(video, oembed, useAI ? { extract: (caption, language) => once.ask((provider, key) => provider.extractCaption(key, caption, language)) } : null);
   } catch (err) {
-    if (err instanceof NotAsked) {
-      if (err.cause) throw err.cause;
-      // The attempt that took the job over writes the outcome.
-      return { kind: "done" };
-    }
+    if (err instanceof NotAsked) return notAsked(err);
     return permanent({ code: "PARSE_ERROR", message: IMPORT_MESSAGES.parse, retryable: false });
   }
-  if (built.aiFailure) {
-    // The reason only: what the provider answered never reaches a log.
-    deps.log?.warn("caption_ai_failed", { provider: deps.aiProvider.name, reason: built.aiFailure });
-    // Not worth losing the draft: the next import finds out again.
-    if (built.aiFailure === "key_refused") await markRefused(deps.db, aiKey).catch((err: unknown) => deps.log?.error("ai_key_mark_failed", errorFields(err)));
-  }
+  if (built.aiFailure) await noteAIFailure(deps, "caption_ai_failed", built.aiFailure, aiKey);
   return {
-    aiAsked,
+    aiAsked: once.asked,
     canonicalUrl: video.canonicalUrl,
     externalId: video.videoId,
     draft: built.draft,

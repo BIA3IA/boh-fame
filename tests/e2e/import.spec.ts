@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signIn } from "./account.ts";
+import { saveAiKey, signIn } from "./account.ts";
 import { rowWith, writeRows } from "./recipe-form.ts";
 
 // The API runs with IMPORT_TEST_UPSTREAM: the https address below is validated
@@ -190,6 +190,19 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
   await page.goto("/ricette?mie=1");
   await expect(page.getByRole("heading", { level: 1, name: "Boh, tutte le ricette" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Da completare" }).getByText("Gnocchi di zucca E2E")).toHaveCount(0);
+});
+
+test("a page with the recipe only in its text: read by the AI with one's own key, and the review says so", async ({ page }) => {
+  const url = `https://cucina-e2e.example.com/E2E-Crostata-nel-testo-${Date.now()}.html`;
+  await signIn(page, "/importa");
+  await saveAiKey(page);
+  await page.getByLabel(FIELD).fill(url);
+  await page.getByRole("button", { name: "Importa", exact: true }).click();
+  await page.getByRole("link", { name: /Controlla e salva: Crostata di mele E2E/ }).click({ timeout: 15_000 });
+  const band = page.getByRole("note").filter({ hasText: "Letta dall'AI: controlla dosi e tempi con la pagina originale" });
+  await expect(band).toBeVisible();
+  await expect(band.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", url);
+  await expect(rowWith(page, "Ingredienti", "300 g di farina")).toBeVisible();
 });
 
 test("a site we do not read: bookmarked with a title written by hand, never opened", async ({ page }) => {

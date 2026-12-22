@@ -1,11 +1,13 @@
 import { buildDraft, type DraftContent, MICRODATA_ORIGIN } from "./draft.ts";
 import { type ExtractedRecipe, extractRecipeFromPage, isHtml, type StructuredFormat } from "./jsonld.ts";
 import { type PageMeta, readPageMeta } from "./page-meta.ts";
+import { pageText } from "./page-text.ts";
 
 /** What a page has for us (docs/algoritmi/import.md §3.1): JSON-LD, then microdata, then only title and image. */
 export type PageRead =
   | { kind: "recipe"; format: StructuredFormat; recipe: ExtractedRecipe; canonicalCandidates: string[]; draft: DraftContent }
-  | { kind: "title"; meta: PageMeta }
+  /** `text`: what a person reads in the page, for the AI (§3.2). null when there is too little, or for sites it is never for. */
+  | { kind: "title"; meta: PageMeta; text: string | null }
   | { kind: "none" }
   | { kind: "multiple" }
   | { kind: "unreadable" }
@@ -28,7 +30,7 @@ export function readPage(body: string, contentType: string | null, url: URL, tri
   if (extraction.kind === "none") {
     const meta = isHtml(contentType) ? readPageMeta(body, url) : null;
     if (meta && trim) meta.canonicalCandidates = meta.canonicalCandidates.slice(0, MOST.addresses);
-    return meta ? { kind: "title", meta } : { kind: "none" };
+    return meta ? { kind: "title", meta, text: trim ? pageText(body) : null } : { kind: "none" };
   }
   const recipe = trim ? trimmed(extraction.recipe) : extraction.recipe;
   try {

@@ -62,7 +62,7 @@ Per le ricette, dal 22/12/2026 vale anche per i siti senza una voce loro: [web](
 
 - Stato: **enabled** dal 17/12/2026 (`fetchAllowed`, `storePrivateAllowed`). Dal 18/12/2026
   anche `publishMetadataAllowed`, `publishInstructionsAllowed` e `publishImagesAllowed` (solo
-  link, vedi «Diritti»). Dal 22/12/2026 `sendToAIAllowed` è `true`, **solo per questa fonte** e
+  link, vedi «Diritti»). Dal 22/12/2026 `sendToAIAllowed` è `true`, per questa fonte e per `web`,
   solo con la chiave AI personale di chi importa (sotto, «AI»). Parser `tiktok-oembed-1`.
 - Host ammessi: `www.tiktok.com`, `tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`.
 - Cosa leggiamo: **solo** `https://www.tiktok.com/oembed?url=<link del video>`, l'endpoint
@@ -149,7 +149,7 @@ Per le ricette, dal 22/12/2026 vale anche per i siti senza una voce loro: [web](
 
 - Stato: **enabled** dal 22/12/2026, con gli stessi permessi di GialloZafferano (`fetchAllowed`,
   `storePrivateAllowed` e i tre di pubblicazione; la foto solo come link). `sendToAIAllowed` è
-  `false`. Parser `jsonld-1`.
+  `true` dallo stesso giorno, solo con la chiave AI di chi importa (sotto, «AI»). Parser `jsonld-1`.
 - Host: nessun elenco. Vale per ogni sito pubblico senza una voce in questo registro, tranne i
   social (TikTok, Instagram, Facebook, Threads, YouTube) e questo sito (`docs/algoritmi/import.md` §3.4).
 - **Decisione esplicita della proprietaria (22/12/2026)**: le ricette importate da qualsiasi sito
@@ -158,12 +158,20 @@ Per le ricette, dal 22/12/2026 vale anche per i siti senza una voce loro: [web](
   importarne una pagina. Un sito può limitare la ripubblicazione dei suoi testi, come fa
   GialloZafferano. Al posto della verifica ci sono: il `robots.txt` letto e rispettato prima di
   ogni pagina, una pagina per volta e solo quando qualcuno la chiede, nome del sito, autore e link
-  sempre visibili, nessuna foto ricopiata, niente ai modelli AI, e la ricetta che si toglie dal
+  sempre visibili, nessuna foto ricopiata, e la ricetta che si toglie dal
   catalogo se il sito lo chiede.
 - Come scarichiamo: come GialloZafferano (User-Agent, 10 s per richiesta e 15 in tutto, 5 MB, 3 redirect), 6 pagine al minuto
   **per sito**, più il suo `robots.txt` una volta al giorno. Solo `https`, solo indirizzi pubblici.
+- **AI** (deciso su delega della proprietaria, 22/12/2026, `docs/decisions.md` «L'AI legge le pagine senza
+  ricetta»): se la pagina non ha una ricetta strutturata e chi importa ha la sua chiave, il testo visibile
+  della parte principale (al massimo 12.000 caratteri) va ad Anthropic con quella chiave. Mai l'HTML, le
+  immagini, i commenti o dati di chi importa; il testo non si conserva e non va nei log. Mai se il
+  `robots.txt` esclude la pagina per un agente AI, o se non si è potuto leggere; mai per
+  `giallozafferano.it`, `giallozafferano.com` e i loro sottodomini. Le condizioni d'uso dei singoli siti sull'AI non le ha lette
+  nessuno, come il resto (sopra).
 - Per fermare un sito si aggiunge la sua voce, `disabled`, con i suoi host. Per fermarli tutti si
-  spegne `web`: i link tornano a offrire il segnalibro.
+  spegne `web`: i link tornano a offrire il segnalibro. Si fa in `packages/db/src/seed/registry.ts`: una
+  modifica nel database dura fino al prossimo avvio, che riscrive il registro.
 
 ## Prezzi
 
