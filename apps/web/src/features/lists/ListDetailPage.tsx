@@ -24,7 +24,7 @@ import { GoneRow, RowNotice } from "./TickNotice.tsx";
 import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
+import { houseKeys, houseLabel, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { useChecks } from "./useChecks.ts";
 import { inPurchases, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
@@ -226,7 +226,7 @@ function ListDetailPageContent() {
       </PageHeader>
       {house ? (
         <p className={styles.ownerLine}>
-          Lista di <Link to={`/casa/${house.houseId}`}>{house.houseName}</Link>: tutti in casa la vedono, la spuntano e la cambiano. Si aggiorna da sola mentre è aperta.
+          Lista di <Link to={`/casa/${house.houseId}`}>{houseLabel(house.houseName)}</Link>: tutti in casa la vedono, la spuntano e la cambiano. Si aggiorna da sola mentre è aperta.
         </p>
       ) : null}
       <ConnectionBanner pending={pendingCount} />
@@ -309,7 +309,7 @@ function ListDetailPageContent() {
               variant="danger"
               disabled={remove.isPending}
               onClick={() => {
-                if (window.confirm(`Eliminare la lista «${l.name}»${house ? ` per tutta ${house.houseName}` : ""}? Non si può annullare.`)) remove.mutate();
+                if (window.confirm(`Eliminare la lista «${l.name}»${house ? ` per tutta ${houseLabel(house.houseName)}` : ""}? Non si può annullare.`)) remove.mutate();
               }}
             >
               Elimina

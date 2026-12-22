@@ -3,6 +3,7 @@ import { defaultWheelScope, wheelSlices } from "@boh/domain";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
 import { Button } from "../../components/ui/Button.tsx";
+import { revealResult } from "../../components/wheel/reveal.ts";
 import { Segmented } from "../../components/ui/Segmented.tsx";
 import f from "../forms.module.css";
 import { drawLine, optionsOf } from "./choice.ts";
@@ -46,14 +47,21 @@ export function MealWheel({ meal, show, asked, full, spinning, message, undoing,
 
   // «Gira» goes when the wheel stops: what one may want next takes its focus.
   const focused = useRef<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!winner || !asked || focused.current === draw!.id) return;
     focused.current = draw!.id;
-    (undoRef.current ?? titleRef.current)?.focus();
+    const target = undoRef.current ?? titleRef.current;
+    if (!target) return;
+    // The focus alone scrolls the least to reach «Annulla», and that can take the pointer and the slice
+    // out of view: it moves nothing, and the page moves only as far as the result needs.
+    target.focus({ preventScroll: true });
+    const stage = root.current?.querySelector("[data-wheel-stage]");
+    if (stage) revealResult(stage, target);
   });
 
   return (
-    <div className={own.wheel} data-full={full || undefined}>
+    <div ref={root} className={own.wheel} data-full={full || undefined}>
       {draw === null && tied.length > 0 && tied.length < all.length ? (
         <Segmented
           fill

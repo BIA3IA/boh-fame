@@ -121,7 +121,7 @@ export function SlotSuggestions({
         ))}
       </ul>
       {data.hasMore || footer ? (
-        <div className={styles.formActions}>
+        <div className={`${styles.formActions} fill-rows`}>
           {data.hasMore ? (
             <Button variant="secondary" disabled={switching || busy} onClick={more}>
               <Icon as={RefreshCw} size={16} />

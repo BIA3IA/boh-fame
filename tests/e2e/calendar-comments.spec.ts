@@ -91,6 +91,8 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await expect(brunoList.getByText("Compro io il pesce")).toBeVisible();
   await expect(brunoList.getByText("Anna", { exact: true })).toBeVisible();
   // Not his: no «Modifica» or «Elimina»; Anna made the house, so neither «Togli» for him.
+  // The «…» of a comment is not even there when none of its actions is his.
+  await expect(brunoList.getByRole("button", { name: /^Azioni sul/ })).toHaveCount(0);
   await expect(brunoList.getByRole("button", { name: "Modifica" })).toHaveCount(0);
   await expect(brunoList.getByRole("button", { name: "Togli" })).toHaveCount(0);
   await panel.getByLabel("Scrivi un commento").fill("Allora io porto il vino");
@@ -112,7 +114,8 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
 
   // She deletes her own comment and takes it back with «Annulla».
   const own = annaList.getByRole("listitem").filter({ hasText: "Compro io il pesce" });
-  await own.getByRole("button", { name: "Elimina" }).click();
+  await own.getByRole("button", { name: /^Azioni sul/ }).click();
+  await own.getByRole("button", { name: "Elimina", exact: true }).click();
   await expect(panel.getByText("Hai eliminato il tuo commento.")).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Commenti (1)" })).toBeVisible();
   await panel.getByRole("button", { name: "Annulla" }).click();

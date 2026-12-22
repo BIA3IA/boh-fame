@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { dayTitle, mealsIn, SLOT_LABEL } from "./data.ts";
 import { MealTiles, placesFor } from "./MealTile.tsx";
@@ -22,10 +23,10 @@ export function WeekList({ data, slots, today, onAdd, ...tiles }: Omit<WeekProps
               {d.date === today ? <span className={styles.todayMark}>oggi</span> : null}
             </h3>
             {addable(d.date) && !tiles.swapping && placesFor(d.meals, slots) ? (
-              <button type="button" className={styles.addToDay} aria-label={`Aggiungi a ${dayTitle(d.date).toLowerCase()}`} onClick={(e) => onAdd(d.date, e.currentTarget)}>
+              <Button variant="quiet" className={styles.addToDay} aria-label={`Aggiungi a ${dayTitle(d.date).toLowerCase()}`} onClick={(e) => onAdd(d.date, e.currentTarget)}>
                 <Icon as={Plus} size={18} />
                 Aggiungi
-              </button>
+              </Button>
             ) : null}
           </div>
           {slots

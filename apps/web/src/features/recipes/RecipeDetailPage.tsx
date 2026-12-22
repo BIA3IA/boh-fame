@@ -18,7 +18,7 @@ import { useAccess } from "../account/account.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { CostPanel } from "../pricing/CostPanel.tsx";
 import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
-import { housesQuery } from "../houses/data.ts";
+import { houseLabel, housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
 import { formatMinutes, yieldLabel } from "./format.ts";
@@ -428,10 +428,10 @@ function HouseShareSwitch({ r, houseId, houseName, shared }: { r: RecipeDetail; 
           }}
         />
         <span className={styles.track} aria-hidden="true" />
-        <span>Condividi con {houseName}</span>
+        <span>Condividi con {houseLabel(houseName)}</span>
       </label>
       <p id={hint} className={styles.manageNote}>
-        {on ? `Chi è in ${houseName} la apre e la mette nel calendario della casa; modificarla puoi solo tu.` : `Ora la vedi solo tu: accendila per metterla nel calendario di ${houseName}.`}
+        {on ? `Chi è in ${houseLabel(houseName)} la apre e la mette nel calendario della casa; modificarla puoi solo tu.` : `Ora la vedi solo tu: accendila per metterla nel calendario di ${houseLabel(houseName)}.`}
       </p>
       {set.isError ? (
         <p className={f.error} role="alert">

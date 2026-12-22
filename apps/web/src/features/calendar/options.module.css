@@ -115,7 +115,7 @@
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-5);
+  gap: var(--space-2);
 }
 
 .undo {
@@ -311,6 +311,14 @@
       min(100%, calc((var(--side-by-side) - 100%) * 999)),
       min(calc((100% - var(--space-2)) / 2), calc((28rem - 100%) * 999))
     );
+  }
+}
+
+/* A lone «Chiudi» in the drawer of a wide screen is as wide as its words, not the whole column;
+   on a phone it fills it like any button left alone. */
+@media (min-width: 1024px) {
+  .wheelActions.wheelActions > :only-child {
+    --side-by-side: 0rem;
   }
 }
 

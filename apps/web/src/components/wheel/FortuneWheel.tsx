@@ -1,6 +1,7 @@
 import { wheelSliceAngle, wheelTargetRotation } from "@boh/domain";
 import { useEffect, useId, useRef, useState } from "react";
 import styles from "./FortuneWheel.module.css";
+import { scrollerOf, visibleBand } from "./reveal.ts";
 
 export type WheelEntry = {
   id: string;
@@ -91,9 +92,16 @@ export function FortuneWheel({
     setPhase("spinning");
     // On a phone the spin button sits below the legend: bring the wheel on screen to watch it turn.
     if (durationRef.current > 0 && followRef.current) {
-      const box = stageRef.current?.getBoundingClientRect();
-      if (box && (box.top < 0 || box.bottom > window.innerHeight)) {
-        stageRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      const stage = stageRef.current;
+      if (stage) {
+        const scroller = scrollerOf(stage);
+        const band = visibleBand(scroller);
+        const box = stage.getBoundingClientRect();
+        // Past the sticky header and foot, not the window: the drawer has its own.
+        if (box.top < band.top || box.bottom > band.bottom) {
+          const fits = box.height <= band.bottom - band.top;
+          stage.scrollIntoView?.({ block: fits ? "center" : "start", behavior: "smooth" });
+        }
       }
     }
     // A timer, not transitionend: it also fires when the tab is hidden or CSS is off.
@@ -117,7 +125,7 @@ export function FortuneWheel({
       <figcaption id={`${legendId}-caption`} className="visually-hidden">
         {label}
       </figcaption>
-      <div ref={stageRef} className={styles.stage} data-phase={phase}>
+      <div ref={stageRef} className={styles.stage} data-phase={phase} data-wheel-stage="">
         <svg className={styles.pointer} viewBox="0 0 40 44" aria-hidden="true">
           <path d="M20 42 L4 6 Q20 -2 36 6 Z" />
         </svg>

@@ -68,7 +68,7 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
   await expect(panel.getByRole("link", { name: "Spaghetti alla carbonara" })).toBeVisible();
   await openRow(panel, "Modifica");
-  await panel.getByRole("button", { name: "Sposta", exact: true }).click();
+  await panel.getByRole("button", { name: "Sposta in un altro giorno" }).click();
   // Fields in a column are as tall as what they hold, whichever stylesheet loads first: the label
   // «Pasto» and its button, not 220px.
   const [day, slot, confirm] = [panel.getByRole("group", { name: "Giorno" }), panel.getByRole("button", { name: /Pasto/ }), panel.getByRole("button", { name: "Sposta qui" })];
@@ -90,7 +90,7 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
   panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
   await openRow(panel, "Modifica");
-  await panel.getByRole("button", { name: "Elimina" }).click();
+  await panel.getByRole("button", { name: "Elimina", exact: true }).click();
   await expect(page.getByText("Hai eliminato «pizza fuori».")).toBeVisible();
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Annulla" }).click();

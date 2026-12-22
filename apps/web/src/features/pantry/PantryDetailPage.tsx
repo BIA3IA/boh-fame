@@ -96,7 +96,7 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
             variant="danger"
             disabled={remove.isPending}
             onClick={() => {
-              const whose = pantry.owner.kind === "house" ? ` per tutta ${pantry.owner.houseName}` : "";
+              const whose = pantry.owner.kind === "house" ? ` per tutta ${houseLabel(pantry.owner.houseName)}` : "";
               if (window.confirm(`Eliminare la dispensa “${pantry.name}”${whose}? Non si può annullare.`)) remove.mutate();
             }}
           >

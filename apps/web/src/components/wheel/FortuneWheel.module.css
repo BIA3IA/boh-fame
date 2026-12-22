@@ -26,6 +26,8 @@
   width: min(100%, 420px);
   aspect-ratio: 1;
   padding-top: 18px;
+  /* Brought into view, the pointer on top clears the sticky header of a drawer. */
+  scroll-margin-top: var(--space-2);
 }
 
 .wheel[data-stacked] {

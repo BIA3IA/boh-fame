@@ -35,7 +35,8 @@
   margin-left: calc(-1 * var(--space-4));
 }
 
-.when > .linkButton {
+/* «Oggi»: a soft button after the arrows; the words, not the row. */
+.today {
   flex: none;
 }
 
@@ -86,24 +87,50 @@
   }
 }
 
-.linkButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  text-underline-offset: 3px;
+/* A button that repeats (a comment's, a guest's, an option's) or sits in a sentence's row: smaller words,
+   the same height for the finger (docs/design.md, «Link e pulsanti»). */
+.rowButton {
+  padding-inline: var(--space-3);
+  font-size: var(--text-s);
 }
 
-.linkButton:hover {
-  text-decoration: underline;
+/* «Gestisci la casa», after the days: small, and as wide as the column on a phone. */
+.manageFoot {
+  display: flex;
+  margin-top: var(--space-6);
+}
+
+.manageHouse {
+  font-size: var(--text-s);
+}
+
+.openHouse {
+  margin-top: var(--space-2);
+}
+
+.addGuest {
+  align-self: flex-start;
+  margin-top: var(--space-2);
+}
+
+/* A line that could not be read, and the button that tries again under it. */
+.retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.retry p {
+  margin: 0;
+}
+
+/* «Proposte per questo posto»: icon, words and chevron; the words wrap inside, to the left. */
+.suggestionsToggle > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
 }
 
 .textLink {
@@ -239,7 +266,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4) 0 var(--space-3);
+  /* As wide as the panel: the lines of the rows under it reach the edges. */
+  margin-inline: calc(-1 * var(--pad, 0px));
+  padding: var(--space-4) var(--pad, 0px) var(--space-3);
   background: var(--surface);
   border-bottom: 1px solid var(--border-soft);
 }
@@ -420,57 +449,80 @@ textarea.textarea {
   gap: var(--space-2);
 }
 
-/* What one can do to a meal: words in a grid, a hairline above each. */
+/* Short pairs («Salva», «Lascia stare»): side by side where they fit, stacked at the same width
+   on a phone (`fill-rows`, base.css). */
+.formActions,
+.actionRow,
+.commentActions {
+  --side-by-side: 20rem;
+}
+
+/* What one can do to a meal: soft buttons, two to a row even at 320 px, short words that fit on
+   one line. The alternative, an odd one out and «Elimina» take the whole row. */
 .actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0 var(--space-5);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
+.actionWide {
+  grid-column: 1 / -1;
+}
+
 .action {
-  min-height: 48px;
-  padding: var(--space-1) 0;
-  border: 0;
-  border-top: 1px solid var(--border-soft);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.action:hover:not(:disabled, [aria-disabled="true"]),
-.action[aria-expanded="true"] {
-  color: var(--primary);
-}
-
-.action:disabled,
-.action[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.actionDanger,
-.actionDanger:hover:not(:disabled, [aria-disabled="true"]),
-.actionDanger[aria-expanded="true"] {
-  color: var(--danger);
-}
-
-.actionDanger:hover:not(:disabled) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  width: 100%;
+  padding-inline: var(--space-2);
+  font-size: var(--text-s);
 }
 
 .order {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
 }
 
-.actionForm {
+/* The form of the one pressed, where the buttons were. */
+.actionPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-soft);
+}
+
+.actionPanel > p {
+  margin: 0;
+}
+
+.actionTitle {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.actionTitle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Day, meal and the two buttons one under the other: all of the same width, on every screen. */
+.moveForm {
+  max-width: 24rem;
+}
+
+.moveForm .dateField.dateField,
+.moveForm .slotField.slotField {
+  max-width: none;
+}
+
+.moveForm > .formActions {
+  align-self: stretch;
+  --side-by-side: 18rem;
+}
+
+.moveForm > .formActions > * {
+  flex: 1;
 }
 
 .actionRow {
@@ -594,9 +646,43 @@ textarea.textarea {
   gap: var(--space-1);
 }
 
+.commentHeadRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .commentHead {
   margin: 0;
+  min-width: 0;
   font-size: var(--text-s);
+}
+
+/* The «…» of a comment, at the right of the author line: the finger's size, the line stays slim. */
+.commentMore {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -12px -6px -12px 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.commentMore:hover,
+.commentMore[aria-expanded="true"] {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.commentMore:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
 }
 
 .commentAuthor {
@@ -625,7 +711,7 @@ textarea.textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
 }
 
 .commentConfirm {
@@ -834,9 +920,10 @@ textarea.textarea {
   }
 }
 
-.hiddenSlots {
+.hiddenSlots.hiddenSlots {
   align-self: flex-start;
   text-align: left;
+  color: var(--text-muted);
 }
 
 .pastHint {

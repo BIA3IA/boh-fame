@@ -1,7 +1,7 @@
 import type { Meal, MealSlot } from "@boh/contracts";
 import { MEAL_SLOTS } from "@boh/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { type Ref, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -15,15 +15,16 @@ import { noticeOf, type PanelNotice } from "./notice.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
 
-/** The one whose form is open under the actions. */
+/** The one whose form takes the place of the actions. */
 export type EditAction = "recipe" | "alternative" | "move" | "copy" | "delete";
 
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
 
 /**
  * What can be done to a meal, inside its «Modifica» (docs/algoritmi/calendario-giornaliero.md §4.2):
- * quiet words, not a wall of buttons. The form of one opens below them, one at a time, and the
- * focus goes back to its word when it closes.
+ * a short grid of soft buttons. The one pressed gives its place to its form (a title, the fields,
+ * «Lascia stare»), so nothing opens out of sight below; closed, the grid is back and the focus
+ * goes to the button that was pressed.
  */
 export function MealActions({
   meal,
@@ -58,6 +59,8 @@ export function MealActions({
   onDraft: (dirty: boolean) => void;
 }) {
   const formId = useId();
+  const titleId = useId();
+  const title = useRef<HTMLParagraphElement>(null);
   const buttons = useRef(new Map<EditAction, HTMLButtonElement>());
   // Comments and options go with the meal: it asks before (§7.3).
   const goesWithIt = deleteLines(meal);
@@ -65,6 +68,8 @@ export function MealActions({
   useEffect(() => {
     const before = last.current;
     last.current = action;
+    // The button pressed is gone, with the grid: the form says where one is. The alternative has its own title.
+    if (action && action !== "alternative") title.current?.focus();
     if (before && !action && document.activeElement === document.body) buttons.current.get(before)?.focus({ preventScroll: true });
   }, [action]);
 
@@ -93,55 +98,44 @@ export function MealActions({
     },
   });
 
-  const opener = (a: EditAction, label: ReactNode, className = styles.action) => (
-    <button
-      type="button"
+  /** `name`: what a screen reader says; it starts with the words on the button. */
+  const opener = (a: EditAction, label: string, variant: "quiet" | "danger" = "quiet", name?: string) => (
+    <Button
+      variant={variant}
       ref={(el) => {
         if (el) buttons.current.set(a, el);
         else buttons.current.delete(a);
       }}
-      className={className}
-      aria-expanded={action === a}
-      aria-controls={action === a ? formId : undefined}
-      onClick={() => onAction(action === a ? null : a)}
+      className={styles.action}
+      aria-label={name}
+      onClick={() => onAction(a)}
     >
       {label}
-    </button>
+    </Button>
   );
   // Off without `disabled`: at the end of the row the one just pressed would drop the focus.
   const step = (label: string, position: number, possible: boolean) => (
-    <button type="button" className={styles.action} aria-disabled={!possible || reorder.isPending || undefined} onClick={() => possible && !reorder.isPending && reorder.mutate(position)}>
+    <Button variant="quiet" className={styles.action} aria-disabled={!possible || reorder.isPending || undefined} onClick={() => possible && !reorder.isPending && reorder.mutate(position)}>
       {label}
-    </button>
+    </Button>
   );
 
-  return (
-    <div>
-      <div className={styles.actions}>
-        {meal.kind === "recipe" ? opener("recipe", "Cambia ricetta") : null}
-        {alternative ? opener("alternative", alternative) : null}
-        {opener("move", "Sposta")}
-        <button type="button" className={styles.action} onClick={() => onSwap(meal)}>
-          Scambia con un altro pasto
-        </button>
-        {opener("copy", "Copia in un altro giorno")}
-        {slotSize > 1 ? (
-          <div className={styles.order} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
-            {step("Prima", meal.position - 1, meal.position > 0)}
-            {step("Dopo", meal.position + 1, meal.position < slotSize - 1)}
-          </div>
-        ) : null}
-        {goesWithIt.length ? (
-          opener("delete", "Elimina", `${styles.action} ${styles.actionDanger}`)
-        ) : (
-          <button type="button" className={`${styles.action} ${styles.actionDanger}`} onClick={() => remove.mutate()} disabled={remove.isPending}>
-            Elimina
-          </button>
+  const swap = (
+    <Button variant="quiet" className={styles.action} aria-label="Scambia con un altro pasto" onClick={() => onSwap(meal)}>
+      Scambia
+    </Button>
+  );
+  const title_ = TITLE[action ?? "move"];
+  if (action) {
+    return (
+      <div id={formId} className={styles.actionPanel} role="group" aria-labelledby={action === "alternative" ? undefined : titleId} aria-label={action === "alternative" ? "Proponi un'alternativa" : undefined}>
+        {action === "alternative" ? null : (
+          <p ref={title} id={titleId} tabIndex={-1} className={styles.actionTitle}>
+            {title_}
+          </p>
         )}
-      </div>
-      {action ? (
-        <div id={formId} className={styles.actionForm}>
-          {action === "recipe" && meal.kind === "recipe" ? (
+        {action === "recipe" && meal.kind === "recipe" ? (
+          <>
             <SlotSuggestions
               key={`${meal.date}:${meal.slot}:${meal.id}`}
               calendarId={meal.calendarId}
@@ -151,38 +145,86 @@ export function MealActions({
               busy={changeRecipe.isPending}
               onPick={(recipe) => changeRecipe.mutate(recipe.id)}
             />
-          ) : null}
-          {action === "alternative" ? <div ref={pickerRef} /> : null}
-          {action === "move" || action === "copy" ? (
-            <MoveForm
-              key={action}
-              meal={meal}
-              mode={action}
-              window={meal.kind === "undecided" && action === "copy" ? { from: today, to: window.to } : window}
-              onNotice={onNotice}
-              onMoved={() => onAction(null)}
-              onDone={onChanged}
-              onDraft={onDraft}
-            />
-          ) : null}
-          {action === "delete" && goesWithIt.length ? (
-            <div className={styles.commentConfirm} role="group" aria-label="Eliminare il pasto">
-              <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p>
-              <div className={styles.actionRow}>
-                <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-                  Elimina comunque
-                </Button>
-                <Button variant="secondary" onClick={() => onAction(null)}>
-                  Lascia stare
-                </Button>
-              </div>
+            <div className={`${styles.actionRow} fill-rows`}>
+              <Button variant="secondary" onClick={() => onAction(null)}>
+                Lascia stare
+              </Button>
             </div>
-          ) : null}
+          </>
+        ) : null}
+        {action === "alternative" ? <div ref={pickerRef} /> : null}
+        {action === "move" || action === "copy" ? (
+          <MoveForm
+            key={action}
+            meal={meal}
+            mode={action}
+            window={meal.kind === "undecided" && action === "copy" ? { from: today, to: window.to } : window}
+            onNotice={onNotice}
+            onMoved={() => onAction(null)}
+            onCancel={() => onAction(null)}
+            onDone={onChanged}
+            onDraft={onDraft}
+          />
+        ) : null}
+        {/* It stays also when what went with the meal is gone meanwhile: never a question without answers. */}
+        {action === "delete" ? (
+          <>
+            {goesWithIt.length ? <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p> : null}
+            <div className={`${styles.actionRow} fill-rows`}>
+              <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+                {goesWithIt.length ? "Elimina comunque" : "Elimina"}
+              </Button>
+              <Button variant="secondary" onClick={() => onAction(null)}>
+                Lascia stare
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    );
+  }
+
+  // Two to a row, even on a phone; an odd one out, and the alternative, take the whole row.
+  const pairs = [
+    ...(meal.kind === "recipe" ? [opener("recipe", "Cambia ricetta")] : []),
+    opener("move", "Sposta", "quiet", "Sposta in un altro giorno"),
+    swap,
+    opener("copy", "Copia", "quiet", "Copia in un altro giorno"),
+  ];
+  return (
+    <div className={styles.actions}>
+      {alternative ? <div className={styles.actionWide}>{opener("alternative", alternative)}</div> : null}
+      {pairs.map((b, i) => (
+        <div key={i} className={i === pairs.length - 1 && pairs.length % 2 === 1 ? styles.actionWide : undefined}>
+          {b}
+        </div>
+      ))}
+      {slotSize > 1 ? (
+        <div className={`${styles.order} ${styles.actionWide}`} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
+          {step("Prima", meal.position - 1, meal.position > 0)}
+          {step("Dopo", meal.position + 1, meal.position < slotSize - 1)}
         </div>
       ) : null}
+      <div className={styles.actionWide}>
+        {goesWithIt.length ? (
+          opener("delete", "Elimina", "danger")
+        ) : (
+          <Button variant="danger" className={styles.action} onClick={() => remove.mutate()} disabled={remove.isPending}>
+            Elimina
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
+
+const TITLE: Record<EditAction, string> = {
+  recipe: "Cambia ricetta",
+  alternative: "Proponi un'alternativa",
+  move: "Sposta",
+  copy: "Copia",
+  delete: "Eliminare questo pasto?",
+};
 
 /** «Marco e Sara», «Luca e un ospite», «2 ospiti»: the guests a move takes along (§4.4). */
 export function guestsPhrase(guests: ReadonlyArray<{ name: string | null }>): string {
@@ -200,6 +242,7 @@ function MoveForm({
   window,
   onNotice,
   onMoved,
+  onCancel,
   onDone,
   onDraft,
 }: {
@@ -209,6 +252,7 @@ function MoveForm({
   onNotice: (n: PanelNotice | null) => void;
   /** Moved: the form has nothing more to do. After a copy it stays, for another day. */
   onMoved: () => void;
+  onCancel: () => void;
   onDone: () => Promise<unknown>;
   onDraft: (dirty: boolean) => void;
 }) {
@@ -276,9 +320,12 @@ function MoveForm({
       <DateField label="Giorno" value={date} onChange={setDate} min={window.from} max={window.to} className={styles.dateField} />
       <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
       {asksOptions ? <CopyOptions meal={meal} chosen={optionIds} onChange={setTicked} /> : null}
-      <div className={styles.formActions}>
+      <div className={`${styles.formActions} fill-rows`}>
         <Button type="submit" variant="secondary" disabled={!valid || same || nothingToCopy || run.isPending}>
           {mode === "move" ? "Sposta qui" : "Copia qui"}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          Lascia stare
         </Button>
       </div>
     </form>

@@ -392,25 +392,11 @@
   gap: var(--space-2);
 }
 
+/* A quiet button (`Button`): seven of them in a week would be a wall of outlines. */
 .addToDay {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font: inherit;
+  padding-inline: var(--space-3);
   font-size: var(--text-s);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.addToDay:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
