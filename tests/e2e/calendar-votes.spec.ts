@@ -18,10 +18,14 @@ async function person(browser: Browser, baseURL: string | undefined, viewport = 
   return ctx.newPage();
 }
 
-async function openNextWeek(page: Page, house: string) {
+async function openCalendar(page: Page, house: string) {
   await page.goto("/calendario");
   await page.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
   await expect(page.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();
+}
+
+async function openNextWeek(page: Page, house: string) {
+  await openCalendar(page, house);
   await page.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
 }
@@ -66,9 +70,10 @@ test("in casa: due persone votano, la scadenza si cambia, vince la più votata",
   await expect(annaPanel.getByText(/^Si decide da solo (domenica|lunedì) \d+ alle (20|10):00\.$/)).toBeVisible();
 
   // Bruno, on the phone: it waits for his vote. He votes one, and sees who else did.
-  await openNextWeek(bruno, house);
+  // It is in next week's Monday: this week already says so, and «Vedi» goes there.
+  await openCalendar(bruno, house);
   const width = await watchPageWidth(bruno);
-  await expect(bruno.getByText("1 pasto da decidere questa settimana, 1 aspetta il tuo voto")).toBeVisible();
+  await expect(bruno.getByText("1 pasto da decidere in un'altra settimana, 1 aspetta il tuo voto")).toBeVisible();
   await bruno.getByRole("button", { name: "Vedi il pasto da decidere" }).click();
   const brunoPanel = bruno.getByRole("dialog", { name: /^Cena, lunedì/ });
   const chip = voteOn(brunoPanel, "Pizza fuori");
@@ -101,6 +106,11 @@ test("in casa: due persone votano, la scadenza si cambia, vince la più votata",
   await annaPanel.getByRole("button", { name: "Ritira: Pizza fuori" }).click();
   await expect(annaPanel.getByText("Bruno l'aveva votata. Ritirarla? Resta tra le scartate.")).toBeVisible();
   await annaPanel.getByRole("button", { name: "Lascia stare" }).click();
+
+  // The page Casa leads to that meal too, open.
+  await bruno.goto("/casa");
+  await bruno.getByRole("listitem").filter({ hasText: house }).getByRole("link", { name: "Pasti da decidere nel calendario" }).click();
+  await expect(voteOn(brunoPanel, "Pizza fuori")).toHaveAttribute("aria-pressed", "true");
 
   // The one ahead, with one tap; it is said on both sides.
   await annaPanel.getByRole("button", { name: "Scegli Pizza fuori", exact: true }).click();
