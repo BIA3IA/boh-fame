@@ -1,6 +1,6 @@
 import type { ProposedItem, Quantity } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { purchasePackaging, purchaseProposal, topUpProposal } from "./purchases.ts";
+import { pantryFoodsOf, purchasePackaging, purchaseProposal, topUpProposal } from "./purchases.ts";
 
 const item = (over: Partial<ProposedItem> = {}): ProposedItem => ({
   key: "pasta",
@@ -84,5 +84,25 @@ describe("topUpProposal: a bought row that needs more («da integrare»)", () =>
   it("is unknown when what was bought before is, or does not add up", () => {
     expect(topUpProposal(item({ missing: null }), more, false)).toBeNull();
     expect(topUpProposal(item({ missing: { value: "2", unit: "piece" } }), more, false)).toBeNull();
+  });
+});
+
+describe("a row bought for several ingredients (spesa.md §5.5)", () => {
+  const food = (ingredientId: string, name: string) => ({ ingredientId, name });
+  const [egg, yolk, white] = [food("e", "uovo"), food("y", "tuorlo"), food("w", "albume")];
+  const boughtAs = new Map([["y", "e"], ["w", "e"]]);
+  const names = (foods: Parameters<typeof pantryFoodsOf>[0], as = boughtAs) => pantryFoodsOf(foods, as).map((x) => x.name);
+
+  it("proposes the one another is bought as, whatever the order; the others by name", () => {
+    expect(names([yolk!, white!, egg!])).toEqual(["uovo", "albume", "tuorlo"]);
+    expect(names([egg!, yolk!])).toEqual(["uovo", "tuorlo"]);
+  });
+
+  it("not known, or not one of the row's: the first by name, always the same", () => {
+    expect(names([yolk!, egg!], new Map())).toEqual(["tuorlo", "uovo"]);
+    // Bought as eggs, but no recipe of this row asks for eggs.
+    expect(names([yolk!, white!])).toEqual(["albume", "tuorlo"]);
+    for (const foods of [[food("2", "pane"), food("1", "pane")], [food("1", "pane"), food("2", "pane")]]) expect(pantryFoodsOf(foods, new Map())[0]!.ingredientId).toBe("1");
+    expect(names([])).toEqual([]);
   });
 });

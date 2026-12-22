@@ -327,7 +327,7 @@ export const listRoutes = new Hono<AppEnv>()
     };
     const same = Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v);
     const names = await namesFor(db, list);
-    if (same) return c.json(await shownItem(db, list, item, names));
+    if (same) return c.json(await shownItem(db, session.principalId, list, item, names));
     const [row] = await db
       .update(s.shoppingItems)
       .set({ ...patch, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
@@ -337,7 +337,7 @@ export const listRoutes = new Hono<AppEnv>()
       await requireList(db, session.principalId, id);
       throw versionConflict((await requireItem(db, id, itemId)).version);
     }
-    return c.json(await shownItem(db, list, row, names));
+    return c.json(await shownItem(db, session.principalId, list, row, names));
   })
   /**
    * Explicit desired state per row (spec §15.2, §21.4): a retry with the same
@@ -352,7 +352,7 @@ export const listRoutes = new Hono<AppEnv>()
     const list = await requireList(db, session.principalId, id);
     const names = await namesFor(db, list);
     const row = await inTransaction(db, (tx) => applyCheck(tx, id, itemId, session.principalId, body, itemStillVisible(session.principalId)));
-    return c.json(await shownItem(db, list, row, names));
+    return c.json(await shownItem(db, session.principalId, list, row, names));
   })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {
     const session = requireAccount(c);

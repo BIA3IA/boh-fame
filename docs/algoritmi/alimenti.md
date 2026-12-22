@@ -49,8 +49,8 @@ Il documento parte da `main` (ddc2f5a), non da zero.
 - **I reparti** sono una mappa nel codice (`packages/domain/src/lists/departments.ts`), non un
   dato dell'alimento.
 - **Uova, tuorli e albumi**: oggi sono legati solo dai **prodotti** dimostrativi
-  (`packages/db/src/seed/demo.ts`: la confezione «6 uova» copre uovo, tuorlo e albume), non da un
-  legame tra alimenti.
+  (`packages/db/src/seed/demo.ts`: la confezione «6 uova» copre uovo, tuorlo e albume). Dal 22/12/2026
+  c'è anche il legame «si compra come» (§5.4), usato solo per proporre cosa mettere in dispensa.
 - **In arrivo**, tre PR aperte con una migrazione numero **0009**:
   - PR #37: `0009_ingredient-season` (`ingredients.season_months`);
   - PR #46: `0009_allergies` (`ingredients.allergens`, `ingredients.may_contain`,
@@ -420,9 +420,10 @@ Cosa resta sconosciuto, e come si vede:
   uovo grande, 50 g, è già senza guscio.
 - Circa **60 g con il guscio**: solo da mostrare, mai per i conti.
 - **Tuorlo** circa 19 g, **albume** circa 32 g: conversioni dei loro alimenti (decisione 9).
-- Tuorlo e albume restano alimenti a sé, che si comprano come uova. Oggi lo dicono solo i
-  prodotti dimostrativi (§2): nel catalogo nuovo diventa un legame tra alimenti, «si compra come
-  uovo», con 1 uovo = 1 tuorlo + 1 albume.
+- Tuorlo e albume restano alimenti a sé, che si comprano come uova. Il legame «si
+  compra come uovo» è `boughtAs` in `seed-data/ingredients.json` (nel database
+  `ingredients.attributes.boughtAs`). Per ora serve solo a proporre l'alimento da mettere in dispensa
+  dopo la spesa (`spesa.md` §5.5); il conto 1 uovo = 1 tuorlo + 1 albume non c'è ancora.
 
 **Parti.** «Il succo di mezzo limone», «la scorza grattugiata di 1 arancia».
 
