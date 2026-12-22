@@ -1,7 +1,7 @@
-import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, foodsBoughtFor, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, stateOfItem, withPantryChecks, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -111,7 +111,7 @@ export async function computeProposal(
 /** The need alone, for a comparison: same engine, same store and pantry, no quote kept. */
 export async function computeNeed(db: Database, config: Config, principalId: string, inputs: ListInputs, now: Date): Promise<Need> {
   const { items, coveredByPantry } = await rowsOf(db, await evaluateRecipes(db, config, principalId, requestOf(inputs), now));
-  return { items: items.map(({ key, requirementIds, required, missing, hasUnknownPart }) => ({ key, requirementIds, required, missing, hasUnknownPart })), covered: coveredByPantry };
+  return { items: items.map(({ key, requirementIds, required, missing, hasUnknownPart, pantryCheck }) => ({ key, requirementIds, required, missing, hasUnknownPart, pantryCheck })), covered: coveredByPantry };
 }
 
 const requestOf = (inputs: ListInputs) => ({
@@ -125,6 +125,7 @@ const requestOf = (inputs: ListInputs) => ({
   budget: null,
   people: null,
   allowedVersionIds: inputs.allowedVersionIds,
+  doubtOldFood: true,
 });
 
 /** An engine run as list rows. */
@@ -140,10 +141,21 @@ async function rowsOf(db: Database, evaluation: Evaluation) {
         .where(inArray(s.ingredients.id, ingredientIds))
     : [];
   const ingredientOf = new Map(rows.map((r) => [r.id, r]));
-  return buildListItems(
-    { requirements: evaluation.result.requirements, purchaseLines: attributedPurchaseLines(evaluation), missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
-    { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore: evaluation.ctx !== null },
-  );
+  const hasStore = evaluation.ctx !== null;
+  const build = (ev: Pick<Evaluation, "result" | "attributions">) =>
+    buildListItems(
+      { requirements: ev.result.requirements, purchaseLines: attributedPurchaseLines(ev), missingUnresolved: ev.result.costs.missingPurchase.unresolved },
+      { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
+    );
+  const built = build(evaluation);
+  const doubts = pantryDoubts(evaluation.result.requirements);
+  if (doubts.length === 0) return built;
+  // The same run as if none of it were at home: what «Da comprare» would put in the list.
+  const asked = asIfBought(doubts);
+  const others = evaluation.engineInput.confirmations.filter((x) => !asked.some((a) => a.requirementId === x.requirementId));
+  const result = computeQuote({ ...evaluation.engineInput, confirmations: [...others, ...asked] });
+  const bought = { items: build({ result, attributions: evaluation.attributions }).items, requirements: result.requirements };
+  return { ...built, items: withPantryChecks(built.items, doubts, bought, { pastLotIds: evaluation.pastLotIds, hasStore }) };
 }
 
 type ItemRow = typeof s.shoppingItems.$inferSelect;
@@ -725,7 +737,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
           content: op.item,
           name: op.item.name.slice(0, 300),
           department: op.item.department,
-          state: "needed",
+          state: stateOfItem(op.item),
           topUp: null,
           ...LOOKED_AT,
           version: sql`${s.shoppingItems.version} + 1`,
@@ -770,6 +782,23 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, op.itemId));
   }
 }
+
+/**
+ * What «C'è» or «Da comprare» writes on a row (spesa.md §4.3); nothing when it is already the answer.
+ * The pantry stays as it is: nobody said how much there is. A ticked row was bought, so there is
+ * nothing left to ask.
+ */
+export function pantryAnswerPatch(item: ItemRow, answer: PantryAnswer): { content?: ProposedItem; state?: ItemRow["state"] } {
+  const content = item.content as ProposedItem | null;
+  if (item.origin !== "recipe" || !content?.pantryCheck) throw new AppError(422, "VALIDATION_FAILED", "Su questa riga non c'è niente da controllare in dispensa.");
+  if (content.pantryCheck.answer === answer) return {};
+  if (item.checked || item.addedToPantryEventId) throw new AppError(422, "VALIDATION_FAILED", "Questa riga è già stata presa: la risposta non si può più cambiare.");
+  const next = answerPantry(content, answer);
+  return { content: next, state: stateOfItem(next) };
+}
+
+/** With an answer: the row is still not ticked. A tick never moves `version`. */
+export const stillUnticked = (body: { pantryAnswer?: PantryAnswer | undefined }): SQL | undefined => (body.pantryAnswer ? eq(s.shoppingItems.checked, false) : undefined);
 
 /**
  * Inside a conditional UPDATE of a row: its list is still one the caller sees

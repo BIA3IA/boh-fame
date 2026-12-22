@@ -86,6 +86,24 @@ export function suggestExpiry(input: SuggestExpiryInput): string | null {
   return addDays(today, min);
 }
 
+/**
+ * Whether a lot with no date is older than its food usually lasts there (the longest time of the
+ * catalogue, not the prudent one of the proposals). A date someone confirmed always wins, and with
+ * no time in the catalogue nobody can say: false. It only raises a question, never a verdict.
+ * `touchedOn`: the last day someone changed the lot. A purchase may refill an old one, so the day it
+ * was created would call fresh food old.
+ */
+export function isPastUsualLife(
+  lot: { expiresOn: string | null; storage: LotStorage | null; openedOn: string | null; touchedOn: string },
+  food: { shelfLife: ShelfLife | null | undefined; department: Department | null | undefined },
+  today: string,
+): boolean {
+  if (lot.expiresOn !== null) return false;
+  const storage = lot.storage ?? defaultStorageFor(food.shelfLife, food.department);
+  const range = storage ? food.shelfLife?.[storage]?.[lot.openedOn ? "open" : "closed"] : undefined;
+  return !!range && addDays(lot.openedOn ?? lot.touchedOn, range.max ?? range.min) < today;
+}
+
 export type ExpiryStatus = "none" | "ok" | "expiring" | "expired";
 
 export interface ExpiryClassification {

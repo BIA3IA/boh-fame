@@ -1,4 +1,5 @@
 import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { isAtHome } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -18,8 +19,9 @@ import f from "../forms.module.css";
 import { euro, observedLabel } from "../pricing/format.ts";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
+import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, openRowsText } from "./text.ts";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
 import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
@@ -138,12 +140,20 @@ function ListDetailPageContent() {
   const patchItem = useMutation({
     mutationFn: ({ item, patch }: { item: ShoppingItem; patch: Omit<ItemPatch, "expectedVersion"> }) =>
       api<ShoppingItem>(`/shopping-lists/${listId}/items/${item.id}`, { method: "PATCH", body: { ...patch, expectedVersion: item.version } }),
-    onSuccess: (item) =>
-      qc.setQueryData<ShoppingList>(queryKeys.list(listId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old)),
+    onSuccess: (item, { patch }) => {
+      qc.setQueryData<ShoppingList>(queryKeys.list(listId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
+      // What there is to buy has changed, and the totals are the server's.
+      if (patch.pantryAnswer) void list.refetch();
+    },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) void list.refetch();
     },
   });
+  const follow = useFollowAnswered(list.data?.items);
+  const patchRow = (item: ShoppingItem) => (patch: Omit<ItemPatch, "expectedVersion">) => {
+    follow(item.id, patch);
+    return patchItem.mutateAsync({ item, patch });
+  };
   const deleteItem = useMutation({
     mutationFn: (item: ShoppingItem) => api(`/shopping-lists/${listId}/items/${item.id}`, { method: "DELETE" }),
     onSuccess: () => void list.refetch(),
@@ -180,7 +190,8 @@ function ListDetailPageContent() {
   // A row ticked here that is gone keeps its place until the page has said so (`GoneRow`).
   const inList = new Set(l.items.map((i) => i.id));
   const shown = withGoneRows(l.items, notices);
-  const notNeeded = shown.filter((i) => i.state === "not_needed");
+  const atHome = l.items.filter(isAtHome);
+  const notNeeded = shown.filter((i) => i.state === "not_needed" && !isAtHome(i));
   const countOf = (items: ShoppingItem[]) => {
     const here = items.filter((i) => inList.has(i.id));
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
@@ -199,7 +210,7 @@ function ListDetailPageContent() {
         showRecipes={multi}
         busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
         onCheck={(v) => check(i, v)}
-        onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
+        onPatch={patchRow(i)}
         onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
         notice={n && isSayable(n) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
       />
@@ -249,7 +260,7 @@ function ListDetailPageContent() {
               ? "Scegli un negozio per vedere i prezzi."
               : l.totals.complete
                 ? "Confezioni intere, solo quello che manca."
-                : `${l.totals.undeterminedRows === 1 ? "1 riga" : `${l.totals.undeterminedRows} righe`} senza prezzo: il totale non è completo.`}
+                : `${openRowsText(l)}: il totale non è completo.`}
           </p>
         </div>
         <div className={styles.totalProgress}>
@@ -393,6 +404,8 @@ function ListDetailPageContent() {
               <strong>Già in dispensa:</strong> {l.coveredByPantry.map(cap).join(", ")}.
             </p>
           ) : null}
+
+          <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
 
           <NotInShopping list={l} />
 

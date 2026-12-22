@@ -89,6 +89,23 @@ export const PantryGap = z.object({
 });
 export type PantryGap = z.infer<typeof PantryGap>;
 
+/** «C'è» or «Da comprare», for what the pantry has without anyone knowing if it is enough. */
+export const PantryAnswer = z.enum(["have", "buy"]);
+export type PantryAnswer = z.infer<typeof PantryAnswer>;
+
+/** The question of a row the pantry may cover (docs/algoritmi/spesa.md §4.3), and its answer. */
+export const ItemPantryCheck = z.object({
+  /** No amount to compare, or no date and older than the food usually lasts. */
+  reason: z.enum(["unknown_quantity", "past_usual_life"]),
+  /** What the row becomes with «Da comprare». */
+  ifBought: z.object({ missing: Quantity.nullable(), product: ItemProduct.nullable(), uncertainty: ItemUncertainty.nullable() }),
+  /** Missing until someone answers. */
+  answer: PantryAnswer.optional(),
+  /** The need it was given for: a bigger one asks again. */
+  answeredFor: Quantity.nullable().optional(),
+});
+export type ItemPantryCheck = z.infer<typeof ItemPantryCheck>;
+
 /**
  * Structured content of a recipe row as the server computed it. Manual rows
  * never carry one: "tovaglioli" is not reinterpreted (spec §15.1).
@@ -114,6 +131,7 @@ export const ProposedItem = z.object({
    * since then ate what was bought for this row, those of before did not (spesa.md §8.1).
    */
   countedFrom: IsoDate.optional(),
+  pantryCheck: ItemPantryCheck.optional(),
 });
 export type ProposedItem = z.infer<typeof ProposedItem>;
 
@@ -348,6 +366,8 @@ export const ItemPatch = z.object({
   paidCents: z.int().nonnegative().max(10_000_000).nullable().optional(),
   /** «Basta così»: the answer to `toCheck`. */
   enough: z.literal(true).optional(),
+  /** The answer to `content.pantryCheck`; it can be changed until the row is ticked. */
+  pantryAnswer: PantryAnswer.optional(),
 });
 export type ItemPatch = z.input<typeof ItemPatch>;
 

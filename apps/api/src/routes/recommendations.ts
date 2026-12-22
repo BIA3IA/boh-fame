@@ -59,7 +59,7 @@ export const recommendationRoutes = new Hono<AppEnv>()
     const { limit, pantryId } = parsed.data;
     const principalId = accountIdOf(c);
     const { db } = c.get("deps");
-    if (pantryId) await requireIdeasPantry(db, requireAccount(c), pantryId);
+    if (pantryId) await requireIdeasPantry(db, requireAccount(c).principalId, pantryId);
     const now = c.get("deps").now?.() ?? new Date();
     const day = zonedDate(now);
 

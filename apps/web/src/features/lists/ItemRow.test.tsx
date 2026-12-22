@@ -228,3 +228,88 @@ describe("a «Da ricomprare» row (frigo.md §8.2)", { timeout: 20_000 }, () => 
     await waitFor(() => expect(screen.queryByText("Olio")).toBeNull());
   });
 });
+
+describe("what the pantry may have", { timeout: 20_000 }, () => {
+  const need = { value: "300", unit: "g" };
+  const spaghetti = {
+    ...item(MILK, "spaghetti"),
+    origin: "recipe",
+    department: "dispensa",
+    content: {
+      key: "k",
+      requirementIds: ["k"],
+      ingredientId: BREAD,
+      name: "spaghetti",
+      department: "dispensa",
+      required: need,
+      missing: null,
+      hasUnknownPart: false,
+      product: null,
+      uncertainty: "pantry_quantity_unknown",
+      recipes: [],
+      pantryCheck: { reason: "unknown_quantity", ifBought: { missing: need, product: null, uncertainty: "no_store" } },
+    },
+  };
+  /** The page with the server's side of the answers. */
+  function open(patch?: () => Response) {
+    let now = { ...list, items: [spaghetti, item(BREAD, "pane")] as unknown[] };
+    const sent: Array<{ pantryAnswer: "have" | "buy"; expectedVersion: number }> = [];
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /pantries": () => json({ items: [] }),
+      "GET /houses": () => json({ items: [], maxHouses: 5 }),
+      "GET /sales-contexts": () => json({ items: [] }),
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`PATCH /shopping-lists/${LIST}/items/${MILK}`]: (init) => {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        if (patch) return patch();
+        const have = body.pantryAnswer === "have";
+        const row = {
+          ...spaghetti,
+          version: sent.length,
+          state: have ? "not_needed" : "needed",
+          content: { ...spaghetti.content, ...(have ? {} : spaghetti.content.pantryCheck.ifBought), pantryCheck: { ...spaghetti.content.pantryCheck, answer: body.pantryAnswer, answeredFor: need } },
+        };
+        now = { ...now, items: [row, now.items[1]!] };
+        return json(row);
+      },
+    });
+    renderRoutes(routes, `/liste/${LIST}`);
+    return sent;
+  }
+
+  it("«C'è» takes the row among what is at home, «Da comprare» brings it back; the focus goes with it", async () => {
+    const user = userEvent.setup();
+    const sent = open();
+    const question = await screen.findByRole("group", { name: "Da controllare: spaghetti" }, { timeout: 8000 });
+    expect(question).toHaveTextContent("In dispensa c'è, ma non sappiamo se basta.");
+    await user.click(within(question).getByRole("button", { name: "C'è: spaghetti" }));
+
+    const home = await screen.findByRole("region", { name: "Ci sono già" });
+    expect(screen.queryByRole("group", { name: /Da controllare/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Spaghetti/ })).toBeNull();
+    const back = within(home).getByRole("button", { name: "Da comprare: spaghetti" });
+    await waitFor(() => expect(back).toHaveFocus());
+
+    await user.click(back);
+    const box = await screen.findByRole("checkbox", { name: /Spaghetti/ });
+    expect(screen.queryByRole("region", { name: "Ci sono già" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /Da controllare/ })).toBeNull();
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(sent).toEqual([
+      { pantryAnswer: "have", expectedVersion: 0 },
+      { pantryAnswer: "buy", expectedVersion: 1 },
+    ]);
+  });
+
+  it("an answer that doesn't get through is said beside the buttons, and the question stays", async () => {
+    const user = userEvent.setup();
+    open(() => apiError(500, "INTERNAL", "Qualcosa è andato storto."));
+    await user.click(await screen.findByRole("button", { name: "Da comprare: spaghetti" }, { timeout: 8000 }));
+    const question = screen.getByRole("group", { name: "Da controllare: spaghetti" });
+    expect(await within(question).findByRole("alert")).toHaveTextContent("Qualcosa è andato storto.");
+    expect(within(question).getByRole("button", { name: "C'è: spaghetti" })).toBeInTheDocument();
+  });
+});

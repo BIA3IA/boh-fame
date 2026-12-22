@@ -23,7 +23,7 @@ export const wheelRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, WheelFillRequest);
     const accountId = accountIdOf(c);
     const { db } = c.get("deps");
-    if (body.pantryId) await requireIdeasPantry(db, requireAccount(c), body.pantryId);
+    if (body.pantryId) await requireIdeasPantry(db, requireAccount(c).principalId, body.pantryId);
     const now = c.get("deps").now?.() ?? new Date();
     const rows = (await db
       .select(baseColumns)

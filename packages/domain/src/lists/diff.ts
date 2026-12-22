@@ -1,6 +1,7 @@
 import type { ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
+import { answerPantry, stateOfItem } from "./pantry-check.ts";
 import { asOne, type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
 
 export interface ExistingItem {
@@ -87,9 +88,36 @@ function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   );
 }
 
+/** The two questions, or answers, say the same. What the row would cost if bought can change on its own. */
+function sameCheck({ pantryCheck: a }: ProposedItem, { pantryCheck: b }: ProposedItem): boolean {
+  if (!a || !b) return a === b;
+  const [x, y] = [a.ifBought, b.ifBought];
+  return (
+    a.reason === b.reason &&
+    a.answer === b.answer &&
+    sameQuantity(a.answeredFor ?? null, b.answeredFor ?? null) &&
+    sameQuantity(x.missing, y.missing) &&
+    x.uncertainty === y.uncertainty &&
+    x.product?.productId === y.product?.productId &&
+    x.product?.packages === y.product?.packages &&
+    x.product?.costCents === y.product?.costCents
+  );
+}
+
+/**
+ * The new row with the answer already given, while there is still something to ask. «Da comprare»
+ * holds for any amount; «c'è» for what it was said for: with more to cook, it is asked again.
+ */
+function withAnswer(before: ProposedItem, p: ProposedItem): ProposedItem {
+  const { answer, answeredFor = null } = before.pantryCheck ?? {};
+  if (!answer || !p.pantryCheck) return p;
+  if (answer === "buy") return answerPantry(p, answer);
+  return bigger(answeredFor, p.required) || (p.hasUnknownPart && !before.hasUnknownPart) ? p : answerPantry(p, answer, answeredFor);
+}
+
 /** What the engine asks for, and what the pantry covers, with some meals counted in. */
 export interface Need {
-  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps">>;
+  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps" | "pantryCheck">>;
   /** Names of what the pantry covers. */
   covered: readonly string[];
 }
@@ -336,7 +364,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     // Already answered together with the first of its parts.
     if (wider && matched.has(wider.id)) continue;
     const parts = wider ? partsOf.get(wider.id)! : [one];
-    const p = parts.length > 1 ? { ...one, ...asOne(parts), key: wider!.content!.key, name: parts.map((i) => i.name).join(", "), ingredientId: null, product: null } : one;
+    const p = parts.length > 1 ? { ...one, ...asOne(parts), key: wider!.content!.key, name: parts.map((i) => i.name).join(", "), ingredientId: null, product: null, pantryCheck: undefined } : one;
     const [e, ...others] = wider ? [wider] : same;
     if (!e) {
       ops.push({ op: "add", item: p });
@@ -352,12 +380,17 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     if (e.checked) {
       const bought = [e, ...others.filter((r) => r.checked)];
       const first = bought.reduce((a, b) => ((b.content!.countedFrom ?? "") < (a.content!.countedFrom ?? "") ? b : a));
-      const all = ownIn(needOf(first), e) ?? (parts.length > 1 ? partsIn(needOf(first), e) : undefined);
+      // Bought knowing that what the pantry had was not to count on: it is not counted now either.
+      const answered = <T extends Pick<ProposedItem, "missing" | "pantryCheck">>(i: T): T =>
+        e.content!.pantryCheck?.answer === "buy" && i.pantryCheck ? { ...i, missing: i.pantryCheck.ifBought.missing } : i;
+      const now = answered(p);
+      const own = ownIn(needOf(first), e);
+      const all = own ? answered(own) : parts.length > 1 ? partsIn(needOf(first), e) : undefined;
       const asked = p.requirementIds.flatMap(foodsOfRequirement).map((id) => foods.into.get(id) ?? id);
       const otherFood = bought.flatMap(wentInAs).some((id) => !asked.includes(id));
       // Amounts of two kinds (pieces and grams) are not one number: nobody can tell, and it is not nothing.
       const mixed = !p.required && !p.missing && parts.some((i) => i.required || i.missing);
-      const topUp = mixed ? "unknown" : stillToBuy(bought, p, all, bought.every((r) => needOf(r) === needOf(first)), otherFood);
+      const topUp = mixed ? "unknown" : stillToBuy(bought, now, all, bought.every((r) => needOf(r) === needOf(first)), otherFood);
       const check = checkFor(bought, p, topUp === "unknown", all ?? p);
       for (const r of bought.slice(1)) {
         // What is missing is on the first row; when nobody knows, the amount already written stays.
@@ -365,21 +398,24 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
         changes.push({ kind: "unchanged_checked", itemId: r.id, name: r.content!.name, before: amount(r.content), after: amount(r.content) });
       }
       if (topUp === "unknown") ops.push({ op: "to_check", itemId: e.id, check });
-      else ops.push({ op: "keep_checked", itemId: e.id, item: p, topUp, check });
+      else ops.push({ op: "keep_checked", itemId: e.id, item: now, topUp, check });
       if (check?.open && (topUp === "unknown" || topUp === null)) changes.push({ kind: "to_check", itemId: e.id, name: p.name, before: amount(e.content), after: null });
-      else if (topUp === "unknown") changes.push({ kind: "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
+      else if (topUp === "unknown") changes.push({ kind: "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: amount(now) });
       else if (topUp) changes.push({ kind: "top_up", itemId: e.id, name: p.name, before: amount(e.content), after: topUp });
-      else changes.push(stays(e, amount(p)));
+      else changes.push(stays(e, amount(now)));
       continue;
     }
-    if (frozen.has(e.id) && !grown(e.content!, p)) continue;
-    if (e.state !== "needed" || !sameContent(e.content!, p)) {
-      ops.push({ op: "update", itemId: e.id, item: p });
-      changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
-    } else if ((e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+    const next = withAnswer(e.content!, p);
+    if (frozen.has(e.id) && !grown(e.content!, next)) continue;
+    // Still at home: nothing to buy before, nothing now.
+    const atHome = e.state === "not_needed" && stateOfItem(next) === "not_needed";
+    if (!atHome && (e.state !== stateOfItem(next) || !sameContent(e.content!, next))) {
+      ops.push({ op: "update", itemId: e.id, item: next });
+      changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(next) });
+    } else if (!sameContent(e.content!, next) || !sameCheck(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
       // The same to buy, for other meals: from now on the row counts from today. Or of a food that
-      // has another name now. Nothing to say.
-      ops.push({ op: "update", itemId: e.id, item: p });
+      // has another name now. Or only what the question is about moved. Nothing to say.
+      ops.push({ op: "update", itemId: e.id, item: next });
     }
   }
 

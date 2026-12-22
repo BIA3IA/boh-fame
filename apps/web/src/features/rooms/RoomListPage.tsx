@@ -1,5 +1,5 @@
 import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { seenOf } from "@boh/domain";
+import { isAtHome, seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -13,6 +13,7 @@ import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
+import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
 import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
@@ -172,11 +173,20 @@ export function RoomListPage() {
   const patchItem = useMutation({
     mutationFn: ({ item, patch }: { item: ShoppingItem; patch: Omit<ItemPatch, "expectedVersion"> }) =>
       api<ShoppingItem>(`/rooms/${roomId}/list/items/${item.id}`, { method: "PATCH", body: { ...patch, expectedVersion: item.version } }),
-    onSuccess: (item) => qc.setQueryData<ShoppingList>(roomKeys.list(roomId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old)),
+    onSuccess: (item, { patch }) => {
+      qc.setQueryData<ShoppingList>(roomKeys.list(roomId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
+      // What there is to buy has changed, and the totals are the server's.
+      if (patch.pantryAnswer) void list.refetch();
+    },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) void list.refetch();
     },
   });
+  const follow = useFollowAnswered(list.data?.items);
+  const patchRow = (item: ShoppingItem) => (patch: Omit<ItemPatch, "expectedVersion">) => {
+    follow(item.id, patch);
+    return patchItem.mutateAsync({ item, patch });
+  };
   const deleteItem = useMutation({
     mutationFn: (item: ShoppingItem) => api(`/rooms/${roomId}/list/items/${item.id}`, { method: "DELETE" }),
     onSuccess: () => void list.refetch(),
@@ -235,7 +245,8 @@ export function RoomListPage() {
   // A row ticked here that is gone keeps its place until the page has said so (`GoneRow`).
   const inList = new Set(l.items.map((i) => i.id));
   const shown = withGoneRows(l.items, notices);
-  const notNeeded = shown.filter((i) => i.state === "not_needed");
+  const atHome = l.items.filter(isAtHome);
+  const notNeeded = shown.filter((i) => i.state === "not_needed" && !isAtHome(i));
   const countOf = (items: ShoppingItem[]) => {
     const here = items.filter((i) => inList.has(i.id));
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
@@ -256,8 +267,9 @@ export function RoomListPage() {
         busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
         canEditDepartment={isHost}
         locked={!open}
+        shared
         onCheck={(v) => check(i, v)}
-        onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
+        onPatch={patchRow(i)}
         onDelete={isHost && open && (i.origin === "manual" || i.state === "not_needed") ? () => deleteItem.mutate(i) : null}
         notice={n && isSayable(n) && !(n.gone && roomGone) ? <RowNotice notice={n} item={i} onReapply={open ? () => check(i, n.wanted) : null} onDismiss={() => dismiss(i.id)} /> : null}
       />
@@ -357,6 +369,7 @@ export function RoomListPage() {
           <strong>Già a disposizione:</strong> {l.coveredByPantry.map(cap).join(", ")}.
         </p>
       ) : null}
+      <AtHomeRows items={atHome} busy={!open} onPatch={patchRow} />
       {notNeeded.length > 0 ? (
         <section className={ls.department} aria-labelledby="not-needed">
           <h2 id="not-needed" className={ls.departmentTitle}>
