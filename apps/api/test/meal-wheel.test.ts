@@ -353,6 +353,13 @@ describe("export, deletion, cleanup (§11)", () => {
     const exp = (await w.bianca.req("GET", "/me/export")).json;
     const { wheelDraws } = exp.calendar as { wheelDraws: unknown[] };
     expect(wheelDraws).toEqual([{ date: D, slot: "dinner", round: 1, options: ["Pane", "Pizza"], winner: meal.title, undone: false, createdAt: expect.any(String) }]);
+    // Taken back by the version of before, which leaves the row as it is (A.9), and spun again.
+    await ok(undo(w.bianca, meal), 204);
+    await ctx.db.execute(sql`update meal_wheel_draws set undone_at = null where meal_id = ${m.id}`);
+    const undone = async () => ((await w.bianca.req("GET", "/me/export")).json.calendar.wheelDraws as { undone: boolean }[]).map((d) => d.undone);
+    expect(await undone()).toEqual([true]);
+    await ok(spin(w.bianca, await read(w.bianca, w.mine, m)), 201);
+    expect(await undone()).toEqual([true, false]);
   });
 
   it("goes with its meal, and with the personal calendar of who goes", async () => {

@@ -36,6 +36,8 @@ type DrawSelectRow = Awaited<ReturnType<typeof selectDraws>>[number];
  * `lastOfRound`: a draw stands only when it is the last of a round the wheel decided. `undone_at` says
  * it too, but the version of before takes a decision back without knowing of it (A.9).
  */
+const isUndone = (undoneAt: Date | null, lastOfRound: boolean, decidedHow: string | null) => undoneAt !== null || !lastOfRound || !byWheel(decidedHow);
+
 function toDraw({ draw: d, houseId, decidedHow, drawerName, drawerState }: DrawSelectRow, lastOfRound: boolean): MealWheelDraw {
   return {
     id: d.id,
@@ -46,7 +48,7 @@ function toDraw({ draw: d, houseId, decidedHow, drawerName, drawerState }: DrawS
     winnerIndex: d.winnerIndex,
     automatic: d.automatic,
     drawnBy: houseId && !d.automatic ? memberRef(d.drawnByPrincipalId, drawerName, drawerState) : null,
-    undone: d.undoneAt !== null || !lastOfRound || !byWheel(decidedHow),
+    undone: isUndone(d.undoneAt, lastOfRound, decidedHow),
     createdAt: d.createdAt.toISOString(),
   };
 }
@@ -81,14 +83,16 @@ export async function undoDraws(tx: Tx, meal: { id: string; voteRound: number },
 export async function exportDraws(db: Db, ownerPrincipalId: string) {
   const mine: SQL = eq(s.calendars.ownerPrincipalId, ownerPrincipalId);
   const rows = await db
-    .select({ date: s.meals.date, slot: s.meals.slot, draw: s.mealWheelDraws })
+    .select({ date: s.meals.date, slot: s.meals.slot, draw: s.mealWheelDraws, decidedHow: s.mealOptionRounds.decidedHow })
     .from(s.mealWheelDraws)
     .innerJoin(s.meals, eq(s.meals.id, s.mealWheelDraws.mealId))
     .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+    .leftJoin(s.mealOptionRounds, and(eq(s.mealOptionRounds.mealId, s.mealWheelDraws.mealId), eq(s.mealOptionRounds.round, s.mealWheelDraws.round)))
     .where(and(mine, isNull(s.meals.deletedAt)))
     .orderBy(asc(s.meals.date), asc(s.mealWheelDraws.mealId), asc(s.mealWheelDraws.seq));
-  return rows.map(({ date, slot, draw }) => {
+  return rows.map(({ date, slot, draw, decidedHow }, i) => {
+    const after = rows[i + 1]?.draw;
     const titles = DrawEntries.parse(draw.entries).map((e) => e.title);
-    return { date, slot, round: draw.round, options: titles, winner: titles[draw.winnerIndex] ?? null, undone: draw.undoneAt !== null, createdAt: draw.createdAt.toISOString() };
+    return { date, slot, round: draw.round, options: titles, winner: titles[draw.winnerIndex] ?? null, undone: isUndone(draw.undoneAt, after?.mealId !== draw.mealId || after.round !== draw.round, decidedHow), createdAt: draw.createdAt.toISOString() };
   });
 }
