@@ -15,7 +15,7 @@ import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
-import { amountConflict, type Place, placeOf, type TickNotice, withGoneRows, withNotice, withoutNotice } from "../lists/tickNotices.ts";
+import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { useAccess } from "../account/account.ts";
 import { euro } from "../pricing/format.ts";
@@ -34,7 +34,6 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
   const online = useOnline();
   const [pending, setPending] = useState<Record<string, ItemCheck>>({});
   const [notices, setNotices] = useState<TickNotice[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(new Set<string>());
   // The last wish for each row, ahead of React's next render.
   const wish = useRef<Record<string, ItemCheck>>({});
@@ -54,11 +53,12 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
         });
       } catch (err) {
         const amount = amountConflict(err, wanted.seen);
-        const refused = (why: Pick<TickNotice, "amount" | "gone">) => {
+        const refused = (why: Refusal) => {
           const was = placeOf(qc.getQueryData<ShoppingList>(roomKeys.list(roomId)), itemId) ?? touched.current.get(itemId) ?? null;
-          void qc.invalidateQueries({ queryKey: roomKeys.list(roomId) });
+          const notice: TickNotice = { itemId, wanted: wanted.checked, was, ...why };
           setPending(({ [itemId]: _, ...rest }) => rest);
-          setNotices((all) => withNotice(all, { itemId, wanted: wanted.checked, was, ...why }));
+          setNotices((all) => withNotice(all, notice));
+          void qc.invalidateQueries({ queryKey: roomKeys.list(roomId) }).then(() => setNotices((all) => withRead(all, notice)));
         };
         if (amount && wish.current[itemId] !== wanted) {
           // Changed again while it travelled: what the person wants now is still to send, at once.
@@ -68,8 +68,7 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
         } else if (err instanceof ApiError && err.status === 404) {
           refused({ gone: true });
         } else if (!(err instanceof ApiError && err.code === "NETWORK")) {
-          setPending(({ [itemId]: _, ...rest }) => rest);
-          setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
+          refused({ failed: failedText(err) });
         }
       } finally {
         inFlight.current.delete(itemId);
@@ -80,7 +79,6 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
   const check = (item: ShoppingItem, checked: boolean) => {
     // The amount on screen: the row may ask for another one by the time this arrives (issue #130).
     const wanted: ItemCheck = checked ? { checked, seen: seenOf(item) } : { checked };
-    setError(null);
     setNotices((all) => withoutNotice(all, item.id));
     touched.current.set(item.id, placeOf(list, item.id));
     wish.current[item.id] = wanted;
@@ -92,7 +90,7 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
     for (const [id, wanted] of Object.entries(pending)) if (!inFlight.current.has(id)) void send(id, wanted);
   }, [online, pending, send]);
   const dismiss = (itemId: string) => setNotices((all) => withoutNotice(all, itemId));
-  return { pending, check, error, notices, dismiss };
+  return { pending, check, notices, dismiss };
 }
 
 function AddRow({ roomId }: { roomId: string }) {
@@ -153,7 +151,7 @@ export function RoomListPage() {
   const navigate = useNavigate();
   const room = useQuery(roomQuery(roomId));
   const list = useQuery(roomListQuery(roomId));
-  const { pending, check, error: checkError, notices, dismiss } = useRoomChecks(roomId, list.data);
+  const { pending, check, notices, dismiss } = useRoomChecks(roomId, list.data);
   const [copied, setCopied] = useState<string | null>(null);
   const copyKey = useRef(newIdempotencyKey());
   const isHost = room.data?.me.role === "host";
@@ -220,8 +218,7 @@ export function RoomListPage() {
   };
   // The room itself is gone: that is about the page, not about a row.
   const roomGone = list.error instanceof ApiError && list.error.status === 404;
-  const tickError = checkError ?? (roomGone && notices.some((n) => n.gone) ? (list.error as ApiError).message : null);
-  const settled = !roomGone && (list.isError || !list.isFetching);
+  const tickError = roomGone && notices.some((n) => n.gone) ? (list.error as ApiError).message : null;
   const row = (i: ShoppingItem) => {
     const n = notices.find((x) => x.itemId === i.id);
     if (n && !inList.has(i.id)) return <GoneRow key={i.id} notice={n} list={l} covered="a disposizione" onDismiss={() => dismiss(i.id)} />;
@@ -234,10 +231,11 @@ export function RoomListPage() {
         showRecipes={multi}
         busy={(deleteItem.isPending && deleteItem.variables?.id === i.id) || !open}
         canEditDepartment={isHost}
-        onCheck={(v) => (open ? check(i, v) : undefined)}
+        locked={!open}
+        onCheck={(v) => check(i, v)}
         onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
         onDelete={isHost && open && (i.origin === "manual" || i.state === "not_needed") ? () => deleteItem.mutate(i) : null}
-        notice={n && (!n.gone || settled) ? <RowNotice notice={n} item={i} onReapply={open ? () => check(i, n.wanted) : null} onDismiss={() => dismiss(i.id)} /> : null}
+        notice={n && isSayable(n) && !(n.gone && roomGone) ? <RowNotice notice={n} item={i} onReapply={open ? () => check(i, n.wanted) : null} onDismiss={() => dismiss(i.id)} /> : null}
       />
     );
   };

@@ -5,7 +5,8 @@ import { ApiError } from "../../lib/api.ts";
  * A tick the server did not apply: what the page says in the row it is about, where the finger is
  * (at the top of a long list nobody sees it). From the offline queue: somebody else changed the
  * tick meanwhile. With `amount`: the row asks for another amount than the one it was put on. With
- * `gone`: the row was not found; the list read again says why.
+ * `gone`: the row was not found; the list read again says why. With `failed`: any other refusal, in
+ * the words of the server.
  */
 export type TickNotice = {
   itemId: string;
@@ -14,7 +15,15 @@ export type TickNotice = {
   was: Place | null;
   amount?: { seen: ItemSeen; now: ItemSeen };
   gone?: boolean;
+  failed?: string;
+  /** The list was read again after the refusal: who changed the row, or whether it is still there, is known. */
+  read?: boolean;
 };
+
+export type Refusal = Pick<TickNotice, "amount" | "gone" | "failed">;
+
+/** Said in a row that is still in the list: at once when the refusal says it all, else once the list was read again. */
+export const isSayable = (n: TickNotice) => Boolean(n.amount || n.failed || n.read);
 
 /** A row, and the ids of the rows before it: enough to say something where it was once it is gone. */
 export type Place = { item: ShoppingItem; before: string[] };
@@ -27,6 +36,11 @@ export function placeOf(list: ShoppingList | undefined, itemId: string): Place |
 /** One notice per row: the last one. */
 export const withNotice = (all: TickNotice[], next: TickNotice) => [...withoutNotice(all, next.itemId), next];
 export const withoutNotice = (all: TickNotice[], itemId: string) => all.filter((n) => n.itemId !== itemId);
+
+/** The list was read again: only for this notice, not for one that took its place meanwhile. */
+export const withRead = (all: TickNotice[], one: TickNotice) => all.map((n) => (n === one ? { ...n, read: true } : n));
+
+export const failedText = (err: unknown) => (err instanceof Error ? err.message : "Riprova tra poco.");
 
 /** The 409 of a tick put on another amount: before and now. Null: another error. */
 export function amountConflict(err: unknown, seen: ItemSeen | undefined): TickNotice["amount"] | null {

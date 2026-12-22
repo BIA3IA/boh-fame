@@ -6,7 +6,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { type CheckQueue, checkBody, dropCheck, loadQueue, markOffline, queueCheck, queueKey, saveQueue, settleCheck } from "../../lib/checkQueue.ts";
 import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { amountConflict, type Place, placeOf, type TickNotice, withNotice, withoutNotice } from "./tickNotices.ts";
+import { amountConflict, failedText, type Place, placeOf, type Refusal, type TickNotice, withNotice, withoutNotice, withRead } from "./tickNotices.ts";
 
 /** While something waits, retry every few seconds: `online` can be true with no real network. */
 const RETRY_MS = 5_000;
@@ -25,7 +25,6 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
   const key = principalId ? queueKey(principalId, listId) : null;
   const [queue, setQueue] = useState<CheckQueue>(() => (key ? loadQueue(key) : {}));
   const [notices, setNotices] = useState<TickNotice[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(new Set<string>());
   // Where each row was when it was touched: a poll may take it away before the answer comes.
   const touched = useRef(new Map<string, Place | null>());
@@ -57,11 +56,12 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
       if (!entry || inFlight.current.has(itemId)) return;
       inFlight.current.add(itemId);
       let again = false;
-      const refused = (why: Pick<TickNotice, "amount" | "gone">) => {
+      const refused = (why: Refusal) => {
         const was = placeOf(qc.getQueryData<ShoppingList>(queryKeys.list(listId)), itemId) ?? touched.current.get(itemId) ?? null;
-        void qc.invalidateQueries({ queryKey: queryKeys.list(listId) });
+        const notice: TickNotice = { itemId, wanted: entry.checked, was, ...why };
         update((q) => dropCheck(q, itemId));
-        setNotices((all) => withNotice(all, { itemId, wanted: entry.checked, was, ...why }));
+        setNotices((all) => withNotice(all, notice));
+        void qc.invalidateQueries({ queryKey: queryKeys.list(listId) }).then(() => setNotices((all) => withRead(all, notice)));
       };
       try {
         const item = await api<ShoppingItem>(`/shopping-lists/${listId}/items/${itemId}/check`, { method: "PUT", body: checkBody(entry) });
@@ -84,8 +84,7 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
           // The list or the row is gone (left the house, row deleted): nothing left to send.
           refused({ gone: true });
         } else {
-          update((q) => dropCheck(q, itemId));
-          setError(err instanceof Error ? err.message : "Non siamo riusciti a salvare la spunta.");
+          refused({ failed: failedText(err) });
         }
       } finally {
         inFlight.current.delete(itemId);
@@ -96,7 +95,6 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
   );
 
   const check = (item: ShoppingItem, checked: boolean) => {
-    setError(null);
     setNotices((all) => withoutNotice(all, item.id));
     touched.current.set(item.id, placeOf(list, item.id));
     update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online, seenOf(item)));
@@ -135,5 +133,5 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
     if (key) saveQueue(key, {});
   }, [key, update]);
 
-  return { queue, check, error, notices, reapply, dismiss, forget };
+  return { queue, check, notices, reapply, dismiss, forget };
 }

@@ -21,7 +21,7 @@ import { ItemRow } from "./ItemRow.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
-import { type TickNotice, withGoneRows } from "./tickNotices.ts";
+import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
@@ -94,7 +94,7 @@ function ListDetailPageContent() {
   const me = useQuery(meQuery);
   // A house list follows the others every 4 s while the tab is visible (§10.2); a personal one does not.
   const list = useQuery({ ...listQuery(listId), refetchInterval: housePoll(LIST_POLL_MS), refetchIntervalInBackground: false, refetchOnWindowFocus: true });
-  const { queue, check, error: checkError, notices, reapply, dismiss, forget } = useChecks(list.data, me.data?.principalId ?? null, listId);
+  const { queue, check, notices, reapply, dismiss, forget } = useChecks(list.data, me.data?.principalId ?? null, listId);
   const notFound = list.error instanceof ApiError && (list.error.status === 404 || list.error.status === 401);
   useEffect(() => {
     // Left the house, or the list is gone: its queued ticks have nowhere to go (A.6).
@@ -185,7 +185,6 @@ function ListDetailPageContent() {
     const here = items.filter((i) => inList.has(i.id));
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
   };
-  const settled = list.isError || !list.isFetching;
   const goneRow = (n: TickNotice) => <GoneRow key={n.itemId} notice={n} list={l} covered="in dispensa" onDismiss={() => dismiss(n.itemId)} />;
   const neverSeen = notices.filter((n) => !n.was && !inList.has(n.itemId));
   const row = (i: ShoppingItem) => {
@@ -202,7 +201,7 @@ function ListDetailPageContent() {
         onCheck={(v) => check(i, v)}
         onPatch={(patch) => patchItem.mutateAsync({ item: i, patch })}
         onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
-        notice={n && (!n.gone || settled) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
+        notice={n && isSayable(n) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
       />
     );
   };
@@ -365,9 +364,9 @@ function ListDetailPageContent() {
           {(patchList.error as Error).message}
         </p>
       ) : null}
-      {checkError || deleteItem.isError ? (
+      {deleteItem.isError ? (
         <p className={f.error} role="alert">
-          {checkError ?? (deleteItem.error as Error).message}
+          {(deleteItem.error as Error).message}
         </p>
       ) : null}
 

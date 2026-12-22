@@ -232,6 +232,8 @@
 
 .item {
   border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  /* A name can be one long word. */
+  overflow-wrap: anywhere;
 }
 
 .itemMain {
@@ -273,6 +275,11 @@
   border: solid var(--on-primary);
   border-width: 0 3px 3px 0;
   transform: rotate(45deg);
+}
+
+.checkbox:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .itemLabel {

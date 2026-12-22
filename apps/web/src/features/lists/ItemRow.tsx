@@ -23,6 +23,7 @@ export function ItemRow({
   onDelete,
   busy,
   canEditDepartment = true,
+  locked = false,
   notice = null,
 }: {
   item: ShoppingItem;
@@ -36,6 +37,8 @@ export function ItemRow({
   busy: boolean;
   /** Shared room lists: only the host changes the structure (spec §15.4). */
   canEditDepartment?: boolean;
+  /** The list is closed: ticks included. */
+  locked?: boolean;
   /** What happened to this row's tick (`RowNotice`), under its text. */
   notice?: ReactNode;
 }) {
@@ -63,6 +66,7 @@ export function ItemRow({
           type="checkbox"
           className={styles.checkbox}
           checked={checked}
+          disabled={locked}
           onChange={(e) => onCheck(e.target.checked)}
           aria-describedby={`${id}-detail`}
         />

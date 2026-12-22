@@ -73,7 +73,7 @@ type Tick = { checked: boolean; expectedCheckVersion?: number; seen?: { quantity
 
 /** A list as the server keeps it: a tick on another amount is refused, a row that is gone is not found. */
 function serve(page: Page, items: ShoppingItem[]) {
-  const server = { items, covered: [] as string[], gone: false, sent: [] as Array<{ n: number; body: Tick }>, hold: null as Promise<unknown> | null };
+  const server = { items, covered: [] as string[], gone: false, sent: [] as Array<{ n: number; body: Tick }>, hold: null as Promise<unknown> | null, holdList: null as Promise<unknown> | null, refuse: null as (() => Response) | null };
   const personal = page === PAGES[0];
   const list = () => ({
     id: LIST,
@@ -102,6 +102,7 @@ function serve(page: Page, items: ShoppingItem[]) {
         const body = JSON.parse(String(init!.body)) as Tick;
         server.sent.push({ n, body });
         await server.hold;
+        if (server.refuse) return server.refuse();
         const now = server.gone ? undefined : server.items.find((i) => i.id === first.id);
         if (!now) return apiError(404, "NOT_FOUND", "Non abbiamo trovato quello che cercavi, oppure non è tuo.");
         if (body.expectedCheckVersion !== undefined && body.expectedCheckVersion !== now.checkVersion) return apiError(409, "CHECK_CONFLICT");
@@ -133,7 +134,7 @@ function serve(page: Page, items: ShoppingItem[]) {
     "GET /houses": () => json({ items: [], maxHouses: 5 }),
     "GET /sales-contexts": () => json({ items: [] }),
     [`GET /rooms/${ROOM}`]: () => (server.gone ? apiError(404, "NOT_FOUND") : json(room)),
-    [`GET ${page.api}`]: () => (server.gone ? apiError(404, "NOT_FOUND", "Non abbiamo trovato quello che cercavi, oppure non è tuo.") : json(list())),
+    [`GET ${page.api}`]: async () => ((await server.holdList, server.gone) ? apiError(404, "NOT_FOUND", "Non abbiamo trovato quello che cercavi, oppure non è tuo.") : json(list())),
     ...ticks,
   });
   renderRoutes(routes, page.path);
@@ -293,6 +294,89 @@ describe.each(PAGES)("a tick that was not saved: $page", { timeout: 20_000 }, (p
     expect(within(rowOf("Spaghetti")).getByRole("alert")).toHaveTextContent(/spunta non salvata/);
     expect(server.items.every((i) => !i.checked)).toBe(true);
   });
+
+  it("opening under the edge of the screen it is brought in view; next to a row off screen the page stays", async () => {
+    const moved: Element[] = [];
+    let top = 740;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 300, 60));
+    Element.prototype.scrollIntoView = function () {
+      moved.push(this);
+    };
+    try {
+      const user = userEvent.setup();
+      const server = serve(page, three());
+      await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
+      server.items = server.items.map(amountTo("600 g"));
+      await user.click(box("Spaghetti"));
+      const alert = await within(rowOf("Spaghetti")).findByRole("alert");
+      expect(moved).toContain(alert);
+      top = window.innerHeight + 500;
+      moved.length = 0;
+      server.refuse = () => apiError(403, "FORBIDDEN", "Questa lista ora è chiusa.");
+      await user.click(box("Farina"));
+      await within(rowOf("Farina")).findByRole("alert");
+      expect(moved).toEqual([]);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  it("a row that was alone in its section, gone: the focus goes to the nearest row left, not to the top of the page", async () => {
+    const user = userEvent.setup();
+    const server = serve(page, [row(1, "mele", { department: "ortofrutta" }), row(2, "farina"), row(3, "tovaglioli", { department: "altro" })]);
+    await screen.findByRole("checkbox", { name: /^Farina/ }, LAZY);
+    for (const [name, next] of [["Farina", "Tovaglioli"], ["Tovaglioli", "Mele"]] as const) {
+      server.items = server.items.filter((i) => i.name !== name.toLowerCase());
+      await user.click(box(name));
+      await user.click(within(await screen.findByRole("alert")).getByRole("button", { name: /^Va bene/ }));
+      expect(box(next)).toHaveFocus();
+    }
+  });
+
+  it("refused for another reason: the server's words in the row, not at the top of the page", async () => {
+    const user = userEvent.setup();
+    const server = serve(page, three());
+    await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
+    server.refuse = () => apiError(403, "FORBIDDEN", "Questa lista ora è chiusa.");
+    await user.click(box("Spaghetti"));
+    expect(await within(rowOf("Spaghetti")).findByRole("alert")).toHaveTextContent("Spunta non salvata. Questa lista ora è chiusa.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    server.refuse = null;
+    await user.click(within(rowOf("Spaghetti")).getByRole("button", { name: /^Spunta di nuovo/ }));
+    await waitFor(() => expect(server.items[1]!.checked).toBe(true));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("the amount changes again while the notice is there: it says the one of the row", async () => {
+    const user = userEvent.setup();
+    const server = serve(page, three());
+    await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
+    server.items = server.items.map(amountTo("600 g"));
+    await user.click(box("Spaghetti"));
+    const alert = await within(rowOf("Spaghetti")).findByRole("alert");
+    server.items = server.items.map(amountTo("900 g"));
+    // A tick on another row reads the list again.
+    await user.click(box("Farina"));
+    await waitFor(() => expect(plain(alert)).toContain("Era «200 g», adesso è «900 g»: spunta non salvata."));
+  });
+
+  it("a row not found that is still there: said once, and later readings of the list do not say it again", async () => {
+    const user = userEvent.setup();
+    const server = serve(page, three());
+    await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
+    server.refuse = () => apiError(404, "NOT_FOUND", "…");
+    await user.click(box("Spaghetti"));
+    const alert = await within(rowOf("Spaghetti")).findByRole("alert");
+    expect(alert).toHaveTextContent("Non siamo riusciti a salvare la spunta: riprova.");
+    const reading = deferred<void>();
+    server.holdList = reading.promise;
+    await user.click(box("Farina"));
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(within(rowOf("Spaghetti")).getByRole("alert")).toBe(alert);
+    await act(async () => reading.resolve());
+    await within(rowOf("Farina")).findByRole("alert");
+    expect(within(rowOf("Spaghetti")).getByRole("alert")).toBe(alert);
+  });
 });
 
 describe("personal list: ticks from the offline queue", { timeout: 20_000 }, () => {
@@ -305,7 +389,14 @@ describe("personal list: ticks from the offline queue", { timeout: 20_000 }, () 
     await network(false);
     await user.click(box("Spaghetti"));
     server.items = server.items.map((i) => (i.name === "spaghetti" ? { ...i, checkVersion: 2, checkedBy: { name: "Anna", inHouse: true } } : i));
+    // Said once, when it is known who changed it: not first «altrove», then «Anna».
+    const reading = deferred<void>();
+    server.holdList = reading.promise;
     await network(true);
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    await waitFor(() => expect(box("Spaghetti")).not.toBeChecked());
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => reading.resolve());
     const alert = await within(rowOf("Spaghetti")).findByRole("alert");
     await waitFor(() => expect(alert).toHaveTextContent("Mentre eri senza rete Anna ha tolto la spunta a «Spaghetti»: abbiamo tenuto la sua."));
     await user.click(within(alert).getByRole("button", { name: "Spunta di nuovo: spaghetti" }));
@@ -319,5 +410,17 @@ describe("personal list: ticks from the offline queue", { timeout: 20_000 }, () 
     serve(page, [row(1, "farina")]);
     expect(await screen.findByRole("alert", undefined, LAZY)).toHaveTextContent("Una riga che avevi cambiato non è più nella lista.");
     expect(box("Farina")).toBeInTheDocument();
+  });
+});
+
+describe("a room that is closed", { timeout: 20_000 }, () => {
+  it("does not take ticks: the boxes say so", async () => {
+    room.state = "closed";
+    try {
+      serve(PAGES[1]!, [row(1, "farina")]);
+      expect(await screen.findByRole("checkbox", { name: /^Farina/ }, LAZY)).toBeDisabled();
+    } finally {
+      room.state = "decided";
+    }
   });
 });
