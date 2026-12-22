@@ -25,6 +25,7 @@ import {
   itemStillVisible,
   ownQuoteId,
   applyPlan,
+  assertFoodsUnchanged,
   bumpList,
   computeProposal,
   houseNames,
@@ -431,6 +432,7 @@ export const listRoutes = new Hono<AppEnv>()
       if (calendar) await assertNotTakenMeanwhile(tx, list, calendar, proposal);
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
       const items = await lockItems(tx, id);
+      await assertFoodsUnchanged(tx, proposal, items, list.version);
       await applyPlan(tx, id, (await planFor(tx, id, items, proposal)).ops);
       await writeSelections(tx, id, proposal);
       await tx

@@ -79,6 +79,8 @@ export const ErrorCode = z.enum([
   "ALIAS_EXISTS",
   /** 409: the caller already proposed a private ingredient with the same name. */
   "INGREDIENT_EXISTS",
+  /** 422: these two foods can't be merged this way round (alimenti.md §3.6); details carry the reason. */
+  "MERGE_REFUSED",
   /** 409: the meal is still to be decided (`undecided`) and cannot be changed in this way. */
   "MEAL_UNDECIDED",
   // Meals to be decided (docs/algoritmi/calendario-proposte.md §10)

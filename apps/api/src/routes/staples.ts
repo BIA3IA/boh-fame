@@ -1,5 +1,5 @@
 import { type Quantity, StaplePut } from "@boh/contracts";
-import { ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Tx } from "@boh/db";
+import { holdEffectiveIngredients, ingredientOrMergedInto, schema as s, type Tx } from "@boh/db";
 import { toBase } from "@boh/domain";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -20,7 +20,7 @@ const DIMENSION_WORD = { mass: "in grammi o chili", volume: "in millilitri o lit
  * ingredient, or an id that is not an ingredient, is unknown here: 404, as any id that is not yours.
  */
 async function effectiveIngredient(tx: Tx, principalId: string, id: string) {
-  const ing = (await loadEffectiveIngredients(tx, [id], principalId)).get(id);
+  const ing = (await holdEffectiveIngredients(tx, [id], principalId)).get(id);
   if (!ing) throw notFound();
   return ing;
 }

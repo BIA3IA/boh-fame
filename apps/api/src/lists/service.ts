@@ -1,12 +1,13 @@
 import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
-import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { holdVocabulary, ingredientUsableBy, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
+import { buildListItems, departmentOf, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, planRecalculation, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
+import { MERGE_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound } from "../http/errors.ts";
-import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
@@ -40,6 +41,10 @@ export interface StoredSelection {
 
 export interface Proposal {
   items: ProposedItem[];
+  /** When its foods were read, by the clock of the database: see `assertFoodsUnchanged`. */
+  foodsAt?: string;
+  /** Every need it was computed from, those the pantry covers too; missing in proposals of before. */
+  requirementIds?: string[];
   coveredByPantry: string[];
   /** What the list needs with the meals already past too, by the day they are counted from (`planRecalculation`). */
   withPast?: Record<string, Need>;
@@ -76,6 +81,11 @@ export async function computeProposal(
   now: Date,
   room?: RoomEvaluation,
 ): Promise<{ proposal: Proposal; evaluation: Evaluation }> {
+  // After any merge being written now: one that ends later has a later date.
+  const foodsAt = await db.transaction(async (tx) => {
+    await holdVocabulary(tx);
+    return [...(await tx.execute<{ at: string }>(sql`select clock_timestamp()::text as at`))][0]!.at;
+  });
   const evaluation = await evaluateRecipes(db, config, principalId, requestOf(inputs), now, room);
   const quote = evaluation.ctx && evaluation.recipes.length ? await storeQuote(db, principalId, evaluation, now) : null;
   const built = await rowsOf(db, evaluation);
@@ -83,6 +93,7 @@ export async function computeProposal(
     evaluation,
     proposal: {
       items: built.items,
+      requirementIds: evaluation.result.requirements.map((r) => r.requirementId),
       coveredByPantry: built.coveredByPantry,
       selections: evaluation.recipes.map((r, i) => ({ position: i, recipeId: r.recipeId, recipeVersionId: r.engine.recipeVersionId, title: r.title, input: r.input })),
       quoteId: quote?.quoteId ?? null,
@@ -91,6 +102,7 @@ export async function computeProposal(
       pantryId: evaluation.pantry?.id ?? null,
       pantryVersion: evaluation.pantry?.version ?? null,
       loyaltyEligibility: inputs.loyaltyEligibility,
+      foodsAt,
     },
   };
 }
@@ -256,6 +268,39 @@ export async function assertPantryUnchanged(tx: Tx, proposal: Pick<Proposal, "pa
   if (p?.version === proposal.pantryVersion) return;
   throw new AppError(409, "VERSION_CONFLICT", message, { retryable: true, ...(currentVersion === undefined ? {} : { currentVersion }) });
 }
+
+/**
+ * No food of the proposal, or of the rows it is applied to, was merged or parted again since it was
+ * computed: its needs would be of another food than the ones of the next computation, and the list
+ * would have the same thing twice, or do something its preview didn't say.
+ */
+export async function assertFoodsUnchanged(
+  tx: Tx,
+  proposal: Pick<Proposal, "items" | "requirementIds" | "withPast" | "foodsAt">,
+  items: readonly ItemRow[],
+  currentVersion: number,
+  message = "Un alimento della lista è cambiato nel catalogo dopo l'anteprima. Ricalcola la lista: le tue spunte restano.",
+) {
+  const needs = [...items.flatMap(needsOfRow), ...(proposal.requirementIds ?? []), ...[...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)].flatMap((i) => i.requirementIds)];
+  const ids = [...new Set([...needs.flatMap(foodsOfRequirement), ...(await foodsOfLines(tx, needs)).values()])];
+  if (!proposal.foodsAt || ids.length === 0) return;
+  const [changed] = await tx
+    .select({ id: s.auditEvents.id })
+    .from(s.auditEvents)
+    .where(
+      and(
+        eq(s.auditEvents.resourceType, "ingredients"),
+        inArray(s.auditEvents.action, [MERGE_ACTION, UNMERGE_ACTION]),
+        sql`${s.auditEvents.createdAt} > ${proposal.foodsAt}::timestamptz`,
+        or(inArray(s.auditEvents.resourceId, ids), inArray(sql`${s.auditEvents.diff}->>'into'`, ids)),
+      ),
+    )
+    .limit(1);
+  if (changed) throw new AppError(409, "VERSION_CONFLICT", message, { retryable: true, currentVersion });
+}
+
+/** For who applies a proposal in one go, with no preview to compute again: they only have to try again. */
+export const FOODS_CHANGED = "Un alimento della lista è appena cambiato nel catalogo. Riprova: i conti si rifanno e le spunte restano.";
 
 /** The quote id if the person owns that quote, else null (quotes are private to who computed them). */
 export async function ownQuoteId(db: Db, principalId: string, quoteId: string | null): Promise<string | null> {
@@ -522,6 +567,66 @@ export async function pantryEntries(db: Db, listId: string, items: readonly Item
   return out;
 }
 
+const foodsIn = (items: ReadonlyArray<Pick<ProposedItem, "requirementIds">>) => [...new Set(items.flatMap((i) => i.requirementIds).flatMap(foodsOfRequirement))];
+
+/** The needs a row was written for, and those an answer about it named: once two foods are parted they are not the same. */
+const needsOfRow = (i: ItemRow): string[] => {
+  if (i.origin !== "recipe" || !i.content) return [];
+  const c = i.checkedFor as NeedToCheck | null;
+  return [...(i.content as ProposedItem).requirementIds, ...(c?.gaps ?? []).map((g) => g.requirementId), ...(c?.of ?? [])];
+};
+
+/** Recipe line → the food it is written on, for the needs that are lines nobody recognised. */
+async function foodsOfLines(db: Db, requirementIds: readonly string[]): Promise<Map<string, string>> {
+  const lines = [...new Set(requirementIds.flatMap((id) => lineOfRequirement(id) ?? []))];
+  if (lines.length === 0) return new Map();
+  const rows = await db.select({ id: s.recipeIngredients.id, food: s.recipeIngredients.ingredientId }).from(s.recipeIngredients).where(inArray(s.recipeIngredients.id, lines));
+  return new Map(rows.flatMap((r) => (r.food ? [[r.id, r.food] as const] : [])));
+}
+
+const foodRows = (db: Db, ids: readonly string[]) =>
+  db
+    .select({ id: s.ingredients.id, parentId: s.ingredients.parentId, name: s.ingredients.canonicalName, isPublic: sql<boolean>`${ingredientUsableBy(null)}` })
+    .from(s.ingredients)
+    .where(inArray(s.ingredients.id, [...ids]));
+
+/**
+ * Where foods that are no more had been merged: a private one goes with the account of who proposed
+ * it, and its redirect with it, but the rows of a house keep its id. The register of the operators
+ * remembers the two ids, and nothing of whose it was.
+ */
+async function redirectsOfGone(db: Db, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const last = await db
+    .selectDistinctOn([s.auditEvents.resourceId], { id: s.auditEvents.resourceId, action: s.auditEvents.action, into: sql<string | null>`${s.auditEvents.diff}->>'into'` })
+    .from(s.auditEvents)
+    .where(and(eq(s.auditEvents.resourceType, "ingredients"), inArray(s.auditEvents.resourceId, [...ids]), inArray(s.auditEvents.action, [MERGE_ACTION, UNMERGE_ACTION])))
+    .orderBy(asc(s.auditEvents.resourceId), desc(s.auditEvents.createdAt), desc(s.auditEvents.id));
+  const merged = new Map(last.flatMap((e) => (e.id && e.into && e.action === MERGE_ACTION ? [[e.id, e.into] as const] : [])));
+  // The one it went into may have been merged since.
+  const further = await loadRedirects(db, merged.values());
+  return new Map([...merged].map(([id, into]) => [id, further.get(into) ?? into]));
+}
+
+/** What a recalculation needs to know of the catalogue to read rows written before a merge, or its undo (alimenti.md §3.6). */
+export async function foodsNow(db: Db, items: readonly ItemRow[], proposal: Pick<Proposal, "items" | "withPast">): Promise<FoodsNow> {
+  const ofRows = items.flatMap(needsOfRow);
+  const lines = await foodsOfLines(db, ofRows);
+  const needs = [...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)];
+  const ids = [...new Set([...ofRows.flatMap(foodsOfRequirement), ...foodsIn(needs), ...lines.values()])];
+  if (ids.length === 0) return NO_MERGES;
+  const redirects = await loadRedirects(db, ids);
+  const there = await foodRows(db, [...ids, ...redirects.values()]);
+  const gone = await redirectsOfGone(db, ids.filter((id) => !there.some((f) => f.id === id)));
+  const into = new Map([...redirects, ...gone]);
+  const foods = gone.size ? [...there, ...(await foodRows(db, [...gone.values()]))] : there;
+  const read = [...new Set([...ids, ...into.values()])];
+  // Only a food of the public catalogue: the private one of whoever wrote the recipe stays a line, with no name.
+  const catalogue = new Set(foods.filter((f) => f.isPublic).map((f) => f.id));
+  const lineFood = new Map([...lines].map(([line, food]) => [line, into.get(food) ?? food] as const).filter(([, food]) => catalogue.has(food)));
+  return { into, parentOf: new Map(foods.map((f) => [f.id, f.parentId])), nameOf: new Map(foods.map((f) => [f.id, f.name])), conversions: await loadConversions(db, read), lineFood };
+}
+
 /**
  * The plan for the rows as they are now, for a preview and for applying it. `unseen`: applied with
  * no preview («Fai la spesa» on an open list), so the rows of meals already past stay instead of
@@ -533,7 +638,7 @@ export async function planFor(db: Db, listId: string, items: readonly ItemRow[],
   return planRecalculation(
     items.map((i) => existingOf(i, entries.get(i.id))),
     proposal.items,
-    { frozen, covered: proposal.coveredByPantry, withPast: new Map(Object.entries(proposal.withPast ?? {})), unseen },
+    { frozen, covered: proposal.coveredByPantry, withPast: new Map(Object.entries(proposal.withPast ?? {})), unseen, foods: await foodsNow(db, items, proposal) },
   );
 }
 
@@ -568,7 +673,7 @@ const backInPantry = {
 
 /** Nothing to check, and nothing said about it. */
 export const LOOKED_AT = { toCheck: false, checkedFor: null };
-const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart } } : LOOKED_AT);
+const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
 
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
@@ -577,7 +682,19 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else if (op.op === "update")
       await tx
         .update(s.shoppingItems)
-        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, ...LOOKED_AT, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        // The key follows the content: after a merge of two foods the same need has another one. If a
+        // row that stays on its own has it already, this one is only told apart: nobody reads it.
+        .set({
+          itemKey: sql`case when exists (select 1 from shopping_items o where o.list_id = ${listId}::uuid and o.item_key = ${op.item.key} and o.id <> ${op.itemId}::uuid) then ${`${op.item.key}#${op.itemId}`} else ${op.item.key} end`,
+          content: op.item,
+          name: op.item.name.slice(0, 300),
+          department: op.item.department,
+          state: "needed",
+          topUp: null,
+          ...LOOKED_AT,
+          version: sql`${s.shoppingItems.version} + 1`,
+          updatedAt: sql`now()`,
+        })
         .where(eq(s.shoppingItems.id, op.itemId));
     // The snapshot of what was bought stays; only the top-up and the state move. A top-up is
     // something more to buy: a row already in a pantry can go in again, for the top-up only. The

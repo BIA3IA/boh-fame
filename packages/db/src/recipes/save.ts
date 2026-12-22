@@ -3,7 +3,7 @@ import type { RecipeInputParsed } from "@boh/contracts";
 import { canLearnPrivateAlias, normalizeIngredientName } from "@boh/domain";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
-import { loadEffectiveIngredients } from "../ingredients.ts";
+import { holdVocabulary, loadEffectiveIngredients } from "../ingredients.ts";
 import * as s from "../schema.ts";
 import { resolveIngredientLines } from "./resolve.ts";
 
@@ -48,6 +48,7 @@ export interface SaveVersionArgs {
  */
 export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<string> {
   const { input } = args;
+  await holdVocabulary(tx);
   const ingredientsOf = args.publicRecipe ? null : args.principalId;
   const resolutions = await resolveIngredientLines(tx, input.ingredients, args.principalId, { publicRecipe: args.publicRecipe ?? false });
   // A chosen ingredient is stored as what it reads as: a merged one as its target. Someone
