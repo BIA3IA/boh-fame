@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { useId } from "react";
+import { Link } from "react-router";
 import f from "../../features/forms.module.css";
 import { Icon } from "./Icon.tsx";
 import { Select, type SelectOption } from "./Select.tsx";
@@ -12,7 +13,8 @@ import styles from "./Segmented.module.css";
  * the chosen one does nothing, unless `onClear` says it is taken back: then it has a tick too.
  * `fill`: as wide as its place, segments of the same width, or with `"words"` each as wide as its
  * words need. `wrap`: more of them than a phone has room for go on more rows, in columns of the
- * same width.
+ * same width. `flow`: names nobody knows the number or the length of go on as many rows as they
+ * need, each as wide as its words, and the chosen one has the tick.
  */
 export function Segmented<T extends string>({
   label,
@@ -22,6 +24,7 @@ export function Segmented<T extends string>({
   name,
   fill = false,
   wrap = false,
+  flow = false,
   onClear,
   pending = false,
 }: {
@@ -32,12 +35,13 @@ export function Segmented<T extends string>({
   name?: string;
   fill?: boolean | "words";
   wrap?: boolean;
+  flow?: boolean;
   onClear?: () => void;
   /** Being saved: aria-disabled, not disabled, so the button keeps the focus. */
   pending?: boolean;
 }) {
   return (
-    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label} data-fill={fill === true ? "" : fill || undefined} data-wrap={wrap || undefined}>
+    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label} data-fill={fill === true ? "" : fill || undefined} data-wrap={wrap || undefined} data-flow={flow || undefined}>
       {options.map((o) => {
         const chosen = o.value === value;
         return name ? (
@@ -58,12 +62,27 @@ export function Segmented<T extends string>({
               else onClear?.();
             }}
           >
-            {chosen && onClear ? <Icon as={Check} size={16} /> : null}
+            {chosen && (onClear || flow) ? <Icon as={Check} size={16} /> : null}
             {o.label}
           </button>
         );
       })}
     </div>
+  );
+}
+
+/** The same look as `flow`, for places one goes to: links, the open one with `aria-current`. */
+export function SegmentedLinks({ label, options }: { label: string; options: ReadonlyArray<{ to: string; label: string; current: boolean }> }) {
+  return (
+    <nav className={styles.segmented} data-flow aria-label={label}>
+      {options.map((o) => (
+        // The page below changes, not the place one is looking at.
+        <Link key={o.to} to={o.to} preventScrollReset className={styles.segment} aria-current={o.current ? "page" : undefined}>
+          {o.current ? <Icon as={Check} size={16} /> : null}
+          {o.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

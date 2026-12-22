@@ -15,11 +15,80 @@
   min-width: 0;
 }
 
-.headerActions {
+/* Whose pantry it is, and «Nuova dispensa» at the end of the row; below it when they don't fit. */
+.switcher {
   display: flex;
-  gap: var(--space-2);
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-3);
+}
+
+.switcherPlaces {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.switcherNew {
+  display: grid;
+  flex: none;
+  max-width: 100%;
+}
+
+/* The form has a row of its own. */
+.switcherNew[data-open] {
+  flex: 1 0 100%;
+}
+
+.deleted {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+}
+
+.partial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.partial > p {
+  margin: 0;
+}
+
+.whose {
+  flex: 1 1 22rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.notFound {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.notFound > p {
+  margin: 0;
+  max-width: 60ch;
+}
+
+.shopping {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.shoppingText {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--text-muted);
+}
+
+.shoppingText:focus {
+  outline: none;
 }
 
 /* The top of the page: one field with the barcode beside it, no card around it. */
@@ -250,16 +319,6 @@
   margin-left: auto;
 }
 
-/* Pantry list (/dispense): a row per pantry, the whole row is the link. */
-.pantryList {
-  list-style: none;
-  margin: 0 0 var(--space-4);
-  padding: 0;
-  display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-}
-
 /* Name and button on one row; inside the empty state it sits centred under the text. */
 .newPantry {
   display: flex;
@@ -272,6 +331,16 @@
 
 .newPantry > :first-child {
   flex: 1 1 220px;
+}
+
+.newPantryOwner {
+  flex: 1 0 100%;
+}
+
+.newPantryButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 /* Under its row, in the row's own column: no frame, the next line closes it. */

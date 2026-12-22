@@ -1,7 +1,7 @@
-import type { PantryDetail, PantryLot, PantrySummary } from "@boh/contracts";
+import type { Ownership, PantryDetail, PantryLot, PantrySummary } from "@boh/contracts";
 import { classifyExpiry, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
@@ -13,12 +13,14 @@ import { pantryDetailQuery, queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import f from "../forms.module.css";
-import { houseKeys, housePoll, PANTRY_POLL_MS } from "../houses/data.ts";
+import { houseKeys, houseLabel, housePoll, PANTRY_POLL_MS, type PantryChoice, useAllPantries } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { AddFood, Basics } from "./AddFood.tsx";
 import { type Drafts, DraftsContext } from "./drafts.ts";
 import { type Gone, goneSaid, GoneRow } from "./LotActions.tsx";
 import { LotRow } from "./LotRow.tsx";
+import { forgetPantry, pantryLabels } from "./open.ts";
+import { type Arrival, DeletedNotice, pantryPlaces, PantrySwitcher, useArrival } from "./PantryTop.tsx";
 import styles from "./pantry.module.css";
 import { RestockFold, StaplesFold, usePantryOutlook } from "./Staples.tsx";
 import { useRowFocus } from "./useRowFocus.ts";
@@ -44,15 +46,16 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
     mutationFn: () => api<void>(`/pantries/${pantry.id}`, { method: "DELETE" }),
     onSuccess: async () => {
       if (activePantry === pantry.id) setActivePantry(null);
+      forgetPantry(qc, pantry.id);
+      // Another pantry opens in its place, or the page that makes the first one.
+      await navigate("/dispense", { replace: true, state: { arrived: true, deleted: pantry.name } satisfies Arrival });
       qc.removeQueries({ queryKey: queryKeys.pantry(pantry.id) });
-      await qc.invalidateQueries({ queryKey: queryKeys.pantries });
-      if (pantry.owner.kind === "house") void qc.invalidateQueries({ queryKey: houseKeys.pantries(pantry.owner.houseId) });
-      void navigate("/dispense");
     },
   });
   const conflict = rename.error instanceof ApiError && rename.error.code === "VERSION_CONFLICT";
   return (
     <Disclosure title="Nome e altre azioni">
+      {pantry.owner.kind === "house" ? <WhoseHouse owner={pantry.owner} /> : null}
       <form
         className={`${f.form} ${styles.renameForm}`}
         onSubmit={(e) => {
@@ -107,6 +110,58 @@ function PantrySettings({ pantry }: { pantry: PantryDetail }) {
   );
 }
 
+/** Inside a sentence, so a link and not a button (docs/design.md). */
+function WhoseHouse({ owner }: { owner: Extract<Ownership, { kind: "house" }> }) {
+  return (
+    <p className={styles.whose}>
+      È di <Link to={`/casa/${owner.houseId}`}>{houseLabel(owner.houseName)}</Link>: chi è in casa la vede e la aggiorna.
+    </p>
+  );
+}
+
+/**
+ * Which pantry the shopping starts from, on this browser: proposals, costs and new lists count what
+ * is in it as already there (`pantryId`). Opening a pantry never changes it: only this button.
+ */
+function ForShopping({ pantryId, name, inHouse }: { pantryId: string; name: (id: string) => string | undefined; inHouse: boolean }) {
+  const [activePantry, setActivePantry] = usePreference("pantryId");
+  const active = activePantry === pantryId;
+  const other = activePantry && !active ? name(activePantry) : undefined;
+  const text = useRef<HTMLParagraphElement>(null);
+  const pressed = useRef(false);
+  // The button is gone: the focus goes to what it did.
+  useEffect(() => {
+    if (active && pressed.current) text.current?.focus();
+    pressed.current = false;
+  }, [active]);
+  return (
+    <section aria-labelledby="shopping-title" className={styles.shopping}>
+      <h2 id="shopping-title" className={styles.cardTitle}>
+        Per la spesa {active ? <Badge tone="success">In uso per la spesa</Badge> : null}
+      </h2>
+      <p ref={text} tabIndex={-1} className={styles.shoppingText}>
+        {active
+          ? "Idee, costi e nuove liste della spesa partono da quello che c'è qui: quello che hai già non te lo facciamo ricomprare."
+          : other
+            ? `Idee, costi e nuove liste della spesa ora partono da «${other}». Se usi questa, quello che c'è qui non te lo facciamo ricomprare.`
+            : "Idee, costi e nuove liste della spesa ora non guardano in nessuna dispensa. Se usi questa, quello che c'è qui non te lo facciamo ricomprare."}{" "}
+        Vale solo su questo dispositivo{inHouse ? ", e le liste di una casa usano sempre le dispense di quella casa" : ""}.
+      </p>
+      {active ? null : (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            pressed.current = true;
+            setActivePantry(pantryId);
+          }}
+        >
+          Usala per la spesa
+        </Button>
+      )}
+    </section>
+  );
+}
+
 /** The list a food is in: to use soon, the rest of what is there, finished. */
 type Group = "soon" | "rest" | "done";
 
@@ -137,12 +192,14 @@ interface Row extends Pick<Place, "lot" | "group"> {
   lost?: string;
 }
 
-function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
-  // A house pantry follows the others every 15 s while the tab is visible (§10.2).
-  const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
+/** What is in the pantry. `children`: what goes between the food and the closed rows. */
+function PantryFood({ pantry, children }: { pantry: PantryDetail; children: ReactNode }) {
+  // Read here too, not only handed down: what an action changes on this page (the row that comes
+  // back, its focus) and the pantry it comes from must be drawn together. The page above fetches.
+  const query = useQuery({ ...pantryDetailQuery(pantry.id), refetchOnMount: false });
+  const p = query.data ?? pantry;
   // «Da ricomprare» follows the pantry: any change of its version reloads it (frigo.md §5.5).
-  const outlook = usePantryOutlook(pantryId, pantry.dataUpdatedAt);
-  const [activePantry, setActivePantry] = usePreference("pantryId");
+  const outlook = usePantryOutlook(p.id, query.dataUpdatedAt);
   // One row open at a time. It stays in the list it was opened in, whatever a refresh brings, or
   // the form would start again elsewhere and lose what you typed.
   const [openRow, setOpenRow] = useState<Place | null>(null);
@@ -158,23 +215,7 @@ function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
   const tell = (place: Place, text: string, lost: boolean) => setProblem((cur) => ({ ...place, text, lost, n: (cur?.n ?? 0) + 1 }));
   const prefer = useRowFocus(openRow?.lot.id ?? null);
   // A pantry opened empty starts from the basics, and keeps them there for the whole visit.
-  const [startedEmpty, setStartedEmpty] = useState<boolean | null>(null);
-  if (startedEmpty === null && pantry.data) setStartedEmpty(pantry.data.lots.length === 0);
-
-  if (pantry.isPending) return <Loading />;
-  // A 404 wins even over data on screen: left the house while the pantry was open (§6.2).
-  if (pantry.isError && (!pantry.data || (pantry.error instanceof ApiError && pantry.error.status === 404))) {
-    if (pantry.error instanceof ApiError && (pantry.error.status === 404 || pantry.error.status === 401)) {
-      return (
-        <>
-          <PageHeader title="Dispensa non trovata" lead="Non esiste, è stata eliminata, oppure è di un'altra persona o di una casa in cui non sei." />
-          <ButtonLink to="/dispense">Le tue dispense</ButtonLink>
-        </>
-      );
-    }
-    return <ErrorState error={pantry.error} onRetry={() => void pantry.refetch()} />;
-  }
-  const p = pantry.data;
+  const [startedEmpty] = useState(() => p.lots.length === 0);
   const today = zonedDate(new Date());
   const staples = new Set(outlook.data?.staples.map((x) => x.ingredient.id));
   const finished = p.lots.filter((l) => l.quantityState === "absent").length;
@@ -290,29 +331,6 @@ function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
 
   return (
     <DraftsContext value={drafts}>
-      <PageHeader
-        title={p.name}
-        lead={
-          p.owner.kind === "house" ? (
-            <>
-              Dispensa di <Link to={`/casa/${p.owner.houseId}`}>{p.owner.houseName}</Link>: chi è in casa la vede e la aggiorna.
-            </>
-          ) : p.lots.length === 0 ? (
-            "Segna cosa hai in casa: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare."
-          ) : undefined
-        }
-      >
-        <div className={styles.headerActions}>
-          {activePantry === p.id ? (
-            <Badge tone="success">In uso per la spesa</Badge>
-          ) : (
-            <Button variant="secondary" onClick={() => setActivePantry(p.id)}>
-              Usala per la spesa
-            </Button>
-          )}
-        </div>
-      </PageHeader>
-
       <div className={styles.layout}>
         {/* The one question a day goes here, above everything (frigo.md §7.2). */}
         <AddFood pantry={p} />
@@ -340,7 +358,7 @@ function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
               </Empty>
             ) : (
               <Empty title="Qui è ancora vuoto" art="pantry">
-                Scrivi un ingrediente qui sopra: anche solo «ce l'ho», senza quantità.
+                Scrivi un ingrediente qui sopra, anche solo «ce l'ho», senza quantità: quando ti facciamo la lista della spesa, non te lo facciamo ricomprare.
               </Empty>
             )}
           </section>
@@ -355,6 +373,8 @@ function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
             {problem.text}
           </p>
         ) : null}
+
+        {children}
 
         <div className={styles.folds}>
           {outlook.data ? <RestockFold outlook={outlook.data} /> : null}
@@ -378,12 +398,83 @@ function GroupTitle({ id, count, children }: { id: string; count: number; childr
   );
 }
 
+/**
+ * The title, whose pantry is open and the others, and what is in it. The top stays while another
+ * pantry loads: only what is under it changes.
+ */
+function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
+  const qc = useQueryClient();
+  // A house pantry follows the others every 15 s while the tab is visible (§10.2).
+  const pantry = useQuery({ ...pantryDetailQuery(pantryId), refetchInterval: housePoll(PANTRY_POLL_MS), refetchIntervalInBackground: false });
+  const all = useAllPantries();
+  const arrival = useArrival();
+  const [, setLast] = usePreference("lastPantryId");
+  const refused = pantry.error instanceof ApiError && (pantry.error.status === 404 || pantry.error.status === 401);
+  // A 404 wins even over data on screen: left the house while the pantry was open (§6.2).
+  const missing = pantry.error instanceof ApiError && pantry.error.status === 404;
+  const p = missing ? undefined : pantry.data;
+  const loaded = p !== undefined;
+  useEffect(() => {
+    if (loaded) setLast(pantryId);
+  }, [loaded, pantryId, setLast]);
+  useEffect(() => {
+    if (missing) forgetPantry(qc, pantryId);
+  }, [missing, pantryId, qc]);
+  // The first time everything comes together, or the food would jump down when the other pantries
+  // arrive. After that they may load again without taking away what one is typing.
+  const [shown, setShown] = useState(false);
+  if (!shown && all.ready && !pantry.isPending) setShown(true);
+  if (!shown) return <Loading />;
+
+  if (!p && !pantry.isPending) {
+    return (
+      <>
+        <PageHeader key={`title-${pantryId}`} title="Boh, dispensa" />
+        {refused ? (
+          <section className={styles.notFound}>
+            <h2 className={styles.cardTitle}>Dispensa non trovata</h2>
+            <p>Non esiste, è stata eliminata, oppure è di un'altra persona o di una casa in cui non sei.</p>
+            <ButtonLink to="/dispense" replace>
+              Le tue dispense
+            </ButtonLink>
+          </section>
+        ) : (
+          <ErrorState error={pantry.error} onRetry={() => void pantry.refetch()} />
+        )}
+      </>
+    );
+  }
+
+  // Just made or just moved into a house, it may not be in the lists yet.
+  const listed = all.items.find((x) => x.id === pantryId);
+  const here: PantryChoice | undefined = p
+    ? { id: p.id, name: p.name, label: p.name, houseId: p.owner.kind === "house" ? p.owner.houseId : null, houseName: p.owner.kind === "house" ? p.owner.houseName : null }
+    : listed;
+  const items = here ? (listed ? all.items.map((x) => (x.id === pantryId ? here : x)) : [...all.items, here]) : all.items;
+  const places = pantryPlaces(all, items, { pantryId });
+  const labels = pantryLabels(items, all.houses);
+  return (
+    <>
+      <PageHeader key={`title-${pantryId}`} title="Boh, dispensa" detail={here?.name} arrived={arrival !== null} />
+      <DeletedNotice arrival={arrival} />
+      <PantrySwitcher all={all} places={places} at={pantryId} alone={p?.owner.kind === "house" ? <WhoseHouse owner={p.owner} /> : null} />
+      {p ? (
+        <PantryFood key={p.id} pantry={p}>
+          <ForShopping pantryId={p.id} name={(id) => labels.get(id)} inHouse={all.houses.length > 0} />
+        </PantryFood>
+      ) : (
+        <Loading />
+      )}
+    </>
+  );
+}
+
 /** Needs an account (docs/decisions.md, «Cosa serve l'account»); guests see the sign-in panel. */
 export function PantryDetailPage() {
   const { pantryId = "" } = useParams();
   return (
-    <AccountOnly title="Dispensa" gate={GATES.pantries}>
-      <PantryDetailPageContent key={pantryId} pantryId={pantryId} />
+    <AccountOnly title="Boh, dispensa" gate={GATES.pantries}>
+      <PantryDetailPageContent pantryId={pantryId} />
     </AccountOnly>
   );
 }

@@ -56,6 +56,28 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(bruno.getByRole("button", { name: "Elimina la casa" })).toHaveCount(0);
   await expect(bruno.getByText(/I link d'invito li crea chi amministra la casa/)).toBeVisible();
 
+  // The house has no pantry yet: its page makes it, and «Boh, dispensa» then opens there.
+  const houseUrl = bruno.url();
+  await bruno.getByRole("link", { name: "Dispensa di casa" }).click();
+  await expect(bruno.getByText(`${house} non ha ancora una dispensa`)).toBeVisible();
+  await bruno.getByLabel("Nome della dispensa").fill("Cucina");
+  await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
+  await expect(bruno).toHaveURL(/\/dispense\/[0-9a-f-]{36}$/);
+  await expect(bruno.getByRole("heading", { level: 1, name: "Boh, dispensa: Cucina" })).toBeFocused();
+  // One of his own too: the choice says which is which, and the house's page leads to the house's.
+  await bruno.getByRole("button", { name: "Nuova dispensa" }).click();
+  await bruno.getByLabel("Nome della dispensa").fill("Casa");
+  await expect(bruno.getByRole("radiogroup", { name: "Di chi è" }).getByRole("radio", { name: "Mia" })).toBeChecked();
+  await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
+  const pantries = bruno.getByRole("navigation", { name: "Dispense" });
+  await expect(pantries.getByRole("link", { name: "La mia" })).toHaveAttribute("aria-current", "page");
+  await bruno.goto(houseUrl);
+  await bruno.getByRole("link", { name: "Dispensa di casa" }).click();
+  await expect(pantries.getByRole("link", { name: house })).toHaveAttribute("aria-current", "page");
+  // «Indietro» goes back to the house, not into the page that only opens a pantry.
+  await bruno.goBack();
+  await expect(bruno).toHaveURL(houseUrl);
+
   // The used link is gone from Anna's list.
   await anna.reload();
   await expect(anna.getByRole("heading", { name: "Link ancora validi" })).toHaveCount(0);

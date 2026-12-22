@@ -5,7 +5,7 @@ import { DemoBanner } from "../components/ui/DemoBanner.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { BrandText, LogoMark, Wordmark } from "../components/ui/Logo.tsx";
 import { SignInNotice } from "../features/account/AccountUI.tsx";
-import { AccountButton, PhoneMenu, SectionNav } from "./HeaderNav.tsx";
+import { AccountButton, opensInPlace, PhoneMenu, SectionNav } from "./HeaderNav.tsx";
 import styles from "./Shell.module.css";
 
 const ICONS = { scopri: CookingPot, dispensa: Refrigerator, lista: ShoppingBasket, gruppi: Users } as const;
@@ -67,7 +67,7 @@ export function Shell() {
       </footer>
       <nav className={styles.bottomNav} aria-label="Principale (mobile)">
         {PRIMARY.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.end} className={styles.bottomLink}>
+          <NavLink key={item.to} to={item.to} replace={opensInPlace(item.to, location.pathname)} end={item.end} className={styles.bottomLink}>
             <span className={styles.iconPill}>
               <NavIcon name={item.icon} />
             </span>
