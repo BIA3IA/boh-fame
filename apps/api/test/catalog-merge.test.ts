@@ -821,6 +821,9 @@ describe("never a false «compatible»", () => {
     expect(await avoids(again.c)).toEqual([s1, t1].sort());
     expect(await avoids(chosen.c)).toEqual([s1, t1].sort());
     expect(await avoids(off.c)).toEqual([]);
+    // The register says who avoided both and does no more, and nobody else.
+    const [audit] = await ctx.db.execute<{ avoided: string[] }>(sql`select diff->'left'->'avoided' as avoided from audit_events where action = 'catalog.ingredient.unmerge' and resource_id = ${s1}`);
+    expect(audit!.avoided).toEqual([off.id]);
   });
 
   it("9. warns when nobody reviewed the food that goes, with what is known of the one that stays", async () => {
