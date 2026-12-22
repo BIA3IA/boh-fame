@@ -121,6 +121,7 @@
   z-index: 1;
   /* Up to two, one under the other, on top of the row's own link: each as tall as a finger. */
   justify-self: start;
+  margin-top: var(--space-2);
   font-size: var(--text-s);
 }
 
