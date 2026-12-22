@@ -2,7 +2,8 @@ import { isPublicVisibility, type RecipeDetail } from "@boh/contracts";
 import { D } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
+import { ButtonLink } from "../../components/ui/Button.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -36,7 +37,9 @@ export function RoomRecipePage() {
   return (
     <article>
       <p className={styles.back}>
-        <Link to={`/gruppi/${roomId}`}>Torna alla stanza</Link>
+        <ButtonLink to={`/gruppi/${roomId}`} variant="secondary">
+          Torna alla stanza
+        </ButtonLink>
       </p>
       <PageHeader title={r.title} lead={r.description ?? undefined}>
         {r.imageUrl && r.capabilities.canShowImage ? <img className={ds.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" /> : null}

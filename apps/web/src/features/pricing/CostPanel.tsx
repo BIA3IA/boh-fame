@@ -12,7 +12,6 @@ import type {
 } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -183,9 +182,9 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
                     <Badge tone={st.tone}>{st.label}</Badge>
                     {optional ? <Badge>Facoltativo</Badge> : null}
                     {r.confirmation?.valid ? (
-                      <button type="button" className={styles.undo} onClick={() => onUndo(r.requirementId)}>
+                      <Button variant="secondary" className={styles.undo} onClick={() => onUndo(r.requirementId)}>
                         Annulla conferma
-                      </button>
+                      </Button>
                     ) : null}
                   </span>
                 </td>
@@ -532,9 +531,10 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                 ))}
               </ul>
             ) : null}
-            <p className={f.hint}>
-              I prezzi valgono solo per questo negozio. <Link to={`/negozi/${q.context.salesContextId}`}>Inserisci o correggi un prezzo</Link>
-            </p>
+            <p className={f.hint}>I prezzi valgono solo per questo negozio.</p>
+            <ButtonLink variant="secondary" to={`/negozi/${q.context.salesContextId}`} className={`${styles.fixPrice} fill-narrow`}>
+              Inserisci o correggi un prezzo
+            </ButtonLink>
           </Disclosure>
         </>
       )}

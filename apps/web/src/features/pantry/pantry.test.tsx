@@ -110,7 +110,7 @@ describe("house pantry while it refreshes", { timeout: 20_000 }, () => {
   it("keeps the name you are typing in the settings", async () => {
     const user = userEvent.setup();
     const { client, setPantry } = renderPantry();
-    await screen.findByRole("heading", { level: 1, name: "Dispensa di casa" }, LAZY);
+    await screen.findByRole("heading", { level: 1, name: "Boh, dispensa: Dispensa di casa" }, LAZY);
     await user.click(screen.getByText("Nome e altre azioni"));
     const name = screen.getByLabelText("Nome");
     await user.clear(name);

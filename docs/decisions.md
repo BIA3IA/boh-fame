@@ -5660,3 +5660,64 @@ il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
   non perde le parole. Chiusa, va al suo posto e il fuoco la segue.
 - **«Togli» delle basi sta con la soglia**, dietro la matita, e si chiama «Non tenere sempre».
 - **«Niente di urgente da controllare»** (importazione) ha un bordo neutro: l'ambra resta a «Da controllare».
+
+### Aprire «Boh, dispensa» (22/12/2026)
+
+La proprietaria, sulla pagina online: «Questa pagina non si capisce molto, è un po' bruttina». C'erano due
+pillole («Mie», il nome della casa) che non dicevano cosa fossero, una sola scheda chiamata «Casa» che era una
+dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Nessun cambio a API o database.
+
+**Chiesto dalla proprietaria, 22/12/2026:**
+
+- **Il selettore parla di chi è la dispensa** e ha l'aspetto di «Settimana | Giorno»: «La mia», «Casa Milano».
+  Le stesse parole e lo stesso aspetto in Lista («Le mie») e Calendario («Il mio»), dove il comportamento non
+  cambia. Prima erano pillole «Mie · Casa …».
+- **Niente riga «La vedi solo tu»**, e «Nuova dispensa» è un pulsante a contorno con il più.
+- **Pulsanti, non parole sottolineate**, in tutto il sito: «Non mi piacciono in generale i link sottolineati al
+  posto dei pulsanti». Come sono i link dentro una frase lo dice «Link e pulsanti», sotto.
+
+**Deciso su delega della proprietaria, 22/12/2026, si può cambiare:**
+
+- **Niente pagina di mezzo.** `/dispense` apre l'ultima dispensa guardata in questo browser; se non c'è più,
+  quella in uso per la spesa; poi la prima delle mie, poi la prima di una casa. L'ultima guardata si ricorda
+  solo nel browser (`lastPantryId`); aprirne una non cambia mai quella in uso per la spesa. Se quella scelta
+  così è stata eliminata altrove, se ne apre un'altra; un link diretto invece dice «Dispensa non trovata». Se le
+  dispense di una casa non si riescono a leggere, quella aperta al loro posto non diventa l'ultima guardata.
+- **Una casa che non risponde non nasconde il cibo**: la dispensa si apre appena arriva, e il selettore si
+  completa dopo. Se è la dispensa a non rispondere, il selettore resta sopra l'errore.
+- **Il pulsante «Dispensa di casa» apre la dispensa di quella casa** (`/dispense?casa=<id>`), o la pagina per
+  crearla. Prima cambiava anche la scelta di Lista e Calendario; ora no.
+- **Una casa senza dispensa è una voce del selettore** che porta a crearla, non un secondo pulsante.
+- **«Nuova dispensa» chiede di chi è** solo a chi ha una casa, e parte da «Mia».
+- **La prima dispensa si propone «Dispensa», non «Casa»**: accanto a una casa vera sembrava la sua.
+- **«Per la spesa» sta sotto il cibo** e dice cosa fa davvero: idee, costi e nuove liste partono da quella
+  dispensa, solo su quel dispositivo; le liste di una casa usano sempre le dispense della casa.
+- **Eliminata una dispensa se ne apre un'altra**, e la pagina dice quale non c'è più. Se era quella in uso per
+  la spesa, nessuna prende il suo posto da sola. «Indietro» non torna alla pagina di quella eliminata.
+- **Solo la prima dispensa in assoluto va in uso per la spesa da sola**, contando le mie e quelle delle case.
+  Dalla seconda in poi, o se non si sa se ce ne sono altre, lo decide il pulsante «Usala per la spesa».
+- **«Casa» davanti al nome di una casa** solo se il nome non dice già «casa», «casetta» o «casina»: «Casa
+  Milano», ma «La nostra casa».
+
+## Link e pulsanti (22/12/2026)
+
+La proprietaria: «Non mi piacciono in generale i link sottolineati al posto dei pulsanti» e «in giro per il
+sito se riusciamo ad evitare i link sottolineati è meglio». La regola è in `docs/design.md`, «Link e
+pulsanti»; qui il perché delle scelte, che si possono cambiare. Nessun cambio a API o database.
+
+- **La regola sta in `base.css`, con `:where()`**: specificità zero, così un pulsante o una scheda non si
+  sottolineano per sbaglio al passaggio del puntatore. Il peso 600 vale solo per i link senza classe, e nei
+  titoli resta quello del titolo.
+- **Un colore in più, `--link`.** Senza sottolineatura il colore conta, e `--primary` dal testo intorno si
+  stacca poco: 1,7:1 nel tema scuro, 2,0:1 nel chiaro. `--link` è lo stesso viola, più scuro nel tema scuro e
+  più chiaro nel chiaro: 3,1:1 e 3,3:1 dal testo, almeno 4,5:1 sulla pagina e sui riquadri
+  (`contrast.test.ts`). Accanto al testo attenuato si ferma a 1,8:1 e 1,4:1: un colore che arrivi a 3:1 da lì
+  non si leggerebbe più sullo sfondo. Lì il segno è il peso, più la sottolineatura con puntatore e tastiera.
+- **Nel banner demo il link usa `--primary`**: sul fondo ambra `--link` non si legge abbastanza.
+- **`quiet` ha un fondo tenue** al posto della sottolineatura. Un bordo l'avrebbe reso uguale a `secondary`,
+  accanto al quale sta sempre.
+- **Stessa larghezza, in un posto solo**: `fill-narrow` (un pulsante) e `fill-rows` (una fila) in `base.css`.
+  Guardano la larghezza della colonna, non dello schermo, così valgono anche nelle schede strette del computer.
+  Restano larghi quanto le parole i pulsanti dentro un avviso scritto come una frase e «Torna a…».
+- **Restano link** le attribuzioni (fonte, autore, OpenStreetMap), l'elenco delle versioni di una ricetta e gli
+  indirizzi delle pagine importate: sono riferimenti, non azioni.

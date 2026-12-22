@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonAnchor } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
@@ -251,14 +251,14 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
     return (
       <div className={styles.page}>
         <h1 className={styles.title}>{r.title}</h1>
-        <p>
-          La fonte non permette di mostrare il procedimento qui.{" "}
-          {r.attribution.url ? (
-            <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+        <p>La fonte non permette di mostrare il procedimento qui.</p>
+        {r.attribution.url ? (
+          <p>
+            <ButtonAnchor variant="secondary" href={r.attribution.url} target="_blank" rel="noopener noreferrer">
               Seguilo sulla ricetta originale
-            </a>
-          ) : null}
-        </p>
+            </ButtonAnchor>
+          </p>
+        ) : null}
         <CookedPanel recipeVersionId={versionId} title={r.title} input={input} servings={servings} active />
       </div>
     );

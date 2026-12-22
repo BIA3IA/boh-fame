@@ -36,6 +36,7 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
       if (url.endsWith("/sessions/guest") && method === "POST") return me ? json(me) : unauthorized();
       if (url.endsWith("/pantries") && method === "POST") return json(NEW_PANTRY, 201);
       if (url.endsWith("/pantries")) return me ? json({ items: [] }) : unauthorized();
+      if (url.endsWith("/houses")) return me ? json({ items: [], maxHouses: 5 }) : unauthorized();
       return json({}, 404);
     }),
   );
@@ -51,7 +52,7 @@ function renderAt(path: string, opts: { enabled: boolean; name?: string; me: Me 
 
 afterEach(() => vi.unstubAllGlobals());
 
-const NEW_PANTRY = { id: "66666666-6666-4666-8666-666666666666", name: "Casa", lotCount: 0, version: 0 };
+const NEW_PANTRY = { id: "66666666-6666-4666-8666-666666666666", name: "Dispensa", lotCount: 0, version: 0 };
 
 const GUEST_ME: Me = { ...ACCOUNT_ME, kind: "guest", account: null };
 
