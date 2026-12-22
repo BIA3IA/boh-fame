@@ -543,7 +543,7 @@ posto e chi è a tavola, ognuna con «Aggiungi come opzione» (un tocco) e la su
 
 - Su un pasto da decidere **non c'è «Ho cucinato»** (409 `MEAL_UNDECIDED`): non c'è una ricetta da
   scalare. Si decide prima, anche dopo («Scegli questa» c'è fino a 14 giorni dopo).
-- La domanda «L'hai cucinata?» in cima al calendario (`calendario.md` §9.3) non vale per i pasti da
+- La domanda «L'hai cucinato?» in cima al calendario (`calendario.md` §9.3) non vale per i pasti da
   decidere. Per loro, nei 7 giorni dopo il pasto, c'è «Giovedì cena è rimasta da decidere» con
   «Decidi», che apre il pannello. Poi la riga sparisce e il pasto resta da decidere.
 
