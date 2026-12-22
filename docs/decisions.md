@@ -1986,7 +1986,8 @@ negozi intendo»: vale per tutte le catene, non solo Esselunga.
   annota in `docs/sources.md`.
 - **Il gate della spec §11.8 resta**: ogni adapter diventa `enabled` solo dopo un campione di
   almeno 20 prodotti confrontati a mano con il sito nello stesso negozio o area, con offerte,
-  pesi e pezzi coperti. La decisione apre l'uso delle API, non il gate.
+  pesi e pezzi coperti. La decisione apre l'uso delle API, non il gate. *(Dal 23/12/2026 non vale più per
+  Esselunga: «Esselunga senza confronto a mano».)*
 - **Esselunga** (la più promettente): adapter fatto, registrato `evaluating` con
   l'aggiornamento spento. Non passa il gate per due motivi che non dipendono da noi: la visita
   anonima dà i prezzi di un negozio predefinito (`SULT`) che il sito non nomina e **non
@@ -1997,7 +1998,7 @@ negozi intendo»: vale per tutte le catene, non solo Esselunga.
   momento hanno precisione `instant` (l'istante della lettura), non «giorno» come Open Prices.
   Un'osservazione per prodotto, giorno e prezzo: un nuovo giro nello stesso giorno non la
   duplica, un prezzo cambiato sì.
-- **Ancora da decidere** (elenco completo in `docs/sources.md`, «Cosa deve decidere la
+- **Ancora da decidere** al 18/12/2026 (risposte del 23/12/2026 in `docs/sources.md`, «Cosa ha deciso la
   proprietaria»): se usare prezzi che Esselunga **non mostra** ai visitatori anonimi (per Pam,
   dove il sito mostra i prezzi solo a chi è registrato, non li abbiamo nemmeno chiesti); chi fa
   il campione di 20 prodotti e contro cosa; quali catene dopo Esselunga (proposta: Aldi, poi
@@ -6326,3 +6327,35 @@ altro valore raggiunge tutto:
   grandi nasconderebbero una crescita.
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
+## Esselunga senza confronto a mano (23/12/2026, issue #28)
+
+La spec §11.8 chiede di confrontare a mano una ventina di prezzi con il negozio prima di mostrare una fonte. Per
+Esselunga la proprietaria ha risposto: «non la confronto, mi fido di te».
+
+**È una rinuncia, non un controllo superato.** Nessuno ha confrontato questi prezzi con un negozio, e il sito non
+dice di quale negozio sono. Vale solo per Esselunga: per lei non vale più il punto «Il gate della spec §11.8
+resta» di «Prezzi delle catene dalle API dei loro siti». Gli altri divieti di quella sezione restano tutti.
+
+Al posto del confronto:
+
+- ogni associazione tra prodotto e alimento è guardata una per una: 20 guardate, 19 approvate, 1 scartata;
+- Open Prices come indicazione: un solo prezzo di un Esselunga, vecchio di oltre due anni e mezzo. Non prova niente;
+- **se la confezione sul sito cambia, il prezzo si salta e si conta**;
+- il nome è «Esselunga online, prezzi indicativi», e la pagina Fonti dice che nel proprio negozio possono essere
+  diversi.
+
+La fonte resta **spenta**: si accende con una modifica a parte (`docs/sources.md`, «Per accenderla»).
+
+Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
+
+- **Il tonno resta fuori**: non è chiaro se il prezzo vada riferito al peso con l'olio o sgocciolato.
+- **Ceci, cannellini e mozzarella valgono per il peso sgocciolato**; i pelati per il peso con il succo.
+- **Una confezione che non si riesce a leggere si salta** come una cambiata: meglio nessun prezzo che uno sbagliato.
+- **Accanto a ogni prezzo c'è solo il nome della fonte**; la spiegazione intera è nella pagina Fonti.
+
+**Le altre catene.** Aldi esce dalle candidate: la proprietaria non è interessata. Sono state guardate MD, In's,
+Unes/U2, Il Gigante, Tigros e Bennet, scelte (delega come sopra) dai negozi presenti su OpenStreetMap: nessuna dà
+oggi prezzi leggibili senza scegliere una zona o aprire un PDF. Dettagli in `docs/sources.md`.
+
+**Ritorno alla versione precedente.** Nessuna migrazione, e la fonte è spenta prima e dopo.

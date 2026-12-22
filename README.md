@@ -199,8 +199,9 @@ prodotti utili alle nostre ricette; in Langa Astigiana nessun negozio. Evidenze 
 per accenderlo: [`docs/sources.md`](docs/sources.md#open-prices--open-prices-open-food-facts).
 **Esselunga Spesa Online**: adapter pronto (API anonime del sito, decisione della proprietaria
 del 18/12/2026) ma spento: legge i prezzi di un negozio predefinito che il sito non nomina e non
-mostra, e il confronto a mano di 20 prodotti non c'è ancora. Valutazione delle altre catene
-(Conad, Coop, Carrefour, Lidl, Eurospin, Penny, Aldi, Pam) e cosa serve:
+mostra, quindi sono indicativi. Nessuno li ha confrontati con un negozio: la proprietaria ci ha
+rinunciato il 23/12/2026. Valutazione delle altre catene (Conad, Coop, Carrefour, Lidl, Eurospin,
+Penny, Aldi, Pam, MD, In's, Unes, Il Gigante, Tigros, Bennet) e cosa serve:
 [`docs/sources.md`](docs/sources.md#catene-della-grande-distribuzione-valutazione-del-18122026).
 
 Operatività (M6): limiti contro gli abusi con risposta `429` e `Retry-After`, pulizia
