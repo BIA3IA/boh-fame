@@ -1,4 +1,4 @@
-import { CATEGORY_REQUIRED_MESSAGE, type ImportBatch, type RecipeDetail, type RecipeDraft, type RecipeInput } from "@boh/contracts";
+import { CATEGORY_REQUIRED_MESSAGE, type ImportBatch, ImportLimits, type RecipeDetail, type RecipeDraft, type RecipeInput } from "@boh/contracts";
 import { saveRecipeVersion, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -8,6 +8,7 @@ import { IMPORT_JOB_TYPE, processImportItem } from "../src/import/pipeline.ts";
 import { SourceRateLimiter } from "../src/import/rate-limit.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
+import { runRetention } from "../src/jobs/retention.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -830,5 +831,189 @@ describe("cancel, polling and the curated selection", () => {
       .innerJoin(s.importItems, eq(s.importItems.jobId, s.jobs.id))
       .where(eq(s.importItems.batchId, b.id));
     expect(attempts).toBe(1);
+  });
+});
+
+describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
+  const discard = (c: Client, id: string, expectedVersion: number, recipe?: RecipeInput) =>
+    c.req("POST", `/recipe-drafts/${id}/discard`, { expectedVersion, ...(recipe ? { recipe } : {}) });
+  const restore = (c: Client, id: string, expectedVersion: number) => c.req("POST", `/recipe-drafts/${id}/restore`, { expectedVersion });
+  const etag = async (c: Client, id: string) => (await c.req("GET", `/recipe-imports/${id}`)).headers.get("etag")!;
+  const readDraft = async (c: Client, id: string) => (await c.req("GET", `/recipe-drafts/${id}`)).json as RecipeDraft;
+
+  /** A batch of pages read and waiting to be checked. */
+  async function readyBatch(c: Client, names: string[]) {
+    const urls = names.map((name) => `${GZ}/${name.replaceAll(" ", "-")}.html`);
+    urls.forEach((u, i) => web.set(u, { status: 200, body: recipePage({ name: names[i]!, url: u }) }));
+    const { id } = await startImport(c, urls);
+    await settle();
+    const b = await batch(c, id);
+    expect(b.items.map((i) => i.status)).toEqual(names.map(() => "ready"));
+    return b;
+  }
+
+  it("discards at once, takes the row out of the ones to check, and puts everything back", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Scarto uno", "Scarto due"]);
+    const [one] = b.items;
+    expect(one!.draftVersion).toBe(0);
+    const before = await etag(c, b.id);
+    const draft = await readDraft(c, one!.draftId!);
+
+    // The form's changes not saved travel with it.
+    const edited = { ...(draft.recipe as RecipeInput), title: "Scarto uno, corretta" };
+    const gone = await discard(c, draft.id, 0, edited);
+    expect(gone.status).toBe(200);
+    expect(gone.json).toMatchObject({ status: "discarded", version: 1, recipe: { title: "Scarto uno, corretta" } });
+    const after = await batch(c, b.id);
+    // An enum value the version online already reads: only its reason is new.
+    expect(after.items[0]).toMatchObject({ status: "cancelled", errorCode: "DISCARDED", message: null, retryable: false, title: "Scarto uno, corretta", draftId: draft.id, draftVersion: 1 });
+    expect(after.counts).toMatchObject({ ready: 1, cancelled: 1, failed: 0 });
+    // Not «fermata»: nobody stopped the import.
+    expect(after.status).toBe("done");
+    expect(await etag(c, b.id)).not.toBe(before);
+    const list = (await c.req("GET", "/recipe-imports")).json as { items: ImportBatch[] };
+    expect(list.items.find((x) => x.id === b.id)!.counts.ready).toBe(1);
+
+    // Again (double tap, answer lost): the same answer, nothing written.
+    const tag = await etag(c, b.id);
+    expect((await discard(c, draft.id, 0)).json).toMatchObject({ status: "discarded", version: 1 });
+    expect(await etag(c, b.id)).toBe(tag);
+
+    // Discarded means closed: no saving, no «Salva la bozza», with a reason that can be read.
+    const commit = await c.req("POST", `/recipe-drafts/${draft.id}/commit`, { expectedVersion: 1, recipe: edited });
+    expect(commit.status).toBe(409);
+    expect(commit.json.error.message).toMatch(/l'hai scartata/);
+    const patch = await c.req("PATCH", `/recipe-drafts/${draft.id}`, { expectedVersion: 1, recipe: edited });
+    expect([patch.status, patch.json.error.message]).toEqual([409, expect.stringMatching(/l'hai scartata/)]);
+
+    const back = await restore(c, draft.id, 1);
+    expect(back.json).toMatchObject({ status: "ready", version: 2, recipe: { title: "Scarto uno, corretta" }, resolutions: draft.resolutions, notes: draft.notes });
+    expect((await restore(c, draft.id, 1)).json).toMatchObject({ status: "ready", version: 2 });
+    expect((await batch(c, b.id)).items[0]).toMatchObject({ status: "ready", errorCode: null, draftVersion: 2 });
+    expect((await commitDraft(c, draft.id)).status).toBe(201);
+  });
+
+  it("asks for the version seen, and refuses a draft already saved", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Versione scarto"]);
+    const id = b.items[0]!.draftId!;
+    const recipe = (await readDraft(c, id)).recipe as RecipeInput;
+    expect((await c.req("PATCH", `/recipe-drafts/${id}`, { expectedVersion: 0, recipe })).status).toBe(200);
+    const stale = await discard(c, id, 0);
+    expect([stale.status, stale.json.error.currentVersion]).toEqual([409, 1]);
+    expect((await c.req("POST", `/recipe-drafts/${id}/discard`, {})).status).toBe(422);
+    expect((await discard(c, id, 1)).status).toBe(200);
+    expect((await restore(c, id, 1)).json.error.currentVersion).toBe(2);
+    expect((await restore(c, id, 2)).status).toBe(200);
+
+    expect((await commitDraft(c, id)).status).toBe(201);
+    for (const res of [await discard(c, id, 4), await restore(c, id, 4)]) {
+      expect([res.status, res.json.error.message]).toEqual([409, "Questa bozza è già stata salvata tra le tue ricette."]);
+    }
+    expect((await batch(c, b.id)).items[0]!.status).toBe("imported");
+  });
+
+  it("answers 404 to anyone else and to malformed ids, before looking at the body", async () => {
+    const owner = await newUser();
+    const b = await readyBatch(owner, ["Scarto di altri"]);
+    const id = b.items[0]!.draftId!;
+    const stranger = await newUser();
+    const own = await readyBatch(stranger, ["Scarto mio"]);
+    for (const action of ["discard", "restore"]) {
+      expect((await stranger.req("POST", `/recipe-drafts/${id}/${action}`, {})).status).toBe(404);
+      expect((await owner.req("POST", `/recipe-drafts/non-un-id/${action}`, { expectedVersion: 0 })).status).toBe(404);
+      expect((await stranger.req("POST", `/recipe-imports/${b.id}/${action}`, {})).status).toBe(404);
+      expect((await owner.req("POST", `/recipe-imports/non-un-id/${action}`, {})).status).toBe(404);
+      // Someone else's draft in one's own batch.
+      expect((await stranger.req("POST", `/recipe-imports/${own.id}/${action}`, { drafts: [{ id, expectedVersion: 0 }] })).status).toBe(404);
+      expect((await new Client(ctx.app).req("POST", `/recipe-drafts/${id}/${action}`, { expectedVersion: 0 })).status).toBe(401);
+    }
+    expect((await readDraft(owner, id)).status).toBe("ready");
+  });
+
+  it("«Salva» and «Non la voglio» in two tabs: exactly one wins, and draft, row and catalog agree", async () => {
+    const c = await newUser();
+    const names = [1, 2, 3, 4, 5, 6].map((n) => `Gara scarto ${n}`);
+    const b = await readyBatch(c, names);
+    for (const it of b.items) {
+      const draft = await readDraft(c, it.draftId!);
+      const save = () => c.req("POST", `/recipe-drafts/${draft.id}/commit`, { expectedVersion: 0, recipe: draft.recipe });
+      const drop = () => discard(c, draft.id, 0);
+      const [first, second] = await Promise.all(it.position % 2 ? [save(), drop()] : [drop(), save()]);
+      expect([first!.status, second!.status].filter((x) => x === 409)).toHaveLength(1);
+      const status = (await readDraft(c, draft.id)).status;
+      const row = (await batch(c, b.id)).items[it.position]!;
+      const recipes = await ctx.db.select().from(s.recipes).where(eq(s.recipes.canonicalUrl, draft.canonicalUrl));
+      expect([status, row.status, recipes.length]).toEqual(status === "committed" ? ["committed", "imported", 1] : ["discarded", "cancelled", 0]);
+    }
+  });
+
+  it("discards together exactly the ones seen, leaving those saved or changed meanwhile, and undoes it", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Insieme uno", "Insieme due", "Insieme tre", "Insieme quattro"]);
+    const drafts = b.items.map((i) => ({ id: i.draftId!, expectedVersion: i.draftVersion! }));
+    await commitDraft(c, drafts[0]!.id);
+    const recipe = (await readDraft(c, drafts[1]!.id)).recipe as RecipeInput;
+    await c.req("PATCH", `/recipe-drafts/${drafts[1]!.id}`, { expectedVersion: 0, recipe });
+    const res = await c.req("POST", `/recipe-imports/${b.id}/discard`, { drafts });
+    expect(res.status).toBe(200);
+    const after = res.json as ImportBatch;
+    expect(after.items.map((i) => i.status)).toEqual(["imported", "ready", "cancelled", "cancelled"]);
+    expect(after.counts).toMatchObject({ ready: 1, cancelled: 2, imported: 1 });
+    const undo = after.items.slice(2).map((i) => ({ id: i.draftId!, expectedVersion: i.draftVersion! }));
+    const back = await c.req("POST", `/recipe-imports/${b.id}/restore`, { drafts: undo });
+    expect((back.json as ImportBatch).items.map((i) => i.status)).toEqual(["imported", "ready", "ready", "ready"]);
+    // Two tabs at once, in opposite orders: no deadlock, one result.
+    const rest = (back.json as ImportBatch).items.slice(1).map((i) => ({ id: i.draftId!, expectedVersion: i.draftVersion! }));
+    const both = await Promise.all([rest, [...rest].reverse()].map((d) => c.req("POST", `/recipe-imports/${b.id}/discard`, { drafts: d })));
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect((await batch(c, b.id)).counts).toMatchObject({ ready: 0, cancelled: 3 });
+  });
+
+  it("reads the same link again after discarding it, into a new draft", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Scarto e ripenso"]);
+    const old = b.items[0]!;
+    await discard(c, old.draftId!, 0);
+    const again = await startImport(c, [old.url]);
+    await settle();
+    const fresh = (await batch(c, again.id)).items[0]!;
+    expect(fresh).toMatchObject({ status: "ready", title: "Scarto e ripenso", draftVersion: 0 });
+    expect(fresh.draftId).not.toBe(old.draftId);
+    expect((await commitDraft(c, fresh.draftId!)).status).toBe(201);
+    expect((await batch(c, b.id)).items[0]).toMatchObject({ status: "cancelled", errorCode: "DISCARDED" });
+  });
+
+  it("leaves the recipe a draft would have updated exactly as it is", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Scarto aggiornamento"]);
+    const { url, draftId } = b.items[0]!;
+    const { recipeId } = (await commitDraft(c, draftId!)).json;
+    const read = async () => (await c.req("GET", `/recipes/${recipeId}`)).json as RecipeDetail;
+    const before = await read();
+    web.set(url, { status: 200, body: recipePage({ name: "Scarto aggiornamento", url, steps: ["Tutto diverso."] }) });
+    const update = await startImport(c, [url]);
+    await settle();
+    const item = (await batch(c, update.id)).items[0]!;
+    expect(item).toMatchObject({ status: "ready", updatesExisting: true, recipeId });
+    await discard(c, item.draftId!, 0);
+    expect(await read()).toEqual(before);
+    expect((await batch(c, update.id)).items[0]).toMatchObject({ status: "cancelled", updatesExisting: false });
+    await restore(c, item.draftId!, 1);
+    expect((await batch(c, update.id)).items[0]).toMatchObject({ status: "ready", updatesExisting: true });
+  });
+
+  it("keeps saying «Scartata» after 7 days, when the draft is gone", async () => {
+    const c = await newUser();
+    const b = await readyBatch(c, ["Scarto vecchio"]);
+    const id = b.items[0]!.draftId!;
+    await discard(c, id, 0);
+    const daysAhead = (n: number) => new Date(Date.now() + n * 24 * 60 * 60_000);
+    await runRetention(ctx.db, ctx.config, daysAhead(ImportLimits.discardedDraftDays - 0.5));
+    expect((await batch(c, b.id)).items[0]!.draftId).toBe(id);
+    await runRetention(ctx.db, ctx.config, daysAhead(ImportLimits.discardedDraftDays + 0.5));
+    expect((await batch(c, b.id)).items[0]).toMatchObject({ status: "cancelled", errorCode: "DISCARDED", draftId: null, draftVersion: null });
+    expect((await restore(c, id, 1)).status).toBe(404);
   });
 });

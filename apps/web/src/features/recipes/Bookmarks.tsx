@@ -1,6 +1,6 @@
 import type { ImportItem, RecipeBookmark } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
@@ -26,8 +26,9 @@ export const writeFromTitle = (title: string | null) => (title ? `/ricette/nuova
  * (the title found on the page, or empty for a site we do not read), «Scrivila tu» the form.
  * Once saved, the row's status says «Tra i segnalibri» and «Scrivila tu» brings the link along.
  * On a phone the buttons share one row in equal halves, under the field when it is open.
+ * `discard`: «Non la voglio», for a page read and waiting for an answer.
  */
-export function BookmarkActions({ item, title, onSaved }: { item: ImportItem; title: string; onSaved: () => void }) {
+export function BookmarkActions({ item, title, onSaved, discard }: { item: ImportItem; title: string; onSaved: () => void; discard?: ReactNode }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(item.title ?? "");
@@ -95,6 +96,7 @@ export function BookmarkActions({ item, title, onSaved }: { item: ImportItem; ti
       <ButtonLink to={writeFromTitle(item.title)} variant="secondary" aria-label={`Scrivila tu: ${title}`}>
         Scrivila tu
       </ButtonLink>
+      {discard}
     </div>
   );
 }

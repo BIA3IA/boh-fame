@@ -4899,3 +4899,34 @@ Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
   la finestra di scrittura resta quella del server, senza limitare la lettura allo scrivibile.
 - Per questo passo build, e2e e screenshot telefono/desktop chiaro/scuro sono differiti a Drago
   Bianco su istruzione della proprietaria; la PR resta in MERGE-HOLD fino a tale verifica.
+
+## «Non la voglio»: scartare una ricetta importata (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026: «dopo aver controllato una ricetta da inserire, devi anche
+poter decidere di non inserirla, e annullarla e non tenerla on hold». Il comportamento è nel §4.3 di
+[algoritmi/import.md](algoritmi/import.md). Nessuna migrazione. Le scelte qui sotto sono **decise su
+delega, si può cambiare**:
+
+- **Le modifiche non salvate si salvano nella bozza**, nella stessa richiesta dello scarto, invece di
+  chiedere: chi scarta ha già deciso, e «Annulla» deve ridare la bozza come l'aveva davanti. La
+  pagina chiede solo se la bozza non le può tenere (un campo non valido).
+- **«Annulla» dopo la revisione non cambia pagina**: la rimette tra quelle da controllare e offre
+  «Aprila». Riportare subito indietro farebbe perdere quello che si è cominciato nella prossima.
+- **Dall'elenco la risposta è nella riga** («Scartata», con «Rimettila» al posto di «Non la
+  voglio»), non un avviso in cima: con venti righe l'avviso sarebbe fuori dallo schermo.
+- **«Scarta le N da controllare»** c'è da due in su, chiede conferma e scarta solo le bozze viste in
+  pagina, alla versione vista. Una diventata pronta, salvata o cambiata intanto resta. Non tocca
+  quelle «Solo titolo», che non sono tra le ricette da controllare.
+- **Il codice `DISCARDED`** sull'elemento `cancelled` invece di uno stato nuovo: un valore nuovo
+  dell'enum chiederebbe una migrazione. La versione del sito di prima lo legge come «Fermata», senza
+  rompersi, quindi il ritorno alla versione precedente funziona.
+- **L'audio in attesa si dimentica, le parole già sentite no**: stanno nella bozza e se ne vanno con
+  lei, come diceva già il §7.5. Il video caricato conta comunque tra i 10 del giorno.
+- **«Solo titolo»** non aveva un modo di dire no: ora ha «Non la voglio». **I segnalibri** in «Da
+  completare» ce l'avevano già («Togli») e restano così. Un sito non importabile non ha una bozza,
+  quindi non c'è niente da scartare.
+- **La bozza si rilegge ogni volta che si apre la pagina.** Prima, riaperta entro cinque minuti,
+  mostrava il testo di quando era stata aperta la prima volta, anche dopo «Salva la bozza per dopo».
+- **Il ritmo di lettura delle fonti (6 pagine al minuto) non vale verso il server finto dei test**
+  (`IMPORT_TEST_UPSTREAM`, che in produzione fa fallire l'avvio): gli e2e dell'importazione, insieme,
+  lo superavano e aspettavano un minuto. Verso i siti veri non cambia.
