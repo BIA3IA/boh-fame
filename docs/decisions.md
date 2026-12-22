@@ -6079,6 +6079,9 @@ aggiunge solo le regole della settimana.
 - **Un pasto già messo che usa un alimento in scadenza lo consuma**: quell'alimento non spinge altre proposte. Non vale
   per i pasti cucinati, saltati o di casa (visti dal calendario personale).
 - **Le opzioni di un pasto da decidere non contano per la varietà**: non si sa ancora quale vincerà.
+- **A pranzo e a cena mai una ricetta che è solo un dolce o solo una colazione**: qui la proposta è tutto il pasto, e un
+  tiramisù per cena non lo è. Se restano solo quelle, il posto resta vuoto e lo dice. Le «Proposte per questo posto»
+  non cambiano: lì sono tre e si sceglie, e il dolce pesa la metà.
 
 **L'anteprima.**
 

@@ -61,6 +61,7 @@ describe("properties (calendario.md §A.8)", () => {
 
     const chosen = plan.map((p) => ({ ...p, recipe: p.pick!.candidate }));
     for (const { recipe } of chosen) {
+      expect(recipe.categories).not.toEqual(["dolci"]);
       expect(recipe.dietary).toBe("compatible");
       expect(recipe.status).toBe("ready");
       expect(vetoed).not.toContain(recipe.id);
@@ -223,5 +224,22 @@ describe("simulation with a calendar (consigli.md §10.1, short: 60 days, 10 peo
     expect(liked / chance).toBeGreaterThan(1.15);
     expect(expiryUsed).toBeGreaterThan(20);
     expect(proposals).toBe(10 * 5 * 14);
+  });
+});
+
+describe("lunch and dinner are meals", () => {
+  const sweets = [cand("tiramisu", { categories: ["dolci"] }), cand("pancake", { categories: ["colazioni_merende", "dolci"] })];
+
+  it("leaves the place empty rather than proposing a dessert or a breakfast", () => {
+    expect(idsOf(fill(sweets, { places: places(MONDAY, 1) }))).toEqual([null, null]);
+  });
+
+  it("keeps a recipe that is also something else, and one without categories", () => {
+    const both = [cand("torta-salata", { categories: ["dolci", "piatti_unici"] }), cand("boh", { categories: [], category: null })];
+    expect(idsOf(fill([...sweets, ...both], { places: places(MONDAY, 1) })).sort()).toEqual(["boh", "torta-salata"]);
+  });
+
+  it("still proposes them for breakfast and dessert", () => {
+    expect(idsOf(fill(sweets, { places: places(MONDAY, 1, ["breakfast", "dessert"]) })).every((id) => id !== null)).toBe(true);
   });
 });

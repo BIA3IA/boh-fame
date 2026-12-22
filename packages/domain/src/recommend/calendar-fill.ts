@@ -15,7 +15,9 @@ import type { TasteProfile } from "./taste.ts";
  *   there included, and one placed within two days, across a Sunday, waits in the queue;
  * - two main meals in a row don't share a category while something else is left;
  * - at least one proposal in three was never cooked by anyone at the table, week by week;
- * - an expiring lot pushes one meal only.
+ * - an expiring lot pushes one meal only;
+ * - lunch and dinner never get a recipe that is only a dessert or a breakfast: among three
+ *   suggestions one can be skipped, here it would be the meal.
  *
  * Pure and deterministic: same data, same week, same proposals.
  */
@@ -74,6 +76,14 @@ function mainMealIndex({ day, slot }: FillPlace): number | null {
   return daysBetween("2020-01-01", day) * 2 + (slot === "dinner" ? 1 : 0);
 }
 
+const NOT_A_MEAL: ReadonlySet<string> = new Set(["dolci", "colazioni_merende"]);
+
+/** Can this recipe be the whole of this place? Only lunch and dinner ask; without categories, yes. */
+function standsAsMeal(c: CalendarCandidate, slot: MealSlot): boolean {
+  if (slot !== "lunch" && slot !== "dinner") return true;
+  return c.categories.length === 0 || c.categories.some((category) => !NOT_A_MEAL.has(category));
+}
+
 const lotOf = (lot: PantryExpiry) => lot.lotIngredientId ?? lot.ingredientId;
 
 export function planCalendarFill<T extends CalendarCandidate>(candidates: readonly T[], options: CalendarFillOptions<T>): Array<CalendarFillPick<T>> {
@@ -119,7 +129,7 @@ export function planCalendarFill<T extends CalendarCandidate>(candidates: readon
     const monday = mondayOf(day);
     const score = (weekdayMaxMinutes: number | null | undefined) =>
       scoreForPlace(
-        candidates.map((c) => ({ ...c, dietary: dietaryOn(day, c) })),
+        candidates.filter((c) => standsAsMeal(c, slot)).map((c) => ({ ...c, dietary: dietaryOn(day, c) })),
         {
           day,
           today,

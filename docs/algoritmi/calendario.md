@@ -246,6 +246,7 @@ ricetta con il tempo sconosciuto resta fuori, come oggi.
    già messi contano**: se lunedì c'è la carbonara, il motore non la ripropone e tiene conto della
    sua categoria. Con più di una settimana le regole e la quota valgono per ogni settimana di
    calendario (lunedì–domenica), ognuna con il suo seme (consigli A.4).
+   A pranzo e a cena non propone una ricetta che è solo un dolce o solo una colazione.
    **Nel personale** i posti in cui sei a tavola in un pasto di casa si saltano di default (non ti
    proponiamo una cena tua il giovedì della cena di casa), e quei pasti contano per la varietà e per
    «appena cucinata».
