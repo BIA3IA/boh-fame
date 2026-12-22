@@ -36,7 +36,9 @@ export const dietaryRoutes = new Hono<AppEnv>()
         .onConflictDoUpdate({ target: s.preferences.principalId, set: { allergens, version: sql`${s.preferences.version} + 1`, updatedAt: sql`now()` } });
       await tx.delete(s.avoidedIngredients).where(eq(s.avoidedIngredients.principalId, session.principalId));
       const targets = [...new Set(ids.map((id) => found.get(id)!.id))];
-      if (targets.length) await tx.insert(s.avoidedIngredients).values(targets.map((ingredientId) => ({ principalId: session.principalId, ingredientId })));
+      // The clock, not the start of the transaction, which may have waited for a merge: undoing it
+      // tells by this what was chosen while two foods were one (catalog/merge.ts).
+      if (targets.length) await tx.insert(s.avoidedIngredients).values(targets.map((ingredientId) => ({ principalId: session.principalId, ingredientId, createdAt: sql`clock_timestamp()` })));
     });
     const out: DietaryProfile = await loadDietaryProfile(db, session.principalId);
     c.header("Cache-Control", "private, no-store");

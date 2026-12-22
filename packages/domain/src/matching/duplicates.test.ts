@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EngineConversion } from "../cost/engine.ts";
-import { findDuplicatePairs, isAncestor, mergeRefusal, type DuplicateFood } from "./duplicates.ts";
-import { FUZZY_THRESHOLD, comparableName, nameSimilarity } from "./matcher.ts";
+import { findDuplicatePairs, isAncestor, mergeRefusal, uniteAllergens, type DuplicateFood } from "./duplicates.ts";
+import { FUZZY_THRESHOLD, compactKey, comparableName, matchKey, nameSimilarity } from "./matcher.ts";
 
 const food = (id: string, name: string, extra: Partial<DuplicateFood> = {}): DuplicateFood => ({
   id,
@@ -64,6 +64,49 @@ describe("findDuplicatePairs", () => {
     expect(findDuplicatePairs(foods).map((p) => `${p.sourceId} ${p.targetId}`).sort()).toEqual(wanted.sort());
   });
 
+  /** Invented names in the shape of the catalogue's: one to six words, some close to others. */
+  const invented = (count: number, seed: number) => {
+    let x = seed;
+    const next = (n: number) => (x = (x * 48271) % 2147483647) % n;
+    const syllables = ["ba", "ri", "to", "ve", "lo", "chi", "na", "spe", "gru", "mi", "zza", "fo", "ca", "ne", "du", "sal", "per", "ti", "gio", "ro"];
+    const words = Array.from({ length: 700 }, () => Array.from({ length: 2 + next(4) }, () => syllables[next(20)]).join(""));
+    const out: string[] = [];
+    for (let i = 0; i < count; i++) {
+      if (i > 10 && next(8) === 0) {
+        const w = out[next(out.length)]!;
+        const at = 1 + next(Math.max(1, w.length - 2));
+        out.push([w.slice(0, at) + w.slice(at + 1), `${w.slice(0, at)}e${w.slice(at)}`, w.split(" ").reverse().join(" "), w.replace(" ", "")][next(4)]!);
+      } else out.push(Array.from({ length: 1 + next(next(6) === 0 ? 6 : 3) }, () => words[next(700)]).join(next(5) === 0 ? " di " : " "));
+    }
+    return out;
+  };
+
+  it("finds the same pairs as comparing every name with every other", () => {
+    for (const seed of [7, 41]) {
+      const foods = invented(400, seed).map((n, i) => food(`f${i}`, n));
+      const named = foods.map((f) => ({ id: f.id, name: comparableName(f.name), compact: compactKey(matchKey(f.name)) }));
+      const wanted: string[] = [];
+      for (let i = 0; i < named.length; i++)
+        for (let j = i + 1; j < named.length; j++) {
+          const [a, b] = [named[j]!, named[i]!];
+          if (a.compact === b.compact || (Math.min(a.name.plain.length, b.name.plain.length) >= 4 && nameSimilarity(a.name, b.name) >= FUZZY_THRESHOLD)) wanted.push(`${a.id} ${b.id}`);
+        }
+      expect(wanted.length).toBeGreaterThan(20);
+      expect(findDuplicatePairs(foods).map((p) => `${p.sourceId} ${p.targetId}`).sort()).toEqual(wanted.sort());
+    }
+  }, 60_000);
+
+  it("a catalogue with 1000 foods outside the file takes a moment, not seconds", () => {
+    const names = invented(4400, 3);
+    const foods = Array.from({ length: 1461 }, (_, i) => food(`f${i}`, names[i]!, { fromSeed: i < 461, aliases: [names[1461 + i]!, ...(i < 461 ? [names[2922 + i]!] : [])] }));
+    findDuplicatePairs(foods);
+    const start = Date.now();
+    findDuplicatePairs(foods);
+    const ms = Date.now() - start;
+    // The aim is 100 ms; the margin is for a busy machine. Comparing all of them took over 6 s.
+    expect(ms).toBeLessThan(1000);
+  }, 60_000);
+
   it("lists the same names first, and is stable", () => {
     const foods = [food("a", "parmigiano"), food("t", "tofu"), food("b", "parmiggiano"), food("u", "tofu")];
     expect(pairs(...foods)).toEqual([["u", "t", "same_name"], ["b", "a", "close_name"]]);
@@ -121,5 +164,18 @@ describe("isAncestor", () => {
     const loop = new Map<string, string | null>([["x", "y"], ["y", "x"]]);
     expect(isAncestor("a", "x", loop)).toBe(true);
     expect(isAncestor("a", "z", loop)).toBe(false);
+  });
+});
+
+describe("uniteAllergens", () => {
+  it("adds what the merged ones have, and never takes away", () => {
+    expect(uniteAllergens({ allergens: ["latte"], mayContain: ["soia"] }, [{ allergens: ["uova", "latte"], mayContain: ["sedano"] }, { allergens: null, mayContain: ["pesce"] }])).toEqual({
+      allergens: ["latte", "uova"],
+      mayContain: ["soia", "sedano", "pesce"],
+    });
+  });
+
+  it("on a food nobody reviewed the certain ones become «può contenere»", () => {
+    expect(uniteAllergens({ allergens: null, mayContain: ["soia"] }, [{ allergens: ["latte"], mayContain: ["uova"] }])).toEqual({ allergens: null, mayContain: ["soia", "latte", "uova"] });
   });
 });

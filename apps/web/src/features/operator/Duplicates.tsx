@@ -9,9 +9,11 @@ import {
   type MergeCounts,
   type MergeItem,
   type MergeOutcome,
+  type MergeWarning,
   type OperatorDuplicateDecision,
   type OperatorMergeRequest,
   type OperatorMergeResponse,
+  type OperatorUnmergeRequest,
   type OperatorUnmergeResponse,
   type UnmergeOutcome,
 } from "@boh/contracts";
@@ -36,7 +38,6 @@ const COUNT_LABELS: Record<MergeCountKind, [one: string, many: string]> = {
   lots: ["scorta in dispensa", "scorte in dispensa"],
   staples: ["cosa da tenere sempre", "cose da tenere sempre"],
   roomItems: ["cosa condivisa in una stanza", "cose condivise nelle stanze"],
-  avoided: ["persona che non lo mangia", "persone che non lo mangiano"],
   children: ["alimento della sua famiglia", "alimenti della sua famiglia"],
   redirects: ["alimento già unito", "alimenti già uniti"],
 };
@@ -76,13 +77,21 @@ const useRefreshAll = () => {
   return () => void qc.invalidateQueries();
 };
 
+function warningText(w: MergeWarning, { source, target, targetAllergens, targetMayContain }: MergeOutcome): string {
+  if (w === "dimension_unknown") return "Di uno dei due non sappiamo se si misura a peso, a volume o a pezzi: guarda che siano la stessa cosa.";
+  if (w === "allergens_unknown")
+    return `Gli allergeni di «${target.name}» non sono mai stati verificati, e restano da controllare. Quelli noti di «${source.name}» diventano «può contenere».`;
+  const known = allergensText(targetAllergens ?? [], targetMayContain) ?? "nessun allergene";
+  return `Nessuno ha verificato gli allergeni di «${source.name}». Dopo l'unione varranno quelli di «${target.name}»: ${known}. Unisci solo se sono giusti anche per «${source.name}».`;
+}
+
 function MergeFacts({ outcome }: { outcome: MergeOutcome }) {
   const source = `«${outcome.source.name}»`;
   const target = `«${outcome.target.name}»`;
   return (
     <>
       <p className={styles.noticeText}>
-        Resta {target}: chi cerca {source} trova quello. Le ricette e i preventivi già salvati non si riscrivono.
+        Resta {target}: chi cerca {source} trova quello, e chi non lo mangia eviterà quello. Le ricette e i preventivi già salvati non si riscrivono.
       </p>
       <dl className={styles.facts}>
         <Fact label={`Passano a ${target}`}>{countsText(outcome.moved) ?? "Niente: nessuno lo usa ancora."}</Fact>
@@ -106,9 +115,7 @@ function MergeFacts({ outcome }: { outcome: MergeOutcome }) {
           {outcome.warnings.length > 0
             ? outcome.warnings.map((w) => (
                 <span key={w} className={styles.factLine}>
-                  {w === "dimension_unknown"
-                    ? "Di uno dei due non sappiamo se si misura a peso, a volume o a pezzi: guarda che siano la stessa cosa."
-                    : `Gli allergeni di ${target} non sono mai stati verificati, e restano da controllare.`}
+                  {warningText(w, outcome)}
                 </span>
               ))
             : null}
@@ -129,7 +136,9 @@ function MergePanel({ source, target, onFeedback, onClose, onSwap }: {
   const refresh = useRefreshAll();
   const preview = useQuery(mergePreviewQuery(source.id, target.id));
   const merge = useMutation({
-    mutationFn: () => api<OperatorMergeResponse>("/operator/catalog/merges", { method: "POST", body: { sourceId: source.id, targetId: target.id } satisfies OperatorMergeRequest }),
+    // The fingerprint is of the preview on screen: if it is no longer true the answer is 409.
+    mutationFn: (fingerprint: string) =>
+      api<OperatorMergeResponse>("/operator/catalog/merges", { method: "POST", body: { sourceId: source.id, targetId: target.id, fingerprint } satisfies OperatorMergeRequest }),
     onSuccess: () => {
       onClose();
       onFeedback(`«${source.name}» unito a «${target.name}». Puoi annullare da «Unioni fatte».`);
@@ -156,7 +165,7 @@ function MergePanel({ source, target, onFeedback, onClose, onSwap }: {
       <RowError error={merge.error} onReload={reload} />
       <div className={f.actions}>
         {preview.data?.allowed ? (
-          <Button disabled={merge.isPending || preview.isFetching} onClick={() => merge.mutate()}>
+          <Button disabled={merge.isPending || preview.isFetching} onClick={() => preview.data.allowed && merge.mutate(preview.data.fingerprint)}>
             {merge.isPending ? "Unisco…" : `Unisci a «${target.name}»`}
           </Button>
         ) : null}
@@ -315,7 +324,8 @@ function UnmergePanel({ item, onFeedback, onClose }: { item: MergeItem; onFeedba
   const refresh = useRefreshAll();
   const preview = useQuery(unmergePreviewQuery(item.id));
   const undo = useMutation({
-    mutationFn: () => api<OperatorUnmergeResponse>(`/operator/catalog/merges/${item.id}/undo`, { method: "POST" }),
+    mutationFn: (fingerprint: string) =>
+      api<OperatorUnmergeResponse>(`/operator/catalog/merges/${item.id}/undo`, { method: "POST", body: { fingerprint } satisfies OperatorUnmergeRequest }),
     onSuccess: ({ outcome }) => {
       onClose();
       const left = countsText(outcome.left);
@@ -339,7 +349,7 @@ function UnmergePanel({ item, onFeedback, onClose }: { item: MergeItem; onFeedba
       <RowError error={undo.error} onReload={reload} />
       <div className={f.actions}>
         {preview.isSuccess ? (
-          <Button disabled={undo.isPending || preview.isFetching} onClick={() => undo.mutate()}>
+          <Button disabled={undo.isPending || preview.isFetching} onClick={() => undo.mutate(preview.data.fingerprint)}>
             {undo.isPending ? "Annullo…" : "Annulla l'unione"}
           </Button>
         ) : null}

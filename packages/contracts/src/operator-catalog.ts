@@ -358,13 +358,27 @@ export type OperatorDuplicateDecision = z.input<typeof OperatorDuplicateDecision
 export const OperatorDuplicateDecisionResponse = z.object({ a: IngredientRef, b: IngredientRef, distinct: z.boolean() });
 export type OperatorDuplicateDecisionResponse = z.infer<typeof OperatorDuplicateDecisionResponse>;
 
-/** POST /operator/catalog/merges, and the query of its preview: `sourceId` goes, `targetId` stays. */
-export const OperatorMergeRequest = z.object({ sourceId: Id, targetId: Id });
+/** GET /operator/catalog/merges/preview: `sourceId` goes, `targetId` stays. */
+export const OperatorMergePreviewQuery = z.object({ sourceId: Id, targetId: Id });
+
+/**
+ * What the operator saw in the preview, as a digest: the confirmation sends it back, and if by now
+ * the outcome would be another one the answer is 409 and nothing is done.
+ */
+export const MergeFingerprint = z.string().regex(/^[0-9a-f]{64}$/);
+/** POST /operator/catalog/merges */
+export const OperatorMergeRequest = OperatorMergePreviewQuery.extend({ fingerprint: MergeFingerprint });
 export type OperatorMergeRequest = z.input<typeof OperatorMergeRequest>;
+/** POST /operator/catalog/merges/:id/undo */
+export const OperatorUnmergeRequest = z.object({ fingerprint: MergeFingerprint });
+export type OperatorUnmergeRequest = z.input<typeof OperatorUnmergeRequest>;
 
 const count = z.int().nonnegative();
 
-/** Rows by kind: only how many, never whose. */
+/**
+ * Rows by kind: only how many, never whose. The foods people avoid follow the merge too, but nothing
+ * says it here: «one person avoids it», on a proposal, would say something of who wrote it.
+ */
 export const MergeCounts = z.object({
   aliases: count,
   conversions: count,
@@ -373,7 +387,6 @@ export const MergeCounts = z.object({
   lots: count,
   staples: count,
   roomItems: count,
-  avoided: count,
   /** Foods of its family (children), which change parent. */
   children: count,
   /** Foods merged earlier into the one that goes. */
@@ -389,8 +402,10 @@ export type MergeRefusal = z.infer<typeof MergeRefusal>;
 export const MergeWarning = z.enum([
   /** One of the two has no base dimension, so they can't be compared. */
   "dimension_unknown",
-  /** Nobody reviewed the allergens of the one that stays: they stay unknown. */
+  /** Nobody reviewed the allergens of the one that stays: they stay unknown, the other's become «può contenere». */
   "allergens_unknown",
+  /** Nobody reviewed those of the one that goes: its recipes will read as the other's, which are known. */
+  "source_allergens_unknown",
 ]);
 export type MergeWarning = z.infer<typeof MergeWarning>;
 
@@ -416,13 +431,16 @@ export const MergeOutcome = z.object({
   /** Allergens the target gains; the union never removes one. */
   addedAllergens: z.array(Allergen),
   addedMayContain: z.array(Allergen),
+  /** What the target has before the merge; null when nobody reviewed it. */
+  targetAllergens: z.array(Allergen).nullable(),
+  targetMayContain: z.array(Allergen),
   warnings: z.array(MergeWarning),
 });
 export type MergeOutcome = z.infer<typeof MergeOutcome>;
 
 /** GET /operator/catalog/merges/preview: the merge itself, computed and then thrown away. */
 export const MergePreview = z.discriminatedUnion("allowed", [
-  z.object({ allowed: z.literal(true), outcome: MergeOutcome }),
+  z.object({ allowed: z.literal(true), outcome: MergeOutcome, fingerprint: MergeFingerprint }),
   z.object({ allowed: z.literal(false), reason: MergeRefusal, message: z.string() }),
 ]);
 export type MergePreview = z.infer<typeof MergePreview>;
@@ -463,6 +481,9 @@ export const UnmergeOutcome = z.object({
 });
 export type UnmergeOutcome = z.infer<typeof UnmergeOutcome>;
 
-/** GET /operator/catalog/merges/:id/undo (preview) and POST (the undo; twice gives the same answer). */
+/** POST /operator/catalog/merges/:id/undo; twice gives the same answer. */
 export const OperatorUnmergeResponse = z.object({ mergeId: Id, outcome: UnmergeOutcome });
 export type OperatorUnmergeResponse = z.infer<typeof OperatorUnmergeResponse>;
+/** GET /operator/catalog/merges/:id/undo: the undo itself, computed and then thrown away. */
+export const OperatorUnmergePreview = OperatorUnmergeResponse.extend({ fingerprint: MergeFingerprint });
+export type OperatorUnmergePreview = z.infer<typeof OperatorUnmergePreview>;

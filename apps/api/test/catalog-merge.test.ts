@@ -7,6 +7,7 @@ import { DEMO_IDS, holdEffectiveIngredients, SEED_DATA_DIR, seedConversions, see
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { similarFoods } from "../src/catalog/duplicates.ts";
 import { followNeeds } from "../src/calendar/table.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -65,13 +66,15 @@ const propose = async (c: Client, name: string) => {
   return res.json.id as string;
 };
 const preview = (sourceId: string, targetId: string) => op.req("GET", `/operator/catalog/merges/preview?sourceId=${sourceId}&targetId=${targetId}`);
-const merge = (sourceId: string, targetId: string, c = op) => c.req("POST", "/operator/catalog/merges", { sourceId, targetId });
+/** Preview, then the confirmation bound to it, as the page does. A pair with no preview sends any fingerprint. */
+const seen = (res: { json: { fingerprint?: string } | null }) => res.json?.fingerprint ?? "0".repeat(64);
+const merge = async (sourceId: string, targetId: string, c = op) => c.req("POST", "/operator/catalog/merges", { sourceId, targetId, fingerprint: seen(await preview(sourceId, targetId)) });
 async function merged(sourceId: string, targetId: string): Promise<OperatorMergeResponse> {
   const res = await merge(sourceId, targetId);
   expect([res.status, res.json?.error?.message]).toEqual([201, undefined]);
   return MergeSchema.parse(res.json);
 }
-const undo = (mergeId: string) => op.req("POST", `/operator/catalog/merges/${mergeId}/undo`);
+const undo = async (mergeId: string) => op.req("POST", `/operator/catalog/merges/${mergeId}/undo`, { fingerprint: seen(await op.req("GET", `/operator/catalog/merges/${mergeId}/undo`)) });
 async function undone(mergeId: string) {
   const res = await undo(mergeId);
   expect([res.status, res.json?.error?.message]).toEqual([200, undefined]);
@@ -86,7 +89,7 @@ const addLot = async (c: Client, pantryId: string, ingredientId: string, value =
 const onFood = async (table: string, id: string) =>
   [...(await ctx.db.execute<{ row: Record<string, unknown> }>(sql`select to_jsonb(t) as row from ${sql.identifier(table)} t where ingredient_id = ${id} order by to_jsonb(t)::text`))].map((r) => r.row);
 const foodRow = async (id: string) => (await ctx.db.execute<Record<string, unknown>>(sql`select status, merged_into_id as into, owner_principal_id as owner, parent_id as parent, accepted_by_parent as accepted, allergens::text as allergens, may_contain::text as may from ingredients where id = ${id}`))[0];
-const zero: MergeCounts = { aliases: 0, conversions: 0, products: 0, lots: 0, staples: 0, roomItems: 0, avoided: 0, children: 0, redirects: 0 };
+const zero: MergeCounts = { aliases: 0, conversions: 0, products: 0, lots: 0, staples: 0, roomItems: 0, children: 0, redirects: 0 };
 
 const TABLES = ["ingredient_aliases", "unit_conversions", "product_matches", "provider_product_mappings", "pantry_lots", "pantry_staples", "room_shared_items", "avoided_ingredients", "recipe_ingredients", "alias_dismissals"];
 /** Every row that names a food, and every food but for when it was touched: what an undo must bring back. */
@@ -192,6 +195,20 @@ describe("suspicious pairs", () => {
     expect(res.pairs.items.filter((p) => seeded.has(p.source.id) && seeded.has(p.target.id))).toEqual([]);
   });
 
+  it("compares the names again only when a name or a food changed", async () => {
+    const name = unique("scalogno");
+    const [a, b] = [await food(name), await food(name)];
+    await duplicates();
+    const { runs } = similarFoods;
+    await duplicates();
+    expect((await op.req("PUT", "/operator/catalog/duplicates", { aId: a, bId: b, decision: "distinct" })).status).toBe(200);
+    expect((await duplicates()).pairs.items.some((p) => [a, b].includes(p.source.id))).toBe(false);
+    expect(similarFoods.runs).toBe(runs);
+    await ctx.db.execute(sql`insert into ingredient_aliases (alias_normalized, ingredient_id, source) values (${`${name} nuovo`}, ${a}, 'operatore')`);
+    await duplicates();
+    expect(similarFoods.runs).toBe(runs + 1);
+  });
+
   it("«Non sono doppioni» takes the pair away until undone; twice is once, and both are audited", async () => {
     const name = unique("cavolfiore");
     const a = await food(name);
@@ -262,8 +279,8 @@ describe("merge", () => {
     if (!parsed.allowed) throw new Error(parsed.message);
     expect(await everything()).toEqual(before);
     expect(parsed.outcome).toMatchObject({
-      moved: { aliases: 1, conversions: 1, products: 2, lots: 2, staples: 1, roomItems: 1, avoided: 1, children: 1, redirects: 1 },
-      left: { ...zero, aliases: 1, conversions: 1, products: 1, staples: 1, avoided: 1 },
+      moved: { aliases: 1, conversions: 1, products: 2, lots: 2, staples: 1, roomItems: 1, children: 1, redirects: 1 },
+      left: { ...zero, aliases: 1, conversions: 1, products: 1, staples: 1 },
       conversionConflicts: [{ from: "cucchiaio", to: "g", size: null, kept: "15", left: "12" }],
       recipeLines: 1,
       addedAllergens: ["uova"],
@@ -459,7 +476,7 @@ describe("undo", () => {
     const { mergeId } = await merged(source, target);
     expect((await again.c.req("PUT", "/me/dietary", { avoidedIngredientIds: [target] })).status).toBe(200);
     expect((await off.c.req("PUT", "/me/dietary", { avoidedIngredientIds: [] })).status).toBe(200);
-    expect(await undone(mergeId)).toMatchObject({ restored: { avoided: 2 }, left: { avoided: 1 } });
+    await undone(mergeId);
     const avoids = async (p: { c: Client }) => ((await p.c.req("GET", "/me/dietary")).json as DietaryProfile).avoidedIngredients.map((i) => i.id).sort();
     expect(await avoids(same)).toEqual([source]);
     expect(await avoids(again)).toEqual([source, target].sort());
@@ -659,5 +676,261 @@ describe("the seed on merged foods", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/** The file of the seed with some foods of our own added; `seed` runs it as a restart does. */
+async function withSeed(items: Array<Record<string, unknown>>, work: (seed: (changed?: Array<Record<string, unknown>>) => Promise<unknown>, id: (key: string) => Promise<string>) => Promise<void>) {
+  const dir = mkdtempSync(join(tmpdir(), "boh-merge-"));
+  const real = JSON.parse(readFileSync(join(SEED_DATA_DIR, "ingredients.json"), "utf8")) as unknown[];
+  const file = join(dir, "ingredients.json");
+  const seed = (all = items) => {
+    writeFileSync(file, JSON.stringify([...real, ...all.map((i) => ({ dimension: "mass", department: "altro", aliases: [], ...i }))]));
+    return seedIngredients(ctx.db, file);
+  };
+  const id = async (key: string) => (await ctx.db.execute<{ id: string }>(sql`select id from ingredients where key = ${key}`))[0]!.id;
+  try {
+    await seed();
+    await work(seed, id);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const nameOf = async (id: string) => (await ctx.db.execute<{ name: string }>(sql`select canonical_name as name from ingredients where id = ${id}`))[0]!.name;
+const avoids = async (c: Client) => ((await c.req("GET", "/me/dietary")).json as DietaryProfile).avoidedIngredients.map((i) => i.id).sort();
+
+describe("never a false «compatible»", () => {
+  /** What someone allergic reads on a recipe with that food. */
+  async function reader(allergen: string, ingredientId: string) {
+    const { c } = await person();
+    expect((await c.req("PUT", "/me/dietary", { allergens: [allergen], avoidedIngredientIds: [] })).status).toBe(200);
+    const made = await c.req("POST", "/recipes", recipe("Prova", `100 g di ${await nameOf(ingredientId)}`));
+    expect(made.status).toBe(201);
+    return async () => ((await c.req("GET", `/recipes/${made.json.id}`)).json as RecipeDetail).dietary?.status;
+  }
+
+  it("1. undoing S into T after a seed: S has again the allergens of what is merged into it", async () => {
+    const key = unique("semenze");
+    await withSeed([{ key, name: key, allergens: [] }], async (seed, id) => {
+      const s1 = await id(key);
+      const r = await food(unique("semenzenoci"), { allergens: ["frutta_a_guscio"] });
+      const t1 = await food(unique("semenzealtre"));
+      const child = await food(unique("semenzefiglie"), { parent: s1, accepted: true });
+      const status = await reader("frutta_a_guscio", r);
+      expect(await status()).toBe("incompatible");
+      const first = await merged(r, s1);
+      const second = await merged(s1, t1);
+      await seed();
+      await undone(second.mergeId);
+      expect(await foodRow(s1)).toMatchObject({ status: "approved", allergens: "{frutta_a_guscio}" });
+      expect(await foodRow(child)).toMatchObject({ parent: s1, accepted: true });
+      expect(await status()).toBe("incompatible");
+      expect((await undone(first.mergeId)).removedAllergens).toEqual(["frutta_a_guscio"]);
+      expect(await foodRow(s1)).toMatchObject({ allergens: "{}" });
+      expect(await status()).toBe("incompatible");
+    });
+  });
+
+  it("2. into a food nobody reviewed: the known allergens become «può contenere», also for the seed, and go with the undo", async () => {
+    const key = unique("salsone");
+    await withSeed([{ key, name: key, mayContain: ["soia"] }], async (seed, id) => {
+      const t1 = await id(key);
+      const s1 = await food(unique("salsina"), { allergens: ["latte"], mayContain: ["uova"] });
+      const status = await reader("latte", s1);
+      const { mergeId, outcome } = await merged(s1, t1);
+      expect(outcome).toMatchObject({ addedAllergens: [], addedMayContain: ["latte", "uova"], warnings: ["allergens_unknown"] });
+      expect(await status()).toBe("incompatible");
+      await seed();
+      expect((await foodRow(t1))!.allergens).toBeNull();
+      expect(await status()).toBe("incompatible");
+      expect([...(await undone(mergeId)).removedMayContain].sort()).toEqual(["latte", "uova"]);
+      expect(await foodRow(t1)).toMatchObject({ allergens: null, may: "{soia}" });
+      expect(await status()).toBe("incompatible");
+    });
+  });
+
+  it("2. the undo gives back to an unreviewed food what is merged into it", async () => {
+    const r = await food(unique("ripienor"), { allergens: ["latte"] });
+    const s1 = await food(unique("ripieno"), { allergens: null });
+    const t1 = await food(unique("ripienot"), { allergens: null });
+    await merged(r, s1);
+    const { mergeId } = await merged(s1, t1);
+    await ctx.db.execute(sql`update ingredients set may_contain = '{}' where id = ${s1}`);
+    await undone(mergeId);
+    expect(await foodRow(s1)).toMatchObject({ allergens: null, may: "{latte}" });
+  });
+
+  it("an allergen the file declares meanwhile stays after the undo", async () => {
+    const key = unique("budinone");
+    await withSeed([{ key, name: key, allergens: [] }], async (seed, id) => {
+      const t1 = await id(key);
+      const { mergeId } = await merged(await food(unique("budinino"), { allergens: ["latte"] }), t1);
+      await seed([{ key, name: key, allergens: ["latte"] }]);
+      expect((await undone(mergeId)).removedAllergens).toEqual([]);
+      expect(await foodRow(t1)).toMatchObject({ allergens: "{latte}" });
+    });
+  });
+
+  it("3. a child accepted while its parent had the allergen is not accepted once the undo takes it away", async () => {
+    const t1 = await food(unique("biscotto"));
+    const s1 = await food(unique("biscottolatte"), { allergens: ["latte"] });
+    const { mergeId } = await merged(s1, t1);
+    const milky = await food(unique("biscottopanna"), { parent: t1, accepted: true, allergens: ["latte"] });
+    const plain = await food(unique("biscottosecco"), { parent: t1, accepted: true });
+    await undone(mergeId);
+    expect(await foodRow(milky)).toMatchObject({ parent: t1, accepted: false });
+    expect(await foodRow(plain)).toMatchObject({ parent: t1, accepted: true });
+  });
+
+  it("4. who avoided both and saved their list again avoids both after the undo; who took them off, neither", async () => {
+    const [again, off, chosen] = [await person(), await person(), await person()];
+    const [s1, t1] = [await food(unique("aneto")), await food(unique("anetone"))];
+    for (const p of [again, off]) expect((await p.c.req("PUT", "/me/dietary", { avoidedIngredientIds: [s1, t1] })).status).toBe(200);
+    const { mergeId } = await merged(s1, t1);
+    expect((await again.c.req("PUT", "/me/dietary", { avoidedIngredientIds: await avoids(again.c) })).status).toBe(200);
+    expect((await off.c.req("PUT", "/me/dietary", { avoidedIngredientIds: [] })).status).toBe(200);
+    // Written while the two were one: it meant both.
+    expect((await chosen.c.req("PUT", "/me/dietary", { avoidedIngredientIds: [s1] })).status).toBe(200);
+    await undone(mergeId);
+    expect(await avoids(again.c)).toEqual([s1, t1].sort());
+    expect(await avoids(chosen.c)).toEqual([s1, t1].sort());
+    expect(await avoids(off.c)).toEqual([]);
+  });
+
+  it("9. warns when nobody reviewed the food that goes, with what is known of the one that stays", async () => {
+    const s1 = await food(unique("misterioso"), { allergens: null });
+    const t1 = await food(unique("noto"), { allergens: ["latte"], mayContain: ["soia"] });
+    expect((await preview(s1, t1)).json.outcome).toMatchObject({ warnings: ["source_allergens_unknown"], targetAllergens: ["latte"], targetMayContain: ["soia"] });
+    expect((await preview(t1, s1)).json.outcome).toMatchObject({ warnings: ["allergens_unknown"], targetAllergens: null });
+  });
+
+  it("a seed that stops half way leaves the allergens of the merges in force", async () => {
+    const key = unique("focaccione");
+    await withSeed([{ key, name: key, allergens: [] }], async (seed, id) => {
+      const t1 = await id(key);
+      await merged(await food(unique("focaccina"), { allergens: ["glutine"] }), t1);
+      const { id: aliceId } = await person();
+      const taken = `file-${unique("occupata")}`;
+      await food(taken, { key: taken, owner: aliceId });
+      await expect(seed([{ key, name: key, allergens: [] }, { key: taken, name: taken, allergens: [] }])).rejects.toThrow(/privato/);
+      expect(await foodRow(t1)).toMatchObject({ allergens: "{glutine}" });
+    });
+  });
+});
+
+describe("nobody's things go to somebody else, nor disappear", () => {
+  it("4. a staple on both foods: marked again during the merge, the undo gives back the one that was put aside", async () => {
+    const { c } = await person();
+    const [s1, t1] = [await food(unique("farrina")), await food(unique("farrinona"))];
+    const [kept, dropped] = [await pantryOf(c), await pantryOf(c)];
+    for (const p of [kept, dropped]) {
+      expect((await c.req("PUT", `/pantries/${p}/staples/${s1}`, { threshold: { value: "200", unit: "g" } })).status).toBe(200);
+      expect((await c.req("PUT", `/pantries/${p}/staples/${t1}`, { threshold: { value: "500", unit: "g" } })).status).toBe(200);
+    }
+    const { mergeId } = await merged(s1, t1);
+    expect((await c.req("PUT", `/pantries/${kept}/staples/${t1}`, { threshold: { value: "700", unit: "g" } })).status).toBe(200);
+    expect((await c.req("DELETE", `/pantries/${dropped}/staples/${t1}`)).status).toBe(204);
+    expect(await undone(mergeId)).toMatchObject({ restored: { staples: 1 }, left: { staples: 1 } });
+    expect(await onFood("pantry_staples", s1)).toMatchObject([{ pantry_id: kept, threshold_quantity: 200, threshold_unit: "g" }]);
+    expect(await onFood("pantry_staples", t1)).toMatchObject([{ pantry_id: kept, threshold_quantity: 700 }]);
+  });
+
+  it("5. a purchase begun before the merge and ended after it stays on the food that was bought", async () => {
+    const { c } = await person();
+    const s1 = await propose(c, unique("lenticchia"));
+    const t1 = await food(unique("lenticchiona"));
+    const pantryId = await pantryOf(c);
+    const lot = (await addLot(c, pantryId, s1, "300")).lots[0]!;
+    const { fingerprint } = (await preview(s1, t1)).json;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const holder = ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from pantries where id = ${pantryId} for update`);
+      await held;
+    });
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 200; i++) {
+        const [w] = await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+        if (w!.n >= n) return;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      throw new Error("nobody waits for the pantry");
+    };
+    // The merge is first in the queue for the pantry; the purchase has begun, and waits behind it.
+    const merging = op.req("POST", "/operator/catalog/merges", { sourceId: s1, targetId: t1, fingerprint });
+    await waiting(1);
+    const buying = c.req("POST", `/pantries/${pantryId}/inventory-events`, { operationId: `spesa-${crypto.randomUUID()}`, type: "purchase", adjustments: [{ ingredientId: t1, quantity: { value: "50", unit: "g" } }] });
+    await waiting(2);
+    release();
+    await holder;
+    const [done, bought] = await Promise.all([merging, buying]);
+    expect([done.status, bought.status]).toEqual([201, 201]);
+    expect((await onFood("pantry_lots", t1)).map((l) => [l.id, Number(l.quantity)])).toEqual([[lot.id, 350]]);
+    expect(await undone(done.json.mergeId)).toMatchObject({ restored: { lots: 0 }, left: { lots: 1 } });
+    expect(await onFood("pantry_lots", s1)).toEqual([]);
+  });
+
+  it("8. a package opened during the merge goes back with the rest of its lot, unless something was bought on top", async () => {
+    const { c } = await person();
+    const s1 = await propose(c, unique("passata"));
+    const t1 = await food(unique("passatona"));
+    const open = async (pantryId: string, pkg: { value: string; unit: string }) => {
+      const res = await c.req("POST", `/pantries/${pantryId}/lots`, { ingredientId: s1, quantityState: "known", quantity: { value: "1000", unit: "g" }, packageQuantity: pkg, expiresOn: null, note: null });
+      expect(res.status, JSON.stringify(res.json)).toBe(201);
+      return (res.json as PantryDetail).lots[0]!;
+    };
+    const [clean, topped] = [await pantryOf(c), await pantryOf(c)];
+    const lots = [await open(clean, { value: "250", unit: "g" }), await open(topped, { value: "250", unit: "g" })];
+    const { mergeId } = await merged(s1, t1);
+    for (const [i, p] of [clean, topped].entries()) {
+      const res = await c.req("POST", `/pantries/${p}/lots/${lots[i]!.id}/open`, { expectedVersion: lots[i]!.version });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+    }
+    expect((await c.req("POST", `/pantries/${topped}/inventory-events`, { operationId: `spesa-${crypto.randomUUID()}`, type: "purchase", adjustments: [{ ingredientId: t1, quantity: { value: "50", unit: "g" } }] })).status).toBe(201);
+    expect(await onFood("pantry_lots", t1)).toHaveLength(4);
+    expect(await undone(mergeId)).toMatchObject({ restored: { lots: 2 }, left: { lots: 2 } });
+    expect((await onFood("pantry_lots", s1)).map((l) => [l.pantry_id, Number(l.quantity)]).sort()).toEqual([[clean, 250], [clean, 750]]);
+    expect((await onFood("pantry_lots", t1)).map((l) => l.pantry_id)).toEqual([topped, topped]);
+  });
+});
+
+describe("the confirmation is of what was on screen", () => {
+  it("409 when the merge, or its undo, would do something else by now; the same request again is still one", async () => {
+    const { c } = await person();
+    const s1 = await propose(c, unique("ceciata"));
+    const t1 = await food(unique("ceciona"));
+    const pantryId = await pantryOf(c);
+    const old = (await preview(s1, t1)).json.fingerprint as string;
+    await addLot(c, pantryId, s1);
+    const post = (fingerprint: string) => op.req("POST", "/operator/catalog/merges", { sourceId: s1, targetId: t1, fingerprint });
+    const stale = await post(old);
+    expect([stale.status, stale.json.error.code, stale.json.error.retryable]).toEqual([409, "VERSION_CONFLICT", true]);
+    expect(await foodRow(s1)).toMatchObject({ status: "pending", into: null });
+    const fresh = (await preview(s1, t1)).json.fingerprint as string;
+    const done = await post(fresh);
+    expect(done.status).toBe(201);
+    expect([(await post(fresh)).status, (await op.req("POST", "/operator/catalog/merges", { sourceId: s1, targetId: t1 })).status]).toEqual([200, 422]);
+
+    const back = `/operator/catalog/merges/${done.json.mergeId}/undo`;
+    const seenUndo = (await op.req("GET", back)).json.fingerprint as string;
+    await ctx.db.execute(sql`delete from pantry_lots where pantry_id = ${pantryId}`);
+    const late = await op.req("POST", back, { fingerprint: seenUndo });
+    expect([late.status, late.json.error.code]).toEqual([409, "VERSION_CONFLICT"]);
+    expect(await foodRow(s1)).toMatchObject({ status: "merged" });
+    const now = (await op.req("GET", back)).json.fingerprint as string;
+    expect([(await op.req("POST", back, { fingerprint: now })).status, (await op.req("POST", back, { fingerprint: now })).status]).toEqual([200, 200]);
+  });
+
+  it("never says that somebody avoids the food: with one person it would say who proposed it", async () => {
+    const { c } = await person();
+    const s1 = await propose(c, unique("cumino"));
+    const t1 = await food(unique("cuminone"));
+    const before = (await preview(s1, t1)).json;
+    expect((await c.req("PUT", "/me/dietary", { avoidedIngredientIds: [s1] })).status).toBe(200);
+    const after = (await preview(s1, t1)).json;
+    expect(after).toEqual(before);
+    expect(JSON.stringify(after)).not.toContain("avoided");
+    const { mergeId } = await merged(s1, t1);
+    expect(JSON.stringify((await op.req("GET", `/operator/catalog/merges/${mergeId}/undo`)).json)).not.toContain("avoided");
   });
 });

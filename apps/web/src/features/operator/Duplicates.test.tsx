@@ -1,4 +1,4 @@
-import type { MergeCounts, MergeItem, MergeOutcome, MergePreview, OperatorDuplicates, OperatorUnmergeResponse } from "@boh/contracts";
+import type { MergeCounts, MergeItem, MergeOutcome, MergePreview, OperatorDuplicates, OperatorUnmergePreview } from "@boh/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,11 +6,12 @@ import { json, renderUi, stubApi } from "../../test-utils.tsx";
 import { DuplicatesSection, MergeInto } from "./Duplicates.tsx";
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const none: MergeCounts = { aliases: 0, conversions: 0, products: 0, lots: 0, staples: 0, roomItems: 0, avoided: 0, children: 0, redirects: 0 };
+const none: MergeCounts = { aliases: 0, conversions: 0, products: 0, lots: 0, staples: 0, roomItems: 0, children: 0, redirects: 0 };
 const datterino = { id: ID(1), name: "datterino", kind: "public" as const, baseDimension: "mass" as const };
 const ciliegino = { id: ID(2), name: "pomodoro ciliegino", kind: "public" as const, baseDimension: "mass" as const };
 const proposta = { id: ID(3), name: "pomodorino", kind: "proposal" as const, baseDimension: null };
 
+const SEEN = "a".repeat(64);
 const outcome = (over: Partial<MergeOutcome> = {}): MergeOutcome => ({
   source: datterino,
   target: ciliegino,
@@ -20,10 +21,12 @@ const outcome = (over: Partial<MergeOutcome> = {}): MergeOutcome => ({
   recipeLines: 4,
   addedAllergens: [],
   addedMayContain: ["solfiti"],
+  targetAllergens: ["latte"],
+  targetMayContain: [],
   warnings: ["dimension_unknown"],
   ...over,
 });
-const allowed = (over?: Partial<MergeOutcome>): MergePreview => ({ allowed: true, outcome: outcome(over) });
+const allowed = (over?: Partial<MergeOutcome>): MergePreview => ({ allowed: true, outcome: outcome(over), fingerprint: SEEN });
 const pairs = (over: Partial<OperatorDuplicates> = {}): OperatorDuplicates => ({
   pairs: { total: 1, items: [{ source: datterino, target: ciliegino, reason: "same_name", names: ["datterini", "datterini"] }] },
   distinct: { total: 0, items: [] },
@@ -70,7 +73,7 @@ describe("DuplicatesSection", () => {
     expect(posted).toEqual([]);
     await user.click(within(panel).getByRole("button", { name: "Unisci a «pomodoro ciliegino»" }));
     expect(await screen.findByText("Nessuna coppia sospetta.")).toBeInTheDocument();
-    expect(posted).toEqual([{ sourceId: datterino.id, targetId: ciliegino.id }]);
+    expect(posted).toEqual([{ sourceId: datterino.id, targetId: ciliegino.id, fingerprint: SEEN }]);
     expect(onFeedback).toHaveBeenCalledWith(expect.stringContaining("«datterino» unito a «pomodoro ciliegino»"));
     expect(await screen.findByRole("heading", { name: "Unioni fatte" })).toBeInTheDocument();
   });
@@ -108,6 +111,18 @@ describe("DuplicatesSection", () => {
     await user.click(screen.getByRole("button", { name: "Unisci «pomodorino» e «pomodoro ciliegino»" }));
     expect(await screen.findByRole("button", { name: "Unisci a «pomodoro ciliegino»" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tieni invece/ })).not.toBeInTheDocument();
+  });
+
+  it("says when nobody reviewed the allergens of the one that goes, and which ones will hold", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      "GET /operator/catalog/duplicates": () => json(pairs()),
+      "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
+      "GET /operator/catalog/merges/preview": () => json(allowed({ warnings: ["source_allergens_unknown"] })),
+    });
+    renderUi(<DuplicatesSection onFeedback={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Unisci «datterino» e «pomodoro ciliegino»" }));
+    expect(await screen.findByText(/Nessuno ha verificato gli allergeni di «datterino».*quelli di «pomodoro ciliegino»: latte e derivati\./)).toBeInTheDocument();
   });
 
   it("a refused merge says why and offers no button to do it", async () => {
@@ -170,8 +185,10 @@ describe("DuplicatesSection", () => {
     const user = userEvent.setup();
     const onFeedback = vi.fn();
     let undone = false;
-    const answer: OperatorUnmergeResponse = {
+    const posted: unknown[] = [];
+    const answer: OperatorUnmergePreview = {
       mergeId: ID(50),
+      fingerprint: SEEN,
       outcome: {
         source: datterino,
         target: ciliegino,
@@ -186,8 +203,9 @@ describe("DuplicatesSection", () => {
       "GET /operator/catalog/duplicates": () => json(noPairs()),
       "GET /operator/catalog/merges": () => json(undone ? { total: 0, items: [] } : { total: 1, items: [mergeItem()] }),
       [`GET /operator/catalog/merges/${ID(50)}/undo`]: () => json(answer),
-      [`POST /operator/catalog/merges/${ID(50)}/undo`]: () => {
+      [`POST /operator/catalog/merges/${ID(50)}/undo`]: (init) => {
         undone = true;
+        posted.push(JSON.parse(String(init?.body)));
         return json(answer);
       },
     });
@@ -201,6 +219,7 @@ describe("DuplicatesSection", () => {
     expect(undone).toBe(false);
     await user.click(within(panel).getByRole("button", { name: "Annulla l'unione" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Unioni fatte" })).not.toBeInTheDocument());
+    expect(posted).toEqual([{ fingerprint: SEEN }]);
     expect(onFeedback).toHaveBeenCalledWith(expect.stringContaining("Non sono tornati: 1 scorta in dispensa."));
   });
 
@@ -233,6 +252,6 @@ describe("MergeInto", () => {
     await user.click(await screen.findByRole("option", { name: "pomodoro ciliegino" }));
     await user.click(await screen.findByRole("button", { name: "Unisci a «pomodoro ciliegino»" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(posted).toEqual([{ sourceId: proposta.id, targetId: ciliegino.id }]);
+    expect(posted).toEqual([{ sourceId: proposta.id, targetId: ciliegino.id, fingerprint: SEEN }]);
   });
 });

@@ -332,19 +332,24 @@ function findByVariety(index: MatcherIndex, name: string): Found | null {
 // ---------------------------------------------------------------------------
 // Step 4: approximate search, which only proposes
 
-/** Optimal string alignment distance (one swap counts as one typo). */
+/** Optimal string alignment distance (one swap counts as one typo). Three rows are all it reads. */
 function editDistance(a: string, b: string): number {
-  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
+  let before = new Uint16Array(b.length + 1);
+  let above = new Uint16Array(b.length + 1);
+  let row = new Uint16Array(b.length + 1);
+  for (let j = 1; j <= b.length; j++) above[j] = j;
   for (let i = 1; i <= a.length; i++) {
+    const c = a.charCodeAt(i - 1);
+    row[0] = i;
     for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1);
-      d[i]![j] = v;
+      const d = b.charCodeAt(j - 1);
+      let v = Math.min(above[j]! + 1, row[j - 1]! + 1, above[j - 1]! + (c === d ? 0 : 1));
+      if (i > 1 && j > 1 && c === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === d) v = Math.min(v, before[j - 2]! + 1);
+      row[j] = v;
     }
+    [before, above, row] = [above, row, before];
   }
-  return d[a.length]![b.length]!;
+  return above[b.length]!;
 }
 
 /**

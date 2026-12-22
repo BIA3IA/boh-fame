@@ -4615,13 +4615,22 @@ legge segue il rimando. L'elenco dei lettori è stato ricontrollato; seguivano g
 rimando tranne il ricalcolo delle liste (che perdeva la spunta) e i bisogni scritti per gli ospiti del
 calendario, corretti qui.
 
-**Allergeni.** Chi resta prende anche quelli di chi se ne va. Se i suoi non erano mai stati
-verificati, restano da verificare. Se ne guadagna uno, smette di essere accettato al posto del padre
-nella famiglia, finché non lo si annulla. Il seed, che rilegge gli allergeni dal file, rimette
-quelli delle unioni in vigore.
+**Allergeni.** La regola: per una persona allergica mai un falso «compatibile». Chi resta prende anche
+quelli di chi se ne va. Se i suoi non erano mai stati verificati restano da verificare, e quelli noti
+dell'altro (certi compresi) diventano **«può contenere»**, che esclude la ricetta. Se invece non sono
+mai stati verificati quelli di chi se ne va, l'anteprima lo dice e mostra quelli che varranno. Se chi
+resta guadagna un allergene, smette di essere accettato al posto del padre nella famiglia.
+Il seed riscrive gli allergeni dal file e rimette quelli delle unioni **nella stessa transazione**: chi
+legge nel mezzo, o un seed che si ferma a metà, non vede mai i soli allergeni del file. Quelli del file
+restano anche a parte, in `ingredients.attributes.fileAllergens`, per l'annullamento.
 
 **L'anteprima è l'operazione vera**, eseguita in una transazione e poi disfatta: quello che mostra è
-quello che succede, non un conto a parte che può restare indietro.
+quello che succede, non un conto a parte che può restare indietro. La conferma porta l'impronta
+dell'esito che era sullo schermo: se nel frattempo l'esito è cambiato risponde 409 e non fa niente. Vale
+per l'unione e per l'annullamento.
+
+**Che cosa l'operatrice non vede.** Che qualcuno evita quell'alimento: «una persona», su una proposta,
+direbbe qualcosa di chi l'ha scritta. L'anteprima dice solo che i cibi evitati seguono l'unione.
 
 **Annullare.** La riga di registro dell'unione (`catalog.ingredient.merge`) contiene l'id di ogni riga
 spostata e il valore di prima: qui il registro è davvero la fonte, come chiede §3.6. Si annulla per id
@@ -4635,8 +4644,19 @@ dell'unione, anche due volte con la stessa risposta. Ogni riga si rilegge prima 
 | è un lotto a cui si è aggiunta una spesa fatta dopo | lo lascia a chi è rimasto: non si sa più quanta parte è di chi, e lo dice |
 | è un cibo evitato, in una lista risalvata con l'alimento rimasto | li evita tutti e due |
 | è un cibo evitato, tolto dalla lista | resta tolto |
+| era su tutti e due gli alimenti (cibi evitati, cose da tenere sempre) e risalvandola ne è rimasta una | chi ha ancora quella riottiene l'altra, con la sua soglia |
+| è una confezione aperta da un lotto spostato | torna con il suo lotto (`pantry.lot.split` nel registro), o resta con lui |
 
-Un allergene arrivato con l'unione se ne va solo se non lo porta anche un'altra unione in vigore.
+Chi ha cominciato a evitare l'alimento rimasto **durante** l'unione, dopo li evita tutti e due: quando l'ha
+scelto valeva per entrambi. Può toglierne uno.
+
+«Dopo» è l'orologio letto con la dispensa bloccata, non l'inizio della transazione: una spesa cominciata
+prima dell'unione e finita dopo conta come fatta dopo.
+
+Un allergene arrivato con l'unione se ne va solo se non lo porta anche un'altra unione in vigore e se il
+file non lo dichiara per quell'alimento. Chi torna riprende gli allergeni di tutto quello che è unito a
+lui. Poi si ricontrollano i figli dei due: chi ha un allergene che il padre non ha più smette di essere
+accettato al suo posto.
 Unioni una sopra l'altra si annullano dall'ultima: le altre dicono quale viene prima (409).
 
 **Account cancellato.** Dopo l'unione lotti, scorte e cose condivise sono dell'alimento pubblico:
@@ -4653,21 +4673,33 @@ riprova fino a tre volte, poi 409. La stessa unione chiesta due volte risponde 2
 **«Ricarica».** Quando un'azione della coda riceve 409 perché la voce è già stata sistemata (o 410), sotto
 l'errore c'è «Ricarica», che rilegge tutto il catalogo dell'operatrice. Sugli altri errori non c'è.
 
-**Se il deploy torna indietro** la versione precedente regge i dati: legge già stato e rimando. Finché
-non si ripubblica, però, il suo seed rimette a chi resta i soli allergeni del file, e il ricalcolo delle
-liste e gli ospiti del calendario non seguono le unioni.
+**Se il deploy torna indietro** la versione precedente regge i dati: legge già stato e rimando. Il suo
+seed, però, rimette a chi resta i soli allergeni del file, e una ricetta può sembrare «compatibile»
+senza esserlo: a una versione prima di questa si torna **solo con `SEED_ON_START=false`**
+(`docs/deploy.md`). Lì il ricalcolo delle liste e gli ospiti del calendario non seguono le unioni.
+
+**Cercare le coppie** non confronta più ogni nome con tutti gli altri: due indici (nomi interi per
+lunghezza e lettere, parole che si somigliano) danno i soli confronti utili, con le stesse coppie di
+prima. Con 1000 alimenti fuori dal seed circa 90 ms invece di oltre 6 secondi. Il risultato resta in
+memoria finché non cambia un nome o un alimento.
+
+**Cancellare l'account** mentre si unisce: `erasePerson` aspetta un tempo a caso tra un tentativo e l'altro
+(issue #127, solo questo pezzo).
 
 **Limiti noti.**
 - Le conversioni che il seed aggiunge a chi resta mentre l'unione è in vigore restano lì dopo
   l'annullamento. I sinonimi si sistemano al seed successivo.
-- Se il file dichiara più tardi lo stesso allergene portato dall'unione, l'annullamento lo toglie fino
-  al prossimo avvio.
-- Il job del passo 8 può avere già collegato a chi resta righe scritte con il nome unito: restano lì.
+- **Le righe di ricetta scritte o collegate durante l'unione con il nome di chi se n'è andato** puntano a chi è
+  rimasto, e dopo l'annullamento restano lì, con i soli allergeni di quello: le ricette non si riscrivono.
+  Il job del passo 8 le segna «da rivedere» quando gira con `apply`, ma non le sposta. È l'unico caso noto
+  in cui, dopo un annullamento, una ricetta può sembrare «compatibile» senza esserlo.
+- Un allergene che il file aggiunge a un alimento già unito resta a chi è fuori dal seed anche dopo
+  l'annullamento: uno in più, mai uno in meno.
+- Una dispensa copiata durante l'unione tiene l'alimento rimasto.
 - Se una lista ha già tutti e due gli alimenti, al ricalcolo diventano una riga sola e quella spuntata di
   chi se ne va diventa «non più necessario».
 - Una voce già scritta in una lista della casa con l'alimento di un account cancellato resta leggibile, ma
   non si può mettere in dispensa: va ricalcolata la lista.
-- Cercare le coppie confronta tutti gli alimenti fuori dal seed con gli altri: circa un secondo con 200.
 
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 

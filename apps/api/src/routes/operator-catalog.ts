@@ -23,10 +23,10 @@ import {
   schema as s,
   type Database,
   type Tx,
+  lockVocabulary,
 } from "@boh/db";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { lockVocabulary } from "../catalog/vocabulary.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";

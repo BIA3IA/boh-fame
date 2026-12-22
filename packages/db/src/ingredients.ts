@@ -1,3 +1,4 @@
+import type { Allergen } from "@boh/contracts";
 import { eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { alias, QueryBuilder, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database, Tx } from "./client.ts";
@@ -107,6 +108,21 @@ export async function holdEffectiveIngredients(tx: Tx, ids: Iterable<string>, pr
     await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(inArray(s.ingredients.id, wanted)).orderBy(s.ingredients.id).for("key share");
     held = new Set([...held, ...wanted]);
   }
+}
+
+/** Serialize the writes to the public catalogue: the seed, approvals, synonyms, merges and their undo. */
+export async function lockVocabulary(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(913809)`);
+}
+
+/**
+ * What the seed's file says of a food's allergens, kept in `ingredients.attributes` beside the ones in
+ * force, which also have those of the foods merged into it (alimenti.md §3.6): undoing a merge never
+ * takes away one the file declares. Null: not a food of the file.
+ */
+export function fileAllergensOf(food: { attributes: unknown }): { allergens: Allergen[]; mayContain: Allergen[] } | null {
+  const file = (food.attributes as { fileAllergens?: { allergens: Allergen[] | null; mayContain: Allergen[] } } | null)?.fileAllergens;
+  return file ? { allergens: file.allergens ?? [], mayContain: file.mayContain } : null;
 }
 
 /** Merged ids among `ids` → where they went: for ids kept in JSON, which no join can follow. */

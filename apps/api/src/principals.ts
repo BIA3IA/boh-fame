@@ -50,6 +50,8 @@ export async function erasePerson(db: Database, id: string, where: ReturnType<ty
       });
     } catch (error) {
       if (attempt >= ATTEMPTS || !wasDeadlock(error)) throw error;
+      // Never the same wait: with a merge going on, trying again at once crosses it again.
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.random() * 130 * attempt));
     }
   }
 }

@@ -16,12 +16,12 @@ import {
   ShelfLife,
   Unit,
 } from "@boh/contracts";
-import { parseIngredientsText, parseStepsText, parseYield } from "@boh/domain";
+import { parseIngredientsText, parseStepsText, parseYield, uniteAllergens } from "@boh/domain";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Database } from "../client.ts";
+import type { Database, Tx } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
-import { loadPublicIngredientsByKey } from "../ingredients.ts";
+import { loadPublicIngredientsByKey, lockVocabulary } from "../ingredients.ts";
 import * as s from "../schema.ts";
 
 /** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
@@ -162,15 +162,29 @@ const season = (months: number[] | undefined) => (months ? [...new Set(months)].
  * plurals, varieties and aliases with kind and source. The file is the whole truth for what the seed
  * wrote: a `seed` alias no longer in the file is deleted (§3.5), never one of the operator or a
  * private one. Ingredients are never deleted (§10: at most merged).
+ *
+ * One transaction: the file's allergens and those of the merges in force are seen together or not at
+ * all, by who reads meanwhile and if the seed stops half way. No merge runs in between.
  */
-export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "ingredients.json")): Promise<number> {
+export async function seedIngredients(database: Database, file = join(SEED_DATA_DIR, "ingredients.json")): Promise<number> {
   const items = IngredientSeed.parse(JSON.parse(readFileSync(file, "utf8")));
   checkFamilies(items);
+  await database.transaction(async (tx) => {
+    await lockVocabulary(tx);
+    await writeIngredients(tx, items);
+  });
+  return items.length;
+}
+
+async function writeIngredients(db: Tx, items: readonly IngredientSeedItem[]): Promise<void> {
   /** key → the row the seed owns (not merged, not private): families are written on it. */
   const own = new Map<string, string>();
   /** The public aliases of the file, as written: `alias\0ingredient`. */
   const written = new Set<string>();
   for (const item of items) {
+    const fileAllergens = { allergens: item.allergens ?? null, mayContain: item.mayContain };
+    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf`.
+    const attributes = sql`${s.ingredients.attributes} || ${JSON.stringify({ fileAllergens })}::jsonb`;
     const [row] = await db
       .insert(s.ingredients)
       .values({
@@ -184,6 +198,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         pluralName: item.plural ?? null,
         varieties: item.varieties ?? null,
         shelfLife: item.shelfLife ?? null,
+        attributes: { fileAllergens },
       })
       .onConflictDoUpdate({
         target: s.ingredients.key,
@@ -199,6 +214,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
           pluralName: item.plural ?? null,
           varieties: item.varieties ?? null,
           shelfLife: item.shelfLife ?? null,
+          attributes,
           updatedAt: sql`now()`,
         },
         // The seed writes the public catalogue only: a private ingredient is never touched, and
@@ -216,7 +232,7 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
         .where(eq(s.ingredients.key, item.key));
       if (!held || held.owner !== null || held.into === null) throw new Error(`La chiave ${item.key} del seed è di un alimento privato`);
       // Its reviewed allergens still follow the file: `uniteMergedAllergens` adds them to the target's.
-      await db.update(s.ingredients).set({ allergens: item.allergens ?? null, mayContain: item.mayContain }).where(eq(s.ingredients.id, held.id));
+      await db.update(s.ingredients).set({ ...fileAllergens, attributes }).where(eq(s.ingredients.id, held.id));
     }
     const ingredientId = row?.id ?? (await loadPublicIngredientsByKey(db, [item.key])).get(item.key)?.id;
     if (!ingredientId) throw new Error(`La chiave ${item.key} del seed è unita in un alimento che non si legge`);
@@ -238,35 +254,33 @@ export async function seedIngredients(db: Database, file = join(SEED_DATA_DIR, "
   await seedFamilies(db, items, own);
   await deleteStaleSeedAliases(db, written);
   await seedConversions(db);
-  return items.length;
 }
 
 /**
  * The allergens of every merged food join its target's, never removing one (§3.6, «nel dubbio, se
  * ne tengono di più»): those of the file and those a person proposed. After every key is written,
- * because writing the target puts back the file's own. A target never reviewed (null) stays so.
+ * because writing the target puts back the file's own.
  */
-async function uniteMergedAllergens(db: Database): Promise<void> {
-  await db.execute(sql`
-    update ingredients t set
-      allergens = case when t.allergens is null then null
-        else array(select distinct a from unnest(t.allergens || m.allergens) a order by 1) end,
-      may_contain = array(select distinct a from unnest(t.may_contain || m.may_contain) a order by 1),
-      updated_at = now()
-    from (
-      select i.merged_into_id as id,
-        coalesce(array_agg(distinct a.allergen) filter (where a.certain), '{}') as allergens,
-        coalesce(array_agg(distinct a.allergen) filter (where not a.certain), '{}') as may_contain
-      from ingredients i
-      cross join lateral (
-        select unnest(i.allergens) as allergen, true as certain
-        union all select unnest(i.may_contain), false
-      ) a
-      where i.status = 'merged'
-      group by i.merged_into_id
-    ) m
-    where t.id = m.id and t.status <> 'merged'
-      and (not coalesce(t.allergens, m.allergens) @> m.allergens or not t.may_contain @> m.may_contain)`);
+async function uniteMergedAllergens(db: Tx): Promise<void> {
+  const merged = await db
+    .select({ into: s.ingredients.mergedIntoId, allergens: s.ingredients.allergens, mayContain: s.ingredients.mayContain })
+    .from(s.ingredients)
+    .where(eq(s.ingredients.status, "merged"));
+  const ids = [...new Set(merged.map((m) => m.into!))];
+  if (ids.length === 0) return;
+  const targets = await db
+    .select({ id: s.ingredients.id, allergens: s.ingredients.allergens, mayContain: s.ingredients.mayContain })
+    .from(s.ingredients)
+    .where(and(inArray(s.ingredients.id, ids), ne(s.ingredients.status, "merged")));
+  const sorted = (list: Allergen[]) => list.sort((a, b) => Allergen.options.indexOf(a) - Allergen.options.indexOf(b));
+  for (const t of targets) {
+    const joined = uniteAllergens(t, merged.filter((m) => m.into === t.id));
+    if (joined.allergens?.length === t.allergens?.length && joined.mayContain.length === t.mayContain.length) continue;
+    await db
+      .update(s.ingredients)
+      .set({ allergens: joined.allergens && sorted(joined.allergens), mayContain: sorted(joined.mayContain), updatedAt: sql`now()` })
+      .where(eq(s.ingredients.id, t.id));
+  }
 }
 
 /**
@@ -275,7 +289,7 @@ async function uniteMergedAllergens(db: Database): Promise<void> {
  * removed from the file is removed here too. The allergens compared are the ones in the database:
  * a merge may have added some to either (§3.6).
  */
-async function seedFamilies(db: Database, items: readonly IngredientSeedItem[], own: ReadonlyMap<string, string>): Promise<void> {
+async function seedFamilies(db: Tx, items: readonly IngredientSeedItem[], own: ReadonlyMap<string, string>): Promise<void> {
   const parents = await loadPublicIngredientsByKey(db, items.flatMap((i) => (i.parent ? [i.parent] : [])));
   const children = await loadPublicIngredientsByKey(db, items.flatMap((i) => (i.parent ? [i.key] : [])));
   const reviewed = (i: { allergens: Allergen[] | null; mayContain: Allergen[] }) => ({ ...(i.allergens ? { allergens: i.allergens } : {}), mayContain: i.mayContain });
@@ -298,7 +312,7 @@ async function seedFamilies(db: Database, items: readonly IngredientSeedItem[], 
  * merged ingredient stay, for the review and for undoing the merge (§3.6). The file is the whole
  * catalogue: a smaller one deletes the `seed` aliases of every ingredient it leaves out.
  */
-async function deleteStaleSeedAliases(db: Database, written: ReadonlySet<string>): Promise<void> {
+async function deleteStaleSeedAliases(db: Tx, written: ReadonlySet<string>): Promise<void> {
   const rows = await db
     .select({ id: s.ingredientAliases.id, alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId })
     .from(s.ingredientAliases)
@@ -326,7 +340,7 @@ const ConversionSeed = z.array(
  * Reviewed, ingredient-specific conversions (spec §9.3). Each one carries its
  * provenance, which the quote shows as an assumption.
  */
-export async function seedConversions(db: Database, file = join(SEED_DATA_DIR, "unit-conversions.json")): Promise<number> {
+export async function seedConversions(db: Database | Tx, file = join(SEED_DATA_DIR, "unit-conversions.json")): Promise<number> {
   const items = ConversionSeed.parse(JSON.parse(readFileSync(file, "utf8")));
   // A merged key writes onto the ingredient it went into (alimenti.md §3.6): conversions left on
   // a merged ingredient are not read.

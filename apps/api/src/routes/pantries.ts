@@ -25,6 +25,7 @@ import { effectiveIngredients, holdEffectiveIngredients, ingredientOrMergedInto,
 import { D, defaultStorageFor, fromBase, isLotExpired, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
+import { LOT_SPLIT_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
@@ -239,9 +240,11 @@ async function insertEvent(
 ): Promise<string> {
   // No ON CONFLICT: a duplicate id is a unique violation and rolls the whole change back,
   // so an effect is never committed without its event.
+  // The clock, read with the pantry locked, and not the start of the transaction, which may have
+  // waited for that lock: undoing a merge compares the two (catalog/merge.ts).
   const [row] = await tx
     .insert(s.inventoryEvents)
-    .values({ pantryId, type: e.type, operationId: e.operationId, payloadHash: hashOf(e.type, e.adjustments), adjustments: e.adjustments, result: e.result, createdByPrincipalId: principalId })
+    .values({ pantryId, type: e.type, operationId: e.operationId, payloadHash: hashOf(e.type, e.adjustments), adjustments: e.adjustments, result: e.result, createdByPrincipalId: principalId, createdAt: sql`clock_timestamp()` })
     .returning({ id: s.inventoryEvents.id });
   return row!.id;
 }
@@ -852,7 +855,7 @@ export const pantryRoutes = new Hono<AppEnv>()
           .returning({ id: s.pantryLots.id });
         if (!closedUpdated) throw versionConflict(lot.version);
 
-        await tx.insert(s.pantryLots).values({
+        const [opened] = await tx.insert(s.pantryLots).values({
           pantryId: id,
           ingredientId: lot.ingredientId,
           productId: lot.productId,
@@ -865,7 +868,12 @@ export const pantryRoutes = new Hono<AppEnv>()
           expirySource: nextExpirySource,
           packageQuantity: lot.packageQuantity,
           note: lot.note,
-        });
+        }).returning({ id: s.pantryLots.id });
+        // Undoing a merge of the food takes this one back with the lot it came from. Nobody's name:
+        // it only says that a lot was opened.
+        if (await tx.$count(s.ingredients, eq(s.ingredients.mergedIntoId, lot.ingredientId))) {
+          await tx.insert(s.auditEvents).values({ action: LOT_SPLIT_ACTION, resourceType: "pantry_lots", resourceId: opened!.id, diff: { from: lot.id } });
+        }
       } else {
         const [updated] = await tx
           .update(s.pantryLots)

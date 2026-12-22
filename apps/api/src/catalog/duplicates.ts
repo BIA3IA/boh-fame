@@ -1,6 +1,6 @@
 import type { DuplicatePair, MergeItem, OperatorDuplicateDecisionResponse, OperatorDuplicates } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { findDuplicatePairs, toldApart, type DuplicateFood } from "@boh/domain";
+import { findDuplicatePairs, findSimilarFoods, toldApart, type DuplicateFood, type DuplicatePairFound } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { notFound } from "../http/errors.ts";
 import { MERGE_ACTION, operatorSees, toMergeFood } from "./merge.ts";
@@ -12,7 +12,7 @@ import { MERGE_ACTION, operatorSees, toMergeFood } from "./merge.ts";
 
 type Food = typeof s.ingredients.$inferSelect;
 
-/** «Non sono doppioni», in `ingredients.attributes`: the seed never writes there. */
+/** «Non sono doppioni», in `ingredients.attributes`: beside what the seed keeps there. */
 interface ToldApart {
   id: string;
   at: string;
@@ -30,29 +30,52 @@ const inCatalogue = or(and(isNull(s.ingredients.ownerPrincipalId), eq(s.ingredie
 
 const page = <T,>(items: T[], limit: number) => ({ total: items.length, items: items.slice(0, limit) });
 
+/**
+ * The similar foods of the last catalogue seen: comparing the names is the slow part, and the page asks
+ * for it after every action. Compared again only when a name, a food or its kind changes.
+ */
+export class SimilarFoods {
+  #of = "";
+  #pairs: DuplicatePairFound[] = [];
+  /** How many times they were compared: for the tests. */
+  runs = 0;
+  find(foods: readonly DuplicateFood[]): readonly DuplicatePairFound[] {
+    const of = JSON.stringify(foods.map((f) => [f.id, f.name, f.plural, f.aliases, f.fromSeed, f.isPublic]));
+    if (of !== this.#of) {
+      this.#pairs = findSimilarFoods(foods);
+      this.#of = of;
+      this.runs++;
+    }
+    return this.#pairs;
+  }
+}
+export const similarFoods = new SimilarFoods();
+
 export async function loadDuplicates(db: Database, limits: { pairs: number; distinct: number }): Promise<OperatorDuplicates> {
   const foods = await db.select().from(s.ingredients).where(inCatalogue).orderBy(asc(s.ingredients.createdAt), asc(s.ingredients.id));
   const aliases = await db
     .select({ alias: s.ingredientAliases.aliasNormalized, ingredientId: s.ingredientAliases.ingredientId })
     .from(s.ingredientAliases)
-    .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.status, "approved")));
+    .where(and(isNull(s.ingredientAliases.ownerPrincipalId), eq(s.ingredientAliases.status, "approved")))
+    .orderBy(asc(s.ingredientAliases.aliasNormalized), asc(s.ingredientAliases.id));
   const aliasesOf = new Map<string, string[]>();
   for (const a of aliases) aliasesOf.set(a.ingredientId, [...(aliasesOf.get(a.ingredientId) ?? []), a.alias]);
   const byId = new Map(foods.map((f) => [f.id, f]));
-  const pairs = findDuplicatePairs(
-    foods.map(
-      (f): DuplicateFood => ({
-        id: f.id,
-        name: f.canonicalName,
-        plural: f.pluralName,
-        aliases: aliasesOf.get(f.id) ?? [],
-        fromSeed: fromSeed(f),
-        isPublic: f.status === "approved",
-        parentId: f.parentId,
-        distinctFrom: toldApartOf(f).map((d) => d.id),
-      }),
-    ),
-  ).map((p): DuplicatePair => ({ source: toMergeFood(byId.get(p.sourceId)!), target: toMergeFood(byId.get(p.targetId)!), reason: p.reason, names: p.names }));
+  const candidates = foods.map(
+    (f): DuplicateFood => ({
+      id: f.id,
+      name: f.canonicalName,
+      plural: f.pluralName,
+      aliases: aliasesOf.get(f.id) ?? [],
+      fromSeed: fromSeed(f),
+      isPublic: f.status === "approved",
+      parentId: f.parentId,
+      distinctFrom: toldApartOf(f).map((d) => d.id),
+    }),
+  );
+  const pairs = findDuplicatePairs(candidates, similarFoods.find(candidates)).map(
+    (p): DuplicatePair => ({ source: toMergeFood(byId.get(p.sourceId)!), target: toMergeFood(byId.get(p.targetId)!), reason: p.reason, names: p.names }),
+  );
 
   // A pair with a food merged, rejected or deleted since is no longer there to change.
   const distinct = foods

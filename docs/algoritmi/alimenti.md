@@ -238,7 +238,8 @@ Due alimenti che sono la stessa cosa («pomodorino» e «pomodoro ciliegino»):
      finisce in una lista da rivedere. Succede per esempio con due conversioni dello stesso
      cucchiaio (le chiavi uniche di `unit_conversions`, `product_matches` e `avoided_ingredients`
      non lasciano due righe uguali).
-   - Gli allergeni si **uniscono**: nel dubbio, se ne tengono di più.
+   - Gli allergeni si **uniscono**: nel dubbio, se ne tengono di più. Se quelli di chi resta non sono mai
+     stati verificati, quelli noti dell'altro diventano «può contenere».
 5. **Scriverlo** nel registro (`audit`): chi, quando, e l'id di ogni riga spostata con il suo
    valore di prima. Così annullare un'unione rimette davvero tutto com'era.
 6. **Niente catene e niente cerchi.**

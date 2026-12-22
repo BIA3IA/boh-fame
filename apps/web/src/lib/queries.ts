@@ -14,7 +14,7 @@ import type {
   OperatorCatalogQueue,
   OperatorDuplicates,
   OperatorMerges,
-  OperatorUnmergeResponse,
+  OperatorUnmergePreview,
   MergePreview,
   OperatorQueueSection,
   PantryDetail,
@@ -336,7 +336,7 @@ export const mergePreviewQuery = (sourceId: string, targetId: string) =>
 export const unmergePreviewQuery = (mergeId: string) =>
   queryOptions({
     queryKey: [...queryKeys.operatorCatalog, "unmerge-preview", mergeId] as const,
-    queryFn: ({ signal }) => api<OperatorUnmergeResponse>(`/operator/catalog/merges/${mergeId}/undo`, { signal }),
+    queryFn: ({ signal }) => api<OperatorUnmergePreview>(`/operator/catalog/merges/${mergeId}/undo`, { signal }),
     retry: false,
     gcTime: 0,
   });
