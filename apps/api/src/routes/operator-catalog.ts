@@ -5,6 +5,7 @@ import {
   OperatorAliasProposalDecision,
   OperatorApproveIngredientRequest,
   OperatorCorrectionDecision,
+  OperatorProductLinksQuery,
   OperatorProductMatchRequest,
   OperatorQueueQuery,
   OperatorRejectIngredientRequest,
@@ -13,6 +14,7 @@ import {
   type CuratedReviewItem,
   type DismissedAliasItem,
   type OperatorCatalogQueue,
+  type OperatorProductLinks,
   type OperatorProductMatchResponse,
   type PendingIngredientItem,
   type ProductReviewItem,
@@ -24,6 +26,7 @@ import {
   loadEffectiveIngredients,
   loadProductLinks,
   loadProductsInDoubt,
+  loadProductsLinkedByName,
   type ProductLink,
   publicRecipeSql,
   schema as s,
@@ -1026,7 +1029,20 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     });
     return c.json(result);
   })
-  /** The food of a loaded product in doubt, or none of the catalogue's: the name never changes it again. */
+  /** The loaded products linked from their name, for the operator to find a wrong one and correct it. */
+  .get("/operator/catalog/product-links", async (c) => {
+    requireOperator(c);
+    const query = OperatorProductLinksQuery.safeParse(c.req.query());
+    if (!query.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
+    const { total, items } = await loadProductsLinkedByName(c.get("deps").db, query.data);
+    c.header("Cache-Control", "private, no-store");
+    const out: OperatorProductLinks = { total, items: items.map(({ id, ...item }) => ({ productId: id, ...item })) };
+    return c.json(out);
+  })
+  /**
+   * The food of a loaded product, or none of the catalogue's: the name never changes it again. For a
+   * product in doubt, or for one linked from its name when `expectedIngredientId` says from which food.
+   */
   .put("/operator/catalog/products/:productId/match", async (c) => {
     const session = requireOperator(c);
     const productId = uuidParam(c, "productId");
@@ -1050,10 +1066,19 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
       }
       const after: ProductLink = { mark: { by: "person", outcome: chosen ? "linked" : "none" }, ingredientId: chosen?.id ?? null };
       const answer = { productId: product.id, ingredient: chosen ? { id: chosen.id, name: chosen.canonicalName } : null };
-      if (before.mark?.outcome !== "doubt") {
+      const correction = body.expectedIngredientId !== undefined;
+      const open = correction
+        ? before.mark?.by === "auto" && before.mark.outcome === "linked" && before.ingredientId === body.expectedIngredientId
+        : before.mark?.outcome === "doubt";
+      if (!open) {
         // The same answer sent twice.
         if (before.mark?.by === "person" && before.mark.outcome === after.mark!.outcome && before.ingredientId === after.ingredientId) return answer;
-        throw new AppError(409, "VERSION_CONFLICT", "Questo prodotto non è più da abbinare. Ricarica la coda.", { retryable: true });
+        throw new AppError(
+          409,
+          "VERSION_CONFLICT",
+          correction ? "L'abbinamento di questo prodotto è cambiato nel frattempo. Ricarica l'elenco." : "Questo prodotto non è più da abbinare. Ricarica la coda.",
+          { retryable: true },
+        );
       }
       await writeProductLink(tx, product.id, before, after);
       await tx.insert(s.auditEvents).values({

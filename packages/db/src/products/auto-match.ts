@@ -1,6 +1,6 @@
-import type { ProductDoubt, Unit } from "@boh/contracts";
+import type { ProductDoubt } from "@boh/contracts";
 import { buildProductIndex, matchProduct, PRODUCT_MATCHER_VERSION, type ProductInput, type ProductMatch } from "@boh/domain";
-import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, gt, ilike, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Database, Tx } from "../client.ts";
 import { effectiveIngredients, holdVocabulary } from "../ingredients.ts";
 import { loadMatcherCatalog } from "../recipes/resolve.ts";
@@ -84,7 +84,7 @@ export async function loadProductMatcher(db: Db): Promise<ProductMatcher> {
   const seen = new Map<string, ProductMatch>();
   return {
     match(input) {
-      const key = JSON.stringify([input.name, input.brand, input.unit, input.variableWeight]);
+      const key = JSON.stringify([input.name, input.brand, input.amount, input.unit, input.multipack, input.variableWeight]);
       let m = seen.get(key);
       if (!m) seen.set(key, (m = matchProduct(index, input)));
       return m;
@@ -100,11 +100,25 @@ export async function loadProductMatcher(db: Db): Promise<ProductMatcher> {
   };
 }
 
+/** What the matcher reads of a stored product. */
+const inputColumns = {
+  name: s.products.name,
+  brand: s.products.brand,
+  netQuantity: s.products.netQuantity,
+  netUnit: s.products.netUnit,
+  usableQuantity: s.products.usableQuantity,
+  usableUnit: s.products.usableUnit,
+  multipackCount: s.products.multipackCount,
+  variableWeight: s.products.variableWeight,
+};
+type StoredProduct = Pick<typeof s.products.$inferSelect, keyof typeof inputColumns>;
+
 /** A stored product as the matcher reads it: the same as when it was sent. */
-export const productInputOf = (p: { name: string; brand: string | null; netUnit: Unit | null; usableUnit: Unit; variableWeight: boolean }): ProductInput => ({
+const productInputOf = (p: StoredProduct): ProductInput => ({
   name: p.name,
   brand: p.brand,
-  unit: p.netUnit ?? p.usableUnit,
+  ...(p.netQuantity !== null && p.netUnit !== null ? { amount: Number(p.netQuantity), unit: p.netUnit } : { amount: Number(p.usableQuantity), unit: p.usableUnit }),
+  multipack: p.multipackCount,
   variableWeight: p.variableWeight,
 });
 
@@ -198,11 +212,11 @@ export async function relinkProducts(db: Database, options: { apply?: boolean; p
     await db.transaction(async (tx) => {
       await holdVocabulary(tx);
       const select = tx
-        .select({ id: s.products.id, name: s.products.name, brand: s.products.brand, netUnit: s.products.netUnit, usableUnit: s.products.usableUnit, variableWeight: s.products.variableWeight })
+        .select({ id: s.products.id, ...inputColumns })
         .from(s.products)
         .where(inArray(s.products.id, page.map((p) => p.id)))
         .orderBy(asc(s.products.id));
-      // Skipped, not waited for: a load locks its products in the order it was sent, not in ours.
+      // Skipped, not waited for: a load locks its products in the order of their `externalId`, not in ours.
       const rows = apply ? await select.for("update", { skipLocked: true }) : await select;
       const links = await loadProductLinks(tx, rows.map((r) => r.id));
       const matcher = await loadProductMatcher(tx);
@@ -252,28 +266,24 @@ export interface ProductInDoubt {
   proposals: ProductProposal[];
 }
 
+/** In how many stores each of these products has a price. */
+const storesOf = (db: Database, which: SQL) => {
+  const priced = db
+    .select({ productId: s.priceObservations.productId, stores: countDistinct(s.priceObservations.contextId).as("stores") })
+    .from(s.priceObservations)
+    .where(inArray(s.priceObservations.productId, db.select({ id: s.products.id }).from(s.products).where(which)))
+    .groupBy(s.priceObservations.productId)
+    .as("priced");
+  return { priced, stores: sql<number>`coalesce(${priced.stores}, 0)`.mapWith(Number) };
+};
+
 /** The products waiting for a person, those with a price in more stores first. */
 export async function loadProductsInDoubt(db: Database, limit: number): Promise<{ total: number; items: ProductInDoubt[] }> {
   const [total] = await db.select({ n: count() }).from(s.products).where(productInDoubt);
   if (!total?.n || limit === 0) return { total: total?.n ?? 0, items: [] };
-  const priced = db
-    .select({ productId: s.priceObservations.productId, stores: countDistinct(s.priceObservations.contextId).as("stores") })
-    .from(s.priceObservations)
-    .where(inArray(s.priceObservations.productId, db.select({ id: s.products.id }).from(s.products).where(productInDoubt)))
-    .groupBy(s.priceObservations.productId)
-    .as("priced");
-  const stores = sql<number>`coalesce(${priced.stores}, 0)`.mapWith(Number);
+  const { priced, stores } = storesOf(db, productInDoubt);
   const rows = await db
-    .select({
-      id: s.products.id,
-      name: s.products.name,
-      brand: s.products.brand,
-      packageLabel: s.products.packageLabel,
-      netUnit: s.products.netUnit,
-      usableUnit: s.products.usableUnit,
-      variableWeight: s.products.variableWeight,
-      stores,
-    })
+    .select({ id: s.products.id, packageLabel: s.products.packageLabel, stores, ...inputColumns })
     .from(s.products)
     .leftJoin(priced, eq(priced.productId, s.products.id))
     .where(productInDoubt)
@@ -282,9 +292,62 @@ export async function loadProductsInDoubt(db: Database, limit: number): Promise<
   const matcher = await loadProductMatcher(db);
   return {
     total: total.n,
-    items: rows.map(({ netUnit, usableUnit, variableWeight, ...r }) => ({
-      ...r,
-      proposals: matcher.proposals(matcher.match(productInputOf({ ...r, netUnit, usableUnit, variableWeight }))),
+    items: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      brand: r.brand,
+      packageLabel: r.packageLabel,
+      stores: r.stores,
+      proposals: matcher.proposals(matcher.match(productInputOf(r))),
     })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The links made from the name, for a person to undo
+
+export interface ProductLinkedByName {
+  id: string;
+  name: string;
+  brand: string | null;
+  packageLabel: string;
+  stores: number;
+  ingredient: { id: string; name: string };
+}
+
+const escapeLike = (q: string) => `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+
+/** Every word of `q` is in the product's name, its brand or its food. Those in more stores first. */
+export async function loadProductsLinkedByName(db: Database, { q, limit }: { q?: string; limit: number }): Promise<{ total: number; items: ProductLinkedByName[] }> {
+  const linkedByName = and(eq(s.products.scope, "public"), sql`${markBy} = 'auto'`, sql`${markOutcome} = 'linked'`)!;
+  const eff = effectiveIngredients(null);
+  const words = (q ?? "").split(/\s+/).filter(Boolean).map(escapeLike);
+  const found = and(linkedByName, ...words.map((w) => or(ilike(s.products.name, w), ilike(s.products.brand, w), ilike(eff.canonicalName, w))))!;
+  const itsLink = and(eq(s.productMatches.productId, s.products.id), eq(s.productMatches.status, "approved"), isNull(s.productMatches.ownerPrincipalId));
+  const [total] = await db
+    .select({ n: count() })
+    .from(s.products)
+    .innerJoin(s.productMatches, itsLink)
+    .innerJoin(eff, eq(eff.sourceId, s.productMatches.ingredientId))
+    .where(found);
+  if (!total?.n) return { total: 0, items: [] };
+  const { priced, stores } = storesOf(db, linkedByName);
+  const rows = await db
+    .select({
+      id: s.products.id,
+      name: s.products.name,
+      brand: s.products.brand,
+      packageLabel: s.products.packageLabel,
+      stores,
+      ingredientId: eff.id,
+      ingredientName: eff.canonicalName,
+    })
+    .from(s.products)
+    .innerJoin(s.productMatches, itsLink)
+    .innerJoin(eff, eq(eff.sourceId, s.productMatches.ingredientId))
+    .leftJoin(priced, eq(priced.productId, s.products.id))
+    .where(found)
+    .orderBy(desc(stores), asc(s.products.name), asc(s.products.id))
+    .limit(limit);
+  return { total: total.n, items: rows.map(({ ingredientId, ingredientName, ...r }) => ({ ...r, ingredient: { id: ingredientId, name: ingredientName } })) };
 }

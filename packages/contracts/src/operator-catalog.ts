@@ -325,12 +325,37 @@ export const OperatorCuratedLineReviewResponse = z.object({
 });
 export type OperatorCuratedLineReviewResponse = z.infer<typeof OperatorCuratedLineReviewResponse>;
 
-/** PUT /operator/catalog/products/:productId/match: any public food, or null for «Nessuno di questi». */
-export const OperatorProductMatchRequest = z.object({ ingredientId: Id.nullable() });
+/**
+ * PUT /operator/catalog/products/:productId/match: any public food, or null for «Nessuno di questi».
+ * `expectedIngredientId` is for a link made from the name (GET /operator/catalog/product-links): the
+ * food on screen when it was corrected. If the product has another one by now, the answer is 409.
+ */
+export const OperatorProductMatchRequest = z.object({ ingredientId: Id.nullable(), expectedIngredientId: Id.optional() });
 export type OperatorProductMatchRequest = z.input<typeof OperatorProductMatchRequest>;
 
 export const OperatorProductMatchResponse = z.object({ productId: Id, ingredient: IngredientRef.nullable() });
 export type OperatorProductMatchResponse = z.infer<typeof OperatorProductMatchResponse>;
+
+/**
+ * GET /operator/catalog/product-links: loaded products linked from their name alone. `limit` is one
+ * window that grows, as in the queue: a corrected row leaves the list, and an offset would skip one.
+ */
+export const OperatorProductLinksQuery = z.object({ q: z.string().trim().max(80).optional(), limit: z.coerce.number().int().min(1).max(10_000).default(OPERATOR_QUEUE_PAGE) });
+export type OperatorProductLinksQuery = z.input<typeof OperatorProductLinksQuery>;
+
+export const ProductLinkItem = z.object({
+  productId: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  /** Stores with a price for it. */
+  stores: z.number().int().nonnegative(),
+  ingredient: IngredientRef,
+});
+export type ProductLinkItem = z.infer<typeof ProductLinkItem>;
+
+export const OperatorProductLinks = z.object({ total: z.number().int().nonnegative(), items: z.array(ProductLinkItem) });
+export type OperatorProductLinks = z.infer<typeof OperatorProductLinks>;
 
 // ---------------------------------------------------------------------------
 // Duplicates: suspicious pairs, merge and undo (§3.6, step 9b)

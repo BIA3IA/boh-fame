@@ -14,7 +14,7 @@ export {
   loadProductLinks,
   loadProductMatcher,
   loadProductsInDoubt,
-  productInputOf,
+  loadProductsLinkedByName,
   productMarkOf,
   relinkProducts,
   RELINK_PRODUCTS_AUDIT_ACTION,

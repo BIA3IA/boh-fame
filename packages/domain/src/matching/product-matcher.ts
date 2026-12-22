@@ -10,6 +10,7 @@ import {
   matchKey,
   matchName,
 } from "./matcher.ts";
+import { brandFoods } from "./product-brands.ts";
 
 /**
  * From the name of a shop product to its catalogue ingredient (docs/algoritmi/prodotti.md).
@@ -17,14 +18,15 @@ import {
  * Not the recipe matcher: «cocco» in a recipe is a coconut, on a shelf it can be a yogurt. A wrong
  * link gives wrong costs without anyone noticing, a missing one is only a price nobody uses yet. So
  * a product is linked only when its WHOLE name, minus the brand, the format and a closed list of
- * harmless words, is one name of one food, and that name means the same thing on a shelf. Every
- * other word left over («al limone», «per lavastoviglie», an unknown brand) makes it doubtful.
+ * harmless words, is one name of one food, that name means the same thing on a shelf, the package is
+ * one that food is sold in, and the brand, if any, is known for it (`product-brands.ts`). Every
+ * other word left over («al limone», «per lavastoviglie») makes it doubtful.
  *
  * Pure: the catalogue comes in as plain data (public foods and public aliases only).
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 1;
+export const PRODUCT_MATCHER_VERSION = 2;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -38,8 +40,11 @@ export interface ProductCatalog extends MatcherCatalog {
 export interface ProductInput {
   name: string;
   brand: string | null;
-  /** Unit of the package as sold. */
+  /** The package as sold, all of it. Null when unknown: the rules on the size are not satisfied then. */
+  amount: number | null;
   unit: Unit | null;
+  /** How many pieces the package holds, when it is a multipack. */
+  multipack: number | null;
   variableWeight: boolean;
 }
 
@@ -49,9 +54,10 @@ export interface ProductCandidate {
    * `extra_words`: the name starts with this food, but says something more. `generic_name`: recipes
    * use this name, a shop may use it for something else. `several_foods`: the name belongs to more
    * than one. `form_unknown`: the same name for forms that cost differently (fresh or dried, tinned,
-   * in the shell). `unit`: the package is measured in a way this food is not sold. `special_brand`:
-   * a brand of plant-based or «free from» versions. `allergens`: the words name an allergen the food
-   * does not have, or declare one absent. `similar_name`: only a similar spelling.
+   * in the shell). `unit`: the package is measured in a way this food is not sold. `pack_size`: too
+   * small or too big for this food. `brand_unknown`: everything fits but the brand, which we don't
+   * know for this food. `allergens`: the words name an allergen the food does not have, or declare
+   * one absent. `similar_name`: only a similar spelling.
    */
   why: Exclude<ProductDoubt, "same_name">;
 }
@@ -157,20 +163,28 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
 const NEVER_SURE: ReadonlySet<string> = new Set(["acqua", "caffe", "funghi-porcini", "coppa", "stracciatella", "tortilla", "vaniglia", "cioccolato", "amarene"]);
 
 /**
- * Vegetables hardly sold any other way under their bare name. All other fruit and vegetables need a
- * sign that they are fresh (or frozen, the same food here): «Melanzane 280 g» is a jar, «Pesche 820 g»
- * a tin, «Albicocche 200 g» dried.
+ * Salads and greens hardly sold any other way under their bare name. All other fruit and vegetables
+ * need a sign that they are fresh (or frozen, the same food here): «Melanzane 280 g» is a jar,
+ * «Pesche 820 g» and «Carote 400 g» a tin, «Albicocche 200 g» dried, «Rucola 5 g» seeds.
  */
-const ALWAYS_FRESH: ReadonlySet<string> = new Set([
-  "carota", "patata", "patata-dolce", "cipolla", "cipolla-rossa", "insalata-lattuga", "rucola", "spinaci", "broccolo", "cavolfiore", "verza", "finocchio", "radicchio", "banana",
-]);
+const ALWAYS_FRESH: ReadonlySet<string> = new Set(["insalata-lattuga", "rucola", "broccolo", "verza"]);
+const FRESH_MIN_G = 50;
+/** From here up a pack of fruit or vegetables is no jar, tin or snack. */
+const FRESH_BIG_G = 1000;
+/** Fruit and vegetables counted one by one: more than this in a pack are tea bags, capsules or wipes. */
+const FRESH_MAX_PIECES = 12;
 /** Food whose bare name is also printed on a jar, a tin, a spice pot, tea bags or pet food, even by the kilo. */
 const FRESH_OR_NOT: ReadonlySet<string> = new Set([
   "pomodoro", "pomodorino", "ananas", "cocco", "fico", "funghi-champignon", "funghi-misti", "asparagi", "carciofo", "cetriolo", "cipolline", "fagiolini", "fave", "frutti-bosco",
   "basilico", "prezzemolo", "rosmarino", "salvia", "timo", "alloro", "menta", "maggiorana", "aneto", "dragoncello", "coriandolo", "erba-cipollina", "finocchietto", "erbe-aromatiche",
-  "salmone", "sgombro", "sardine", "vongole", "cozze", "merluzzo", "nasello", "platessa", "trota", "orata", "branzino", "sogliola", "gamberi", "calamari", "polpo", "agnello", "coniglio", "trippa", "piselli", "edamame",
+  "salmone", "sgombro", "sardine", "vongole", "cozze", "merluzzo", "nasello", "platessa", "trota", "orata", "branzino", "sogliola", "gamberi", "calamari", "polpo", "frutti-mare", "agnello", "coniglio", "trippa", "piselli", "edamame",
 ]);
-const FRESH_WORDS = /(?<!\p{L})(?:fresc(?:o|a|hi|he)|surgelat[oaie]|congelat[oaie]|sfus[oaie]|a grappolo|ramat[oaie]|mazzetto|rete|vaschetta)(?!\p{L})/u;
+/** Not «vaschetta»: ice cream comes in one too, «Vaschetta limone 500 g». */
+const FRESH_WORDS = /(?<!\p{L})(?:fresc(?:o|a|hi|he)|surgelat[oaie]|congelat[oaie]|sfus[oaie]|a grappolo|ramat[oaie]|mazzetto|rete)(?!\p{L})/u;
+
+/** One food of the catalogue, dry or cooked in a tin: a third of the price per gram. */
+const DRY_OR_TINNED: ReadonlySet<string> = new Set(["fagioli-neri", "fagioli-rossi"]);
+const COOKED_WORDS = /(?<!\p{L})(?:cotti|lessati|in scatola)(?!\p{L})/u;
 
 /** Tea, spices and supplements in doses: never the vegetable of the same name. */
 const DOSES = /(?<!\p{L})(?:bustin[ae]|filtr[oi]|capsul[ae]|compress[ae]|cialde)(?!\p{L})/u;
@@ -179,12 +193,44 @@ const DOSES = /(?<!\p{L})(?:bustin[ae]|filtr[oi]|capsul[ae]|compress[ae]|cialde)
 const IN_SHELL_OR_NOT: ReadonlySet<string> = new Set(["noci", "nocciole", "mandorle", "pistacchi", "arachidi", "semi-zucca", "semi-girasole"]);
 const SHELLED_WORDS = /(?<!\p{L})(?:sgusciat[oaie]|pelat[oaie]|gherigli|granella)(?!\p{L})/u;
 
-/** Brands (or brand words) of plant-based and «free from» lines: their «burro» is not butter. */
-const SPECIAL_BRAND =
-  /(?<!\p{L})(?:veg(?:an\p{L}*|etal\p{L}*|etarian\p{L}*|gie|gy)?|plant|senza|free|zero|light|diet\p{L}*|soia|soy|soja|sojasun|valsoia|alpro|provamel|oatly|violife|sch[aä]e?r|nutrifree|biaglut|c[eé]r[eé]al|zymil|accad[iì]|isola bio|pet|cat|dog|bimbi|baby|infanzia)(?!\p{L})/u;
-
-/** What those lines make anyway: their tofu is tofu. */
-const PLANT_BASED: ReadonlySet<string> = new Set(["tofu", "seitan", "tempeh", "bevanda-soia", "bevanda-riso", "bevanda-avena", "bevanda-mandorla"]);
+const SPICES: readonly string[] = [
+  "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry", "chiodi-garofano", "anice-stellato", "semi-finocchio",
+  "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "zafferano", "zafferano-pistilli",
+];
+const RAW_MEAT: readonly string[] = [
+  "petto-pollo", "cosce-pollo", "ali-pollo", "pollo-pezzi", "pollo-intero", "macinato-pollo", "petto-tacchino", "macinato-manzo", "macinato-maiale", "macinato-misto", "macinato-vitello", "fettine-manzo", "spezzatino-manzo",
+  "manzo-brasato", "bistecca-manzo", "filetto-manzo", "roastbeef", "hamburger", "fettine-vitello", "lonza-maiale", "filetto-maiale", "costine-maiale", "braciole-maiale", "spezzatino-maiale", "agnello", "costolette-agnello",
+  "coniglio", "anatra", "fegato", "fegatini", "trippa", "salsiccia", "salsiccia-pollo", "tonno-fresco", "pesce-spada",
+];
+/**
+ * The packages a food is sold in, per piece of a multipack (grams, millilitres or pieces). Outside
+ * them the same name is something else: «Curry 150 g» crisps, «Petto di tacchino 120 g» a cold cut,
+ * «Uova 3 pz» chocolate, «Miele 40 g» sweets, «Riso basmati 250 g» cooked in a pouch.
+ */
+const PACKS: readonly { foods: ReadonlySet<string>; in: "g" | "ml" | "piece"; min?: number; max?: number }[] = [
+  { foods: new Set(SPICES), in: "g", max: 80 },
+  { foods: new Set(["zafferano", "zafferano-pistilli"]), in: "g", max: 5 },
+  { foods: new Set(RAW_MEAT), in: "g", min: 200 },
+  { foods: new Set(["basilico", "prezzemolo", "rosmarino", "salvia", "timo", "alloro", "menta", "maggiorana", "aneto", "dragoncello", "coriandolo", "erba-cipollina", "finocchietto"]), in: "g", max: 100 },
+  { foods: new Set(["uovo"]), in: "piece", min: 4, max: 30 },
+  { foods: new Set(["uova-quaglia"]), in: "piece", min: 6, max: 30 },
+  { foods: new Set(["te"]), in: "piece", min: 10 },
+  { foods: new Set(["miele"]), in: "g", min: 125 },
+  { foods: new Set(["ketchup"]), in: "g", min: 200 },
+  { foods: new Set(["cioccolato-fondente", "cioccolato-latte", "cioccolato-bianco"]), in: "g", min: 50, max: 400 },
+  { foods: new Set(["olio-cocco"]), in: "g", min: 150 },
+  { foods: new Set(["olio-cocco"]), in: "ml", min: 150 },
+  { foods: new Set(["sale-fino", "sale-grosso"]), in: "g", max: 2000 },
+  { foods: new Set(["birra"]), in: "ml", min: 200 },
+  {
+    foods: new Set([
+      "riso", "riso-carnaroli", "riso-arborio", "riso-vialone-nano", "riso-originario", "riso-parboiled", "riso-basmati", "riso-integrale", "riso-venere", "quinoa", "farro", "orzo", "bulgur", "miglio", "grano-saraceno",
+    ]),
+    in: "g",
+    min: 300,
+  },
+  { foods: new Set(["pasta", "pasta-corta", "pasta-lunga", "spaghetti", "pasta-integrale"]), in: "g", min: 250 },
+];
 
 /** What is surely not for a recipe: no candidate either, so it does not fill the review. */
 const NOT_FOOD =
@@ -203,8 +249,8 @@ const HARMLESS = new RegExp(
     [
       "bio", "biologic(?:o|a|i|he)", "da agricoltura biologica", "dop", "igp", "stg", "igt", "docg?",
       "(?:100 ?% )?italian[oaie]", "origine italia", "prodotto in italia", "(?:di )?alta qualità", "(?:prima|i|1) categoria", "(?:categoria|cat) (?:extra|a|i{1,2}|1)",
-      "uht", "pastorizzat[oaie]", "a lunga conservazione", "omogeneizzato",
-      "(?:in )?confezione", "conf", "(?:in )?vaschetta", "(?:in )?bottiglia", "(?:in )?brick", "(?:in )?rete", "pacco", "vassoio", "sottovuoto", "sfus[oaie]", "circa", "al (?:kg|pezzo)", "in mazzetto",
+      "uht", "pastorizzat[oaie]", "a lunga conservazione",
+      "(?:in )?confezione", "conf", "(?:in )?bottiglia", "(?:in )?brick", "(?:in )?rete", "pacco", "vassoio", "sottovuoto", "sfus[oaie]", "circa", "al (?:kg|pezzo)", "in mazzetto",
     ].join("|") +
     String.raw`)(?!\p{L})`,
   "gu",
@@ -215,6 +261,10 @@ const EGG_WORDS = /(?<!\p{L})(?:fresche|extra fresche|medie|grandi|grandissime|d
 const PASTA_WORDS = /(?<!\p{L})(?:(?:pasta )?di semola(?: di grano duro)?|di grano duro|trafilat[aei] al bronzo|al bronzo|n ?\d{1,3})(?![\p{L}\d])/gu;
 /** Only for a bar of dark chocolate: how much cocoa. */
 const COCOA_WORDS = /(?<!\p{L})(?:al )?\d{2} ?%(?: (?:di )?cacao)?(?!\p{L})/gu;
+/** Only for milk: elsewhere it is baby food. */
+const HOMOGENISED = /(?<!\p{L})omogeneizzat[oaie](?!\p{L})/gu;
+/** Only for cheese, meat and fish, and never as the first word: «Vaschetta limone» is ice cream. */
+const TRAY = /(?<=\S )(?:in )?vaschetta(?!\p{L})/gu;
 /** Only for the two cheeses sold by age. */
 const AGE_WORDS = /(?<!\p{L})(?:stagionat[oa] )?\d{2} mesi(?!\p{L})/gu;
 const AGED: ReadonlySet<string> = new Set(["parmigiano", "grana-padano"]);
@@ -272,6 +322,8 @@ export interface ProductIndex {
   readonly matcher: MatcherIndex;
   readonly foods: ReadonlyMap<string, ProductFood>;
   readonly names: ReadonlyMap<string, readonly NameEntry[]>;
+  /** The foods each known brand is known for, by its `nameKey`; `"any"` for a shop's own label. */
+  readonly brands: ReadonlyMap<string, ReadonlySet<string> | "any">;
 }
 
 export function buildProductIndex(catalog: ProductCatalog): ProductIndex {
@@ -295,7 +347,7 @@ export function buildProductIndex(catalog: ProductCatalog): ProductIndex {
     const f = foods.get(a.ingredientId);
     if (f) add(a.alias, f.id, covers(a.alias, f));
   }
-  return { matcher: buildMatcherIndex(catalog), foods, names };
+  return { matcher: buildMatcherIndex(catalog), foods, names, brands: brandFoods(nameKey) };
 }
 
 const varietyKey = (v: string) => nameKey(matchKey(v).replace(/^(?:di|del|della|dello|dei|delle|d')\s*/, ""));
@@ -321,23 +373,40 @@ const find = (index: ProductIndex, text: string): readonly NameEntry[] => {
   return whole ?? byVariety(index, text);
 };
 
-/** The brand goes only if it is a proper name: «Mulino Prova» yes, «Frutta Viva Yogurt» no. */
+/** The brand goes only if we know it or it is a proper name: «Riso Gallo» and «Mulino Prova» yes, «Frutta Viva Yogurt» no. */
 function withoutBrand(index: ProductIndex, text: string, brand: string | null): string {
-  if (!brand) return text;
-  const words = readName(brand);
-  if (!words || words.split(" ").some((w) => PRODUCT_WORDS.test(w) || index.names.has(nameKey(w)))) return text;
+  const words = brand ? readName(brand) : "";
+  if (!words || (!index.brands.has(nameKey(words)) && words.split(" ").some((w) => PRODUCT_WORDS.test(w) || index.names.has(nameKey(w))))) return text;
   return tidy(` ${text} `.split(` ${words} `).join(" "));
 }
+
+/** A brand we know, written at the start or at the end of the name: «Barilla spaghetti n. 5». */
+function brandInName(index: ProductIndex, text: string): { text: string; brand: string } | null {
+  const words = text.split(" ");
+  for (let n = Math.min(5, words.length - 1); n >= 1; n--) {
+    const [first, last] = [words.slice(0, n).join(" "), words.slice(-n).join(" ")];
+    if (index.brands.has(nameKey(first))) return { text: tidy(words.slice(n).join(" ")), brand: first };
+    if (index.brands.has(nameKey(last))) return { text: tidy(words.slice(0, -n).join(" ")), brand: last };
+  }
+  return null;
+}
+
+const madeBy = (index: ProductIndex, brand: string, food: ProductFood): boolean => {
+  const foods = index.brands.get(nameKey(brand));
+  return foods === "any" || Boolean(foods?.has(food.key));
+};
 
 const FRESH_DEPARTMENTS: ReadonlySet<string> = new Set(["ortofrutta", "carne_pesce"]);
 const isMilk = (key: string) => key === "latte" || /^latte-(?:intero|parzialmente-scremato|scremato|senza-lattosio)$/.test(key);
 const isPasta = (key: string) => key === "pasta" || key in PASTA_SHAPES;
 
-/** The readings of the name, from the fullest: the first one the catalogue knows decides, never a shorter one. */
-function* readings(index: ProductIndex, input: ProductInput): Generator<{ text: string; only?: (f: ProductFood) => boolean }> {
-  const full = readName(input.name);
-  yield { text: full };
-  const named = withoutBrand(index, full, input.brand);
+interface Reading {
+  text: string;
+  /** Only when it is one of these foods. */
+  only?: (f: ProductFood) => boolean;
+}
+/** The readings of the name without its brands, from the fullest: the first one the catalogue knows decides, never a shorter one. */
+function* readings(named: string): Generator<Reading> {
   yield { text: named };
   const plain = without(named, HARMLESS);
   yield { text: plain };
@@ -345,40 +414,76 @@ function* readings(index: ProductIndex, input: ProductInput): Generator<{ text: 
   yield { text: without(plain, PASTA_WORDS), only: (f) => isPasta(f.key) };
   yield { text: without(plain, COCOA_WORDS), only: (f) => f.key === "cioccolato-fondente" };
   yield { text: without(plain, AGE_WORDS), only: (f) => AGED.has(f.key) };
+  yield { text: without(without(plain, HOMOGENISED), FRESHNESS_WORDS), only: (f) => isMilk(f.key) };
+  yield { text: without(plain, TRAY), only: (f) => f.department === "latticini_uova" };
   const frozen = /surgelat|congelat/.test(plain);
-  yield {
-    text: without(plain, FRESHNESS_WORDS),
-    only: (f) => isMilk(f.key) || (FRESH_DEPARTMENTS.has(f.department ?? "") && !(frozen && NOT_WHEN_FROZEN.has(f.key))),
-  };
+  yield { text: without(plain, FRESHNESS_WORDS), only: (f) => FRESH_DEPARTMENTS.has(f.department ?? "") && !(frozen && NOT_WHEN_FROZEN.has(f.key)) };
+  yield { text: without(without(plain, TRAY), FRESHNESS_WORDS), only: (f) => f.department === "carne_pesce" };
 }
 
-const VOLUME: ReadonlySet<string> = new Set(["ml", "cl", "l"]);
-const MASS: ReadonlySet<string> = new Set(["mg", "g", "kg"]);
-/** Sauces, creams and ice cream are printed in ml although recipes weigh them. */
-const ALSO_BY_VOLUME: ReadonlySet<string> = new Set(["spezie_condimenti", "surgelati", "latticini_uova"]);
+// ---------------------------------------------------------------------------
+// The package
 
-/** «Banana 200 g» is a snack, «Banane 1 kg» are bananas: on a shelf fruit is plural and a flavour is singular. */
-function notSurelyFresh(food: ProductFood, text: string, input: ProductInput): boolean {
-  if (food.department !== "ortofrutta" || input.unit === "kg") return false;
-  return !ALWAYS_FRESH.has(food.key) || (Boolean(food.plural) && nameKey(text) === nameKey(food.name));
+const BASE: Readonly<Record<Unit, readonly ["g" | "ml" | "piece", number]>> = { mg: ["g", 0.001], g: ["g", 1], kg: ["g", 1000], ml: ["ml", 1], cl: ["ml", 10], l: ["ml", 1000], piece: ["piece", 1] };
+interface Pack {
+  in: "g" | "ml" | "piece" | null;
+  /** NaN when unknown: every comparison fails. */
+  total: number;
+  each: number;
+  multi: boolean;
+}
+function packOf(input: ProductInput): Pack {
+  const [base, factor] = input.unit ? BASE[input.unit] : [null, NaN];
+  const total = input.amount === null ? NaN : input.amount * factor;
+  const multi = (input.multipack ?? 1) > 1 || /\d ?[x×] ?\d/.test(input.name);
+  return { in: base, total, each: total / (input.multipack ?? 1), multi };
+}
+
+/** Weighed foods printed in ml as well. Not the others: «Burro 200 ml» is for the skin, «Curry 250 ml» a sauce. */
+const ALSO_BY_VOLUME: ReadonlySet<string> = new Set(["yogurt-bianco", "panna-acida", "creme-fraiche", "gelato", "ketchup", "maionese", "senape", "olio-cocco", "glassa-balsamico"]);
+/** Drinks and stock by weight are something else: milk and stock in powder, an ice cream or a chocolate with rum. */
+const neverByWeight = (food: ProductFood) => food.department === "bevande" || /^(?:brodo|bevanda)-/.test(food.key) || isMilk(food.key);
+
+/** «Limone» against «Limoni»: on a shelf fruit is plural, and a flavour or a scent is singular. */
+const isSingular = (food: ProductFood, text: string) => Boolean(food.plural) && nameKey(text).startsWith(nameKey(food.name)) && !nameKey(text).startsWith(nameKey(food.plural!));
+
+/** Fruit and vegetables that could be nothing else: loose, said to be fresh, by the kilo or a few pieces. */
+function surelyFresh(food: ProductFood, text: string, name: string, pack: Pack): boolean {
+  if (FRESH_WORDS.test(name)) return true;
+  if (pack.multi) return false;
+  if (pack.in === "piece") return food.dimension === "count" && (pack.total === 1 || (pack.total <= FRESH_MAX_PIECES && !isSingular(food, text)));
+  if (pack.in !== "g") return false;
+  if (ALWAYS_FRESH.has(food.key)) return pack.total >= FRESH_MIN_G;
+  return pack.total >= FRESH_BIG_G && !FRESH_OR_NOT.has(food.key) && !isSingular(food, text);
 }
 
 /** What still speaks against a food whose name is the product's. */
-function objection(food: ProductFood, text: string, input: ProductInput, words: { contains: Allergen[]; declaredFree: Allergen[] }): ProductCandidate["why"] | null {
+function objection(index: ProductIndex, food: ProductFood, text: string, whole: string, input: ProductInput, brands: readonly string[]): ProductCandidate["why"] | null {
   if (NEVER_SURE.has(food.key)) return "generic_name";
-  if (input.brand && !PLANT_BASED.has(food.key) && SPECIAL_BRAND.test(input.brand.toLowerCase())) return "special_brand";
+  // Without the brands: «Rigoni di Asiago» is not a cheese.
+  const words = allergensInName(whole);
   const has = new Set([...(food.allergens ?? []), ...(food.mayContain ?? [])]);
   const ownFree = allergensInName(food.name).declaredFree;
   if (words.contains.some((a) => !has.has(a)) || words.declaredFree.some((a) => !ownFree.includes(a))) return "allergens";
-  const unit = input.unit ?? "";
-  if (VOLUME.has(unit) && food.dimension !== "volume" && !ALSO_BY_VOLUME.has(food.department ?? "")) return "unit";
-  if (MASS.has(unit) && (food.key.startsWith("brodo-") || isMilk(food.key))) return "unit";
+
   const name = input.name.toLowerCase();
-  const loose = input.variableWeight || (unit === "piece" && food.dimension === "count" && food.key !== "alloro");
-  if (food.department === "ortofrutta" && DOSES.test(name)) return "form_unknown";
-  if (!loose && !FRESH_WORDS.test(name) && (FRESH_OR_NOT.has(food.key) || notSurelyFresh(food, text, input))) return "form_unknown";
+  const pack = packOf(input);
+  const produce = food.department === "ortofrutta";
+  if (pack.in === "ml" && food.dimension !== "volume" && !ALSO_BY_VOLUME.has(food.key)) return "unit";
+  if (pack.in === "g" && neverByWeight(food)) return "unit";
+  if (pack.in === "g" && food.key === "uovo" && name.search(EGG_WORDS) < 0) return "unit";
+  if (pack.in === "piece" && food.dimension !== "count" && !produce) return "unit";
+  if (produce && DOSES.test(name)) return "form_unknown";
+  if (!input.variableWeight) {
+    if (produce ? !surelyFresh(food, text, name, pack) : FRESH_OR_NOT.has(food.key) && !FRESH_WORDS.test(name)) return "form_unknown";
+    const fits = PACKS.every((p) => !p.foods.has(food.key) || (pack.in !== null && p.in !== pack.in) || (pack.each >= (p.min ?? 0) && pack.each <= (p.max ?? Infinity)));
+    // One chocolate egg, or a box of them, is «uovo»; hens' eggs are «uova».
+    if (!fits || (food.key === "uovo" && pack.in === "piece" && isSingular(food, text))) return "pack_size";
+  }
   if (IN_SHELL_OR_NOT.has(food.key) && !SHELLED_WORDS.test(name)) return "form_unknown";
-  return null;
+  if (DRY_OR_TINNED.has(food.key) && !COOKED_WORDS.test(name)) return "form_unknown";
+  // Last: when it is the only thing left, the brand is all a person has to judge.
+  return brands.every((b) => madeBy(index, b, food)) ? null : "brand_unknown";
 }
 
 /** The longest start of the name the catalogue knows: «biscotti al burro» → biscotti, never burro. */
@@ -394,16 +499,25 @@ function startOf(index: ProductIndex, text: string): string[] {
 export function matchProduct(index: ProductIndex, input: ProductInput): ProductMatch {
   const none: ProductMatch = { ingredientId: null, candidates: [] };
   if (NOT_FOOD.test(input.name.toLowerCase())) return none;
+  const brand = input.brand && /\p{L}/u.test(input.brand) ? input.brand : null;
+  const full = readName(input.name);
+  const named = withoutBrand(index, full, brand);
+  const inside = brandInName(index, named);
+  const own = brand ? [brand] : [];
+  // The name as it is, then without the brand sent apart, then without the one we recognize in it.
+  const names = [{ text: full, brands: own }, { text: named, brands: own }, ...(inside ? [{ text: inside.text, brands: [...own, inside.brand] }] : [])];
   let last = "";
-  for (const { text, only } of readings(index, input)) {
-    if (!only) last = text;
-    const found = find(index, text);
-    if (!found.length || (only && !found.every((e) => only(index.foods.get(e.id)!)))) continue;
-    if (found.length > 1) return { ingredientId: null, candidates: candidates(found.map((e) => e.id), "several_foods") };
-    const { id, sure } = found[0]!;
-    if (!sure) return { ingredientId: null, candidates: candidates([id], "generic_name") };
-    const against = objection(index.foods.get(id)!, text, input, allergensInName(`${input.brand ?? ""} ${input.name}`));
-    return against ? { ingredientId: null, candidates: candidates([id], against) } : { ingredientId: id, candidates: [] };
+  for (const { text: whole, brands } of names) {
+    for (const { text, only } of readings(whole)) {
+      if (!only && text) last = text;
+      const found = find(index, text);
+      if (!found.length || (only && !found.every((e) => only(index.foods.get(e.id)!)))) continue;
+      if (found.length > 1) return { ingredientId: null, candidates: candidates(found.map((e) => e.id), "several_foods") };
+      const { id, sure } = found[0]!;
+      if (!sure) return { ingredientId: null, candidates: candidates([id], "generic_name") };
+      const against = objection(index, index.foods.get(id)!, text, whole, input, brands);
+      return against ? { ingredientId: null, candidates: candidates([id], against) } : { ingredientId: id, candidates: [] };
+    }
   }
   const start = startOf(index, last);
   if (start.length) return { ingredientId: null, candidates: candidates(start, "extra_words") };

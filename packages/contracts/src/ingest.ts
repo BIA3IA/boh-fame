@@ -167,7 +167,8 @@ export const ProductDoubt = z.enum([
   "several_foods",
   "form_unknown",
   "unit",
-  "special_brand",
+  "pack_size",
+  "brand_unknown",
   "allergens",
   "similar_name",
 ]);

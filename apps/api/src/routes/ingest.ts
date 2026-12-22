@@ -214,9 +214,12 @@ export function ingestRoutes(log: Logger) {
           // Read once per product, after the upsert has locked its row, and kept up to date below.
           const linkOf = new Map<string, ProductLink>();
           const seenProducts = new Map<string, string>();
+          // Each upsert locks its row until the end: always in the same order, whatever the caller's,
+          // or two loads of the same products would wait for each other. The sort is stable.
+          const inLockOrder = [...body.products.entries()].sort(([, a], [, b]) => (a.externalId < b.externalId ? -1 : a.externalId > b.externalId ? 1 : 0));
           const productIndex: { index: number; externalId: string; productId: string; ingredientKey: string | null; match: ProductMatch }[] = [];
 
-          for (const [index, p] of body.products.entries()) {
+          for (const [index, p] of inLockOrder) {
             const contextId = contextOf.get(p.storeExternalId);
             if (!contextId) {
               result.skipped.push({ index, externalId: p.externalId, reason: "unknown_store" });
@@ -259,7 +262,14 @@ export function ingestRoutes(log: Logger) {
               if (product!.inserted) result.products.created++;
               else result.products.updated++;
             }
-            const match = matcher.match({ name: p.name, brand: p.brand, unit: p.packageQuantity.unit, variableWeight: p.variableWeight });
+            const match = matcher.match({
+              name: p.name,
+              brand: p.brand,
+              amount: Number(p.packageQuantity.value),
+              unit: p.packageQuantity.unit,
+              multipack: p.multipackCount,
+              variableWeight: p.variableWeight,
+            });
             productIndex.push({ index, externalId: p.externalId, productId, ingredientKey: p.ingredientKey, match });
 
             const before = linkOf.get(productId) ?? (await loadProductLinks(tx, [productId])).get(productId)!;
@@ -306,6 +316,9 @@ export function ingestRoutes(log: Logger) {
             else result.prices.alreadyKnown++;
           }
 
+          // The answer follows the order of the request.
+          result.skipped.sort((a, b) => a.index - b.index);
+          productIndex.sort((a, b) => a.index - b.index);
           for (const { index, externalId, productId, ingredientKey, match } of productIndex) {
             const link = linkOf.get(productId)!;
             // A key we do not know is reported even when an earlier push matched the product:

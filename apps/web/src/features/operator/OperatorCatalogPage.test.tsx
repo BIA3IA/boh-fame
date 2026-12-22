@@ -324,6 +324,97 @@ describe("OperatorCatalogPage (step 9a)", () => {
     expect(sent).toEqual([{ ingredientId: ID(25) }, { ingredientId: null }]);
   });
 
+  it("the products linked from their name: closed, searched, and corrected in place, even with an empty queue", async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    const asked: string[] = [];
+    let items = Array.from({ length: 30 }, (_, n) => ({
+      productId: ID(6000 + n),
+      name: `Farina di prova ${n}`,
+      brand: n === 0 ? "Marca Prova" : null,
+      packageLabel: "1 kg",
+      stores: 1,
+      ingredient: { id: ID(28), name: "farina 00" },
+    }));
+    const settle = (n: number): Record<string, Handler> => ({
+      [`PUT /operator/catalog/products/${ID(6000 + n)}/match`]: (init) => {
+        const body = JSON.parse(String(init?.body));
+        sent.push(body);
+        items = items.filter((i) => i.productId !== ID(6000 + n));
+        return json({ productId: ID(6000 + n), ingredient: null });
+      },
+    });
+    stubQueue({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": () => json(emptyQueue()),
+      "GET /ingredients/suggest": () => json({ items: [{ id: ID(28), name: "farina 00", pluralName: null }, { id: ID(29), name: "farina 0", pluralName: null }] }),
+      "GET /operator/catalog/product-links": (_init, url) => {
+        const params = new URL(url, "http://prova").searchParams;
+        asked.push(String(params));
+        const found = items.filter((i) => i.name.includes(params.get("q") ?? ""));
+        return json({ total: found.length, items: found.slice(0, Number(params.get("limit"))) });
+      },
+      ...settle(0),
+      ...settle(1),
+    });
+    renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
+    expect(await screen.findByText("La coda è vuota")).toBeInTheDocument();
+    const box = within(screen.getByText("Abbinati dal nome").closest("details")!);
+    expect(asked).toEqual([]);
+
+    await user.click(screen.getByText("Abbinati dal nome"));
+    const first = within((await box.findByText("Farina di prova 0")).closest("li")!);
+    expect(first.getByText(/Marca Prova · 1 kg · in/)).toHaveTextContent("in 1 negozio");
+    expect(first.getByText("Abbinato a «farina 00».")).toBeInTheDocument();
+    expect(box.queryByText("Farina di prova 29")).not.toBeInTheDocument();
+    await user.click(box.getByRole("button", { name: "Mostra altri prodotti abbinati" }));
+    expect(await box.findByText("Farina di prova 29")).toBeInTheDocument();
+
+    await user.click(first.getByRole("button", { name: "Nessuno di questi" }));
+    const outcome = await box.findByText("Prodotto «Farina di prova 0» lasciato senza alimento.");
+    await waitFor(() => expect(box.queryByText("Farina di prova 0")).not.toBeInTheDocument());
+    // Where the row was, with the focus.
+    expect(outcome.closest("li")!.nextElementSibling).toHaveTextContent("Farina di prova 1");
+    expect(outcome.closest("[role=status]")).toHaveFocus();
+
+    const second = within(box.getByText("Farina di prova 1").closest("li")!);
+    await user.click(second.getByRole("button", { name: "Scegli un altro alimento" }));
+    await user.type(second.getByRole("combobox", { name: /Alimento per «Farina di prova 1»/ }), "farina");
+    // The food it has is not another one.
+    await user.click(await screen.findByRole("option", { name: /farina 0$/ }));
+    expect(screen.queryByRole("option", { name: "farina 00" })).not.toBeInTheDocument();
+    await user.click(second.getByRole("button", { name: "Abbina" }));
+    expect(await box.findByText("Prodotto «Farina di prova 1» abbinato a «farina 0».")).toBeInTheDocument();
+    expect(sent).toEqual([{ ingredientId: null, expectedIngredientId: ID(28) }, { ingredientId: ID(29), expectedIngredientId: ID(28) }]);
+
+    await user.type(box.getByRole("searchbox", { name: "Cerca un prodotto, una marca o un alimento" }), "prova 29");
+    await waitFor(() => expect(box.queryByText("Farina di prova 2")).not.toBeInTheDocument());
+    expect(box.getByText("Farina di prova 29")).toBeInTheDocument();
+    expect(asked.at(-1)).toBe("q=prova+29&limit=25");
+  });
+
+  it("a link that changed in the meantime says so, and «Ricarica» reads the list again", async () => {
+    const user = userEvent.setup();
+    let food = "farina 00";
+    stubQueue({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": () => json(emptyQueue()),
+      "GET /operator/catalog/product-links": () =>
+        json({ total: 1, items: [{ productId: ID(60), name: "Farina di prova", brand: null, packageLabel: "1 kg", stores: 1, ingredient: { id: ID(28), name: food } }] }),
+      [`PUT /operator/catalog/products/${ID(60)}/match`]: () => {
+        food = "farina 0";
+        return json({ error: { code: "VERSION_CONFLICT", message: "L'abbinamento di questo prodotto è cambiato nel frattempo. Ricarica l'elenco.", fieldErrors: {}, retryable: true, requestId: "r" } }, 409);
+      },
+    });
+    renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
+    await user.click(await screen.findByText("Abbinati dal nome"));
+    await user.click(await screen.findByRole("button", { name: "Nessuno di questi" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("è cambiato nel frattempo");
+    await user.click(screen.getByRole("button", { name: "Ricarica" }));
+    expect(await screen.findByText("Abbinato a «farina 0».")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows an error alert when an operator action fails", async () => {
     const user = userEvent.setup();
     stubQueue({

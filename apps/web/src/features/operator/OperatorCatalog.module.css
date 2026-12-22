@@ -159,18 +159,21 @@
   .itemHead > :last-child:not(:first-child) {
     flex: none;
     justify-content: flex-end;
+    /* As wide as its own buttons, so its width says nothing about the room there is. */
+    --side-by-side: 0px;
   }
 }
 
-/* On a phone the kind takes its own line and the two buttons stay together under it. */
+/* On a phone the choices go under the text, all as wide as the page (docs/design.md). */
 @media (max-width: 639px) {
   .itemHead > div:last-child:not(:first-child) {
     width: 100%;
   }
+}
 
-  .itemHead .kindSelect {
-    flex: 1 0 100%;
-  }
+/* The links made from the name, closed under the products to match. */
+.productLinks {
+  margin-top: var(--space-5);
 }
 
 .itemTitle {
@@ -194,6 +197,7 @@
 }
 
 .example {
+  margin: 0;
   font-size: var(--text-s);
   color: var(--text-muted);
 }

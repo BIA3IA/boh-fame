@@ -1,4 +1,4 @@
-import type { IngestProductsResult, OperatorCatalogQueue } from "@boh/contracts";
+import type { IngestProductsResult, OperatorCatalogQueue, OperatorProductLinks } from "@boh/contracts";
 import { relinkProducts, RELINK_PRODUCTS_AUDIT_ACTION, schema as s } from "@boh/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -40,7 +40,6 @@ const send = (...products: Array<Record<string, unknown>>): Promise<IngestProduc
     products: products.map((p) => ({
       storeExternalId: STORE,
       externalId: "p1",
-      brand: "Marca Prova",
       packageQuantity: { value: "1", unit: "kg" },
       ingredientKey: null,
       priceCents: 129,
@@ -49,9 +48,9 @@ const send = (...products: Array<Record<string, unknown>>): Promise<IngestProduc
     })),
   });
 
-const FARINA = { name: "Marca Prova Farina 00 1 kg" };
+const FARINA = { name: "Farina 00 1 kg" };
 /** Starts with the food's name and says something more. */
-const DOUBT = { name: "Farina 00 della nonna" };
+const DOUBT = { name: "Farina 00 della nonna", brand: "Marca Prova" };
 const NONE = { name: "Ammorbidente lavanda", packageQuantity: { value: "1", unit: "l" } };
 
 async function productRow(externalId = "p1") {
@@ -72,7 +71,9 @@ async function idOf(key: string): Promise<string> {
   const [row] = await ctx.db.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.key, key));
   return row!.id;
 }
-const decide = async (ingredientId: string | null, externalId = "p1", c = op) => c.req("PUT", `/operator/catalog/products/${(await productRow(externalId)).id}/match`, { ingredientId });
+const decide = async (ingredientId: string | null, externalId = "p1", c = op, more: Record<string, unknown> = {}) =>
+  c.req("PUT", `/operator/catalog/products/${(await productRow(externalId)).id}/match`, { ingredientId, ...more });
+const correct = (expectedIngredientId: string, ingredientId: string | null, externalId = "p1") => decide(ingredientId, externalId, op, { expectedIngredientId });
 const queue = async () => (await op.req("GET", "/operator/catalog/queue")).json as OperatorCatalogQueue;
 
 /** A public food the catalogue did not have. */
@@ -113,6 +114,46 @@ describe("a product without a key", () => {
     const chosen = await send({ ...DOUBT, ingredientKey: res.unmatched[0]!.candidates[0]!.key });
     expect(chosen).toMatchObject({ autoMatched: [], unmatched: [] });
     expect(await linkOf()).toEqual(["farina-00"]);
+  });
+
+  it("with a brand we don't know for that food waits for a person, with the food first", async () => {
+    const res = await send({ ...FARINA, brand: "Barilla" }, { ...FARINA, externalId: "p2", brand: "Marca Prova" });
+    expect(res.autoMatched).toMatchObject([{ index: 0, ingredientKey: "farina-00" }]);
+    expect(res.unmatched).toEqual([{ index: 1, externalId: "p2", ingredientKey: null, reason: "doubtful", candidates: [{ key: "farina-00", name: expect.any(String), why: "brand_unknown" }] }]);
+    expect(await linkOf("p2")).toEqual([]);
+  });
+
+  it("is read with its amount, however it is written, and the stored product is read as the sent one", async () => {
+    const peaches = (externalId: string, value: string, unit: string) => ({ externalId, name: "Pesche", packageQuantity: { value, unit } });
+    const res = await send(peaches("g", "820", "g"), peaches("kg", "0.82", "kg"), peaches("loose", "1", "kg"));
+    expect(res.autoMatched).toMatchObject([{ externalId: "loose", ingredientKey: "pesca" }]);
+    expect(res.unmatched).toMatchObject(["g", "kg"].map((externalId) => ({ externalId, reason: "doubtful", candidates: [{ key: "pesca", why: "form_unknown" }] })));
+    expect(await relinkProducts(ctx.db, { apply: true })).toEqual({ products: 3, linked: 0, moved: 0, unlinked: 0, unchanged: 3, doubtful: 2 });
+    for (const item of (await queue()).products.items) expect(item.candidates).toMatchObject([{ why: "form_unknown" }]);
+  });
+
+  it("the answer follows the order of the request, whatever order the products are written in", async () => {
+    const res = await send(
+      { ...DOUBT, externalId: "z" },
+      { ...FARINA, externalId: "y" },
+      { ...FARINA, externalId: "x", storeExternalId: "chiuso" },
+      { ...DOUBT, externalId: "b" },
+      { ...FARINA, externalId: "a" },
+      { ...FARINA, externalId: "0", storeExternalId: "chiuso" },
+    );
+    expect(res.unmatched.map((u) => [u.index, u.externalId])).toEqual([[0, "z"], [3, "b"]]);
+    expect(res.autoMatched.map((u) => [u.index, u.externalId])).toEqual([[1, "y"], [4, "a"]]);
+    expect(res.skipped.map((u) => [u.index, u.externalId])).toEqual([[2, "x"], [5, "0"]]);
+  });
+
+  it("two loads of the same products in opposite order both arrive", async () => {
+    const products = Array.from({ length: 150 }, (_, i) => ({ ...FARINA, externalId: `both-${i}` }));
+    // New products first, then the ones that are there.
+    for (let round = 0; round < 3; round++) {
+      const [a, b] = await Promise.all([send(...products), send(...[...products].reverse())]);
+      expect([a.received, b.received]).toEqual([150, 150]);
+      expect(a.products.created + b.products.created).toBe(round === 0 ? 150 : 0);
+    }
   });
 
   it("loses its automatic link when the name it now has is not sure", async () => {
@@ -227,6 +268,86 @@ describe("the review queue", () => {
     expect((await op.req("PUT", "/operator/catalog/products/00000000-0000-4000-8000-000000000999/match", { ingredientId: null })).status).toBe(404);
     expect((await op.req("PUT", "/operator/catalog/products/x/match", { ingredientId: null })).status).toBe(404);
     expect(await markOf()).toEqual({ by: "auto", outcome: "doubt" });
+  });
+});
+
+describe("the links made from the name", () => {
+  const links = async (query = "") => (await op.req("GET", `/operator/catalog/product-links${query}`)).json as OperatorProductLinks;
+
+  it("are listed for the operator, those in more stores first, and searched by product, brand and food", async () => {
+    await send(
+      { ...FARINA, externalId: "p1", brand: "Barilla" },
+      { externalId: "p2", name: "Zucchero semolato 1 kg" },
+      { externalId: "p2", name: "Zucchero semolato 1 kg", storeExternalId: "match-store-2" },
+      { ...DOUBT, externalId: "p3" },
+      { externalId: "p4", name: "Farina 00 1 kg", ingredientKey: "farina-00" },
+    );
+    const all = await links();
+    expect(all.total).toBe(2);
+    expect(all.items.map((i) => [i.name, i.stores])).toEqual([["Zucchero semolato 1 kg", 2], ["Farina 00 1 kg", 1]]);
+    expect(all.items[1]).toEqual({
+      productId: (await productRow()).id,
+      name: "Farina 00 1 kg",
+      brand: "Barilla",
+      packageLabel: "1 kg",
+      stores: 1,
+      ingredient: { id: await idOf("farina-00"), name: expect.any(String) },
+    });
+    expect(await links("?limit=1")).toMatchObject({ total: 2, items: [{ name: "Zucchero semolato 1 kg" }] });
+    expect((await links("?q=barilla%20FARINA")).items.map((i) => i.name)).toEqual(["Farina 00 1 kg"]);
+    expect(await links("?q=barilla%20zucchero")).toEqual({ total: 0, items: [] });
+    // Not a wildcard.
+    expect(await links("?q=%25")).toEqual({ total: 0, items: [] });
+    expect((await op.req("GET", "/operator/catalog/product-links?limit=0")).status).toBe(422);
+    expect((await (await ctx.account()).req("GET", "/operator/catalog/product-links")).status).toBe(403);
+  });
+
+  it("are searched by the food's name too", async () => {
+    await send({ externalId: "p1", name: "Pelati 400 g", packageQuantity: { value: "400", unit: "g" } });
+    expect((await links("?q=pomodori")).items).toMatchObject([{ name: "Pelati 400 g", ingredient: { id: await idOf("pomodori-pelati") } }]);
+  });
+
+  it("a person moves one or takes it away, for good, and it is recorded", async () => {
+    await send(FARINA, { ...FARINA, externalId: "p2" });
+    const [from, to] = [await idOf("farina-00"), await idOf("farina-0")];
+    expect((await correct(from, to)).json).toEqual({ productId: (await productRow()).id, ingredient: { id: to, name: expect.any(String) } });
+    expect((await correct(from, null, "p2")).status).toBe(200);
+    expect(await links()).toEqual({ total: 0, items: [] });
+    expect((await queue()).counts.products).toBe(0);
+    // The same answer sent twice.
+    expect((await correct(from, to)).status).toBe(200);
+
+    await send(FARINA, { ...FARINA, externalId: "p2" });
+    await relinkProducts(ctx.db, { apply: true });
+    expect([await linkOf(), await linkOf("p2")]).toEqual([["farina-0"], []]);
+    expect([await markOf(), await markOf("p2")]).toEqual([{ by: "person", outcome: "linked" }, { by: "person", outcome: "none" }]);
+    const audits = await ctx.db.select().from(s.auditEvents).where(eq(s.auditEvents.action, "catalog.product.match"));
+    expect(audits.map((a) => a.diff)).toEqual(
+      expect.arrayContaining([
+        { before: { mark: { by: "auto", outcome: "linked" }, ingredientId: from }, after: { mark: { by: "person", outcome: "linked" }, ingredientId: to } },
+        { before: { mark: { by: "auto", outcome: "linked" }, ingredientId: from }, after: { mark: { by: "person", outcome: "none" }, ingredientId: null } },
+      ]),
+    );
+    expect(audits).toHaveLength(2);
+  });
+
+  it("is refused when the food on screen is not the one it has, or when the link is not from the name", async () => {
+    await send(FARINA);
+    const [farina, zucchero] = [await idOf("farina-00"), await idOf("zucchero")];
+    // Without saying from which food, or from another one.
+    for (const late of [await decide(null), await correct(zucchero, null)]) {
+      expect(late.status).toBe(409);
+      expect(late.json.error).toMatchObject({ code: "VERSION_CONFLICT", retryable: true });
+    }
+    expect(await linkOf()).toEqual(["farina-00"]);
+    expect((await decide(null, "p1", await ctx.account(), { expectedIngredientId: farina })).status).toBe(403);
+    // The caller's own choice.
+    await send({ ...FARINA, ingredientKey: "farina-00" });
+    expect((await correct(farina, null)).status).toBe(409);
+    // In doubt by now: it is in the queue, not in this list.
+    await send({ ...DOUBT, externalId: "p2" });
+    expect((await correct(farina, null, "p2")).status).toBe(409);
+    expect([await linkOf(), await markOf("p2")]).toEqual([["farina-00"], { by: "auto", outcome: "doubt" }]);
   });
 });
 
