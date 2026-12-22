@@ -36,6 +36,8 @@ export const CALENDAR_LIMITS = {
   writeDaysAhead: 180,
   /** Days one read may cover (a month view, no more). */
   readDays: 42,
+  /** Days «Riempi i giorni vuoti» fills at once (§4.3). */
+  fillDays: 14,
   freeText: 80,
   note: 200,
   servingsMin: 1,
@@ -106,7 +108,7 @@ const Note = z
 export const CalendarSettings = z.object({
   /** Optional places shown even when empty («Mostra sempre: colazione»). */
   pinnedSlots: z.array(z.enum(OPTIONAL_SLOTS)).max(3),
-  /** «Nei giorni feriali, al massimo N minuti» (§4.2): used by «Riempi i giorni vuoti», step 8. */
+  /** «Nei giorni feriali, al massimo N minuti» (§4.2): used by the suggestions and by «Riempi i giorni vuoti». */
   weekdayMaxMinutes: z.int().min(5).max(600).nullable(),
 });
 export type CalendarSettings = z.infer<typeof CalendarSettings>;
@@ -837,3 +839,75 @@ export const CalendarSuggestionsResponse = z.object({
   items: z.array(CalendarSuggestion),
 });
 export type CalendarSuggestionsResponse = z.infer<typeof CalendarSuggestionsResponse>;
+
+/**
+ * POST /calendars/:id/fill/preview: «Riempi i giorni vuoti» (calendario.md §4.3). One proposal for
+ * each empty place of the days asked; nothing is saved and nothing is remembered. With
+ * `regenerate` only that place is drawn again, around the proposals kept on the page.
+ */
+const FillPlaceKey = z.object({ date: IsoDate, slot: MealSlot });
+const FILL_PLACES_MAX = CALENDAR_LIMITS.fillDays * MEAL_SLOTS.length;
+const differentPlaces = (places: ReadonlyArray<{ date: string; slot: string }>) => new Set(places.map((p) => `${p.date} ${p.slot}`)).size === places.length;
+
+export const CalendarFillPreviewRequest = z.object({
+  from: IsoDate,
+  to: IsoDate,
+  slots: z.array(MealSlot).min(1, "Scegli almeno un pasto").max(MEAL_SLOTS.length),
+  regenerate: FillPlaceKey.extend({
+    /** Which redraw of this place it is: 1 the first time. */
+    step: z.int().min(1).max(500),
+    /** What this place already showed, oldest first: the last one is on screen. */
+    seen: z.array(Id).max(500).default([]),
+    /** The other proposals on the page: they stay as they are and count for variety. */
+    kept: z.array(FillPlaceKey.extend({ recipeId: Id })).max(FILL_PLACES_MAX).default([]),
+    /** «Cerca anche tra quelle più lunghe»: this place only, without the limit of minutes of weekdays. */
+    anyTime: z.boolean().default(false),
+  }).optional(),
+});
+export type CalendarFillPreviewRequest = z.input<typeof CalendarFillPreviewRequest>;
+
+export const CalendarFillPlace = FillPlaceKey.extend({
+  /** Null: no recipe for this place with these rules. */
+  suggestion: CalendarSuggestion.nullable(),
+  /** No recipe, but there would be some without the limit of minutes of weekdays. */
+  longerExist: z.boolean(),
+});
+export type CalendarFillPlace = z.infer<typeof CalendarFillPlace>;
+
+export const CalendarFillPreview = z.object({
+  /** The empty places, in order. With `regenerate`, that one, or none if it was filled meanwhile. */
+  places: z.array(CalendarFillPlace),
+});
+export type CalendarFillPreview = z.infer<typeof CalendarFillPreview>;
+
+/** POST /calendars/:id/fill: puts the chosen proposals where it is still empty, and says what it skipped. */
+export const CalendarFillRequest = z.object({
+  items: z
+    .array(
+      FillPlaceKey.extend({
+        recipeId: Id,
+        /** Null as for a new meal: in a house whoever is at the table, otherwise the recipe's own number. */
+        servings: Servings.nullable().default(null),
+      }),
+    )
+    .min(1)
+    .max(FILL_PLACES_MAX)
+    .refine(differentPlaces, "Un posto può comparire una volta sola"),
+});
+export type CalendarFillRequest = z.input<typeof CalendarFillRequest>;
+
+export const CalendarFillResult = z.object({
+  created: z.array(FillPlaceKey.extend({ mealId: Id })),
+  skipped: z.array(
+    FillPlaceKey.extend({
+      /**
+       * `occupied`: someone put a meal there meanwhile. `not_for_table`: the recipe no longer suits
+       * who is at the table, never whom or why. `gone`: the recipe is no longer there for this calendar.
+       */
+      reason: z.enum(["occupied", "not_for_table", "gone"]),
+      /** Who put the meal, in a house and when it was someone else. */
+      by: z.string().nullable(),
+    }),
+  ),
+});
+export type CalendarFillResult = z.infer<typeof CalendarFillResult>;

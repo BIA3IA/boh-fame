@@ -259,7 +259,7 @@ ricetta con il tempo sconosciuto resta fuori, come oggi.
    che manda il browser (spec §21.6). Una ricetta che nel frattempo non va più si salta: «Martedì
    cena: non va più bene per chi è a tavola».
 
-Il seme è quello di consigli A.4 (il padrone e la settimana): riaprire l'anteprima
+Il seme è quello di consigli A.4 (il padrone e la settimana, e dentro la settimana il posto): riaprire l'anteprima
 dà le stesse proposte. Niente si salva finché non premi «Metti nel calendario», e il motore non
 ricorda le proposte che non hai preso (consigli, decisione 12).
 
@@ -802,8 +802,8 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 ### 13.6 Stati
 
 - **Settimana vuota**: il disegno della pagina vuota (`EmptyArt`) con «Nessun pasto in questa
-  settimana», due righe («Metti una ricetta in un giorno, o fai proporre a noi i posti vuoti») e le due
-  azioni.
+  settimana» e due righe che nominano «Aggiungi» e «Riempi i giorni vuoti». I due pulsanti sono già sulla
+  pagina, quindi il riquadro non li ripete.
 - **Ospite**: il pannello d'accesso, come Dispensa.
 - **Uscita dalla casa a pagina aperta**: la richiesta successiva risponde 404, la pagina dice «Non sei
   più in Casa Milano» e torna a «Mie» (`condivisione.md` §3.3).
@@ -877,7 +877,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    quando si esce da una casa), «Segna come non cucinato», «L'hai cucinato?». Test: due «Ho cucinato»
    sullo stesso pasto da due persone e da due schede (la dispensa scala una volta); cucinato, non
    cucinato, cucinato di nuovo (due eventi, nessun 409).
-8. **«Riempi i giorni vuoti».** Nessuna migrazione (le impostazioni stanno in `calendars.settings`).
+8. **«Riempi i giorni vuoti».** **Fatto** (`decisions.md`, «Calendario, passo 8»). Nessuna migrazione (le impostazioni stanno in `calendars.settings`).
    Estrazione della settimana di consigli A.3 punto 7, scadenze dal giorno del pasto, una scadenza per
    un pasto, tempo nei giorni feriali, anteprima e salvataggio che salta i posti occupati,
    `LIMITS.planFill`. Test: proprietà (§A.8) e la simulazione di consigli §10.1 con un calendario.

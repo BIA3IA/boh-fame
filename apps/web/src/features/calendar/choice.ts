@@ -4,7 +4,7 @@ import { closeRuleFits, closingTime, deadlineFor, wheelSlices, zonedDate } from 
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
 import { authorLabel, gone } from "../houses/data.ts";
-import { clockTime, dayInSentence, dayShort, SLOT_LABEL, votesLabel, votesOutOf, weekdayOf } from "./data.ts";
+import { clockTime, dayInSentence, dayShort, SLOT_FEMININE, SLOT_LABEL, votesLabel, votesOutOf, weekdayOf } from "./data.ts";
 
 /** What the pages say about a meal to be decided (docs/algoritmi/calendario-proposte.md §12). */
 
@@ -200,11 +200,10 @@ export function undecidedNews(meals: readonly Meal[], today: string, ahead: Cale
   return { first, text: awaiting === 0 ? said : `${said}, ${awaiting === 1 ? "1 aspetta" : `${awaiting} aspettano`} il tuo voto` };
 }
 
-const FEMININE: ReadonlySet<MealSlot> = new Set(["breakfast", "snack", "dinner"]);
 /** «Giovedì cena è rimasta da decidere» (§5.6). */
 export function leftUndecidedLine(m: { date: string; slot: MealSlot }, more: number): string {
   const day = weekdayOf(m.date);
-  const line = `${day.charAt(0).toUpperCase()}${day.slice(1)} ${SLOT_LABEL[m.slot].toLowerCase()} è ${FEMININE.has(m.slot) ? "rimasta" : "rimasto"} da decidere`;
+  const line = `${day.charAt(0).toUpperCase()}${day.slice(1)} ${SLOT_LABEL[m.slot].toLowerCase()} è ${SLOT_FEMININE.has(m.slot) ? "rimasta" : "rimasto"} da decidere`;
   return more === 0 ? line : `${line}, e ${more === 1 ? "un altro pasto" : `altri ${more} pasti`}`;
 }
 

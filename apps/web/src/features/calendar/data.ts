@@ -100,6 +100,9 @@ export const SLOT_LABEL: Record<MealSlot, string> = {
   dessert: "Dolce",
 };
 
+/** «la cena», «il pranzo»: for words that agree with the place. */
+export const SLOT_FEMININE: ReadonlySet<MealSlot> = new Set(["breakfast", "snack", "dinner"]);
+
 /** «a cena», «a colazione», «per il dolce»: the place inside a sentence. */
 export const SLOT_IN_SENTENCE: Record<MealSlot, string> = {
   breakfast: "a colazione",

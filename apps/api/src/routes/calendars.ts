@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import {
   CALENDAR_LIMITS,
   CalendarDaysQuery,
+  CalendarFillPreviewRequest,
+  CalendarFillRequest,
   CalendarPatch,
   CalendarSettings,
   CalendarSuggestionsRequest,
@@ -18,7 +20,7 @@ import {
   type MealSlot,
 } from "@boh/contracts";
 import { loadEffectiveIngredients, recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { atTableOn, commentsOpenOn, compareMeals, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, skippingOpenOn, slotHasRoom, tableSizeOn, unreadFloor, writeWindow, zonedDate } from "@boh/domain";
+import { atTableOn, commentsOpenOn, compareMeals, daysBetween, daysFrom, inWriteWindow, placeInSlot, readRangeProblem, skippingOpenOn, slotHasRoom, tableSizeOn, unreadFloor, writeWindow, zonedDate } from "@boh/domain";
 import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
@@ -27,6 +29,7 @@ import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMea
 import { CLEAR_DECISION, deadlineOfRound, exportOptions, holdOpenRecipes, holdOptionRecipes, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
 import { assertCookingOpen } from "../calendar/cooked.ts";
+import { fillCalendar, previewFill } from "../calendar/fill.ts";
 import { exportDraws } from "../calendar/draws.ts";
 import { calendarPantry, PANTRY_LEFT_HOUSE, requireCalendarPantry } from "../calendar/pantry.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
@@ -561,6 +564,42 @@ export const calendarRoutes = new Hono<AppEnv>()
     });
     c.header("Cache-Control", "private, no-store");
     return c.json(res);
+  })
+  /** «Riempi i giorni vuoti» (calendario.md §4.3): the proposals for every empty place. Saves nothing. */
+  .post("/calendars/:id/fill/preview", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, CalendarFillPreviewRequest);
+    const { db } = c.get("deps");
+    const now = nowOf(c);
+    const today = zonedDate(now);
+    const calendar = await requireCalendar(db, session.principalId, id);
+    assertWritable(body.from, today);
+    assertWritable(body.to, today);
+    if (body.to < body.from) throw invalid("to", "L'ultimo giorno viene prima del primo.");
+    if (daysBetween(body.from, body.to) >= CALENDAR_LIMITS.fillDays) throw invalid("to", `Al massimo ${CALENDAR_LIMITS.fillDays} giorni alla volta.`);
+    const again = body.regenerate;
+    if (again && (again.date < body.from || again.date > body.to || !body.slots.includes(again.slot))) throw invalid("regenerate", "Questo posto non è tra quelli scelti.");
+    enforceLimit(c, LIMITS.planFill);
+    const res = await previewFill(db, { calendar, weekdayMaxMinutes: readSettings(calendar.settings).weekdayMaxMinutes, principalId: session.principalId, request: body, now, atMyHouseTables: atMyHouseTables(session.principalId) });
+    c.header("Cache-Control", "private, no-store");
+    return c.json(res);
+  })
+  /** Puts the chosen proposals in the places still empty (§4.3, step 4): all in one go, once per key. */
+  .post("/calendars/:id/fill", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, CalendarFillRequest);
+    const { db } = c.get("deps");
+    const today = zonedDate(nowOf(c));
+    const result = await inTransaction(db, async (tx) => {
+      const calendar = await requireCalendar(tx, session.principalId, id, true);
+      return withIdempotency(c, session.principalId, `calendars.fill:${id}`, body, async () => {
+        for (const item of body.items) assertWritable(item.date, today);
+        return { status: 201 as const, body: await fillCalendar(tx, { calendar, principalId: session.principalId, items: body.items, atMyHouseTables: atMyHouseTables(session.principalId) }) };
+      }, tx);
+    });
+    return c.json(result.body, result.status);
   })
   .post("/calendars/:id/meals", async (c) => {
     const session = requireAccount(c);

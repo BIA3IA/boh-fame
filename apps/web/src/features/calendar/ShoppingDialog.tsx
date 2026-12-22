@@ -2,7 +2,7 @@ import type { CalendarShoppingPreview, CalendarSummary, Meal, ShoppingList } fro
 import { daysFrom, shoppingRangeProblem } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -29,11 +29,13 @@ const RANGE_ERROR = {
 /**
  * «Fai la spesa» (docs/algoritmi/calendario.md §8.1, §13): the page's main action, and its dialog.
  * `quiet`: a panel is open with a main action of its own, so this one steps back to an outline.
+ * `children`: the button beside it, «Riempi i giorni vuoti».
  */
-export function ShopForDays({ calendar, monday, today, quiet }: { calendar: CalendarSummary; monday: string; today: string; quiet: boolean }) {
+export function ShopForDays({ calendar, monday, today, quiet, children }: { calendar: CalendarSummary; monday: string; today: string; quiet: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={styles.bar}>
+      {children}
       <Button variant={quiet ? "secondary" : "primary"} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         Fai la spesa
       </Button>

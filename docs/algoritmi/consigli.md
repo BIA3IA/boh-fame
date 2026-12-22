@@ -789,8 +789,8 @@ Ognuno dei pesi è una costante esportata (`RECOMMEND_WEIGHTS`), come oggi `SURP
 | Home, account | `today:${day}:${principalId}` |
 | Sorprendimi | `${sessionSeed}:${draw}` (browser, come oggi) + `exclude` e `onScreen`, come in `pickSurprise` |
 | Ruota | `body.seed ?? randomBytes(8)` (PR #46); il browser oggi non lo manda |
-| Calendario, settimana | `plan:${ownerId}:${weekStart}` (`ownerId` = casa o account) |
-| Calendario, «Rigenera» | `plan:${ownerId}:${weekStart}:${slot}:${regenerations}` |
+| Calendario, settimana | `plan:${ownerId}:${weekStart}:${day}:${slot}:0` (`ownerId` = casa o account) |
+| Calendario, «Rigenera» | `plan:${ownerId}:${weekStart}:${day}:${slot}:${regenerations}` |
 | Stanza | `room:${roomId}:${hash(impostazioni)}` |
 
 `day` è sempre `zonedDate(now, "Europe/Rome")`. Nessun `Math.random` o `Date.now()` nel dominio.

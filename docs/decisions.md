@@ -6061,3 +6061,48 @@ bozza (`docs/algoritmi/import.md` §3.2). Deciso su delega della proprietaria, 2
   incollando ancora il link. E non si chiede per una ricetta che un altro ha già reso pubblica. Una
   pagina propria incollata di nuovo invece si rilegge, e si paga: è il modo per riprovare.
 - **Se l'AI non riesce**, il messaggio dice perché e restano titolo e foto.
+
+## Calendario, passo 8: «Riempi i giorni vuoti» (22/12/2026, issue #29)
+
+Il §4.3 di `docs/algoritmi/calendario.md`: si scelgono giorni e pasti, il motore propone una ricetta per ogni posto
+vuoto, si cambia o si toglie quello che non va, e solo l'ultimo pulsante salva. Le scelte qui sotto sono **decise su
+delega della proprietaria, 22/12/2026, si può cambiare**.
+
+**Il motore** è quello delle «Proposte per questo posto»: `planCalendarFill` chiama lo stesso punteggio posto per posto e
+aggiunge solo le regole della settimana.
+
+- **Il seme** è quello della settimana, e ogni posto ne ha un ramo suo: chiedere giorni diversi non cambia l'ordine di
+  partenza degli altri posti. «Rigenera» aggiunge il numero del tentativo.
+- **La categoria diversa vince sulla quota** delle ricette mai provate, quando non si possono avere tutte e due. La quota
+  conta le proposte, settimana per settimana.
+- **Una ricetta messa nei due giorni prima o dopo** aspetta in coda, anche a cavallo della domenica.
+- **Un pasto già messo che usa un alimento in scadenza lo consuma**: quell'alimento non spinge altre proposte. Non vale
+  per i pasti cucinati, saltati o di casa (visti dal calendario personale).
+- **Le opzioni di un pasto da decidere non contano per la varietà**: non si sa ancora quale vincerà.
+
+**L'anteprima.**
+
+- Il server non la ricorda: a ogni «Rigenera» la pagina manda le altre proposte e quello che il posto ha già mostrato.
+- **«Togli»** lascia la riga, spenta, con «Rimetti». Una proposta tolta conta ancora per la varietà, perché può tornare.
+- **In casa sono a tavola tutti**: nell'anteprima non si sceglie chi c'è. Dopo, su ogni pasto, si cambia da «A tavola».
+- **Nel personale** i posti in cui sei a tavola in casa si saltano sempre, anche al salvataggio.
+- **«Cerca anche tra quelle più lunghe»** toglie il limite di minuti dei giorni feriali a un posto solo. È il modo di
+  «allargare il tempo» del §4.3, perché quel limite non ha ancora un campo nelle impostazioni del calendario.
+- Un tocco fuori dal dialogo non chiude l'anteprima; Esc e «Chiudi» sì.
+- La settimana vuota nomina il pulsante e non lo ripete (il §13.6 ne voleva due nel riquadro).
+
+**Il salvataggio.**
+
+- Ricontrolla posto, visibilità, allergie e cibi di chi è a tavola. **Non ricontrolla «non rifarei» né i minuti**: chi
+  conferma ha visto la ricetta, come quando la mette a mano.
+- Una ricetta eliminata e una che non puoi vedere danno la stessa risposta, «la ricetta non c'è più».
+- **Un nuovo tentativo dopo una risposta persa** usa la stessa chiave e salva una volta. La chiave vive quanto
+  l'anteprima: riempire di nuovo gli stessi giorni, dopo aver eliminato i pasti, è una richiesta nuova.
+
+**Misure** (Drago Bianco, 6 vCPU): l'anteprima di 14 giorni con le 18 ricette del seed chiede
+circa 25 ms, 56 la prima volta; con 1.018 ricette circa 100 ms per pranzo e cena e 130 per tutti e quattro i pasti.
+Nella simulazione del §10.1 le ricette gradite crescono del 23% rispetto al caso, non del 30%: lì si cucina tutto quello
+che il calendario propone, mentre l'obiettivo del 30% suppone che si cucini solo quello che piace.
+
+**Ritorno alla versione precedente.** Nessuna migrazione: si scrivono pasti normali. Provato con il codice della PR #151
+sui dati scritti da questa: legge la settimana, modifica ed elimina un pasto, propone per un altro posto.

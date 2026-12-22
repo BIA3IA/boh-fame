@@ -39,6 +39,8 @@ export const LIMITS = {
   mealComments: { name: "meal-comments", limit: 20, windowMs: 10 * 60_000 },
   /** Options proposed for the meals to be decided, per person: 30 every 10 minutes (calendario-proposte.md §10). */
   mealOptions: { name: "meal-options", limit: 30, windowMs: 10 * 60_000 },
+  /** Previews of «Riempi i giorni vuoti», «Rigenera» included, per person: 30 every 10 minutes (calendario.md §11). */
+  planFill: { name: "plan-fill", limit: 30, windowMs: 10 * 60_000 },
   /** Personal AI keys tried, wrong ones too (docs/algoritmi/chiavi-ai.md §3): 10 an hour. */
   aiKeySaves: { name: "ai-key-saves", limit: 10, windowMs: 60 * 60_000 },
 } as const satisfies Record<string, LimitRule>;

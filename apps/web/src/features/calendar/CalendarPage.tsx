@@ -20,6 +20,7 @@ import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedN
 import { PantryNotice, PantryRow } from "./CalendarPantry.tsx";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
+import { FillDays } from "./FillDialog.tsx";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { hasRoom, placesFor, tileId } from "./MealTile.tsx";
@@ -510,7 +511,24 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
   // «Fai la spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
-  const shop = <ShopForDays calendar={calendar} monday={monday} today={today} quiet={panelOpen} />;
+  // Beside it, in outline, «Riempi i giorni vuoti».
+  const shop = (
+    <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen}>
+      <FillDays
+        calendar={calendar}
+        house={house}
+        monday={shownMonday}
+        today={today}
+        onChanged={refresh}
+        onDone={(said, first) => {
+          // What was put may be in another week than the one on screen: there it is seen.
+          if (first && mondayOf(first) !== shownMonday) goTo(mondayOf(first));
+          setNotice(said);
+          setFocusTarget("week");
+        }}
+      />
+    </ShopForDays>
+  );
 
   return (
     <>
@@ -628,7 +646,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               <Empty title={daily ? "Nessun pasto in questo giorno" : "Nessun pasto in questa settimana"} art="history">
                 {canAddHere ? (
                   <p>
-                    Premi {daily ? "«Aggiungi»" : wide ? "il «+» di un giorno" : "«Aggiungi» accanto a un giorno"}: una ricetta con le sue persone, o una voce libera come «pizza fuori».
+                    Premi {daily ? "«Aggiungi»" : wide ? "il «+» di un giorno" : "«Aggiungi» accanto a un giorno"}: una ricetta con le sue persone, o una voce libera come «pizza fuori». Oppure «Riempi i giorni vuoti», e proponiamo noi.
                     {house ? ` Chi è in ${houseLabel(house.name)} lo vede subito.` : ""}
                   </p>
                 ) : sunday >= data.writableFrom && sunday < today && !daily ? (
