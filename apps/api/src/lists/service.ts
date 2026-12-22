@@ -11,6 +11,7 @@ import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, 
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
+import { holdRecipes } from "../transaction.ts";
 import { freeEntriesNow, listCalendar, storedRecipes, withCalendar } from "./week-meals.ts";
 
 type Db = Database | Tx;
@@ -235,7 +236,8 @@ export async function requireList(db: Db, principalId: string, id: string, lock 
   const q = db.select().from(s.shoppingLists).where(ownedList(principalId, id));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
-  return row;
+  // Whoever held it may have taken this person out of the house: looked at again, now that it's ours.
+  return lock ? requireList(db, principalId, id) : row;
 }
 
 export const bumpList = (db: Db, id: string) =>
@@ -482,9 +484,14 @@ export async function listSummaries(db: Db, principalId: string, houseId: string
   });
 }
 
+/** A recipe deleted since the list was computed: its line stays with its title, as if deleted right after (calendario.md §8.3). */
+export const stillThere = (recipes: ReadonlySet<string>, sel: { recipeId: string | null; recipeVersionId: string | null }) =>
+  sel.recipeId && recipes.has(sel.recipeId) ? { recipeId: sel.recipeId, recipeVersionId: sel.recipeVersionId } : { recipeId: null, recipeVersionId: null };
+
 export async function writeSelections(tx: Tx, listId: string, proposal: Proposal) {
-  // The meals before the recipes, like deleting a meal for good («set null» comes after its row): the
-  // other way round the two could wait on each other. One already gone: its recipe stays, as taken away.
+  const recipes = await holdRecipes(tx, proposal.selections.map((sel) => sel.recipeId));
+  // The meals before the rows of the list, like deleting a meal for good («set null» comes after its row):
+  // the other way round the two could wait on each other. One already gone: its recipe stays, as taken away.
   const mealIds = proposal.selections.flatMap((sel) => (sel.meal?.id ? [sel.meal.id] : []));
   const live = new Set(mealIds.length ? (await tx.select({ id: s.meals.id }).from(s.meals).where(inArray(s.meals.id, mealIds)).orderBy(asc(s.meals.id)).for("key share")).map((m) => m.id) : []);
   await tx.delete(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, listId));
@@ -493,8 +500,7 @@ export async function writeSelections(tx: Tx, listId: string, proposal: Proposal
     proposal.selections.map((sel) => ({
       listId,
       position: sel.position,
-      recipeId: sel.recipeId,
-      recipeVersionId: sel.recipeVersionId,
+      ...stillThere(recipes, sel),
       title: sel.title,
       input: sel.input,
       mealId: sel.meal?.id && live.has(sel.meal.id) ? sel.meal.id : null,

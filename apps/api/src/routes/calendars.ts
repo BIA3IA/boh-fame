@@ -24,7 +24,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
 import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, undecidedByHouse, withoutLastComment } from "../calendar/comments.ts";
-import { CLEAR_DECISION, deadlineOfRound, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
+import { CLEAR_DECISION, deadlineOfRound, exportOptions, holdOpenRecipes, holdOptionRecipes, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
 import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
@@ -36,7 +36,7 @@ import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import { requireAccount } from "../security/session.ts";
-import { inTransaction } from "../transaction.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 
 /**
  * The calendar (docs/algoritmi/calendario.md). Step 1: the personal calendar; step 2: the
@@ -91,7 +91,8 @@ export async function requireCalendar(db: Db, principalId: string, id: string, l
   const q = db.select().from(s.calendars).where(and(eq(s.calendars.id, id), calendarVisible(principalId)));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
-  return row;
+  // Whoever held it may have taken this person out of the house: looked at again, now that it's ours.
+  return lock ? requireCalendar(db, principalId, id) : row;
 }
 
 /**
@@ -492,6 +493,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         const ids = await slotIds(tx, calendar.id, body.date, body.slot);
         if (!slotHasRoom(ids.length)) throw slotFull();
         const base = { calendarId: calendar.id, date: body.date, slot: body.slot, position: ids.length, note: body.note, createdByPrincipalId: session.principalId, updatedByPrincipalId: session.principalId };
+        await holdOptionRecipes(tx, body.kind === "undecided" ? body.options : [], body.kind === "recipe" ? body.recipeId : null);
         let values: typeof s.meals.$inferInsert;
         if (body.kind === "undecided") {
           assertDecidable(body.date, today);
@@ -541,6 +543,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         if (!isUndecided(meal)) throw invalid("closeRule", "Solo un pasto da decidere ha una scadenza.");
       }
       assertWritable(meal.date, today);
+      await holdRecipes(tx, [body.recipeId]);
 
       const date = body.date ?? meal.date;
       const slot = body.slot ?? meal.slot;
@@ -637,6 +640,8 @@ export const calendarRoutes = new Hono<AppEnv>()
       return withIdempotency(c, session.principalId, `meals.copy:${id}`, body, async () => {
         assertWritable(body.date, today);
         if (body.optionIds && !isUndecided(meal)) throw invalid("optionIds", "Questo pasto non ha opzioni da copiare.");
+        if (isUndecided(meal)) await holdOpenRecipes(tx, meal.id);
+        else await holdRecipes(tx, [meal.recipeId]);
         // The open options, proposed by who copies; not the discarded ones (calendario-proposte.md §7.3).
         let options: NewOption[] = [];
         if (isUndecided(meal)) {
@@ -728,6 +733,8 @@ export const calendarRoutes = new Hono<AppEnv>()
       assertWritable(meal.date, zonedDate(now));
       const ids = await slotIds(tx, calendar.id, meal.date, meal.slot);
       if (!slotHasRoom(ids.length)) throw slotFull();
+      // Closing its vote, below, may put one of them on the meal.
+      if (isUndecided(meal)) await holdOpenRecipes(tx, meal.id);
       await tx
         .update(s.meals)
         .set({ deletedAt: null, deletedByPrincipalId: null, position: ids.length, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })

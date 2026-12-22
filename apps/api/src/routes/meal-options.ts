@@ -6,7 +6,7 @@ import { Hono, type Context } from "hono";
 import { calendarVisible, recipeServings } from "../calendar/access.ts";
 import { myMember, withoutLastComment } from "../calendar/comments.ts";
 import { closeDueVotes } from "../calendar/deadline.ts";
-import { addOption, currentRound, decide, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
+import { addOption, currentRound, decide, holdOptionRecipes, loadOptionHistory, openAlternative, reopenWithdrawn, resolveOption, undoDecision, type MealRow, type OptionContext } from "../calendar/options.ts";
 import { syncTableServings } from "../calendar/table.ts";
 import { addVote, removeVote } from "../calendar/votes.ts";
 import { assertManages, houseAccess } from "../houses/access.ts";
@@ -69,6 +69,7 @@ export const mealOptionRoutes = new Hono<AppEnv>()
         enforceLimit(c, LIMITS.mealOptions);
         assertWritable(meal.date, ctx.today);
         if (meal.kind !== "undecided") throw await voteClosed(tx, ctx, meal);
+        await holdOptionRecipes(tx, [body.option]);
         const added = await addOption(tx, ctx, { date: meal.date, round: meal.voteRound }, await resolveOption(tx, ctx, body.option));
         return { status: added.created ? 201 : 200, body: { ...added, meal: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now)) } };
       }, tx);
@@ -169,7 +170,10 @@ export const mealOptionRoutes = new Hono<AppEnv>()
           throw new AppError(r.status, r.code, r.message, { details: { meal: await loadMeal(tx, session.principalId, id, ctx.now) } });
         }
         if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal, ctx.now);
-        await openAlternative(tx, ctx, meal, await resolveOption(tx, ctx, body.option), body.closeRule);
+        const there = await holdOptionRecipes(tx, [body.option], meal.recipeId);
+        // Its recipe deleted while this waited: what it was stays among the options, by its title.
+        const was = { ...meal, recipeId: meal.recipeId && there.has(meal.recipeId) ? meal.recipeId : null };
+        await openAlternative(tx, ctx, was, await resolveOption(tx, ctx, body.option), body.closeRule);
         if (ctx.calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
         return { status: 201 as const, body: withoutLastComment(await loadMeal(tx, session.principalId, id, ctx.now)) };
       }, tx);

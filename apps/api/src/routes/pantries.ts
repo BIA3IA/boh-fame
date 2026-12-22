@@ -183,7 +183,8 @@ export async function requireOwnedPantry(tx: Database | Tx, principalId: string,
   const q = tx.select().from(s.pantries).where(owned(principalId, id));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
-  return row;
+  // Whoever held it may have taken this person out of the house: looked at again, now that it's ours.
+  return lock ? requireOwnedPantry(tx, principalId, id) : row;
 }
 
 function sameLotState(
@@ -550,15 +551,13 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, PantryPatch);
     const { db } = c.get("deps");
-    const [row] = await db
-      .update(s.pantries)
-      .set({ name: body.name, version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` })
-      .where(and(owned(session.principalId, id), eq(s.pantries.version, body.expectedVersion)))
-      .returning();
-    if (row) return c.json(toSummary(row, await readerOf(db, session.principalId)));
-    const [current] = await db.select({ version: s.pantries.version }).from(s.pantries).where(owned(session.principalId, id));
-    if (!current) throw notFound();
-    throw versionConflict(current.version);
+    const row = await inTransaction(db, async (tx) => {
+      const pantry = await requireOwnedPantry(tx, session.principalId, id, true);
+      if (pantry.version !== body.expectedVersion) throw versionConflict(pantry.version);
+      const [renamed] = await tx.update(s.pantries).set({ name: body.name, version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` }).where(eq(s.pantries.id, id)).returning();
+      return renamed!;
+    });
+    return c.json(toSummary(row, await readerOf(db, session.principalId)));
   })
   /** A house's pantry goes for good only by an admin or by who created it (§6.1). */
   .delete("/pantries/:id", async (c) => {

@@ -36,6 +36,7 @@ import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, accountRequired, requireAccount } from "../security/session.ts";
+import { inTransaction } from "../transaction.ts";
 
 const forbiddenPublic = () =>
   new AppError(403, "FORBIDDEN", "Questa ricetta è di tutti ma l'ha scritta qualcun altro: puoi leggerla, non modificarla.");
@@ -363,7 +364,7 @@ export async function loadDetail(db: Database, id: string, principalId: string |
 const reviewContext = (visibility: RecipeSummary["visibility"], principalId: string | null) => (isPublicVisibility(visibility) ? null : principalId);
 
 /** Distinguish "not yours" (404) from "public, read-only" (403) for write attempts. */
-async function requireOwnRecipe(db: Database, id: string, principalId: string) {
+async function requireOwnRecipe(db: Database | Tx, id: string, principalId: string) {
   const [row] = await db
     .select({ id: s.recipes.id, owner: s.recipes.ownerPrincipalId, visibility: s.recipes.visibility, status: s.recipes.status, version: s.recipes.version, sourceKey: s.recipeSources.key })
     .from(s.recipes)
@@ -774,9 +775,12 @@ export const recipeRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
-    await requireOwnRecipe(db, id, session.principalId);
-    // Quotes keep their own snapshot (quote_links set null): the recipe can go for real.
-    await db.delete(s.recipes).where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
+    // The recipe and then the meals, options and lists that point to it: it may cross who is moving two of them.
+    await inTransaction(db, async (tx) => {
+      await requireOwnRecipe(tx, id, session.principalId);
+      // Quotes keep their own snapshot (quote_links set null): the recipe can go for real.
+      await tx.delete(s.recipes).where(and(eq(s.recipes.id, id), eq(s.recipes.ownerPrincipalId, session.principalId)));
+    });
     return c.body(null, 204);
   })
   .get("/favorites", async (c) => {

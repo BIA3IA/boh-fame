@@ -19,7 +19,7 @@ function wasCrossed(error: unknown): boolean {
  * services, no files, nothing kept in memory (`enforceLimit` is fine: it counts a request once).
  *
  * Trying again is the net, not the rule: who writes takes the locks in the order of
- * docs/algoritmi/condivisione.md A.4 (house, calendar, pantry, room, list, rows, person).
+ * docs/algoritmi/condivisione.md A.4 (house, calendar, pantry, room, list, recipe, rows, person).
  */
 export async function inTransaction<T>(db: Database, work: (tx: Tx) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
@@ -34,7 +34,7 @@ export async function inTransaction<T>(db: Database, work: (tx: Tx) => Promise<T
 }
 
 /** Who needs more than one of these takes them in this order, everywhere (condivisione.md A.4); the people come last. */
-const LOCK_ORDER = ["houses", "calendars", "pantries", "rooms", "shopping_lists"] as const;
+const LOCK_ORDER = ["houses", "calendars", "pantries", "rooms", "shopping_lists", "recipes"] as const;
 
 /** Locks the rows of each table that match, table by table in the one order and by id within a table. */
 export async function holdInOrder(tx: Tx, rows: { [T in (typeof LOCK_ORDER)[number]]?: SQL }): Promise<void> {
@@ -42,4 +42,17 @@ export async function holdInOrder(tx: Tx, rows: { [T in (typeof LOCK_ORDER)[numb
     const where = rows[table];
     if (where) await tx.execute(sql`select id from ${sql.identifier(table)} where ${where} order by id for update`);
   }
+}
+
+/**
+ * The recipes a write is about to put on a meal, an option or a list, kept from being deleted until
+ * it ends; the ones still there come back. Deleting a recipe takes the recipe and then every row that
+ * points to it: so who writes takes them before those rows, all together and by id. Editing a recipe
+ * waits for nobody here. What is read before this call may be about a recipe that has just gone.
+ */
+export async function holdRecipes(tx: Tx, ids: readonly (string | null | undefined)[]): Promise<Set<string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (wanted.length === 0) return new Set();
+  const rows = await tx.execute<{ id: string }>(sql`select id from recipes where id in (${sql.join(wanted.map((id) => sql`${id}::uuid`), sql`, `)}) order by id for key share`);
+  return new Set(rows.map((r) => r.id));
 }

@@ -39,6 +39,7 @@ import {
   requireList,
   restockItemValues,
   shownItem,
+  stillThere,
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
@@ -51,7 +52,7 @@ import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
 import { requireAccount } from "../security/session.ts";
-import { inTransaction } from "../transaction.ts";
+import { holdRecipes, inTransaction } from "../transaction.ts";
 
 const nowOf = (c: { get: (k: "deps") => { now?: () => Date } }) => c.get("deps").now?.() ?? new Date();
 
@@ -269,7 +270,8 @@ export const listRoutes = new Hono<AppEnv>()
           })
           .returning({ id: s.shoppingLists.id });
         const sels = await tx.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, id));
-        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, ...NO_MEAL, listId: copy!.id })));
+        const recipes = await holdRecipes(tx, sels.map((sel) => sel.recipeId));
+        if (sels.length) await tx.insert(s.listRecipeSelections).values(sels.map(({ id: _id, listId: _l, ...rest }) => ({ ...rest, ...stillThere(recipes, rest), ...NO_MEAL, listId: copy!.id })));
         const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
         if (items.length)
           await tx.insert(s.shoppingItems).values(

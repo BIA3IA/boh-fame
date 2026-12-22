@@ -35,13 +35,14 @@ export async function erasePrincipals(tx: Tx, ids: readonly string[]): Promise<n
  * It touches rows all over their houses, and whoever writes there holds the calendar, a pantry, a
  * room or a list and then points to a person: so it takes those first and the person last
  * (condivisione.md A.4), and waits for them with nothing they need in its hands. Houses they left
- * count too: their name is still on what they wrote there.
+ * count too: their name is still on what they wrote there. Their recipes go with them, and others
+ * may have them on their meals and lists: taken before the person, like deleting one.
  */
 export async function erasePerson(db: Database, id: string, where: SQL = sql`true`): Promise<number> {
   return inTransaction(db, async (tx) => {
     const houses = sql`select house_id from house_members where principal_id = ${id}::uuid`;
     const theirs = sql`owner_principal_id = ${id}::uuid or house_id in (${houses})`;
-    await holdInOrder(tx, { houses: sql`id in (${houses})`, calendars: theirs, pantries: theirs, rooms: sql`host_principal_id = ${id}::uuid`, shopping_lists: theirs });
+    await holdInOrder(tx, { houses: sql`id in (${houses})`, calendars: theirs, pantries: theirs, rooms: sql`host_principal_id = ${id}::uuid`, shopping_lists: theirs, recipes: sql`owner_principal_id = ${id}::uuid` });
     const still = await tx.execute(sql`select 1 from principals where id = ${id}::uuid and (${where}) for update`);
     return still.length > 0 ? erasePrincipals(tx, [id]) : 0;
   });
