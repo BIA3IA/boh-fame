@@ -569,6 +569,10 @@ textarea.textarea {
   margin: 0;
 }
 
+.addLeftovers .formActions {
+  align-self: stretch;
+}
+
 .results {
   list-style: none;
   margin: 0;

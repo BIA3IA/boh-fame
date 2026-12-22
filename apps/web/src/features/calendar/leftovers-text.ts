@@ -1,6 +1,5 @@
 import type { LeftoversProblem, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
-import { cap } from "../../lib/text.ts";
 import { dayLong, SLOT_IN_SENTENCE } from "./data.ts";
 
 /** «lunedì 21 dicembre, a cena» */
@@ -33,8 +32,8 @@ export function splitText(split: { own: number; leftovers: ReadonlyArray<{ date:
   return [String(split.own), ...split.leftovers.map((l) => `${l.servings} per ${dayName(l.date)}`)].join(" + ");
 }
 
-/** «Martedì 22 dicembre, a pranzo», in the summary of «Cucina anche per un altro pasto». */
+/** «1 pasto», in the summary of «Cucina anche per un altro pasto»: where and when are inside, there is no room here. */
 export const leftoversSummary = (meal: Pick<Meal, "leftovers">): string => {
-  const mine = meal.leftovers ?? [];
-  return mine.length === 0 ? "avanzi" : mine.length === 1 ? cap(mealWhenLong(mine[0]!)) : `${mine.length} pasti`;
+  const n = meal.leftovers?.length ?? 0;
+  return n === 0 ? "avanzi" : n === 1 ? "1 pasto" : `${n} pasti`;
 };
