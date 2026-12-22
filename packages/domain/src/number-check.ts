@@ -36,19 +36,27 @@ for (let n = 2; n < 1000; n++) {
 ITALIAN.set("mille", 1000);
 for (let n = 2; n < 10; n++) ITALIAN.set(`${IT_UNITS[n]}mila`, n * 1000);
 for (const w of ["mezzo", "mezza", "mezz", "meta"]) ITALIAN.set(w, 0.5);
-ITALIAN.set("dozzina", 12);
+for (const w of ["dozzina", "dozzine"]) ITALIAN.set(w, 12);
+for (const w of ["paio", "coppia"]) ITALIAN.set(w, 2);
 
 /** English and Romanian, without accents: here a number can be several words («two hundred fifty»). */
 const FOREIGN: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
   sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-  half: 0.5, quarter: 0.25, dozen: 12,
+  half: 0.5, quarter: 0.25, dozen: 12, couple: 2, pair: 2,
   doi: 2, doua: 2, trei: 3, patru: 4, cinci: 5, sase: 6, sapte: 7, opt: 8, noua: 9, zece: 10, unsprezece: 11, doisprezece: 12, douasprezece: 12,
   cincisprezece: 15, douazeci: 20, treizeci: 30, patruzeci: 40, cincizeci: 50, saizeci: 60, saptezeci: 70, optzeci: 80, nouazeci: 90,
-  jumatate: 0.5, sfert: 0.25, duzina: 12,
+  jumatate: 0.5, sfert: 0.25, duzina: 12, duzini: 12, pereche: 2,
 };
 const HUNDRED = new Set(["hundred", "suta", "sute"]);
 const JOINERS = new Set(["and", "si"]);
+
+/** «Un litro e mezzo», «two and a half cups», «un'ora e un quarto»: what is added to the number before. */
+const PARTS: Record<string, number> = { mezzo: 0.5, mezza: 0.5, half: 0.5, jumatate: 0.5, quarto: 0.25, quarter: 0.25, sfert: 0.25 };
+const SUM_JOINERS = new Set(["e", ...JOINERS]);
+/** «Tre quarti di litro», «two thirds of a cup». */
+const DIVIDED: Record<string, number> = { quarto: 4, quarti: 4, quarter: 4, quarters: 4, sfert: 4, sferturi: 4, terzo: 3, terzi: 3, third: 3, thirds: 3, treime: 3, treimi: 3 };
+const DOZENS = new Set(["dozzina", "dozzine", "dozen", "duzina", "duzini"]);
 
 const ARTICLES: Record<CaptionLanguage, ReadonlySet<string>> = {
   it: new Set(["un", "uno", "una"]),
@@ -56,7 +64,7 @@ const ARTICLES: Record<CaptionLanguage, ReadonlySet<string>> = {
   ro: new Set(["un", "o", "una", "unu"]),
 };
 /** «Un pizzico», «un filo»: a way of saying it, not a count anyone could have made up. */
-const VAGUE = new Set(["pizzico", "pizzichino", "filo", "goccio", "goccia", "po", "manciata", "manciatina", "ciuffo", "ciuffetto", "spolverata", "presa", "punta", "noce"]);
+const VAGUE = new Set(["pizzico", "pizzichino", "filo", "goccio", "goccia", "po", "manciata", "manciatina", "ciuffo", "ciuffetto", "spolverata", "presa", "punta", "noce", "paio", "coppia", "dozzina"]);
 
 const plain = (text: string) =>
   text
@@ -69,7 +77,7 @@ const plain = (text: string) =>
     .replace(/\p{M}/gu, "");
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-const DIGITS = /(\d+)\s+(\d)\s*\/\s*(\d{1,2})(?!\d)|(\d+)\s*\/\s*(\d+)|(\d+)?\s*([½¼¾⅓⅔⅛])|\d+(?:[.,]\d+)*/gu;
+const DIGITS = /(\d+)\s+(?:(?:e|and|si)\s+)?(\d)\s*\/\s*(\d{1,2})(?!\d)|(\d+)\s*\/\s*(\d+)|(?:(\d+)\s*(?:(?:e|and|si)\s+)?)?([½¼¾⅓⅔⅛])|\d+(?:[.,]\d+)*/gu;
 
 /** What one written number may mean: «1.000» is a thousand, or one with three decimals. */
 function readings(token: string): number[] {
@@ -91,12 +99,75 @@ function digitNumbers(text: string): { readings: number[]; parts: number[]; raw:
   });
 }
 
+interface Word {
+  text: string;
+  start: number;
+  end: number;
+}
+const wordsOf = (text: string): Word[] => [...text.matchAll(/\d+(?:[.,]\d+)?|\p{L}+|[^\s\p{L}\d]/gu)].map((m) => ({ text: m[0], start: m.index, end: m.index + m[0].length }));
+const isArticle = (word: string | undefined) => word !== undefined && Object.values(ARTICLES).some((set) => set.has(word));
+function valuesOf(word: string): number[] {
+  if (/^\d/.test(word)) return readings(word);
+  const value = ITALIAN.get(word) ?? FOREIGN[word] ?? (isArticle(word) ? 1 : undefined);
+  return value === undefined ? [] : [value];
+}
+
+/** The amounts said in two pieces, with the two words that say them: the unit may be in between. */
+function sums(text: string): { value: number; words: [Word, Word] }[] {
+  const words = wordsOf(text);
+  const out: { value: number; words: [Word, Word] }[] = [];
+  for (const [i, last] of words.entries()) {
+    const part = PARTS[last.text];
+    if (part === undefined) continue;
+    let j = i - 1;
+    if (isArticle(words[j]?.text)) j--;
+    if (!SUM_JOINERS.has(words[j]?.text ?? "")) continue;
+    for (let k = j - 1; k >= Math.max(0, j - 3); k--) {
+      const first = words[k]!;
+      if (/^[^\p{L}\d]/u.test(first.text)) break;
+      const values = valuesOf(first.text);
+      for (const v of values) out.push({ value: round(v + part), words: [first, last] });
+      if (values.length) break;
+    }
+  }
+  return out;
+}
+
+/** «Tre quarti», «mezza dozzina», «two dozen»: a number that changes the word after it. */
+function products(text: string): number[] {
+  const words = wordsOf(text);
+  return words.flatMap(({ text: word }, i) => {
+    const before = isArticle(words[i - 1]?.text) && valuesOf(words[i - 2]?.text ?? "").length ? words[i - 2] : words[i - 1];
+    const values = before ? valuesOf(before.text) : [];
+    if (DOZENS.has(word)) return values.map((v) => round(v * 12));
+    const by = DIVIDED[word];
+    return by === undefined ? [] : [...values, 1].map((v) => round(v / by));
+  });
+}
+
+const HOUR = /(?<!\p{L})(?:ore|ora|h|hrs?|hours?)(?!\p{L})/gu;
+const HOUR_PART = /^\s*(?:e|and|si)\s+(?:(?:a|un|o)\s+)?(?:mezz[oa]|half|jumatate|quarto|quarter|sfert)(?!\p{L})/u;
+
+/** The numbers said right before a word for hours: «1.5 hours», «mezz'ora», «un'ora e mezza», «tre quarti d'ora». */
+export function hoursInText(source: string, language: CaptionLanguage | null = null): Set<number> {
+  const text = plain(source);
+  const found = new Set<number>();
+  for (const m of text.matchAll(HOUR)) {
+    const before = /(?:[^\s,;:\n]+[^\S\n]+){0,2}[^\s,;:\n]*[^\S\n]*$/u.exec(text.slice(Math.max(0, m.index - 60), m.index))?.[0] ?? "";
+    const after = HOUR_PART.exec(text.slice(m.index + m[0].length))?.[0] ?? "";
+    for (const n of numbersInText(before + m[0] + after, language)) found.add(n);
+  }
+  return found;
+}
+
 /** Every number the source text may be saying. */
 export function numbersInText(source: string, language: CaptionLanguage | null = null): Set<number> {
   // Fractions are read before NFD, which would leave them alone anyway; accents only matter to words.
   const text = plain(source);
   const found = new Set<number>();
   for (const n of digitNumbers(text)) for (const v of [...n.readings, ...n.parts]) if (Number.isFinite(v)) found.add(v);
+  for (const { value } of sums(text)) found.add(value);
+  for (const value of products(text)) found.add(value);
   const articles = language ? ARTICLES[language] : new Set([...ARTICLES.it, ...ARTICLES.en, ...ARTICLES.ro]);
   let run: number | null = null;
   const close = () => {
@@ -120,19 +191,26 @@ export function numbersInText(source: string, language: CaptionLanguage | null =
   return found;
 }
 
-/** The first number of an AI's Italian text that the source does not have; null when all are there. */
-export function unknownNumber(text: string, known: ReadonlySet<number>): string | null {
-  const t = plain(text);
+/**
+ * The first number of an AI's Italian text that the source does not have; null when all are there.
+ * `dose`: the text is an ingredient, where an article that opens it counts something («un uovo»). In a
+ * passage it does not («Una volta cotta la pasta», «Uno alla volta»).
+ */
+export function unknownNumber(text: string, known: ReadonlySet<number>, { dose = false }: { dose?: boolean } = {}): string | null {
+  let t = plain(text);
+  // «Un litro e mezzo» for «1,5 l»: the sum is there, its two pieces need not be.
+  for (const sum of sums(t)) {
+    if (known.has(sum.value)) for (const w of sum.words) t = t.slice(0, w.start) + "_".repeat(w.end - w.start) + t.slice(w.end);
+  }
   for (const n of digitNumbers(t)) {
     // «Farina 00» is a name, not a dose.
     if (/^0+$/.test(n.raw)) continue;
     if (!n.readings.some((v) => known.has(v))) return n.raw;
   }
-  const words = t.match(/\p{L}+/gu) ?? [];
+  const words = t.match(/\p{L}+|_+/gu) ?? [];
   for (const [i, word] of words.entries()) {
     if (ARTICLES.it.has(word)) {
-      // Only an article that opens the text counts something («un uovo»).
-      if (i === 0 && !VAGUE.has(words[1] ?? "") && !known.has(1)) return word;
+      if (dose && i === 0 && !VAGUE.has(words[1] ?? "") && !known.has(1)) return word;
       continue;
     }
     const value = ITALIAN.get(word);
@@ -146,10 +224,22 @@ export function unknownNumber(text: string, known: ReadonlySet<number>): string 
  * otherwise only the food, without a dose («Questa dose non è nel testo: controllala»).
  */
 export function checkedIngredientLine(line: string, known: ReadonlySet<number>): { line: string; dropped: boolean } {
-  if (unknownNumber(line, known) === null) return { line, dropped: false };
-  const parsed = parseIngredientLine(line);
-  let name = parsed.name.trim();
-  // A number the reader left in the name goes too («uova grandi 3»).
-  if (name && unknownNumber(name, known) !== null) name = name.replace(/[\d½¼¾⅓⅔⅛][\d.,/]*/gu, " ").replace(/\s+/g, " ").trim();
-  return { line: name || line.replace(/[\d½¼¾⅓⅔⅛][\d.,/]*/gu, " ").replace(/\s+/g, " ").trim(), dropped: true };
+  const unknown = (text: string) => unknownNumber(text, known, { dose: true }) !== null;
+  if (!unknown(line)) return { line, dropped: false };
+  let name = line;
+  // Until nothing in what is left reads as a dose: neither a number of the AI's nor a piece of one.
+  for (let i = 0; i < 4; i++) {
+    const parsed = parseIngredientLine(name);
+    if (i > 0 && parsed.quantityMin === null && !unknown(name)) break;
+    name = parsed.name.trim() || name;
+    if (unknown(name)) name = withoutDigits(name);
+  }
+  return { line: name || withoutDigits(line), dropped: true };
 }
+
+const withoutDigits = (text: string) =>
+  text
+    .replace(/[\d½¼¾⅓⅔⅛][\d.,/]*/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^ed?\s+/i, "");
