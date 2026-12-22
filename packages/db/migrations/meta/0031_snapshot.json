@@ -1,5 +1,5 @@
 {
-  "id": "62f87fcb-a7a3-4c33-92d4-62a9f1267efd",
+  "id": "9fe2aea0-a0fe-4c99-88e8-94a7ca66f898",
   "prevId": "8edb7d9a-7e88-485c-a1cd-45a6e28a73be",
   "version": "7",
   "dialect": "postgresql",
@@ -9438,6 +9438,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "to_check": {
+          "name": "to_check",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "paid_cents": {
           "name": "paid_cents",

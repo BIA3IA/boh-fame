@@ -100,6 +100,7 @@ export function ItemRow({
         </label>
         <div className={styles.itemSide}>
           {cost && !notNeeded ? <span className={styles.itemCost}>{cost}</span> : null}
+          {item.toCheck ? <Badge tone="warning">controlla se basta</Badge> : null}
           {item.topUp ? <Badge tone="warning">da integrare +{qtyLabel(item.topUp)}</Badge> : null}
           <button
             type="button"

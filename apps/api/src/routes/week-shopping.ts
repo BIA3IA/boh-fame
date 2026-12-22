@@ -7,7 +7,7 @@ import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { AppError, notFound, versionConflict, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
-import { applyPlan, assertPantryUnchanged, listContext, listPantryCondition, loadList, planFor, recipeItemValues, requireList, restockItemValues, writeSelections, type ListRow } from "../lists/service.ts";
+import { applyPlan, assertPantryUnchanged, listContext, listPantryCondition, loadList, lockItems, planFor, recipeItemValues, requireList, restockItemValues, writeSelections, type ListRow } from "../lists/service.ts";
 import { assertWeekUnchanged, canTakeMeals, proposeFromCalendar, proposeWeek, storeRecalculation, weekListName, weekPlan, weekPreview, type WeekRequest } from "../lists/week.ts";
 import { restockRows } from "../pantry/outlook.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -76,7 +76,8 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
     const me = session.principalId;
     await requireCalendar(db, me, id);
     const body = await jsonBody(c, CalendarShoppingCreate);
-    const result = await withIdempotency(c, me, `calendars.shopping:${id}`, body, async (): Promise<{ status: 200 | 201; body: ShoppingList }> => {
+    const operation = `calendars.shopping:${id}`;
+    const result = await withIdempotency(c, me, operation, body, async (): Promise<{ status: 200 | 201 | 202; body: ShoppingList }> => {
       const now = nowOf(c);
       const calendar = await requireCalendar(db, me, id);
       assertRange(body.from, body.to, zonedDate(now));
@@ -89,15 +90,13 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
       const proposal = await proposeWeek(db, config, me, week, target, context, now);
       const restock = !target && body.restock && proposal.pantryId ? await restockRows(db, me, proposal.pantryId, now) : [];
 
-      const listId = await db.transaction(async (tx) => {
-        if (calendar.houseId) await houseAccess(tx, calendar.houseId, me, true);
-        await requireCalendar(tx, me, id, true);
+      const write = async (tx: Tx): Promise<string> => {
         const list = target ? await targetList(tx, me, calendar, target.id, true) : null;
         if (list && list.version !== target!.version) throw versionConflict(list.version);
         await assertWeekUnchanged(tx, calendar, list, req, week);
         await assertPantryUnchanged(tx, proposal, "La dispensa è appena cambiata. Riprova: i conti si rifanno.", list?.version);
         if (list) {
-          const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
+          const items = await lockItems(tx, list.id);
           await applyPlan(tx, list.id, (await planFor(tx, list.id, items, proposal, { unseen: true })).ops);
           await writeSelections(tx, list.id, proposal);
           await tx
@@ -119,8 +118,16 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
         if (proposal.items.length) await tx.insert(s.shoppingItems).values(proposal.items.map((i) => recipeItemValues(created!.id, i)));
         if (restock.length) await tx.insert(s.shoppingItems).values(restock.map((r) => restockItemValues(created!.id, me, r)));
         return created!.id;
+      };
+      return db.transaction(async (tx) => {
+        if (calendar.houseId) await houseAccess(tx, calendar.houseId, me, true);
+        await requireCalendar(tx, me, id, true);
+        // Again under the lock: the same request twice at once makes one list, also with meals asked for on purpose.
+        return withIdempotency(c, me, operation, body, async () => {
+          const listId = await write(tx);
+          return { status: target ? 200 : 201, body: (await loadList(tx, config, me, listId, now))! };
+        }, tx);
       });
-      return { status: target ? 200 : 201, body: (await loadList(db, config, me, listId, now))! };
     });
     return c.json(result.body, result.status);
   })

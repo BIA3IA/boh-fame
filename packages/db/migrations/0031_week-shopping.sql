@@ -2,6 +2,7 @@ ALTER TABLE "list_recipe_selections" ADD COLUMN "meal_id" uuid;--> statement-bre
 ALTER TABLE "list_recipe_selections" ADD COLUMN "meal_version" integer;--> statement-breakpoint
 ALTER TABLE "list_recipe_selections" ADD COLUMN "meal_servings" integer;--> statement-breakpoint
 ALTER TABLE "list_recipe_selections" ADD COLUMN "by_hand" boolean;--> statement-breakpoint
+ALTER TABLE "shopping_items" ADD COLUMN "to_check" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "shopping_lists" ADD COLUMN "calendar_id" uuid;--> statement-breakpoint
 ALTER TABLE "shopping_lists" ADD COLUMN "plan_days" date[] DEFAULT '{}'::date[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "shopping_lists" ADD COLUMN "excluded_meal_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;--> statement-breakpoint

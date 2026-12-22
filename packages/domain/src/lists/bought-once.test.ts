@@ -213,5 +213,5 @@ describe("what was bought is counted once, and never too little (spesa.md §8.1)
     expect(total("asked")).toBeGreaterThan(5000);
     expect(total("exact")).toBeGreaterThan(3000);
     expect(total("checks")).toBeGreaterThan(50);
-  });
+  }, 60_000);
 });

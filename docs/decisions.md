@@ -4958,11 +4958,15 @@ dispense (indice nuovo su `inventory_events.operation_id`). Scelte:
 - **Nel dubbio si chiede di più, o si dice «controlla».** Per esempio, se la dispensa della lista copriva
   una parte e un pasto passato l'ha usata, la lista può chiedere quella parte in più. Se il comprato è un
   po' in quella dispensa e un po' altrove, e da questo dipende se manca qualcosa, l'anteprima dice «Già
-  presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è.
+  presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è con scritto
+  «controlla se basta», finché qualcuno tocca la spunta.
 - **Spuntare vuol dire aver comprato quello che la lista chiedeva**, non la confezione intera: il resto
   del pacco conta solo quando entra in dispensa, dove si scrive quanto si è preso davvero.
 - **Un pasto passato tolto dalla lista o dal calendario vale come non cucinato**: quello che era per lui
   risulta ancora in casa. Limite: se invece l'avevi mangiato, la lista chiede troppo poco.
+- **Un acquisto messo in un'altra dispensa conta per la quantità registrata**, anche se lì poi l'hai
+  buttato o corretto: la lista guarda dentro una dispensa sola, la sua. Limite: in quel caso chiede troppo
+  poco; si rimedia con una riga a mano.
 - **«Da integrare» se ne va** quando non manca più niente, e l'anteprima lo dice («Già presi, non c'è più
   niente da integrare»). La riga torna «in dispensa», così lo stesso acquisto non si propone due volte.
 
@@ -4995,6 +4999,8 @@ conosce:
   lista lo dice una volta. Una nuova «Fai la spesa» guarda anche i pasti ritrovati nelle altre liste;
   se non è sicura, li lascia fuori e scrive «forse è già in…», con «Metti lo stesso». Limite: finché
   la lista non viene riscritta da questa versione, i suoi pasti non risultano «In lista» nel calendario;
+  e un pasto spostato fuori dai giorni della lista proprio in quel mentre non si ritrova: una nuova «Fai la
+  spesa» lo prende senza il «forse è già in…»;
 - **se la porta in una casa**, restano il calendario personale e «Non nella spesa». Una lista vale come
   «dal calendario» solo se il padrone è lo stesso: altrimenti si legge, si ricalcola e si aggiungono pasti
   come a una lista senza calendario, e alla prima scrittura i resti si cancellano.
@@ -5002,7 +5008,8 @@ conosce:
 **Due cose insieme.** I pasti si bloccano prima delle ricette della lista e in ordine di id, come quando la
 pulizia notturna li elimina per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
 risponde 409. La chiave della richiesta resta la stessa finché la richiesta è la stessa: ripremere dopo una
-risposta persa non fa una seconda lista.
+risposta persa non fa una seconda lista, e due richieste uguali nello stesso istante ne fanno una sola.
+Una spunta che sta arrivando si aspetta: la riga appena presa non si riscrive come se fosse da comprare.
 
 **Chi se ne va.** Una lista personale se ne va con l'account; quella di una casa resta, senza i nomi, i
 pasti del calendario personale e le ricette private di chi è uscito. I collegamenti nuovi (il calendario
