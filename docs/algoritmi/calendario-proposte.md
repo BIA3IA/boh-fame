@@ -896,7 +896,7 @@ abilitare i pasti da decidere. Solo dopo che questa versione è stata unita e di
   Pagine: la riga nella settimana, il pannello, il foglio delle opzioni, la tendina. Test: dominio
   (stati, doppioni), proprietà delle scartate, API (matrice, corse, idempotenza, «Annulla»).
 - **4b. I voti e la scadenza.** Migrazione: `meal_option_votes`, il tipo `meal_vote_close_rule` e le
-  colonne `vote_close_rule` e `vote_closes_at` di `meals`, con i loro vincoli. «Mi va», il conto con chi è a tavola,
+  colonne `close_rule` e `closes_at` di `meal_option_rounds`, con il loro vincolo. «Mi va», il conto con chi è a tavola,
   l'ordine con quello che c'era, i nomi, la scadenza con le tre regole, il job `meal_vote_close` e il
   recupero nello scheduler, la chiusura quando il voto è pari senza quello che c'era resta aperta
   («Pari alla scadenza: decidete voi») finché non arriva il passo 4c, «Da votare», gli avvisi in cima
@@ -1039,21 +1039,18 @@ prima della migrazione. Si verifica questa versione contro un database sintetico
 letture, tutte le mutazioni, spesa e ripristino, senza perdita di opzioni né record incompleti.
 4a si abilita solo dopo questa prova. Il limite di ritorno (almeno 4a0) va scritto in `docs/deploy.md`.
 
-**`meals`, colonne nuove** (4a; le due della scadenza al passo 4b)
+**`meals`, colonne nuove** (4a)
 
 | Colonna | Tipo | Note |
 |---|---|---|
 | vote_round | smallint | default 0; i giri di voto aperti su questo pasto, 0–10 |
-| vote_close_rule | meal_vote_close_rule null | passo 4b; solo `undecided` di un calendario di casa |
-| vote_closes_at | timestamptz null | passo 4b; calcolata dalla regola e dalla data; null con `manual` |
 | decided_at | timestamptz null | l'ultima decisione |
 | decided_by_principal_id | uuid null | → `principals` SET NULL; null anche per la scadenza |
 | decided_how | meal_decided_how null | |
 | decided_version | integer null | `meals.version` subito dopo la decisione: «Annulla» solo se è ancora quella |
 
 Vincoli nuovi: `kind = 'undecided'` ⇒ `recipe_id IS NULL AND title = 'Da decidere' AND decided_at IS NULL
-AND leftovers_of_meal_id IS NULL`; `kind <> 'undecided'` ⇒ `vote_close_rule IS NULL AND vote_closes_at IS
-NULL`; `(vote_closes_at IS NULL) = (vote_close_rule IS NULL OR vote_close_rule = 'manual')`;
+AND leftovers_of_meal_id IS NULL`;
 `num_nonnulls(decided_at, decided_how, decided_version) IN (0, 3)`; `vote_round BETWEEN 0 AND 10`;
 `cooked_at IS NULL OR kind <> 'undecided'` (dal passo 7). `meals_servings_known` non cambia: un
 `undecided` può avere le persone o no.
@@ -1063,8 +1060,7 @@ confronta **`kind::text`**, senza convertire `'undecided'` all'enum appena estes
 usa nelle scritture solo dopo il commit. Il test di migrazione parte dallo schema precedente ed
 esegue l'intera migrazione nella stessa transazione usata da `runMigrations`.
 
-Cambiare a mano `recipe_id` o il testo azzera `decided_*`. Indice nuovo: `(vote_closes_at) WHERE kind =
-'undecided' AND vote_closes_at IS NOT NULL`, per lo scheduler.
+Cambiare a mano `recipe_id` o il testo azzera `decided_*`.
 
 **`meal_options`** (4a)
 
@@ -1105,8 +1101,15 @@ giro restano anche quando si apre quello dopo: `meals.decided_*` è solo la proi
 La FK composta delle opzioni verso il giro impone che appartengano allo stesso pasto e giro; la
 scelta deve riferirsi a un'opzione di quel giro, verificata sotto il lock.
 
+**La scadenza sta sul giro** (4b): `close_rule` (`meal_vote_close_rule` null) e `closes_at` (timestamptz
+null; calcolata dalla regola e dalla data, null con `manual`), solo nei calendari di casa. Vincolo:
+`(closes_at IS NULL) = (close_rule IS NULL OR close_rule = 'manual')`. Indice `(closes_at) WHERE closed_at
+IS NULL AND closes_at IS NOT NULL`, per lo scheduler. Una decisione non le tocca: «Annulla» le ritrova, e
+la versione 4a decide e annulla senza conoscerle (§A.9). Un giro senza regola (nato con 4a) si legge
+«Decidiamo a mano».
+
 Il giro conserva `decision_snapshot` prima della scelta: `{ servings, servingsFollowTable }`, più
-`{ closeRule, closesAt }` dal passo 4b. È un oggetto validato, senza nomi né vincoli alimentari. La
+`tally: { votes, members }` dal passo 4b (i numeri di allora). È un oggetto validato, senza nomi né vincoli alimentari. La
 decisione e questi metadati si scrivono insieme. `undone_at` conserva il fatto dell'annullamento;
 una nuova decisione sullo stesso giro sostituisce la decisione corrente, mentre il giro della ruota
 annullato e la riga del sistema restano nello storico. I dati per «Annulla» della scelta corrente
@@ -1186,10 +1189,10 @@ il limite lo permette; altrimenti 422 e la pagina chiede la selezione.
 
 - **Ogni scrittura** di questo documento: `SELECT … FROM calendars WHERE id = :id FOR UPDATE` dentro il
   filtro d'accesso, poi il pasto, poi i controlli, poi la scrittura, come `calendario.md` A.4. Prima dei
-  controlli, se il pasto è `undecided` con `vote_closes_at <= now()`, la stessa transazione lo chiude
-  (la chiusura pigra): chi vota un secondo dopo la scadenza trova il pasto già deciso.
+  controlli, se il pasto è `undecided` con `closes_at <= now()`, una transazione a sé lo chiude
+  (la chiusura pigra; a sé, perché resti anche se la scrittura poi è rifiutata): chi vota un secondo dopo la scadenza trova il pasto già deciso.
 - **Decidere** (scelta, ruota, scadenza) in una transazione: `UPDATE meals SET kind = :k, recipe_id,
-  title, servings (null se libera), vote_close_rule = NULL, vote_closes_at = NULL, decided_at = now(),
+  title, servings (null se libera), decided_at = now(),
   decided_by_principal_id, decided_how, version = version + 1, decided_version = version + 1 WHERE id =
   :meal AND kind = 'undecided' AND vote_round = :expectedRound`. Zero righe: 409 `VOTE_CLOSED` con il
   pasto attuale. Poi l'opzione vincitrice `chosen`, le altre aperte del giro `discarded`, la riga del
@@ -1200,8 +1203,8 @@ il limite lo permette; altrimenti 422 e la pagina chiede la selezione.
   `discarded` con `closed_at = decided_at` tornano `open`; il giro della ruota prende `undone_at`; la
   scadenza, se è passata, diventa `manual`. Persone e `servingsFollowTable` tornano dal
   `decision_snapshot` del giro: se seguivano la tavola, si ricalcolano con i presenti attuali. Una
-  scadenza futura si ripristina e si accoda il job nella stessa transazione; senza voto nel personale
-  resta null. Si aggiorna il giro persistente e si conserva l'annullamento della ruota.
+  scadenza futura è ancora sul giro e si accoda il job nella stessa transazione; nel personale resta
+  null. Si aggiorna il giro persistente e si conserva l'annullamento della ruota.
 - **«Proponi un'alternativa»**: `UPDATE meals SET kind = 'undecided', recipe_id = NULL, title = 'Da
   decidere', vote_round = vote_round + 1, decided_* = NULL, skipped_at = NULL, version = version + 1 …
   WHERE id = :meal AND version = :expected AND cooked_at IS NULL AND kind IN ('recipe', 'free') AND date
@@ -1216,12 +1219,12 @@ il limite lo permette; altrimenti 422 e la pagina chiede la selezione.
 - **Idempotenza**: spec §21.5 (`idempotency_records`) su creazione, proposta, alternativa, ripristino e
   giro. Accesso prima del replay; lookup, mutazione e salvataggio della risposta sotto lo stesso
   lock del calendario e nella stessa transazione, come per i commenti.
-- **La scadenza**: quando un pasto prende una `vote_closes_at` (nasce, cambia regola, si sposta, torna
+- **La scadenza**: quando un pasto prende una `closes_at` (nasce, cambia regola, si sposta, torna
   con «Annulla»), la stessa transazione mette in coda un job `meal_vote_close` con `run_at =
-  vote_closes_at`, `payload = { mealId, round, closesAt }` e `dedupe_key =
+  closes_at`, `payload = { mealId, round, closesAt }` e `dedupe_key =
   'meal-vote-close:<mealId>:<round>:<closesAt>'`. Il job blocca il calendario e chiude solo se il pasto
-  è ancora `undecided`, con lo stesso `vote_round` e `vote_closes_at = closesAt` e `<= now()`; altrimenti
-  non fa niente. Un job vecchio dopo uno spostamento trova un'altra `vote_closes_at` e non fa niente.
+  è ancora `undecided`, con lo stesso `vote_round` e `closes_at = closesAt` e `<= now()`; altrimenti
+  non fa niente. Un job vecchio dopo uno spostamento trova un'altra `closes_at` e non fa niente.
   Lo scheduler dei 10 minuti mette in coda i job delle scadenze passate e ancora aperte (dopo un
   riavvio, o con il worker spento per un po'). Una lettura non chiude mai: dopo la scadenza e prima del
   job la risposta dice `closing: true` e la pagina mostra «Si sta decidendo…» senza «Mi va».
@@ -1230,7 +1233,8 @@ il limite lo permette; altrimenti 422 e la pagina chiede la selezione.
 
 ### A.5 Contratti (`packages/contracts/src/calendar.ts`)
 
-Schizzo.
+Schizzo: fa fede il codice (dal passo 4b: `VotePut` si chiama `OptionVotePut`, niente `rank`, e in più
+`MealDecision.tally`, `HistoricalOption.voters`, `CalendarDays.leftUndecided`, `HouseSummary.mealsToDecide`).
 
 ~~~ts
 export const MealKind = z.enum(["recipe", "free", "leftovers", "undecided"]);
@@ -1370,3 +1374,7 @@ di4c si provano allo stesso modo decisioni e storico con giri della ruota. Se la
 non sa trattare lo schema futuro, serve un'altra PR di compatibilità con letture e rifiuti sicuri,
 unita e distribuita prima del passo. Nessuna feature nuova si abilita prima della prova; la versione
 minima di ritorno va aggiornata in `docs/deploy.md`.
+
+**4b, provato il 22/12/2026** con il codice vero di 4a sulla migrazione di 4b: nessuna release di
+compatibilità a parte (`docs/decisions.md`, «Calendario, passo 4b»). La scadenza sul giro resta dov'è
+quando 4a decide e annulla; se 4a sposta il pasto, 4b la ricalcola al primo passaggio dello scheduler.

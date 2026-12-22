@@ -35,6 +35,10 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   mutazioni che non sanno preservare le opzioni, e legge senza errori le nuove righe di sistema nei commenti;
   `docs/algoritmi/calendario-proposte.md` §A.1, §A.9). Il passo 4a non va distribuito prima che 4a0 sia in
   produzione.
+- **Limite minimo di ritorno per il calendario, passo 4b («Mi va» e la scadenza)**: almeno la release del passo
+  **4a** (`8412c31`). Decide, annulla, sposta e cancella i pasti con voti e scadenza senza perderli; nel
+  frattempo niente si chiude da solo. Un limite: un'opzione votata da altri e ritirata mentre gira 4a sparisce
+  dopo 24 ore, invece di restare tra le scartate.
 - **La voce dei video TikTok** (sotto, «La voce dei video») è spenta. Per accenderla, alla macchina servono il
   servizio `transcriber` nel suo compose (la stessa immagine `boh-fame:<commit>`, comando `transcriber`, una rete
   interna con `app`), il segreto `TRANSCRIBER_TOKEN` per tutti e due e, in nginx, un limite di 100 MB **solo** su

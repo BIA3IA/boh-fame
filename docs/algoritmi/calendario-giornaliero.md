@@ -175,7 +175,7 @@ Giulia non c'è                       Giulia: non c'è
 | Ricetta senza foto, non più leggibile o con diritti che non la permettono | `RecipeArt`; le categorie della ricetta se è leggibile, altrimenti `[]` (posate neutre) |
 | Voce libera («pizza fuori») | Nessuna foto: una riga di testo, non una piastrella vuota grande |
 | Avanzi | `RecipeArt` neutro con `categories: []`: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
-| Pasto da decidere | Segnaposto neutrale, `RecipeArt` con `categories: []`; con l'icona del voto quando ci saranno i voti (4b) |
+| Pasto da decidere | Segnaposto neutrale, `RecipeArt` con `categories: []`; nei pasti di casa l'icona del voto (4b) |
 
 Il segnaposto è una piastrella piatta con una sola icona di categoria (`design.md` regola 13), con
 il movimento già scelto per `RecipeArt` e `prefers-reduced-motion`. Non si scrive «Foto non

@@ -4785,6 +4785,62 @@ Dove il codice si scosta dal progetto, o lo precisa:
   `rollback-4a0.test.ts` è uscito dal repo: descriveva il comportamento di 4a0 sulla versione corrente,
   che ora è un'altra, e le sue DDL finte si scontrano con quelle vere.
 
+## Calendario, passo 4b: «Mi va» e la scadenza (22/12/2026, issue #29)
+
+Attua il passo 4b di [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md) (§14, con §5,
+§8, §9.4–§9.6, §10–§13 e l'appendice A per i voti). Niente ruota: arriva con 4c. Dove il progetto lascia
+aperto, o il codice se ne scosta, è **deciso su delega della proprietaria, 22/12/2026, si può cambiare**:
+
+- **Regola e ora stanno sul giro, non sul pasto**: `meal_option_rounds.close_rule` e `closes_at`, invece di
+  `meals.vote_close_*` (§A.1). Una decisione non le cancella e «Annulla» le ritrova lì, quindi non servono
+  nel `decision_snapshot`. È anche ciò che rende innocuo il ritorno alla versione di prima, che decide e
+  annulla senza sapere che esistono: con le colonne su `meals` avrebbe violato il vincolo «solo
+  `undecided` ha una scadenza» a ogni «Scegli questa».
+- **I pasti da decidere nati con 4a** si leggono «Decidiamo a mano» e senza voti. Non si inventa il «Mi va» di
+  chi aveva proposto, e una scadenza che nessuno ha scelto non decide da sola; chiunque la può mettere.
+- **Pari alla scadenza, senza quello che c'era**: il pasto resta da decidere, «Decidiamo a mano», con la riga
+  «Pari alla scadenza: decidete voi.». Finché non c'è la ruota, su una parità la pagina non propone nessun
+  pulsante pieno: ogni riga ha «Scegli questa».
+- **La chiusura pigra è una transazione sua**, prima della scrittura (§A.4 la voleva nella stessa). Chi vota
+  un secondo dopo la scadenza riceve 409 `VOTE_CLOSED`, e un errore annulla la sua transazione: dentro ci
+  sarebbe finita anche la chiusura. La fa solo chi può vedere il pasto; una lettura non chiude mai.
+- **`leading` anche a parità con quello che c'era**: il progetto lo fa vincere (§5.4), quindi è «In testa» e
+  non «Pari». «Scegli …» su chi è in testa è «Deciso col voto»; sceglierne una con gli stessi voti è una
+  scelta di una persona, senza conferma: la conferma c'è solo contro chi ha **più** voti.
+- **I numeri della decisione restano quelli di allora** (`tally` nel `decision_snapshot`: voti e persone a
+  tavola). Se domani Giulia dice «Non ci sono», «Deciso col voto: 3 voti su 3» non diventa falso.
+- **Le righe non si riordinano mentre il pannello è aperto.** L'API manda l'ordine dei voti, e la settimana lo
+  segue; nel pannello un voto spostava la riga sotto il dito e il «Mi va» dopo finiva su un'altra. Chi è in
+  testa lo dicono la pillola e il numero. `rank` è uscito dal contratto: è la posizione nell'elenco.
+- **«Mi va» si accende subito**, ma ogni pulsante aspetta la sua risposta prima di un altro tocco. Se il
+  server rifiuta, torna com'era e la pagina dice perché.
+- **Copiare un pasto da decidere** porta le opzioni, non i voti, e prende la scadenza di default del posto
+  nuovo: è un altro pasto (§7.3). «Proponi un'alternativa» mette invece i due voti del §A.4.
+- **Una scadenza già passata non si può scegliere**: 422 dal server, voce spenta con «(già passata)» nella
+  pagina. Per la colazione «La mattina stessa» non c'è proprio.
+- **«La mattina stessa» spostata su una colazione** prende la scadenza di default di quel posto, invece di
+  «Decidiamo a mano». **Voti solo su ricette che non si possono più scegliere**: la riga lo dice, invece di
+  «senza voti», che sarebbe falso.
+- **Ritirare un'opzione votata da altri chiede conferma** con i nomi, e la tiene tra le scartate
+  (`keep_in_history`, fissato al ritiro). Prima della decisione si legge sotto «Ritirate durante questo voto».
+- **«2 pasti da decidere questa settimana…» sta solo nella settimana di casa**: in «Mie» il pasto di casa è in
+  sola lettura e ha già la pillola «Da votare», nella vista Giorno è aperto sulla pagina. **«Giovedì cena è
+  rimasta da decidere»** (7 giorni) c'è anche nel personale; se sono di più, nomina l'ultimo e conta gli altri.
+- **Nella pagina Casa «Pasti da decidere nel calendario»** guarda da oggi in poi, non solo questa settimana.
+- **La vista Giorno** mette l'icona del voto sui pasti da decidere di casa; nel personale restano le posate.
+- **Con l'app aperta e il server tornato indietro**, la pagina nuova legge risposte senza voti né scadenza: non
+  mostra «Mi va» né «Cambia», e il resto funziona.
+
+**La compatibilità di ritorno** (§A.9) è stata provata con il codice vero di `main` prima di questo passo (4a,
+commit `0028120`) sulla migrazione di questo: i suoi test di
+calendario, opzioni, tavola, commenti, case, pulizia, sessione e cancellazione dell'account (303), e uno scenario
+con le due versioni sullo stesso database. 4a legge i pasti con voti e scadenza, decide, annulla (anche ciò che
+4b ha deciso col voto o alla scadenza), sposta, scambia, copia, elimina, ripristina, esporta e cancella un account:
+nessun 500, voti e regola restano. Quindi **nessuna release di compatibilità a parte**. Quando 4b torna, lo
+scheduler ricalcola la scadenza dei pasti che 4a ha spostato, e mette «Decidiamo a mano» su quelli annullati dopo
+l'ora. Un limite, accettato: un'opzione votata da altri e ritirata mentre gira 4a sparisce dopo 24 ore invece di
+restare tra le scartate, perché 4a non sa dei voti. Lo scenario non è nel repo: servono due copie del codice.
+
 ## Vista giornaliera e presenze (21/12/2026, issue #29)
 
 Richiesta della proprietaria dopo il feedback sulla pagina del calendario: i pulsanti di presenza
