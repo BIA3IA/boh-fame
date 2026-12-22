@@ -5506,6 +5506,13 @@ il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
   confezione, nota) con la correzione di frigo.md §4.3: nella storia restano sia «Finito» sia la correzione.
   Vale per l'ultima cosa segnata, finché si resta nella pagina e nessun altro la cambia; dopo si corregge da
   «Finiti».
+- **Niente «Annulla» se la cosa era già cambiata** quando si è premuto «Finito»: in una casa la pagina può
+  essere indietro di 15 secondi, e «com'era» sul mio schermo cancellerebbe la modifica di un altro. Si capisce
+  dalla versione: «Finito» la aumenta di uno esatto. La riga lo dice e rimanda a «Finiti».
+- **Quello che si scrive in una riga non si perde** aprendone un'altra, o passando da «Correggi» a «Buttato» e
+  ritorno: resta finché si salva, si annulla o si lascia la pagina. Esc e la matita chiudono senza buttarlo.
+- **«Le basi» ci sono anche se «Da ricomprare» non si carica**: segnare quelle che hai non ne ha bisogno. Il
+  resto della tendina dice l'errore, con «Riprova».
 - **Anche «Buttato» tutto si annulla**, allo stesso modo: è lo stesso errore, con lo stesso rimedio. Buttarne
   una parte no: la riga resta lì e si corregge.
 - **Aprendo una cosa scaduta si parte da «Ancora buono»**, che le altre non hanno (frigo.md §6.3).
