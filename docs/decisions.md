@@ -1130,6 +1130,7 @@ com'era, lo scostamento è annotato qui.
   Sotto ci sono persone e dispensa, rifarei / così così / non rifarei, la nota e le azioni. Una
   ricetta cancellata nel frattempo tiene il titolo, con il disegno al posto della foto. Le card dello storico sono più larghe di quelle del catalogo
   (al massimo tre per riga) e su telefono giudizio e azioni prendono tutta la larghezza della card.
+  (Dal 22/12/2026 è un elenco per giorno: «Interfaccia: le azioni della ricetta e lo storico».)
 - **Pagine per chi ha un account**: chi non ha accesso vede al centro il disegno animato della
   pagina, lo stesso dei suoi stati vuoti (la pentola per lo storico, i barattoli per la dispensa…),
   con titolo, frase e «Accedi» centrati sotto (la proprietaria). Le tue ricette, che non hanno un
@@ -1257,6 +1258,7 @@ dopo aver cucinato e i preferiti non contavano. Finite le compatibili c'era un v
   1. titolo, chi l'ha scritta, tag e dati (tempi, difficoltà, resa);
   2. le azioni principali subito sotto: «Cucina passo passo» (l'unico pulsante arancione) e
      «Crea la lista della spesa» / «Aggiungi a una lista», a contorno;
+     (dal 22/12/2026 «In lista» e «In calendario»: «Interfaccia: le azioni della ricetta e lo storico»);
   3. ingredienti e procedimento, poi il costo su tutta la riga;
   4. in fondo «Fonte e crediti»: da dove viene, il link all'originale, il testo originale degli
      ingredienti e le versioni.
@@ -2127,7 +2129,8 @@ La seconda parte di #43 (la prima è il modello con le API, sopra). Scelte prese
   dall'indirizzo, così sopravvive all'accesso con PocketID nella stessa scheda e non finisce
   nell'indirizzo di ritorno.
 - **Crea la lista** da una ricetta chiede «Per chi è la lista» («Per me», «Per Casa Milano») solo a
-  chi ha una casa. Una lista di casa prende la dispensa in uso se è di quella casa, altrimenti
+  chi ha una casa (dal 22/12/2026 è «Per chi», dentro «In lista»: «Interfaccia: le azioni della
+  ricetta e lo storico»). Una lista di casa prende la dispensa in uso se è di quella casa, altrimenti
   l'unica dispensa della casa, altrimenti nessuna (§7.4). I selettori di dispensa (costo, «Boh,
   scegli tu», ricalcolo di una lista personale) mostrano anche le dispense delle proprie case, col
   nome della casa; il ricalcolo di una lista di casa solo quelle della sua casa.
@@ -2736,7 +2739,7 @@ proprietaria, 19/12/2026, si può cambiare.
   pulsanti; sotto, una riga sola con «Cucina passo passo», «Crea la lista della spesa» e
   «Aggiungi a una lista», tutti alti 56 px, e il selettore della lista da 56 px quando si
   apre. Prima il selettore stava dentro la riga e «Cucina passo passo» restava a metà altezza
-  accanto a lui.
+  accanto a lui. (Cambiato il 22/12/2026: «Interfaccia: le azioni della ricetta e lo storico».)
 - **Il campo delle dosi** si scrive come un campo normale: mentre scrivi può restare vuoto o
   sotto il minimo, e il numero vale quando premi Invio o esci dal campo (prima ogni tasto
   veniva corretto subito: con i grammi, «3» diventava 50 e sul telefono non si poteva
@@ -4138,7 +4141,7 @@ sotto soglia) e la lista nuova le propone. Niente ritmo, simulazione o «sta fin
   inventato. Il motivo resta nella riga (`shopping_items.restock`): «da ricomprare · è finito»,
   «· ne risultavano 200 g, soglia 500 g».
 - **Le aggiunge la lista nuova, una volta.** Alla creazione, di default sì: la casella «Aggiungi
-  anche da ricomprare: …» sotto «Crea la lista» le nomina e si può togliere (`restock: false`);
+  anche da ricomprare: …» sotto «Crea la lista» le nomina e si può togliere (`restock: false`); dal 22/12/2026 sta nel riquadro «In lista»;
   finché non le ha nominate (la dispensa non ha ancora risposto) non ne aggiunge. Il ricalcolo
   (dosi, negozio, dispensa) non le aggiunge e non le toglie; si tolgono con «Togli dalla lista».
   Non si rinominano (422): sono quell'alimento, e «Aggiungi gli acquisti» lo metterebbe in
@@ -4949,7 +4952,8 @@ si può cambiare**:
   più ricette di una pagina, così il giro successivo cambia sempre almeno una proposta).
 - **Etichetta e interfaccia**: «Proposte per questo posto» non usa «Non lo so,» (`calendario.md`
   §4.1, `docs/design.md`). Sulla pagina della ricetta «Metti in calendario» sta accanto alle azioni
-  secondarie (l'unica azione arancione resta «Cucina») e, per una propria ricetta privata scelta per
+  secondarie (l'unica azione arancione resta «Cucina»; dal 22/12/2026 il pulsante è «In calendario»:
+  «Interfaccia: le azioni della ricetta e lo storico») e, per una propria ricetta privata scelta per
   una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
   in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
 
@@ -5194,6 +5198,48 @@ Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `
 - **Restano com'erano** calendario, `ScopePicker` e la pagina che importa: ci lavora altro codice in
   parallelo. Nel modulo della ricetta solo «Pezzi o peso» si allinea alla colonna; in «Controlla e
   salva» la riga della fonte usa la tendina comune.
+
+## Interfaccia: le azioni della ricetta e lo storico (22/12/2026)
+
+Deciso su delega della proprietaria, 22/12/2026: ha visto il disegno e non ha obiettato. Si può
+cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impaginazione» e «Controlli che tornano».
+
+**Ricetta.** Prima: due domande sempre aperte e quattro pulsanti larghi uno sotto l'altro.
+
+- «Cucina passo passo» è largo e in zucca. Sotto, uguali e affiancati, «In lista» e «In calendario»:
+  ognuno apre il suo riquadro lì sotto, uno alla volta. Tutti e due hanno il chevron, perché tutti e
+  due aprono qualcosa; niente icona davanti, così a 320 px le parole stanno su una riga.
+- «In lista» chiede «Per chi» (solo a chi ha una casa) e «Dove» (solo se c'è una lista aperta), con le
+  liste dalla più recente: poche e con nomi corti sono segmenti, altrimenti la tendina le mostra
+  tutte. Cambiando «Per chi» si torna a «Lista nuova», perché le liste sono altre.
+- Un solo pulsante: «Crea la lista» o «Aggiungi a «Spesa di sabato»». Aggiungere passa ancora dalla
+  pagina della lista, dove si vedono le porzioni e le altre ricette.
+- La spunta «Anche burro, da ricomprare» c'è solo se c'è qualcosa e solo per una lista nuova: a una
+  lista che esiste già non si aggiungono, come prima. Senza articolo, perché i nomi degli
+  alimenti non hanno il genere.
+- Riprovare la stessa richiesta non crea due liste, come prima; se nel frattempo cambi una risposta è
+  una richiesta nuova, con la sua chiave.
+- Finché non si sa quali case e quali liste ci sono, «In lista» lo dice e non crea niente: altrimenti
+  la lista sarebbe tua invece che della casa scelta l'ultima volta. Se le liste non si leggono lo dice,
+  con «Riprova», e se ne può fare comunque una nuova; se non si leggono le case, no.
+- L'errore di una richiesta sparisce quando si cambia una risposta: parlava di quella di prima.
+- Sul telefono le domande e i pulsanti di «In lista» e «In calendario» sono larghi quanto il riquadro.
+- Su desktop le azioni stanno nella colonna di sempre, larghe al massimo 36rem.
+
+**Storico.** Prima: una scheda per volta, con la data ripetuta e sei pulsanti.
+
+- Un riquadro per giorno, nella colonna di lettura; il giorno (quello di Roma) è il titolo. L'elenco
+  si raggruppa intero: l'API dà le ultime 200 volte e non ha pagine, quindi un giorno non può
+  ripetere il titolo. Con le pagine basterà raggruppare tutte quelle caricate, non una alla volta.
+- Ogni riga: disegno o foto piccola, nome che porta alla ricetta, «Per 2», nota, e un «⋯» con
+  «Rifalla», «Aggiungi una nota» o «Modifica la nota», «Togli» (con la conferma di prima).
+- Il giudizio è a segmenti, con la spunta su quello scelto; premuto di nuovo si toglie, come prima.
+- «Dispensa non toccata» non c'è più: è il caso normale, non chiede niente e si leggeva come un
+  errore. Resta «Tolto dalla dispensa «Casa»: …» quando qualcosa è stato tolto davvero.
+- L'avviso su allergie e dieta («Contiene: …», «Da controllare») sta nella riga, come prima nella
+  scheda: «Rifalla» porta dritto in cucina, senza passare dalla pagina della ricetta.
+- «Modifica la nota» con la nota già aperta riporta solo il fuoco nel campo: la bozza resta.
+- Dopo «Togli» il fuoco va alla riga che ne prende il posto, o al titolo della pagina se era l'ultima.
 
 ## Calendario: scheda, testata e settimana (22/12/2026, issue #29)
 

@@ -605,68 +605,50 @@ a.selectionTitle {
   }
 }
 
-/* «Per chi è la lista» on its own line, then one row of buttons (the recipe's main action
-   first, docs/decisions.md 19/12/2026), then the notes. */
-.listActions {
+/* «In lista» on the recipe page: the same panel as «In calendario» next to it. */
+.putInList {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
 }
 
-.listActions > :global(p),
-.listActions > section {
-  margin: 0;
+.putInList[hidden] {
+  display: none;
 }
 
-.actionRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-/* A field grows in a row (forms.module.css); here, in a column, it keeps its own height. */
-.forWhom {
+/* A field grows in a row (forms.module.css); here, in a column, it keeps its own height. The
+   questions end at the same point, whatever the names in them. */
+.putField {
   flex: none;
-  width: min(100%, 320px);
+  width: 100%;
+  max-width: 24rem;
 }
 
-.pick {
-  display: flex;
+.putUnread {
+  display: grid;
+  justify-items: start;
   gap: var(--space-2);
 }
 
-/* Next to 56 px buttons the list picker is as tall as they are. */
-.pickLarge {
-  min-width: 220px;
-}
-
-.pickLarge button {
-  min-height: 56px;
+/* The name of a list can be long: it wraps inside the button. */
+.putSubmit {
+  max-width: 100%;
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
-  .listActions,
-  .actionRow {
-    align-items: stretch;
+  .putField,
+  .putSubmit {
     width: 100%;
-  }
-
-  .actionRow > * {
-    flex: 1 1 100%;
-  }
-
-  .forWhom {
-    width: 100%;
-  }
-
-  .pick > :first-child {
-    flex: 1;
-    min-width: 0;
+    max-width: none;
   }
 }
-
 
 /* House lists (docs/algoritmi/condivisione.md): whose list it is, and what changed by itself. */
 .ownerLine {
@@ -789,11 +771,6 @@ a.selectionTitle {
   border-radius: var(--radius-m);
   border: 1px solid var(--success);
   background: var(--surface);
-}
-
-/* «Aggiungi anche da ricomprare: …» above the buttons that create the list (frigo.md §8.2). */
-.restockChoice {
-  max-width: 40rem;
 }
 
 /* «Il calendario è cambiato» (calendario.md §8.3). */

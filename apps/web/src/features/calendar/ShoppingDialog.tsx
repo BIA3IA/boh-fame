@@ -15,7 +15,7 @@ import { cap } from "../../lib/text.ts";
 import { pantryForList, useResolvedPlaces } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import { houseKeys, useScope } from "../houses/data.ts";
-import { restockNames } from "../lists/ListActions.tsx";
+import { restockNames } from "../lists/PutInList.tsx";
 import { calendarKeys } from "./data.ts";
 import { defaultDays, freeEntryText, listNames, mealWhen, needsNumbers, shoppingSummary } from "./shopping.ts";
 import styles from "./shopping.module.css";

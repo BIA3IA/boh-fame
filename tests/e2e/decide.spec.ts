@@ -66,7 +66,8 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   // Recipe → list.
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+  await page.getByRole("button", { name: "In lista" }).click();
+  await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ricette e dosi" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Dispensa/ })).toBeVisible();
@@ -125,7 +126,70 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   const record = page.getByRole("listitem").filter({ hasText: "Spaghetti alla carbonara" });
   await expect(record).toHaveCount(1);
   await expect(record.getByRole("button", { name: "Rifarei", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(record).toContainText("tolto dalla dispensa");
+  await expect(record).toContainText("Tolto dalla dispensa");
+  // The mouse stays on the answer just given: its words are as readable as without it.
+  const chosen = record.getByRole("button", { name: "Rifarei", exact: true });
+  const colours = () =>
+    chosen.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame);
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+      const { color, backgroundColor } = getComputedStyle(el);
+      return { color, backgroundColor };
+    });
+  const away = await colours();
+  await chosen.hover();
+  expect(await colours()).toEqual(away);
+
+  // One title for the day, whatever was cooked in it; the rest is behind the «⋯».
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Oggi"]);
+  const more = record.getByRole("button", { name: "Altro, Spaghetti alla carbonara" });
+  await more.click();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Aggiungi una nota" }).click();
+  const note = record.getByLabel("Nota privata");
+  await expect(note).toBeFocused();
+  await note.fill("Più pepe");
+  await record.getByRole("button", { name: "Salva" }).click();
+  await expect(record.getByText("«Più pepe»")).toBeVisible();
+  await expect(more).toBeFocused();
+
+  // «Togli» asks first; the last one leaves the empty page.
+  await more.click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("menuitem", { name: "Togli" }).click();
+  await expect(page.getByText("Ancora niente qui")).toBeVisible();
+});
+
+test("history: what follows a recipe's name is as far from it on one line as on two", async ({ page }) => {
+  await signIn(page);
+  await page.evaluate(async () => {
+    const get = async (path: string) => (await fetch(`/api/v1${path}`)).json();
+    const { items } = (await get("/recipes?limit=40")) as { items: Array<{ id: string; title: string }> };
+    const { shownVersion } = (await get(`/recipes/${items.find((r) => r.title === "Spaghetti alla carbonara")!.id}`)) as { shownVersion: { id: string } };
+    const body = { operationId: crypto.randomUUID(), recipeVersionId: shownVersion.id, servings: 2, feedback: null, note: null };
+    const res = await fetch("/api/v1/cooking-records", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await res.text());
+  });
+  await page.goto("/storico");
+  const record = page.getByRole("listitem").filter({ hasText: "Spaghetti alla carbonara" });
+  await expect(record).toBeVisible();
+  // The words themselves, not the box around them: a box taller than its words is the gap to catch.
+  const at = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    return record.evaluate((row) => {
+      const words = document.createRange();
+      words.selectNodeContents(row.querySelector("h3 a")!);
+      const servings = [...row.querySelectorAll("p")].find((p) => p.textContent === "Per 2")!;
+      const lines = new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+      return { lines, gap: Math.round(servings.getBoundingClientRect().top - words.getBoundingClientRect().bottom) };
+    });
+  };
+  const wide = await at(1280);
+  const narrow = await at(320);
+  expect([wide.lines, narrow.lines]).toEqual([1, 2]);
+  expect(narrow.gap).toBe(wide.gap);
 });
 
 test("a guest finds proposals, cooks and finishes without saving anything", async ({ page }) => {
@@ -137,7 +201,7 @@ test("a guest finds proposals, cooks and finishes without saving anything", asyn
 
   await page.goto("/ricette?q=carbonara");
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-  await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "In lista" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lista della spesa e preferiti" })).toBeVisible();
   await page.getByRole("link", { name: "Cucina passo passo" }).click();
   const steps = page.getByRole("navigation", { name: "Passaggi" }).getByRole("button");
@@ -256,7 +320,8 @@ test.describe("mobile viewport", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await page.goto("/ricette?q=carbonara");
     await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
-    await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+    await page.getByRole("button", { name: "In lista" }).click();
+    await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
     const row = page.getByRole("checkbox", { name: /^Spaghetti/ });
     await row.check();
     await expect(row).toBeChecked();
