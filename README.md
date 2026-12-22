@@ -20,12 +20,12 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | M3 | Dispense, prezzi manuali, motore dei costi | **Fatto** |
 | M4 | Tre proposte, lista della spesa, modalità cucina | **Fatto** |
 | M5 | Stanze di gruppo, voti e ruota della fortuna | **Fatto** |
-| M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota). Dal 22/12/2026 si vedono i prezzi caricati in blocco (`docs/ingest.md`), non ancora confrontati con i negozi |
-| R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto**: modello, API e interfaccia (pagina Casa, inviti, «Mie · Casa …», lista di casa con spunte e coda senza rete); il calendario di casa e le ricette condivise con la casa sono arrivati con #29 |
-| R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–9a di 9**: colonne, letture, reparti, unità, corpus, abbinatore, catalogo di 461 alimenti con famiglie, plurali e conversioni, il job che rilegge le righe salvate (per ora solo il giro di prova che conta) e la coda dell'operatrice (`/operatore/catalogo`: nomi non riconosciuti con esempi solo pubblici, sinonimi proposti da ≥ 2 persone, alimenti in attesa, correzioni sulle ricette pubbliche, righe curate da rivedere, con ganci lato utente e registro audit). Da fare doppioni e unioni (9b) |
+| M6 | Prima fonte prezzi reale, deploy su VPS, backup | **Fatto, variante «prezzi manuali»**: deploy, backup, limiti, pulizia e comandi operatore pronti; Open Prices collegata ma non attiva (dati insufficienti nelle zone pilota). Dal 22/12/2026 si vedono i negozi e i prezzi caricati in blocco (`docs/ingest.md`), con «da verificare» accanto: mancano la provenienza e il confronto di una ventina di prezzi con lo scaffale |
+| R2 · Case | Case condivise (#43, `docs/algoritmi/condivisione.md`): membri, inviti, dispense e liste di casa | **Fatto**: modello, API e interfaccia (pagina Casa, inviti, selettore «La mia · Casa …», lista di casa con spunte e coda senza rete); il calendario di casa e le ricette condivise con la casa sono arrivati con #29 |
+| R2 · Alimenti | Il catalogo degli alimenti (#38, `docs/algoritmi/alimenti.md`) | **Passi 1–9 fatti**: colonne, letture, reparti, unità, corpus, abbinatore, catalogo di 461 alimenti con famiglie, plurali e conversioni; il job che rilegge le righe salvate e abbina i prodotti caricati (`CATALOG_RELINK`: di default conta soltanto); la coda dell'operatrice in `/operatore/catalogo` (9a: nomi non riconosciuti, sinonimi e alimenti proposti, correzioni, righe da rivedere) e i doppioni, con unione e «Annulla unione» (9b). Manca una pagina dove ognuno unisca i propri alimenti privati |
 | R2 · Codice a barre | Leggere i codici a barre (#42, `docs/algoritmi/codice-a-barre.md`) | **Passo 1 e lettore del passo 5, di 8**: `parseBarcode`; in dispensa «Aggiungi con il codice» legge il codice dalla fotocamera (lettore del browser o libreria WebAssembly dal nostro sito) o scritto a mano, e lo controlla. Dal codice al prodotto e all'alimento (passi 2–4), lotto con codice, spunta in lista e accensione: da fare |
-| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–3 di 7**: «Finito», «Buttato» e la correzione come fatti registrati, con i tocchi sul lotto (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti (finito, buttato, sotto soglia), che la lista nuova propone (#30). Dal passo 4 (luogo, «aperto il», date proposte) in poi, da fare |
-| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passi 1–5 e 4a0 di 10** (elenco e stato di ogni passo in `calendario.md` §14): calendario personale, di casa, «A tavola» con presenze e ospiti, commenti sui pasti di casa, «Metti in calendario» e «Proposte per questo posto».<br>**4a0**: la compatibilità di ritorno per i pasti «Da decidere».<br>**Proposte, voti, ruota e storico** ([`calendario-proposte.md`](docs/algoritmi/calendario-proposte.md)): passi 4a–4c da fare.<br>**Vista Giorno e commenti personali** ([`calendario-giornaliero.md`](docs/algoritmi/calendario-giornaliero.md)): passo A (presenze) fatto, B–D da fare.<br>**Passi 6–10**: da fare |
+| R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–4 di 7**: «Finito», «Buttato» e la correzione come fatti registrati (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti, che la lista nuova propone (#30); luogo, «aperto il» e date di scadenza proposte. Da fare il ritmo con «Sta finendo» (5), le domande (6) e i collegamenti con consigli e lista (7) |
+| R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passi 1–6 di 10** (elenco e stato di ogni passo in `calendario.md` §14): calendario personale, di casa, «A tavola» con presenze e ospiti, commenti, «Metti in calendario» e «Proposte per questo posto», la spesa della settimana (#40).<br>**Pasto da decidere** ([`calendario-proposte.md`](docs/algoritmi/calendario-proposte.md)): passi 4a0–4c fatti, con opzioni, voti «Mi va», scadenza e ruota.<br>**Vista Giorno e commenti personali** ([`calendario-giornaliero.md`](docs/algoritmi/calendario-giornaliero.md)): passi A–D fatti.<br>**Da fare**: «Ho cucinato» dal calendario (7), «Riempi i giorni vuoti» (8), avanzi (9), regole del pasto (10) |
 
 Cosa funziona oggi (M0–M6):
 
@@ -45,8 +45,12 @@ Cosa funziona oggi (M0–M6):
   scadenza dopo 90 giorni di inattività; esportazione e cancellazione dei dati personali per
   ospiti e account.
 - **Dispense**: crea, rinomina, elimina; ingredienti con quantità oppure «ce l'ho ma non so
-  quanto», scadenza, modifica e rimozione con controllo di versione, le basi in un tocco; la prima dispensa è già quella della spesa.
-  Su ogni ingrediente «Finito» (un tocco) e «Buttato» (tutto o una parte, con il motivo se vuoi);
+  quanto», posto, scadenza (con una data proposta), «L'ho aperto», modifica e rimozione con controllo
+  di versione, le basi in un tocco; la prima dispensa è già quella della spesa.
+  «Boh, dispensa» apre subito l'ultima guardata e il selettore dice di chi è («La mia», «Casa …»).
+  In testa «Da usare presto» (scaduto o entro tre giorni), poi «Tutto il resto»: una riga per cosa, con
+  le modifiche chiuse dietro la matita.
+  Su ogni ingrediente «Finito» (un tocco, con «Annulla») e «Buttato» (tutto o una parte, con il motivo se vuoi);
   finiti e buttati restano tra i «Finiti» con quando e, in casa, chi. Ogni cambiamento è un evento
   che non si cancella e si applica una volta sola (`docs/algoritmi/frigo.md` §4).
   Eventi di inventario idempotenti (acquisto/consumo) via API; un acquisto senza quantità diventa
@@ -83,22 +87,22 @@ Cosa funziona oggi (M0–M6):
   Nascono private; con l'interruttore «Privata» spento vanno nel catalogo per tutti (un titolo
   già pubblico risponde «C'è già: apri la ricetta»).
 - **Preferiti** dell'account.
-- **Importazione da link** (`/importa`): un link alla volta; per incollarne fino a 20, uno per
-  riga, c'è il riquadro «Hai tanti link?» sotto il campo, con un resoconto di una riga per ogni
-  riga incollata, anche le ripetute e quelle che non sono link (l'API accetta anche la selezione
-  consigliata di 41 classici di GialloZafferano, che la pagina non offre più). Sotto, gli import
-  ancora da finire e le card delle ultime 3 ricette importate, con «Vedi
-  tutte». Le pagine si leggono in background (dati strutturati JSON-LD, poi microdata), con avanzamento, stati
-  in italiano semplice, nuovo tentativo e stop. Ogni ricetta arriva come bozza da controllare
+- **Importazione da link** (`/importa`): un campo solo per uno o più link, fino a 20, uno per riga;
+  accanto, «Scrivila tu». (L'API accetta anche la selezione consigliata di 41 classici di
+  GialloZafferano, che la pagina non offre più.) Le pagine si leggono in background (dati strutturati
+  JSON-LD, poi microdata). Sotto il campo c'è quello che aspetta te, da ogni importazione, in tre
+  gruppi: «Da controllare» (le bozze pronte), «In lettura» e «Non riuscite»; ogni riga ha i suoi
+  pulsanti («Controlla», «Non la voglio», «Ferma», «Riprova», «Toglila»). Con tanti link un resoconto
+  dice com'è finito ognuno, anche i ripetuti e quelli che non sono link. In fondo le ultime 4 ricette
+  importate, con «Vedi tutte». Ogni ricetta arriva come bozza da controllare
   (`/importazioni/:id`), con note su cosa non è stato letto con certezza; si salva solo con una
   categoria (proposta quando si deduce, altrimenti la scegli con un tocco); salvata, va nel catalogo
   per tutti (anche senza account) e mostra sempre fonte, autore e link
   all'originale; solo chi l'ha importata la modifica o la elimina. Le foto restano sul sito
-  d'origine, solo linkate. Una pagina già nel catalogo non si importa di nuovo: «C'è già: apri la
-  ricetta» (o «Già nel catalogo» in un lotto). Chi reimporta una propria ricetta la cui fonte è
-  cambiata ne ottiene una nuova versione.
+  d'origine, solo linkate. Una pagina già nel catalogo non si importa di nuovo: c'è «Apri la
+  ricetta». Chi reimporta una propria ricetta la cui fonte è cambiata ne ottiene una nuova versione.
 - **Segnalibri**: quando una pagina non ha una ricetta leggibile ma solo titolo e foto, o il sito
-  non è tra quelli che leggiamo, la riga del resoconto offre «Salva come segnalibro» (con il
+  non è tra quelli che leggiamo, la sua riga offre «Salva il link» (con il
   titolo trovato, o scritto da te; il sito che non leggiamo non si apre mai) e «Scrivila tu». I
   segnalibri sono privati, in «Da completare» tra le tue ricette (`/ricette?mie=1`), fuori da
   catalogo, consigli e ruota; «Scrivila tu» apre il modulo con titolo e link, e la ricetta salvata
@@ -108,10 +112,12 @@ Cosa funziona oggi (M0–M6):
   quello salvato prima che servisse l'account; se l'account esisteva già, i dati dell'ospite vi
   confluiscono. Senza configurazione il sito lo dice e le parti riservate restano chiuse.
 - **Video TikTok**: in `/importa` si incolla il link di un video (anche quello corto di
-  «Condividi»). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
+  «Condividi»). Serve una **chiave AI propria**, salvata nelle Impostazioni: senza, i link TikTok non
+  si importano (`docs/algoritmi/chiavi-ai.md`). Leggiamo solo la risposta pubblica oEmbed (didascalia e autore), mai il video,
   e ne facciamo una bozza dalla didascalia; la ricetta salvata è pubblica e mostra «Da TikTok ·
   @autore · video originale». Se la didascalia non ha gli ingredienti la bozza lo dice e tiene il link.
-  La didascalia si legge anche su una riga sola e in inglese o rumeno (i nomi restano da tradurre),
+  La didascalia si legge anche su una riga sola e in inglese o rumeno; se le regole non bastano la legge
+  l'AI, con la chiave di chi importa, e se l'AI non riesce resta la bozza delle regole, con il motivo;
   si vede sempre intera in revisione e si copia nel modulo con «Copia negli ingredienti» o «Copia
   nei passaggi».
   Se la ricetta è detta a voce, nella revisione si può aggiungere il video salvato dal telefono
@@ -147,6 +153,10 @@ Cosa funziona oggi (M0–M6):
   dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
   acceso a richiesta, avanzamento salvato per revisione. «Hai cucinato?» registra nello storico e,
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
+- **Calendario** (`/calendario`): i pasti della settimana o di un giorno, per te («Il mio») o per una
+  casa: ricette o voci libere, chi è a tavola, ospiti, commenti, «Proposte per questo posto». Un pasto
+  può restare «Da decidere»: opzioni, «Mi va» con una scadenza, oppure «Gira la ruota». «Fai la spesa»
+  porta i pasti scelti in una lista e avvisa se poi il calendario cambia.
 - **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
   private; incluso nell'esportazione e nella cancellazione dei dati.
 - **Allergie e cibi che non mangi** (`/impostazioni#allergie`, con account): i 14 allergeni
@@ -291,26 +301,23 @@ indirizzi di PocketID li leggiamo dal suo documento di discovery
   due anni) la pulizia giornaliera lo cancella. Ogni browser resta collegato per 90 giorni
   dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
 
-## Importare da TikTok e lettura con l'AI (facoltativa)
+## Importare da TikTok: la chiave AI di ciascuno
 
-L'import TikTok non ha bisogno di configurazione: è nel registro delle fonti
-(`docs/sources.md#tiktok`) e usa solo l'endpoint pubblico oEmbed. La bozza nasce da una
-lettura euristica della didascalia, senza AI.
+Da TikTok importa solo chi ha un account e ha salvato la **propria** chiave API di Anthropic in
+Impostazioni, «Chiave AI». Non c'è una chiave del server: `ANTHROPIC_API_KEY` non si legge più e
+nessuno paga per un altro. Progetto e motivi: [`docs/algoritmi/chiavi-ai.md`](docs/algoritmi/chiavi-ai.md).
 
-Se vuoi che le didascalie scritte in prosa (senza elenco di ingredienti) vengano lette da
-Claude, e quelle in inglese o rumeno tradotte in italiano, servono **due** passi, entrambi
-espliciti:
+Chi gestisce il server imposta solo `AI_KEYS_SECRET` nell'ambiente dell'API (almeno 32 caratteri, per
+esempio da `openssl rand -hex 32`; segreto, mai nel repository): cifra le chiavi salvate. Senza, i link
+TikTok rispondono «non disponibile per ora» e il resto del sito funziona. Se cambia, ognuno riscrive
+la sua chiave. L'API deve poter uscire in https verso `api.anthropic.com`.
 
-1. Imposta la chiave API di Anthropic nell'ambiente dell'API: `ANTHROPIC_API_KEY=...` (dalla
-   [Console Anthropic](https://console.anthropic.com/), segreto: mai nel repository).
-2. Concedi il permesso alla fonte: in `packages/db/src/seed/registry.ts`, nella voce `tiktok`,
-   aggiungi `sendToAIAllowed: true` a `permissions` (gli altri permessi restano come sono),
-   annota la decisione con la data in `docs/sources.md#tiktok`, poi esegui `pnpm db:seed`
-   (riallinea i permessi nel database).
-
-Con una sola delle due cose l'AI resta spenta. Al modello (`claude-opus-5-5`) mandiamo solo il
-testo della didascalia, mai link, video, immagini o dati dell'utente; la risposta viene
-validata e, se non torna, si usa la lettura euristica. Le bozze lette così lo dicono.
+La didascalia arriva dall'endpoint pubblico oEmbed (`docs/sources.md#tiktok`). La leggono prima le
+regole; l'AI (`claude-haiku-5-5`) lavora solo se non bastano: meno di 2 ingredienti, o testo non in
+italiano. Le mandiamo solo il testo della didascalia, mai link, video, immagini o dati dell'utente. Un
+numero che nella didascalia non c'è si toglie; se la risposta non torna resta la bozza delle regole, e
+la revisione dice cosa è successo. Le bozze lette così lo dicono. L'AI è permessa solo per TikTok
+(`sendToAIAllowed` nel registro delle fonti).
 
 ## Test
 
@@ -328,9 +335,9 @@ e un finto TikTok oEmbed nel server di fixture: nessun test parla con servizi es
 video si prova con il vero servizio `transcriber` e strumenti finti al posto di ffprobe, ffmpeg e
 whisper-cli (`apps/api/test/fake-media.ts`, `tests/e2e/fake-transcriber.mjs`), su file sintetici
 di pochi byte: nessun video vero, nessun modello.
-Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Sulla box Drago
-Bianco aggiungere `PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers`; altrove
-`pnpm exec playwright install chromium`.
+Per gli E2E: `E2E_PORT` sceglie la porta del server di prova (default 4173). Il browser si scarica una
+volta con `pnpm exec playwright install chromium`, anche su Drago Bianco: lì `PLAYWRIGHT_BROWSERS_PATH`
+non va impostata, perché la cartella della macchina non ha la versione di Playwright del progetto.
 
 ## Produzione
 
