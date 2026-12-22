@@ -1,7 +1,7 @@
-import { CATEGORY_REQUIRED_MESSAGE, type ImportBatch, ImportLimits, type RecipeDetail, type RecipeDraft, type RecipeInput } from "@boh/contracts";
+import { CATEGORY_REQUIRED_MESSAGE, type ImportBatch, ImportLimits, ImportToCheckList, type RecipeDetail, type RecipeDraft, type RecipeInput } from "@boh/contracts";
 import { saveRecipeVersion, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mergePrincipalInto } from "../src/auth/accounts.ts";
 import { IMPORT_JOB_TYPE, processImportItem } from "../src/import/pipeline.ts";
@@ -467,7 +467,7 @@ describe("review and commit", () => {
   it("lists the account's own imported recipes, newest first, with the total («Le ultime che hai importato»)", async () => {
     const c = await newUser();
     const other = await newUser();
-    const titles = ["Ultima uno", "Ultima due", "Ultima tre", "Ultima quattro"];
+    const titles = ["Ultima uno", "Ultima due", "Ultima tre", "Ultima quattro", "Ultima cinque"];
     for (const [i, name] of titles.entries()) {
       const url = `${GZ}/Ultime-${i}.html`;
       web.set(url, { status: 200, body: recipePage({ name }) });
@@ -497,11 +497,11 @@ describe("review and commit", () => {
     const res = await c.req("GET", "/recipe-imports/recipes");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(res.json.total).toBe(4);
-    expect(res.json.items.map((r: { title: string }) => r.title)).toEqual(["Ultima quattro", "Ultima tre", "Ultima due"]);
+    expect(res.json.total).toBe(5);
+    expect(res.json.items.map((r: { title: string }) => r.title)).toEqual(["Ultima cinque", "Ultima quattro", "Ultima tre", "Ultima due"]);
     expect(res.json.items[0]).toMatchObject({ isOwn: true, imageUrl: "https://img.example.it/foto.jpg" });
     const all = await c.req("GET", "/recipe-imports/recipes?limit=12");
-    expect(all.json.items).toHaveLength(4);
+    expect(all.json.items).toHaveLength(5);
     expect((await other.req("GET", "/recipe-imports/recipes")).json).toMatchObject({ total: 1, items: [{ title: "Di qualcun altro" }] });
     expect((await c.req("GET", "/recipe-imports/recipes?limit=0")).status).toBe(422);
     expect((await c.req("GET", "/recipe-imports/recipes?limit=13")).status).toBe(422);
@@ -833,6 +833,270 @@ describe("cancel, polling and the curated selection", () => {
       .innerJoin(s.importItems, eq(s.importItems.jobId, s.jobs.id))
       .where(eq(s.importItems.batchId, b.id));
     expect(attempts).toBe(1);
+  });
+});
+
+describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
+  const toCheck = async (c: Client, query = "") => {
+    const res = await c.req("GET", `/recipe-imports/to-check${query}`);
+    expect(res.status).toBe(200);
+    return ImportToCheckList.parse(res.json);
+  };
+  const answer = (c: Client, itemId: string, what: "stop" | "dismiss") => c.req("POST", `/recipe-imports/items/${itemId}/${what}`, {});
+
+  it("lists what waits from every import, the newest first and in the order of the paste, with photo and what is missing", async () => {
+    web.set(`${GZ}/Tc-a.html`, { status: 200, body: recipePage({ name: "Pasta a", ingredients: ["320 g di spaghetti", "1 bustina di polvere finta", "sale q.b."] }) });
+    web.set(`${GZ}/Tc-b.html`, { status: 200, body: recipePage({ name: "Pasta b", ingredients: ["320 g di spaghetti"] }) });
+    web.set(`${GZ}/Tc-c.html`, { status: 200, body: recipePage({ name: "Pasta c" }) });
+    web.set(`${GZ}/Tc-sparita.html`, { status: 404 });
+    const c = await newUser();
+    const other = await newUser();
+    expect(await toCheck(c)).toEqual({ items: [], ready: 0, pending: 0, failed: 0 });
+
+    const first = await startImport(c, [`${GZ}/Tc-a.html`, `${GZ}/Tc-sparita.html`]);
+    await settle();
+    const second = await startImport(c, [`${GZ}/Tc-b.html`, `${GZ}/Tc-c.html`, `${GZ}/Tc-c.html#commenti`]);
+    let list = await toCheck(c);
+    expect(list).toMatchObject({ ready: 1, pending: 2, failed: 1 });
+    await settle();
+    list = await toCheck(c);
+    // The repeated line waits for nothing: it is only in that import's report.
+    expect(list.items.map((i) => [i.batchId, i.position, i.status, i.title])).toEqual([
+      [second.id, 0, "ready", "Pasta b"],
+      [second.id, 1, "ready", "Pasta c"],
+      [first.id, 0, "ready", "Pasta a"],
+      [first.id, 1, "failed", null],
+    ]);
+    expect(list).toMatchObject({ ready: 3, pending: 0, failed: 1 });
+    expect(list.items[2]).toMatchObject({
+      batchCreatedAt: first.createdAt,
+      imageUrl: "https://img.example.it/foto.jpg",
+      author: "Autrice Finta",
+      sourceName: "GialloZafferano",
+      ingredientLines: 3,
+      ingredientsToConfirm: 1,
+    });
+    expect(list.items[0]).toMatchObject({ ingredientLines: 1, ingredientsToConfirm: 0 });
+    // Never a zero where nothing was read.
+    expect(list.items[3]).toMatchObject({ imageUrl: null, author: null, ingredientLines: null, ingredientsToConfirm: null, errorCode: "RECIPE_NOT_FOUND" });
+
+    expect(await toCheck(other)).toEqual({ items: [], ready: 0, pending: 0, failed: 0 });
+
+    // A page of each group, with the counts of all of it.
+    const page = await toCheck(c, "?limit=2");
+    expect(page.items.map((i) => i.title)).toEqual(["Pasta b", "Pasta c", null]);
+    expect(page).toMatchObject({ ready: 3, pending: 0, failed: 1 });
+    for (const bad of ["0", "101", "x"]) expect((await c.req("GET", `/recipe-imports/to-check?limit=${bad}`)).status).toBe(422);
+
+    // Saved or discarded, they leave.
+    expect((await commitDraft(c, list.items[0]!.draftId!)).status).toBe(201);
+    const discarded = await c.req("POST", `/recipe-drafts/${list.items[1]!.draftId}/discard`, { expectedVersion: list.items[1]!.draftVersion });
+    expect(discarded.status).toBe(200);
+    expect((await toCheck(c)).items.map((i) => i.title)).toEqual(["Pasta a", null]);
+    // Rimettila: it comes back in its place.
+    expect((await c.req("POST", `/recipe-drafts/${list.items[1]!.draftId}/restore`, { expectedVersion: discarded.json.version })).status).toBe(200);
+    expect((await toCheck(c)).items.map((i) => i.title)).toEqual(["Pasta c", "Pasta a", null]);
+  });
+
+  it("drafts first, then the queue as it is read, then failures: the limit is for each, so none pushes out another", async () => {
+    const c = await newUser();
+    const page = (name: string) => `${GZ}/Tc-ordine-${name}.html`;
+    for (const name of ["pronta", "1", "2", "3", "4"]) web.set(page(name), { status: 200, body: recipePage({ name: `Pasta ${name}` }) });
+    for (const name of ["sparita", "sparita-2"]) web.set(page(name), { status: 404 });
+    await startImport(c, [page("pronta"), page("sparita")]);
+    await startImport(c, [page("sparita-2")]);
+    await settle();
+    await startImport(c, [page("1"), page("2")]);
+    await startImport(c, [page("3"), page("4"), "non è un link"]);
+    const seen = async (query = "") => {
+      const { items, ...n } = await toCheck(c, query);
+      return { rows: items.map((i) => `${i.status} ${i.url.replace(`${GZ}/Tc-ordine-`, "").replace(".html", "")}`), n };
+    };
+    const n = { ready: 1, pending: 4, failed: 3 };
+    expect(await seen()).toEqual({
+      rows: ["ready pronta", "queued 1", "queued 2", "queued 3", "queued 4", "failed non è un link", "failed sparita-2", "failed sparita"],
+      n,
+    });
+    expect(await seen("?limit=1")).toEqual({ rows: ["ready pronta", "queued 1", "failed non è un link"], n });
+    // The one being read heads the queue, also when it is not the oldest.
+    const [third] = await ctx.db.select({ id: s.importItems.id }).from(s.importItems).where(eq(s.importItems.inputUrl, page("3")));
+    await ctx.db.update(s.importItems).set({ status: "running" }).where(eq(s.importItems.id, third!.id));
+    expect((await seen("?limit=2")).rows).toEqual(["ready pronta", "running 3", "queued 1", "failed non è un link", "failed sparita-2"]);
+    await ctx.db.update(s.importItems).set({ status: "queued" }).where(eq(s.importItems.id, third!.id));
+    await settle();
+  });
+
+  it("answers 304 to polling when nothing changed, and asks for an account", async () => {
+    const c = await newUser();
+    const first = await c.req("GET", "/recipe-imports/to-check");
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
+    const again = await c.req("GET", "/recipe-imports/to-check", undefined, { "if-none-match": first.headers.get("etag")! });
+    expect(again.status).toBe(304);
+    expect((await new Client(ctx.app).req("GET", "/recipe-imports/to-check")).status).toBe(401);
+  });
+
+  it("«Toglila» puts a failure away for good, and leaves it so on a retry of its import", async () => {
+    const c = await newUser();
+    web.set(`${GZ}/Tc-giu.html`, { status: 503 });
+    const b = await startImport(c, [`${GZ}/Tc-giu.html`, "non è un link", `${GZ}/Tc-giu-2.html`]);
+    await settle();
+    const [down, notLink] = (await toCheck(c)).items;
+    expect(down).toMatchObject({ status: "failed", retryable: true });
+    const res = await answer(c, down!.id, "dismiss");
+    expect(res.status).toBe(200);
+    expect((res.json as ImportBatch).items[0]).toMatchObject({ status: "cancelled", errorCode: "DISMISSED", message: null, retryable: false });
+    expect((await answer(c, down!.id, "dismiss")).status).toBe(200);
+    expect((await answer(c, notLink!.id, "dismiss")).status).toBe(200);
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([`${GZ}/Tc-giu-2.html`]);
+    const retried = (await c.req("POST", `/recipe-imports/${b.id}/retry`, {})).json as ImportBatch;
+    expect(retried.items.map((i) => i.status)).toEqual(["cancelled", "cancelled", "failed"]);
+    // Sent again on purpose, it is a new row.
+    await startImport(c, [`${GZ}/Tc-giu.html`]);
+    expect((await toCheck(c)).pending).toBe(1);
+    await settle();
+  });
+
+  it("shows a link that failed once, as the last import left it", async () => {
+    const c = await newUser();
+    const url = `${GZ}/Tc-riprovata.html`;
+    web.set(url, { status: 404 });
+    await startImport(c, [url]);
+    await settle();
+    const again = await startImport(c, [url]);
+    await settle();
+    expect((await toCheck(c)).items.map((i) => [i.batchId, i.status])).toEqual([[again.id, "failed"]]);
+    web.set(url, { status: 200, body: recipePage({ name: "Pasta tornata" }) });
+    await startImport(c, [url]);
+    await settle();
+    expect((await toCheck(c)).items.map((i) => [i.status, i.title])).toEqual([["ready", "Pasta tornata"]]);
+  });
+
+  it("a failure imported again later is gone for good: from its report, its counts and its «Riprova» too", async () => {
+    const c = await newUser();
+    const other = await newUser();
+    const [down, down2] = [`${GZ}/Tc-poi-riuscita.html`, `${GZ}/Tc-ancora-giu.html`];
+    for (const url of [down, down2]) web.set(url, { status: 503 });
+    const old = await startImport(c, [down, down2, down]);
+    const theirs = await startImport(other, [down]);
+    await settle();
+    expect((await batch(c, old.id)).counts).toMatchObject({ total: 3, failed: 2, duplicate: 1 });
+
+    web.set(down, { status: 200, body: recipePage({ name: "Pasta riuscita" }) });
+    await startImport(c, [down]);
+    // Already while it waits in the queue: the newer row says how it is going.
+    expect((await toCheck(c)).items.map((i) => [i.status, i.url])).toEqual([
+      ["queued", down],
+      ["failed", down2],
+    ]);
+    await settle();
+    // The line that repeated it goes too: there is nothing above it any more.
+    const after = await batch(c, old.id);
+    expect(after.items.map((i) => i.url)).toEqual([down2]);
+    expect(after.counts).toMatchObject({ total: 1, failed: 1, duplicate: 0 });
+    const summaries = (await c.req("GET", "/recipe-imports")).json as { items: ImportBatch[] };
+    expect(summaries.items.find((b) => b.id === old.id)!.counts).toMatchObject({ total: 1, failed: 1 });
+    fetched.length = 0;
+    expect((await c.req("POST", `/recipe-imports/${old.id}/retry`, {})).status).toBe(200);
+    await settle();
+    expect(new Set(fetched)).toEqual(new Set([down2]));
+    expect((await toCheck(c)).items.map((i) => [i.status, i.url])).toEqual([
+      ["ready", down],
+      ["failed", down2],
+    ]);
+    // Still so once the draft is saved; and another account's failure is its own.
+    expect((await commitDraft(c, (await toCheck(c)).items[0]!.draftId!)).status).toBe(201);
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([down2]);
+    expect((await batch(other, theirs.id)).counts).toMatchObject({ total: 1, failed: 1 });
+    expect((await toCheck(other)).items.map((i) => i.url)).toEqual([down]);
+  });
+
+  it("a failure leaves also when the later link was another one for the same page", async () => {
+    const c = await newUser();
+    const [failed, longer] = [`${GZ}/Tc-canonica.html`, `${GZ}/Tc-canonica-amp.html`];
+    web.set(failed, { status: 404 });
+    await startImport(c, [failed]);
+    await settle();
+    web.set(longer, { status: 200, body: recipePage({ name: "Pasta canonica" }) });
+    await startImport(c, [longer]);
+    await settle();
+    expect((await toCheck(c)).failed).toBe(1);
+    // The address the page gives for itself, as the reader stores it.
+    await ctx.db.update(s.recipeDrafts).set({ canonicalUrl: failed }).where(eq(s.recipeDrafts.canonicalUrl, longer));
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([longer]);
+  });
+
+  it("an answered failure does not come back when the night takes away the draft that answered it", async () => {
+    const c = await newUser();
+    const other = await newUser();
+    const [failed, short, open] = [`${GZ}/Tc-notte.html`, `${GZ}/Tc-notte-corta.html`, `${GZ}/Tc-notte-giu.html`];
+    // Pasted twice: the line that repeated it goes with it.
+    const old = await startImport(c, [failed, open, failed]);
+    await startImport(other, [failed]);
+    await settle();
+    web.set(short, { status: 200, body: recipePage({ name: "Pasta della notte" }) });
+    await startImport(c, [short]);
+    await settle();
+    await ctx.db.update(s.recipeDrafts).set({ canonicalUrl: failed }).where(eq(s.recipeDrafts.canonicalUrl, short));
+    const read = (await toCheck(c)).items[0]!;
+    expect((await c.req("POST", `/recipe-drafts/${read.draftId}/discard`, { expectedVersion: read.draftVersion })).status).toBe(200);
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([open]);
+
+    const later = new Date(Date.now() + (ImportLimits.discardedDraftDays + 1) * 86_400_000);
+    const counts = await runRetention(ctx.db, ctx.config, later);
+    expect(counts.importFailures).toBeGreaterThanOrEqual(2);
+    expect(await ctx.db.select().from(s.recipeDrafts).where(eq(s.recipeDrafts.id, read.draftId!))).toEqual([]);
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([open]);
+    expect((await batch(c, old.id)).items.map((i) => i.url)).toEqual([open]);
+    // Another account's failure waits for its own answer.
+    expect((await toCheck(other)).items.map((i) => i.url)).toEqual([failed]);
+  });
+
+  it("a site we do not read leaves once its link is a bookmark", async () => {
+    const c = await newUser();
+    await startImport(c, ["https://altro.example.it/torta"]);
+    const [row] = (await toCheck(c)).items;
+    expect(row).toMatchObject({ status: "failed", errorCode: "UNSUPPORTED_SOURCE" });
+    expect((await c.req("POST", "/recipe-bookmarks", { importItemId: row!.id, title: "Torta di un altro sito" })).status).toBeLessThan(300);
+    expect((await toCheck(c)).items).toEqual([]);
+  });
+
+  it("«Ferma» stops one page: in the queue it is never read, being read it leaves no draft", async () => {
+    const c = await newUser();
+    const [reading, waiting] = [`${GZ}/Tc-ferma-1.html`, `${GZ}/Tc-ferma-2.html`];
+    for (const url of [reading, waiting]) web.set(url, { status: 200, body: recipePage({ name: "Pasta fermata" }) });
+    const b = await startImport(c, [reading, waiting]);
+    const res = await answer(c, b.items[1]!.id, "stop");
+    expect(res.status).toBe(200);
+    expect((res.json as ImportBatch).items.map((i) => i.status)).toEqual(["queued", "cancelled"]);
+    duringFetch.set(reading, async () => {
+      expect((await toCheck(c)).items[0]!.status).toBe("running");
+      expect((await answer(c, b.items[0]!.id, "stop")).status).toBe(200);
+    });
+    await settle();
+    duringFetch.delete(reading);
+    expect(fetched).toEqual([reading]);
+    const after = await batch(c, b.id);
+    expect(after.items.map((i) => [i.status, i.errorCode, i.draftId])).toEqual([
+      ["cancelled", null, null],
+      ["cancelled", null, null],
+    ]);
+    expect(await ctx.db.select({ id: s.recipeDrafts.id }).from(s.recipeDrafts).where(inArray(s.recipeDrafts.importItemId, b.items.map((i) => i.id)))).toEqual([]);
+    expect((await toCheck(c)).items).toEqual([]);
+  });
+
+  it("neither touches a draft, and both answer 404 to anyone else and to malformed ids", async () => {
+    const c = await newUser();
+    const other = await newUser();
+    web.set(`${GZ}/Tc-mia.html`, { status: 200, body: recipePage({ name: "Pasta mia" }) });
+    await startImport(c, [`${GZ}/Tc-mia.html`, `${GZ}/Tc-mia-sparita.html`]);
+    await settle();
+    const before = await toCheck(c);
+    for (const what of ["stop", "dismiss"] as const) {
+      expect((await answer(c, before.items[0]!.id, what)).status).toBe(200);
+      for (const id of [before.items[0]!.id, before.items[1]!.id, "non-un-id"]) expect((await answer(other, id, what)).status).toBe(404);
+      expect((await answer(c, crypto.randomUUID(), what)).status).toBe(404);
+    }
+    expect(await toCheck(c)).toEqual(before);
   });
 });
 

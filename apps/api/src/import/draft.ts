@@ -66,7 +66,7 @@ export const MICRODATA_ORIGIN: DraftOrigin = {
 
 /**
  * A page with only a title (and maybe an image): not a recipe to review, a bookmark to propose
- * (import.md §3.1, step 5; §3.3). The draft keeps what was found for «Salva come segnalibro».
+ * (import.md §3.1, step 5; §3.3). The draft keeps what was found for «Salva il link».
  */
 export function titleOnlyDraft(title: string, imageUrl: string | null): DraftContent {
   const recipe: RecipeInput = {

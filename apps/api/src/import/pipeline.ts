@@ -50,7 +50,7 @@ interface PreparedDraft {
   extracted: Record<string, unknown>;
   /**
    * The page had no recipe, only a title (import.md §3.1, step 5): the draft only keeps title
-   * and image for «Salva come segnalibro», and the item ends TITLE_ONLY instead of ready.
+   * and image for «Salva il link», and the item ends TITLE_ONLY instead of ready.
    */
   titleOnly?: boolean;
   /** The person's AI was asked: from here on nothing may start the import over (chiavi-ai.md §5). */

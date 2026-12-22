@@ -1,229 +1,464 @@
-/* URL import (spec §8, issue #31): one link + progress + last imports on the left; where links
-   come from and «Scrivila tu» on the right. */
-.grid {
+/* «Boh, importa ricette» (docs/design.md, «Importa»): the plum block with the link, «Scrivila tu»
+   next to it, then the lists, straight on the page. */
+.top {
   display: grid;
-  gap: var(--space-5);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
-@media (min-width: 960px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: var(--space-6);
-  }
-}
-
-.main,
-.side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+/* The field keeps the page's own colours inside the plum block: they are read here, outside it. */
+.heroField {
+  display: grid;
   min-width: 0;
+  --field-bg: var(--surface);
+  --field-text: var(--text);
+  --field-muted: var(--text-muted);
+  --field-invalid: var(--danger);
 }
 
-.side {
-  gap: var(--space-6);
-}
-
-.cardTitle {
-  display: block;
-  font-size: 1.25rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  margin: 0 0 var(--space-1);
-}
-
-.linkForm,
-.panel,
-.ownCard {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: var(--space-4);
+.hero {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: 20px var(--space-4);
+  border-radius: var(--radius-l);
 }
 
-@media (min-width: 600px) {
-  .linkForm,
-  .panel {
-    padding: var(--space-5);
-  }
+.hero form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
-.linkForm .cardTitle {
+.hero form > div:empty {
+  display: none;
+}
+
+.heroTitle {
   margin: 0;
+  font-size: 1.375rem;
 }
 
-/* One line: the field takes the room, the button keeps its size; on a phone they stack. */
+/* The field takes the room and the button stays by its last line; on a phone they stack. */
 .linkRow {
   display: flex;
+  flex-direction: column;
   gap: var(--space-3);
-  align-items: stretch;
+  margin-top: var(--space-1);
 }
 
-.linkInput {
+/* One link per line, never folded: a link that wraps looks like two. */
+.links {
   flex: 1;
-  min-width: 0;
-}
-
-@media (max-width: 520px) {
-  .linkRow {
-    flex-direction: column;
-  }
-}
-
-/* The single-link field and, under it, the closed «Hai tanti link?» row. */
-.forms {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.several {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.several p {
-  margin: 0;
-}
-
-/* «Hai tanti link?» (docs/algoritmi/import.md §4.1): secondary, so a thin rule and no fill
-   until it is opened; open, it is a form like the one above. */
-.batch {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-}
-
-.batch[data-open] {
-  background: var(--surface);
-}
-
-.batchHeading {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.batchToggle {
-  display: flex;
   width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--tap);
-  padding: var(--space-2) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-m);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-weight: 650;
-  text-align: left;
-  cursor: pointer;
+  min-width: 0;
+  min-height: 56px;
+  padding: 15px var(--space-4);
+  border-color: transparent;
+  background: var(--field-bg);
+  color: var(--field-text);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: hidden;
+  resize: none;
 }
 
-.batchToggle:hover span {
-  text-decoration: underline;
+.links::placeholder {
+  color: var(--field-muted);
+  opacity: 1;
 }
 
-.batchChevron {
-  flex: none;
-  color: var(--text-muted);
-  transition-property: transform;
-  transition-duration: var(--dur);
+.links[aria-invalid="true"] {
+  border-color: var(--field-invalid);
 }
 
-.batchToggle[aria-expanded="true"] .batchChevron {
-  transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .batchChevron {
-    transition-property: none;
-  }
-}
-
-.batchBody {
+/* Where links come from, under a thin rule in the same block. */
+.sources {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: 0 var(--space-4) var(--space-4);
+  gap: var(--space-3);
+  padding-top: 18px;
+  border-top: 1px solid var(--border-soft);
 }
 
-.batchBody p {
+.sources ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.batchInput {
-  min-height: 9rem;
-  resize: vertical;
-  font-size: 0.9375rem;
-  overflow-wrap: anywhere;
+.sourceName {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 
 /* «Scrivila tu»: zucca border, as the owner asked (docs/design.md, «Zucca»). */
 .ownCard {
-  border: 2px solid var(--accent-fill);
-}
-
-/* Where links come from: list rows with thin rules (design rule 5), with room between them. */
-.sourceList {
-  list-style: none;
-  margin: var(--space-3) 0 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-}
-
-.sourceRow {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--border);
-}
-
-.sourceRow:last-child {
-  border-bottom: 1px solid var(--border);
-}
-
-.sourceRow p {
-  margin: 0;
-}
-
-.sourceRowName {
-  font-size: 1rem;
-  font-weight: 650;
-  margin: 0;
-}
-
-.fineprint {
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  margin: 0;
-}
-
-/* Progress (scrollIntoView stops below the top bar: scroll-padding in styles/base.css) */
-.progressAnchor:empty {
-  display: none;
-}
-
-.panelHead {
-  display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  gap: var(--space-4);
+  padding: 18px var(--space-4);
+  border: 2px solid var(--accent-fill);
+  border-radius: var(--radius-l);
+}
+
+.ownCard .heading {
+  margin-bottom: var(--space-2);
+}
+
+@media (min-width: 640px) {
+  .hero {
+    padding: 28px;
+  }
+
+  .linkRow {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  .sources,
+  .sources ul {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .sources ul {
+    align-items: flex-start;
+    gap: var(--space-6);
+  }
+
+  .sources > a {
+    flex: none;
+    margin-left: auto;
+  }
+}
+
+@media (min-width: 960px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: var(--space-5);
+  }
+
+  .ownCard {
+    padding: 26px var(--space-5);
+  }
+}
+
+/* The lists under the two blocks: titles and rows on the page, with thin rules and no boxes. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+@media (min-width: 640px) {
+  .section {
+    margin-top: 44px;
+  }
+}
+
+.heading {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+/* What waits, by what can be done about it: the ones after the first are quieter and
+   closer. */
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+
+@media (min-width: 640px) {
+  .groups {
+    margin-top: 44px;
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
 }
 
-.panelTitle {
-  font-size: 1.25rem;
-  margin: 0 0 2px;
+.group + .group > .heading {
+  font-size: 1.125rem;
 }
 
+/* The page being read and the fold with the others are one list: a line between them, no gap. */
+.queue > details {
+  border-top: 0;
+}
+
+.queue > details:last-child {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.queue details .rows:last-child > :last-child {
+  border-bottom: 0;
+}
+
+.count {
+  color: var(--accent);
+}
+
+.headRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.headRow > :last-child:not(h2) {
+  flex: none;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.row,
+.settled {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.settled {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The source's own photo, linked; plain while the page is still to be read. */
+.photo {
+  width: 84px;
+  height: 84px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+  background: var(--border-soft);
+}
+
+.rowBody {
+  align-self: center;
+  min-width: 0;
+}
+
+.rowBody p {
+  margin: 0;
+}
+
+.rowTitle {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.settledTitle {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.rowSource,
+.rowState {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.rowState[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.rowState[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.sourceLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+}
+
+.sourceLink svg {
+  flex: none;
+}
+
+/* Under the row and as wide as it, all the same width; one alone takes it all. */
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  grid-column: 1 / -1;
+}
+
+.rowActions > * {
+  flex: 1 1 0;
+}
+
+.rowActions:empty {
+  display: none;
+}
+
+/* Three do not fit side by side: one under the other, still all as wide. */
+@media (max-width: 719.98px) {
+  .rowActions:has(> :nth-child(3)) > * {
+    flex-basis: 100%;
+  }
+}
+
+/* A page to be read has one small button and no photo yet: they fit beside its text. */
+@media (max-width: 719.98px) {
+  .row:is([data-outcome="queued"], [data-outcome="running"]) {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .row:is([data-outcome="queued"], [data-outcome="running"]) .photo {
+    width: 56px;
+    height: 56px;
+  }
+
+  .row:is([data-outcome="queued"], [data-outcome="running"]) .rowActions {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .row:is([data-outcome="queued"], [data-outcome="running"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .row:is([data-outcome="queued"], [data-outcome="running"]) .photo {
+    display: none;
+  }
+}
+
+@media (min-width: 720px) {
+  .row {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .settled {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 20px;
+    align-items: center;
+  }
+
+  .photo {
+    width: 104px;
+    height: 78px;
+  }
+
+  .rowTitle {
+    font-size: 1.125rem;
+  }
+
+  .rowActions {
+    grid-column: auto;
+  }
+
+  .rowActions > * {
+    flex: none;
+  }
+
+  /* The bookmark's title field opens on a line of its own, as wide as the text above it. */
+  .rowActions:has(> form) {
+    grid-column: 2 / -1;
+  }
+
+  .rowActions > form {
+    flex: 1;
+  }
+}
+
+/* A button under a list: «Mostra le altre», «Scarta le N da controllare». */
+.more {
+  align-self: start;
+}
+
+.recents {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 720px) {
+  .recents {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+/* The link covers the photo too: one thing to press, and one to read. */
+.recentCard {
+  position: relative;
+  min-width: 0;
+}
+
+.recentPhoto {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.recentTitle {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.recentLink {
+  color: var(--text);
+}
+
+.recentLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+
+.fineprint {
+  max-width: 75ch;
+  margin: var(--space-6) 0 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* How an import of many links is going (scrollIntoView stops below the top bar: styles/base.css). */
 .progress {
   height: 10px;
   border-radius: var(--radius-pill);
@@ -242,6 +477,12 @@
   transition-timing-function: var(--ease-out);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .progressBar {
+    transition: none;
+  }
+}
+
 .summary {
   margin: 0;
 }
@@ -254,153 +495,6 @@
 .sumFailed {
   color: var(--danger);
   font-weight: 650;
-}
-
-.items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.item {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-}
-
-.dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  justify-self: center;
-}
-
-.item[data-status="running"] .dot {
-  background: var(--accent);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-.item[data-status="ready"] .dot {
-  background: var(--primary);
-}
-
-.item[data-status="imported"] .dot,
-.item[data-status="duplicate"] .dot {
-  background: var(--success);
-}
-
-.item[data-status="failed"] .dot {
-  background: var(--danger);
-}
-
-/* Nothing went wrong: the page simply has no recipe, or the site is one we do not read.
-   Saved as a bookmark it stays neutral: the link is kept, but nothing was imported. */
-.item[data-outcome="titleOnly"] .dot,
-.item[data-outcome="notImportable"] .dot {
-  background: var(--text-muted);
-}
-
-.item[data-outcome="repeated"] .dot,
-.item[data-outcome="notLink"] .dot,
-.item[data-status="cancelled"] .dot,
-.item[data-status="queued"] .dot {
-  background: transparent;
-  border: 2px solid var(--text-muted);
-}
-
-@keyframes pulse {
-  50% {
-    transform: scale(1.5);
-    opacity: 0.55;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .item[data-status="running"] .dot {
-    animation: none;
-  }
-  .progressBar {
-    transition: none;
-  }
-}
-
-.itemBody {
-  min-width: 0;
-}
-
-.itemTitle {
-  margin: 0;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.itemMeta {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-}
-
-.item[data-status="failed"] .statusText {
-  color: var(--danger);
-  font-weight: 650;
-}
-
-.item[data-status="ready"] .statusText {
-  color: var(--primary);
-  font-weight: 650;
-}
-
-/* After the failed rule: a page without a recipe, or a site we do not read, is not an error. */
-.item[data-outcome="titleOnly"] .statusText,
-.item[data-outcome="notImportable"] .statusText {
-  color: var(--text);
-}
-
-.itemUrl {
-  margin: 0;
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.itemAction {
-  display: flex;
-}
-
-/* «Controlla» and «Non la voglio»: side by side, in equal halves on a phone. */
-.readyActions {
-  display: flex;
-  gap: var(--space-2);
-}
-
-/* The bookmark's title field opens on its own line under the row's text, as wide as the text:
-   squeezed next to it, a long title scrolled inside a 12rem box. */
-.itemAction:has(> form) {
-  grid-column: 2 / -1;
-}
-
-.itemAction > form {
-  flex: 1;
-}
-
-@media (max-width: 520px) {
-  .item {
-    grid-template-columns: 14px minmax(0, 1fr);
-  }
-  .itemAction {
-    grid-column: 2;
-  }
-  .readyActions {
-    flex: 1;
-  }
-  .readyActions > * {
-    flex: 1 1 0;
-  }
 }
 
 /* «Scartata: «Titolo».» with «Annulla» (Discard.tsx): on the page, where it happened. */
@@ -422,81 +516,18 @@
   min-width: 0;
 }
 
-/* Right above the title of the review page, or above the two columns of «Importa». */
+/* Right above the title of the review page, or above the two blocks of «Importa». */
 .back + .outcome,
-.outcome:has(+ .grid) {
+.outcome:has(+ .top) {
   margin-bottom: var(--space-4);
 }
 
-/* «Scarta le N da controllare», under the rows. */
-.discardAll {
-  align-self: start;
-}
-
-/* Imports with work left: rows with thin rules, each a link back to its batch. */
-.pending {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.pendingList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.pendingList li {
-  border-top: 1px solid var(--border);
-}
-
-.pendingList li:last-child {
-  border-bottom: 1px solid var(--border);
-}
-
-.pendingLink {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  min-height: var(--tap);
-  padding: var(--space-3) 0;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.pendingLink:hover .pendingTitle {
-  text-decoration: underline;
-}
-
-.pendingTitle {
-  color: var(--primary);
-  font-weight: 650;
-}
-
-/* The last imported recipes: catalog cards (RecipeCard). */
+/* Draft review */
 .sectionTitle {
   font-size: 1.125rem;
   margin: 0;
 }
 
-.recent {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-.recentHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-/* Draft review */
 /* «Da TikTok · …», opened: the original, the caption and the video's voice. */
 .sourceBody {
   display: grid;

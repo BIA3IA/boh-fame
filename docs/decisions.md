@@ -5911,6 +5911,47 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
 - **La fonte `ingest` resta in valutazione** (superato lo stesso giorno: «I prezzi caricati si vedono»). La precisione è provata solo su nomi scritti a mano: prima di
   accenderla serve un campione vero guardato a mano (`docs/sources.md#ingest`).
 
+## «Boh, importa ricette» rifatta (22/12/2026, issue #36)
+
+La proprietaria ha approvato il disegno della pagina: un campo solo in un blocco melanzana, «Scrivila tu» accanto,
+«Da controllare» con le bozze di tutte le importazioni, poi le ultime 4 importate. Com'è fatta sta in
+`docs/algoritmi/import.md` §4 e in `docs/design.md`. Supera «Hai tanti link?» (19/12/2026) e «Da finire»
+(18/12/2026), che non ci sono più. Nessuna migrazione. Quello che il disegno non diceva è *deciso su delega della
+proprietaria, 22/12/2026, si può cambiare*:
+
+- **Il resoconto resta, ma solo dove serve.** Per tanti link, o per uno di cui non resta niente da controllare (già
+  nel catalogo, già tua), sta tra il campo e l'elenco. Per un link normale parla la sua riga.
+- **Una riga sta in un posto solo**: nell'elenco se aspetta una risposta, nel resoconto se non aspetta più niente.
+- **L'elenco è in tre gruppi, secondo quello che puoi fare**: le bozze pronte, le pagine in lettura, le non riuscite.
+  Nei gruppi delle pronte e delle non riuscite viene prima l'importazione più recente; la coda è nell'ordine in cui
+  verrà letta. In un elenco solo, per data, due ricette pronte finivano sotto dieci righe in coda.
+- **Il limite di righe vale per ogni gruppo** (20, fino a 100): una coda lunga non nasconde mai una bozza pronta.
+- **Con più di 3 pagine in coda si vede solo quella che si sta leggendo**; le altre stanno in una tendina chiusa. Per
+  fermarle tutte c'è «Ferma quelle in coda».
+- **Una non riuscita sparisce quando la stessa pagina è importata di nuovo**, anche dal resoconto e dai conti. Resta
+  solo nel caso di un link corto mai aperto e poi importato con il link lungo: non sappiamo che è la stessa pagina.
+  La pulizia notturna la cancella, altrimenti tornerebbe quando se ne va la bozza che le aveva risposto.
+- **Una pagina letta che è già una ricetta lo dice sulla sua riga**, con «Apri la ricetta», quando il resoconto della
+  sua importazione non è sullo schermo: ogni link incollato ha una risposta. Dopo una ricarica l'indirizzo ne ricorda
+  una sola, l'importazione in `?lotto=`.
+- **«Non la voglio» lascia la riga dov'è**, con «Rimettila». Dopo una ricarica sta nel resoconto della sua
+  importazione: per questo l'indirizzo prende `?lotto=` senza dirlo. La data «fino al…» compare solo lì dove
+  «Rimettila» si ritrova davvero.
+- **«Toglila» vale per sempre** e non si annulla: non c'è una bozza da perdere, e il link si può incollare di nuovo.
+- **Ciò che non era riuscito negli ultimi 30 giorni** ricompare una volta, la prima volta che si apre la pagina
+  nuova: prima restava nascosto nel suo lotto.
+- **«Non la voglio», «Ferma» e «Toglila» hanno il fondo tenue** (`quiet`) invece del solo testo del disegno: la
+  regola «Link e pulsanti» vuole che un'azione sembri un pulsante.
+- **Il nome del sito è il link all'originale**, con una piccola icona: sulla riga serve a chi vuole confrontare.
+- **Il motivo di una riga non riuscita è il messaggio del server**, anche se va a capo, senza la frase che ripete i
+  pulsanti («Puoi salvare il link o inserire una tua ricetta»). Altrove il messaggio resta intero.
+- **«Importa» si preme sempre.** A campo vuoto risponde «Incolla prima il link.»; spento non direbbe perché.
+- **La riga delle Fonti sta in fondo alla pagina**, con «Le ricette che salvi le leggono tutti».
+- **«Salva il link» e «Scrivila tu»** compaiono sulla riga di un sito che non leggiamo o di una pagina con solo titolo
+  e foto. «Salva il link» era «Salva come segnalibro», che andava a capo: sul telefono i tre pulsanti stanno su una
+  riga, e sotto i 360 px il terzo va a capo.
+- **«Fermata» non torna nell'elenco**: chi ferma una pagina ha già risposto.
+
 ## I prezzi caricati si vedono (22/12/2026)
 
 La proprietaria ha chiesto di mostrare i prezzi veri. La fonte `ingest` passa da «in valutazione» ad «attiva».

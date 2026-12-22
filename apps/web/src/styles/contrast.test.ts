@@ -98,3 +98,16 @@ describe.each(Object.entries(themes))("%s theme: the quiet «+» of the week", (
     for (const back of [t.bg!, over(t.text!, 4, t.bg!)]) expect(ratio(icon, back)).toBeGreaterThanOrEqual(3);
   });
 });
+
+// On plum (`.brand-surface`: the hero, «Il link della ricetta») errors and links have colours of
+// their own, written in base.css because the light theme's are made for paper.
+describe.each(Object.entries(themes))("%s theme: words on plum", (_name, t) => {
+  const base = readFileSync(new URL("./base.css", import.meta.url), "utf8");
+  const start = base.indexOf(".brand-surface {");
+  const block = base.slice(start, base.indexOf("}", start));
+  it.each(["danger", "primary"])("--%s", (name) => {
+    const color = new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(block)?.[1];
+    expect(color, `missing --${name}`).toBeTruthy();
+    expect(ratio(color!, t.brand!)).toBeGreaterThanOrEqual(4.5);
+  });
+});

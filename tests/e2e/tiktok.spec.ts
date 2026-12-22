@@ -12,16 +12,16 @@ const VIDEO = `https://www.tiktok.com/@cuoca.e2e/video/7300${RUN.padStart(15, "0
 
 test("TikTok link → refused without an AI key → key saved in Settings → draft from the caption → public recipe crediting the video", async ({ page }) => {
   await signIn(page, "/importa");
-  const tiktok = page.getByRole("region", { name: "Da dove si importa" }).getByRole("listitem").filter({ hasText: "TikTok" });
-  await expect(tiktok.getByText(/Il link del video, anche quello corto di «Condividi»/)).toBeVisible();
+  const sources = page.getByRole("region", { name: "Da dove si importa" });
+  const tiktok = sources.getByRole("listitem").filter({ hasText: "TikTok" });
   // Said before pasting, and by the server when a link is sent anyway.
-  await expect(page.getByText("Per i video TikTok serve prima una tua chiave AI.")).toBeVisible();
-  await page.getByLabel("Incolla il link").fill(SHORT);
+  await expect(tiktok).toContainText("Il video. Serve la tua chiave AI");
+  await page.getByLabel("Il link della ricetta").fill(SHORT);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Per importare da TikTok serve una tua chiave AI");
 
   // The key is saved in Settings: a wrong one is not, and neither is ever shown again.
-  await page.getByRole("link", { name: "Vai alle impostazioni" }).click();
+  await sources.getByRole("link", { name: "Aggiungi la chiave" }).click();
   const section = page.getByRole("region", { name: "Chiave AI" });
   const key = section.getByLabel("La tua chiave");
   await expect(key).toBeInViewport();
@@ -35,7 +35,8 @@ test("TikTok link → refused without an AI key → key saved in Settings → dr
 
   // Back where it was, with the link still in the field.
   await section.getByRole("link", { name: "Torna all'importazione" }).click();
-  await expect(page.getByLabel("Incolla il link")).toHaveValue(SHORT);
+  await expect(page.getByLabel("Il link della ricetta")).toHaveValue(SHORT);
+  await expect(tiktok).toContainText("Il video, con la tua chiave AI");
   await page.getByRole("button", { name: "Importa", exact: true }).click();
 
   const review = page.getByRole("link", { name: /Controlla e salva: Crema al caffè/ });

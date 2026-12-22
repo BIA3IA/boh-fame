@@ -4,25 +4,21 @@
  */
 const KEY = "boh:link-da-importare";
 
-export type PastedLinks = { link: string; batch: string };
-const NONE: PastedLinks = { link: "", batch: "" };
-
-export function readPastedLinks(owner: string | undefined): PastedLinks {
-  if (!owner) return NONE;
+export function readPastedLinks(owner: string | undefined): string {
+  if (!owner) return "";
   try {
-    const kept = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null") as Partial<PastedLinks & { owner: string }> | null;
-    if (!kept || kept.owner !== owner) return NONE;
-    return { link: typeof kept.link === "string" ? kept.link : "", batch: typeof kept.batch === "string" ? kept.batch : "" };
+    const kept = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null") as { owner?: unknown; text?: unknown } | null;
+    return kept?.owner === owner && typeof kept.text === "string" ? kept.text : "";
   } catch {
-    return NONE;
+    return "";
   }
 }
 
-export function keepPastedLinks(owner: string | undefined, { link, batch }: PastedLinks): void {
+export function keepPastedLinks(owner: string | undefined, text: string): void {
   try {
-    if (owner && (link || batch)) window.sessionStorage.setItem(KEY, JSON.stringify({ owner, link, batch }));
+    if (owner && text) window.sessionStorage.setItem(KEY, JSON.stringify({ owner, text }));
     else window.sessionStorage.removeItem(KEY);
   } catch {
-    // No storage (private mode): the fields still work, they just start empty.
+    // No storage (private mode): the field still works, it just starts empty.
   }
 }
