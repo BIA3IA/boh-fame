@@ -454,6 +454,10 @@
   font-size: 0.9375rem;
 }
 
+.cards + .hint {
+  margin-top: var(--space-4);
+}
+
 .indicative {
   margin-top: var(--space-6);
   padding-top: var(--space-5);
@@ -476,7 +480,7 @@
   }
 
   .toolbar > button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     padding-inline: var(--space-2);
   }
 }

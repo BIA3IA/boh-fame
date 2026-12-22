@@ -1,12 +1,13 @@
 import type { CookingProgress, CookingTimer, QuoteRecipeInput, RecipeDetail } from "@boh/contracts";
 import { D, formatClock, scaleFactor, stepTimers } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, ChevronDown, Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { progressQuery, recipeQuery } from "../../lib/queries.ts";
@@ -381,13 +382,9 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
               </p>
             </section>
 
-            <details className={styles.ingredients}>
-              <summary>
-                Ingredienti
-                <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-              </summary>
+            <Disclosure title="Ingredienti" look="box" className={styles.ingredients}>
               <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
-            </details>
+            </Disclosure>
           </div>
         </>
       )}

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PantrySummary } from "@boh/contracts";
 import { type FormEvent, useId, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { ChevronRight, Plus, Refrigerator } from "lucide-react";
-import { Icon } from "../../components/ui/Icon.tsx";
+import { useNavigate } from "react-router";
+import { Refrigerator } from "lucide-react";
+import { LinkRow } from "../../components/ui/LinkRow.tsx";
+import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -20,7 +21,17 @@ export const GUEST_NOTICE =
   "Sei ospite: cerchi ricette, vedi i costi nei negozi pubblici e giochi nei gruppi da questo browser. Dispense, liste, preferiti e ricette tue servono un account.";
 
 /** `houseId`: a pantry of that house, which every member sees and changes (§6.1). */
-function NewPantryForm({ first, houseId = null, onCreated }: { first: boolean; houseId?: string | null; onCreated: (p: PantrySummary) => void }) {
+function NewPantryForm({
+  first,
+  houseId = null,
+  onCreated,
+  onCancel,
+}: {
+  first: boolean;
+  houseId?: string | null;
+  onCreated: (p: PantrySummary) => void;
+  onCancel?: () => void;
+}) {
   const qc = useQueryClient();
   const [name, setName] = useState(first ? "Casa" : "");
   const inputId = useId();
@@ -73,6 +84,11 @@ function NewPantryForm({ first, houseId = null, onCreated }: { first: boolean; h
       <Button type="submit" disabled={!name.trim() || create.isPending}>
         {create.isPending ? "Salvo…" : first ? "Crea la dispensa" : "Aggiungi"}
       </Button>
+      {onCancel ? (
+        <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
+          Annulla
+        </Button>
+      ) : null}
       {create.isError && !fieldError ? <ErrorState error={create.error} /> : null}
     </form>
   );
@@ -121,34 +137,20 @@ function PantriesPageContent() {
         <>
           <ul className={styles.pantryList} aria-label="Dispense">
             {pantries.data.map((p) => (
-              <li key={p.id} className={styles.pantryRow}>
-                <span className={styles.pantryIcon} aria-hidden="true">
-                  <Icon as={Refrigerator} size={22} />
-                </span>
-                <span className={styles.pantryText}>
-                  <Link to={`/dispense/${p.id}`} className={styles.pantryLink}>
-                    {p.name}
-                  </Link>
-                  {p.id === activeId ? <Badge tone="success">In uso per la spesa</Badge> : null}
-                </span>
-                <Icon as={ChevronRight} className={styles.chevron} />
-              </li>
+              <LinkRow key={p.id} to={`/dispense/${p.id}`} icon={Refrigerator} title={p.name}>
+                {p.id === activeId ? <Badge tone="success">In uso per la spesa</Badge> : null}
+              </LinkRow>
             ))}
           </ul>
-          <details className={styles.morePantries}>
-            <summary>
-              <Icon as={Plus} size={18} /> Cucini anche altrove? Aggiungi un'altra dispensa
-            </summary>
-            <NewPantryForm key={house?.id ?? "me"} first={false} houseId={house?.id ?? null} onCreated={opened} />
-          </details>
+          <OpenInPlace key={house?.id ?? "me"} label="Aggiungi un'altra dispensa">
+            {(close) => <NewPantryForm first={false} houseId={house?.id ?? null} onCreated={opened} onCancel={close} />}
+          </OpenInPlace>
         </>
       )}
 
-      <p className={f.notice}>
-        {house
-          ? `Le dispense di ${house.name} le vedono e le aggiornano tutte le persone della casa. Le tue personali restano solo tue.`
-          : "Le dispense sono legate al tuo account: le ritrovi su ogni dispositivo in cui accedi."}
-      </p>
+      {house ? (
+        <p className={f.notice}>Le dispense di {house.name} le vedono e le aggiornano tutte le persone della casa. Le tue personali restano solo tue.</p>
+      ) : null}
     </>
   );
 }

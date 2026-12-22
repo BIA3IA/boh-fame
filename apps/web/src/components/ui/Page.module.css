@@ -40,9 +40,11 @@
   margin-inline: auto;
 }
 
-/* 720 px holds about 100 characters of body text: paragraphs stop near 68 (rule 13). */
+/* 720 px holds about 100 characters of body text: paragraphs and plain lists of sentences stop
+   near 68. Never the `li` of a styled list: there it is a box, and its edge must match the
+   boxes around it. */
 .reading p,
-.reading li {
+.reading :is(ul, ol):not([class]) > li {
   max-width: 68ch;
 }
 

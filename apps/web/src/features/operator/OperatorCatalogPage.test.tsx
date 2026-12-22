@@ -160,7 +160,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
     renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
     expect(await screen.findByText("zuchine bio")).toBeInTheDocument();
     expect(screen.getByText("Pasta alle zucchine")).toBeInTheDocument();
-    expect(screen.getByText(/«parmiggiano» → parmigiano reggiano/)).toBeInTheDocument();
+    expect(screen.getByText(/«parmiggiano» per parmigiano reggiano/)).toBeInTheDocument();
     expect(screen.getByText("fregola sarda")).toBeInTheDocument();
     expect(screen.getByText("2 cucchiai di olio di arachidi")).toBeInTheDocument();
     expect(screen.getByText("100 g di guanciale")).toBeInTheDocument();

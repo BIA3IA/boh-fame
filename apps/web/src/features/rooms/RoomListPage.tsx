@@ -2,7 +2,7 @@ import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -159,7 +159,7 @@ export function RoomListPage() {
         return (
           <>
             <PageHeader title="Ancora nessuna lista" lead="La lista condivisa nasce quando si sceglie un piatto (o la ruota decide e l'host lo aggiunge)." />
-            <Link to={`/gruppi/${roomId}`}>Torna alla stanza</Link>
+            <ButtonLink to={`/gruppi/${roomId}`}>Torna alla stanza</ButtonLink>
           </>
         );
       return <NotFoundPage />;

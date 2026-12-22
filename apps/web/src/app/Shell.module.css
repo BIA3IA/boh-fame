@@ -362,10 +362,10 @@
   gap: var(--space-2);
 }
 
-/* The last link's tap padding would leave it short of the content's right edge
-   (two classes: `.footer p` resets the margin). */
+/* The links' tap padding would leave them short of the content's edges, on the right and, when
+   they wrap on a phone, on the left (two classes: `.footer p` resets the margin). */
 .footer .footerLinks {
-  margin-right: calc(-1 * var(--space-1));
+  margin-inline: calc(-1 * var(--space-1));
 }
 
 .footerLinks a {

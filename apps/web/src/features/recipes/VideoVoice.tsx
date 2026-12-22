@@ -2,6 +2,7 @@ import type { DraftTranscript, RecipeDraft, TranscriptDecisionRequest, Transcrip
 import { AudioLines, Check, ChevronDown, Video } from "lucide-react";
 import { type MutableRefObject, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { uploadFile } from "../../lib/upload.ts";
@@ -305,10 +306,9 @@ function Applied({ t, control }: { t: DraftTranscript; control: Props["control"]
         </div>
       ) : null}
       {t.text ? (
-        <details className={styles.caption}>
-          <summary>Cosa abbiamo sentito</summary>
+        <Disclosure title="Cosa abbiamo sentito">
           <p className={styles.captionText}>{t.text}</p>
-        </details>
+        </Disclosure>
       ) : null}
     </>
   );

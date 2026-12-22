@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -181,14 +182,13 @@ export function JoinPage() {
                 </p>
               )}
             </div>
-            <details className={styles.disclosure}>
-              <summary>Diete o ingredienti da evitare? (facoltativo)</summary>
+            <Disclosure title="Diete o ingredienti da evitare? (facoltativo)">
               {waitingProfile ? (
                 <p className={f.hint}>Un attimo, prendiamo le tue impostazioni…</p>
               ) : (
                 <ConstraintsEditor legend="I tuoi vincoli in questa stanza" value={constraints} onChange={setConstraints} fromProfile={own !== null} />
               )}
-            </details>
+            </Disclosure>
             {access === "account" ? <TasteSwitch checked={useTaste} onChange={setUseTaste} /> : null}
             {join.error ? <ErrorState error={join.error} /> : null}
             <div>

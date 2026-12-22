@@ -16,6 +16,7 @@ import {
   MovingWheel,
 } from "../../components/ui/MovingIcons.tsx";
 import { listsQuery } from "../../lib/queries.ts";
+import { DOT } from "../../lib/text.ts";
 import styles from "./HomePage.module.css";
 import { TodayCarousel, TodayRecipe, useTodayPicks } from "./TodayPicks.tsx";
 
@@ -81,7 +82,9 @@ function ResumeList({ list }: { list: ShoppingListSummary }) {
       <Link to={`/liste/${list.id}`} className={styles.resumeLink}>
         <Icon as={ShoppingBasket} size={18} />
         <span>
-          {list.name} · {left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}
+          {list.name}
+          {DOT}
+          {left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}
         </span>
       </Link>
       {shown.length > 0 ? (

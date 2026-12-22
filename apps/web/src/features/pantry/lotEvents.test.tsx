@@ -114,7 +114,7 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
     const panel = screen.getByRole("form", { name: "Butta via latte intero" });
     expect(screen.queryByRole("dialog")).toBeNull();
     for (const r of ["Scaduto", "Andato a male", "Altro"]) expect(within(panel).getByRole("button", { name: r })).toHaveAttribute("aria-pressed", "false");
-    expect(within(panel).getByRole("radio", { name: "Tutto (1 l)" })).toBeChecked();
+    expect(within(panel).getByRole("radio", { name: "Tutto (1\u00a0l)" })).toBeChecked();
 
     await userEvent.click(within(panel).getByRole("button", { name: "Andato a male" }));
     await userEvent.click(within(panel).getByRole("radio", { name: "Una parte" }));
@@ -168,12 +168,12 @@ describe("the latest event in words", () => {
   it("says what, when, why and, in a house, who", () => {
     expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-19T08:00:00").toISOString()) }, now)).toBe("Finito oggi");
     expect(lastEventLabel({ type: "discarded", ...at(new Date("2026-12-18T21:00:00").toISOString()), reason: "spoiled", quantity: { value: "200", unit: "g" } }, now)).toBe(
-      "Buttati 200 g ieri · andato a male",
+      "Buttati 200\u00a0g ieri · andato a male",
     );
     expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-17T12:00:00").toISOString()), by: { name: "Marco", inHouse: true } }, now)).toBe("Finito il 17 dic · Marco");
     expect(lastEventLabel({ type: "finished", ...at(new Date("2026-12-17T12:00:00").toISOString()), by: { name: "Marco", inHouse: false } }, now)).toBe(
       "Finito il 17 dic · Marco (non è più in casa)",
     );
-    expect(lastEventLabel({ type: "discarded", ...at(new Date("2026-12-19T08:00:00").toISOString()), quantity: { value: "1", unit: "piece" } }, now)).toMatch(/^Buttato 1 /);
+    expect(lastEventLabel({ type: "discarded", ...at(new Date("2026-12-19T08:00:00").toISOString()), quantity: { value: "1", unit: "piece" } }, now)).toMatch(/^Buttato 1\s/);
   });
 });
