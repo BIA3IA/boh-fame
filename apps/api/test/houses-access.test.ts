@@ -401,11 +401,14 @@ describe("houses: authorization matrix (condivisione.md §12)", () => {
   }
 
   it("malformed ids answer 404 on every route, never 400 or 500", async () => {
-    for (const k of CASES) {
+    let w = shared;
+    for (const [i, k] of CASES.entries()) {
+      // One person writes at most 120 times a minute, and preparing the cases takes more.
+      if (i > 0 && i % 20 === 0) w = await world();
       // Ids in the body (the swap) answer 422 like the rest of the API; this is about the path.
       if (!k.route.includes(":")) continue;
-      const path = (await k.path(shared, "admin")).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "non-un-id");
-      const res = await shared.c.admin.req(k.method, path, k.body ? await k.body(shared, "admin") : undefined);
+      const path = (await k.path(w, "admin")).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "non-un-id");
+      const res = await w.c.admin.req(k.method, path, k.body ? await k.body(w, "admin") : undefined);
       expect([k.method, k.route, res.status]).toEqual([k.method, k.route, 404]);
     }
   }, 60_000);

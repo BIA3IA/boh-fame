@@ -1,8 +1,8 @@
 import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type Need, type PantryEntry, type RecalculationOp } from "@boh/domain";
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError, notFound } from "../http/errors.ts";
@@ -10,7 +10,7 @@ import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation, 
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
-import { listCalendar, storedRecipes, withCalendar } from "./week-meals.ts";
+import { freeEntriesNow, listCalendar, storedRecipes, withCalendar } from "./week-meals.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInput>;
@@ -50,6 +50,8 @@ export interface Proposal {
   pantryId: string | null;
   pantryVersion: number | null;
   loyaltyEligibility: boolean;
+  /** Meals said to be already in the list (`relink`): not taken in by this proposal. */
+  confirmedMealIds?: string[];
   /** What the list remembers of its calendar after this proposal; missing: unchanged. */
   plan?: ProposalPlan;
 }
@@ -96,7 +98,7 @@ export async function computeProposal(
 /** The need alone, for a comparison: same engine, same store and pantry, no quote kept. */
 export async function computeNeed(db: Database, config: Config, principalId: string, inputs: ListInputs, now: Date): Promise<Need> {
   const { items, coveredByPantry } = await rowsOf(db, await evaluateRecipes(db, config, principalId, requestOf(inputs), now));
-  return { items: items.map(({ key, requirementIds, required, missing }) => ({ key, requirementIds, required, missing })), covered: coveredByPantry };
+  return { items: items.map(({ key, requirementIds, required, missing, hasUnknownPart }) => ({ key, requirementIds, required, missing, hasUnknownPart })), covered: coveredByPantry };
 }
 
 const requestOf = (inputs: ListInputs) => ({
@@ -376,7 +378,8 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
     calendar: await listCalendar(db, list, calendar, stored, now),
-    freeEntries: readFreeEntries(list.freeEntries),
+    // Of an open list, as the calendar says now: they change with nothing to buy more or less.
+    freeEntries: calendar && list.status === "active" ? await freeEntriesNow(db, calendar, list.planDays, stored.rows) : readFreeEntries(list.freeEntries),
   };
 }
 
@@ -547,6 +550,7 @@ export function existingOf(r: ItemRow, entered: readonly PantryEntry[] = []): Ex
     state: r.state,
     topUp: (r.topUp as Quantity | null) ?? null,
     toCheck: r.toCheck,
+    checkedFor: r.checkedFor as NeedToCheck | null,
     entered,
   };
 }
@@ -562,6 +566,10 @@ const backInPantry = {
   addedToPantryByPrincipalId: sql`case when ${s.shoppingItems.addedToPantryAt} is null then ${lastPurchase("created_by_principal_id")} else ${s.shoppingItems.addedToPantryByPrincipalId} end`,
 };
 
+/** Nothing to check, and nothing said about it. */
+export const LOOKED_AT = { toCheck: false, checkedFor: null };
+const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart } } : LOOKED_AT);
+
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
   for (const op of ops) {
@@ -569,7 +577,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else if (op.op === "update")
       await tx
         .update(s.shoppingItems)
-        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, toCheck: false, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, ...LOOKED_AT, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
     // The snapshot of what was bought stays; only the top-up and the state move. A top-up is
     // something more to buy: a row already in a pantry can go in again, for the top-up only. The
@@ -580,7 +588,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .set({
           state: "needed",
           topUp: op.topUp,
-          toCheck: false,
+          ...checkValues(op.check),
           ...(op.topUp ? { addedToPantryAt: null, addedToPantryByPrincipalId: null } : backInPantry),
           version: sql`${s.shoppingItems.version} + 1`,
           updatedAt: sql`now()`,
@@ -589,16 +597,16 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else if (op.op === "settle")
       await tx
         .update(s.shoppingItems)
-        .set({ state: "needed", topUp: null, toCheck: false, ...backInPantry, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .set({ state: "needed", topUp: null, ...LOOKED_AT, ...backInPantry, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
     // Nobody knows what is missing: nothing changes, not even a top-up of before, and the row says so.
     else if (op.op === "to_check")
       await tx
         .update(s.shoppingItems)
-        .set({ state: "needed", toCheck: true, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-        .where(and(eq(s.shoppingItems.id, op.itemId), or(ne(s.shoppingItems.state, "needed"), eq(s.shoppingItems.toCheck, false))));
+        .set({ state: "needed", ...checkValues(op.check), version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .where(eq(s.shoppingItems.id, op.itemId));
     else if (op.op === "not_needed")
-      await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, toCheck: false, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
+      await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, ...LOOKED_AT, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
     else await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, op.itemId));
   }
 }

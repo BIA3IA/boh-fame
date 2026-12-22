@@ -6,7 +6,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AppError, notFound } from "../http/errors.ts";
 import { applyInventoryEvent } from "../routes/pantries.ts";
-import { listPantryCondition, requireList } from "./service.ts";
+import { listPantryCondition, LOOKED_AT, requireList } from "./service.ts";
 
 type Body = z.output<typeof ListPurchasesCreate>;
 
@@ -93,7 +93,8 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
   // writing the price paid on the same row gets no conflict (condivisione.md §10.1).
   await tx
     .update(s.shoppingItems)
-    .set({ addedToPantryAt: sql`now()`, addedToPantryEventId: eventId, addedToPantryByPrincipalId: principalId })
+    // Whether it is enough is for the pantry to say now, at the next recalculation.
+    .set({ ...LOOKED_AT, addedToPantryAt: sql`now()`, addedToPantryEventId: eventId, addedToPantryByPrincipalId: principalId })
     .where(and(inArray(s.shoppingItems.id, added), isNull(s.shoppingItems.addedToPantryAt)));
   return { eventId, operationId: body.operationId, replayed: false, pantryId: pantry.id, added, alreadyAdded };
 }

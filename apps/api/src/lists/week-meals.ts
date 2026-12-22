@@ -1,6 +1,6 @@
 import { type ListCalendar, type ListedIn, type MealSlot, QuoteRecipeInput } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, comparesWithCalendar, type ListedRecipe, type MealTag, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
+import { calendarChanges, comparesWithCalendar, freeEntriesOf, type ListedRecipe, type MealTag, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
 import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { listVisible } from "../houses/access.ts";
@@ -133,6 +133,16 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
     recipe: recipeId && versionId && title !== null && yieldKind ? { id: recipeId, versionId, title, yield: { kind: yieldKind, value: dec(yieldValue) } } : null,
     unavailable: recipeId && versionId ? null : m.recipeId === null || !calendar.houseId ? "gone" : "not_shared",
   }));
+}
+
+/**
+ * «Non nella spesa» for these days, as the calendar says now (§8.1). What the list has is in the
+ * shopping, also when its recipe is no longer shared.
+ */
+export async function freeEntriesNow(db: Db, calendar: CalendarOwner, days: readonly string[], listed: ReadonlyArray<Pick<StoredRecipe, "meal">> = []) {
+  if (days.length === 0) return [];
+  const inList = new Set(listed.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])));
+  return freeEntriesOf(await loadShoppingMeals(db, calendar, inArray(s.meals.date, [...days]))).filter((e) => !inList.has(e.id));
 }
 
 /** The open lists some meals are in, among those `where` lets through; archived lists don't count. */

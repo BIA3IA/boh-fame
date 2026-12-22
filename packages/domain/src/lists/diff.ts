@@ -1,4 +1,4 @@
-import type { ItemState, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
+import type { ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 
@@ -9,14 +9,25 @@ export interface ExistingItem {
   checked: boolean;
   state: ItemState;
   topUp: Quantity | null;
-  /** The last answer was «controlla se basta». */
+  /** «Controlla se basta», and nobody has looked yet. */
   toCheck?: boolean;
+  /** The need it was last said for: said again only for a bigger one, or it would come back at every recalculation. */
+  checkedFor?: NeedToCheck | null;
   /**
    * What of this row went into a pantry, one entry per «Aggiungi gli acquisti alla dispensa»;
    * missing or empty: never. `here`: the pantry these sums are made with. `quantity` is what was
    * really bought, null when nobody said how much.
    */
   entered?: readonly PantryEntry[];
+}
+
+/** What a bought row was needed for when nobody could tell whether it was enough. */
+export interface NeedToCheck {
+  required: Quantity | null;
+  /** How far the pantry went for the meals to come: it can hold less with nothing more to cook. */
+  gaps?: readonly PantryGap[];
+  /** Some of it had no amount. */
+  hasUnknownPart: boolean;
 }
 
 export interface PantryEntry {
@@ -29,15 +40,18 @@ export type RecalculationOp =
   /** Unchecked row: its content is replaced. */
   | { op: "update"; itemId: string; item: ProposedItem }
   /** Checked row: the tick and what was bought stay; the new need is recorded (spec §15.3). */
-  | { op: "keep_checked"; itemId: string; item: ProposedItem; topUp: Quantity | null }
+  | { op: "keep_checked"; itemId: string; item: ProposedItem; topUp: Quantity | null; check: Check | null }
   /** Bought row that did its job, nothing left to buy for it: an old top-up goes. */
   | { op: "settle"; itemId: string }
   /** Bought row whose missing part can't be known: everything stays, and the row says to check. */
-  | { op: "to_check"; itemId: string }
+  | { op: "to_check"; itemId: string; check: Check }
   /** Checked row no longer needed: kept in "già acquistato, non più necessario". */
   | { op: "not_needed"; itemId: string }
   /** Unchecked row no longer needed. */
   | { op: "remove"; itemId: string };
+
+/** `open`: to say on the row; false when someone has already looked, for this need or a bigger one. */
+export type Check = NeedToCheck & { open: boolean };
 
 export interface RecalculationPlan {
   ops: RecalculationOp[];
@@ -66,7 +80,7 @@ function sameContent(a: ProposedItem, b: ProposedItem): boolean {
 
 /** What the engine asks for, and what the pantry covers, with some meals counted in. */
 export interface Need {
-  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing">>;
+  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart">>;
   /** Names of what the pantry covers. */
   covered: readonly string[];
 }
@@ -105,9 +119,7 @@ const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) 
  * number too small, and not zero.
  */
 function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "required" | "missing"> | undefined): Quantity | null | "unknown" {
-  // Some of it has no quantity, and what was bought was only for amounts one knew.
-  if (p.hasUnknownPart && !e.content!.hasUnknownPart) return "unknown";
-  // Bought for «q.b.», which asks for no amount.
+  // «q.b.» asks for no amount: see `checkFor`.
   if (p.required === null && p.missing === null) return null;
   const entered = e.entered ?? [];
   const outside = entered.length ? entered.flatMap((x) => (x.here ? [] : [x.quantity])) : [amount(e.content)];
@@ -131,6 +143,45 @@ function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "r
   if (outside.length < entered.length && most.gt(0) && least.lte(0)) return "unknown";
   // Never more than what the pantry lacks for the meals to come.
   return result(D.min(missing, most));
+}
+
+/**
+ * Whether to say «controlla se basta» on a bought row: the missing part is unknown, or some of the
+ * need has no amount («spaghetti», «q.b.») while the row was bought for amounts one knew. The need is
+ * the one with the meals gone by, which only grows with new meals: looked at once, it is said again
+ * only when there is more to cook, or less in the pantry.
+ */
+function checkFor(e: ExistingItem, p: ProposedItem, unknown: boolean, all: Pick<ProposedItem, "required" | "hasUnknownPart">): Check | null {
+  // In this pantry, the meals gone by are already taken away.
+  const allHere = !!e.entered?.length && e.entered.every((x) => x.here);
+  const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
+  // Salt and oil: with no amount to compare, all one can tell is that the pantry has none left.
+  const gone = allHere && noAmount && !!p.gaps?.some((g) => g.holds === "nothing");
+  if (!unknown && !gone && !(noAmount && !e.content!.hasUnknownPart)) return null;
+  const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart };
+  // An answer is about what there was when it was given: until then, the row keeps up.
+  if (e.checkedFor && !e.toCheck && !more(e.checkedFor, now)) return { ...e.checkedFor, open: false };
+  return { ...now, open: true };
+}
+
+function more(before: NeedToCheck, now: NeedToCheck): boolean {
+  return (now.hasUnknownPart && !before.hasUnknownPart) || bigger(before.required, now.required) || (now.gaps ?? []).some((g) => wider(before.gaps?.find((x) => x.requirementId === g.requirementId), g));
+}
+
+const HOLDS = ["nothing", "known", "unknown"] as const satisfies readonly PantryHolds[];
+
+/** The pantry goes less far for a need than it did: an amount went, or something with no amount. */
+function wider(before: PantryGap | undefined, now: PantryGap): boolean {
+  if (now.uncovered && new D(now.uncovered.value).lte(0)) return false;
+  return HOLDS.indexOf(now.holds) < HOLDS.indexOf(before?.holds ?? "nothing") || bigger(before?.uncovered ?? null, now.uncovered);
+}
+
+/** An amount where there was none is bigger; none now can't be told. */
+function bigger(before: Quantity | null, now: Quantity | null): boolean {
+  if (!now) return false;
+  if (!before) return true;
+  const [a, b] = [toBase(before), toBase(now)];
+  return a.dimension !== b.dimension || b.value.gt(a.value);
 }
 
 /**
@@ -185,14 +236,14 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
     }
     matched.add(e.id);
     if (e.checked) {
-      const topUp = stillToBuy(e, p, ownIn(needOf(e), e));
-      if (topUp === "unknown") {
-        ops.push({ op: "to_check", itemId: e.id });
-        changes.push({ kind: "to_check", itemId: e.id, name: p.name, before: amount(e.content), after: null });
-        continue;
-      }
-      ops.push({ op: "keep_checked", itemId: e.id, item: p, topUp });
-      if (topUp) changes.push({ kind: "top_up", itemId: e.id, name: p.name, before: amount(e.content), after: topUp });
+      const all = ownIn(needOf(e), e);
+      const topUp = stillToBuy(e, p, all);
+      const check = checkFor(e, p, topUp === "unknown", all ?? p);
+      if (topUp === "unknown") ops.push({ op: "to_check", itemId: e.id, check: check! });
+      else ops.push({ op: "keep_checked", itemId: e.id, item: p, topUp, check });
+      if (check?.open && (topUp === "unknown" || topUp === null)) changes.push({ kind: "to_check", itemId: e.id, name: p.name, before: amount(e.content), after: null });
+      else if (topUp === "unknown") changes.push({ kind: "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
+      else if (topUp) changes.push({ kind: "top_up", itemId: e.id, name: p.name, before: amount(e.content), after: topUp });
       else changes.push(stays(e, amount(p)));
       continue;
     }

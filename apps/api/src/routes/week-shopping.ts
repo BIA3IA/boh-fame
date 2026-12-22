@@ -120,6 +120,8 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
         return created!.id;
       };
       return db.transaction(async (tx) => {
+        // The record of the request points to the person: before anything else, in the order of who deletes the account.
+        await tx.select({ id: s.principals.id }).from(s.principals).where(eq(s.principals.id, me)).for("key share");
         if (calendar.houseId) await houseAccess(tx, calendar.houseId, me, true);
         await requireCalendar(tx, me, id, true);
         // Again under the lock: the same request twice at once makes one list, also with meals asked for on purpose.
