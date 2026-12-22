@@ -3,10 +3,11 @@ import { schema as s } from "@boh/db";
 import { parseIngredientsText } from "@boh/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { validateCaptionExtraction, type CaptionAI } from "../src/import/caption-ai.ts";
+import type { AiProvider } from "../src/ai/provider.ts";
+import { validateCaptionExtraction } from "../src/import/caption-ai.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import type { Resolver, Transport } from "../src/import/safe-fetch.ts";
-import { captionNeedsAI, normalizeTikTokInput, parseTikTokVideoUrl } from "../src/import/tiktok.ts";
+import { captionNeedsAI, normalizeTikTokInput, parseTikTokVideoUrl, withDeadline } from "../src/import/tiktok.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -75,13 +76,18 @@ let clock = new Date();
 const now = () => clock;
 const aiCalls: string[] = [];
 let aiAnswer: CaptionRecipeExtraction | null = null;
-const fakeAI: CaptionAI = {
-  extract: async (caption) => {
+const fakeAI: AiProvider = {
+  name: "anthropic",
+  verify: async () => "ok",
+  extractCaption: async (_key, caption) => {
     aiCalls.push(caption);
-    return validateCaptionExtraction(aiAnswer);
+    const extraction = validateCaptionExtraction(aiAnswer);
+    return extraction ? { ok: true, extraction } : { ok: false, reason: "invalid" };
   },
 };
 let worker: JobWorker;
+/** The registry as seeded, before the tests switch the AI permission. */
+let initialSources: { recipeSources: { key: string; permissions: Record<string, boolean> }[] };
 
 async function settle(rounds = 12) {
   for (let i = 0; i < rounds; i++) {
@@ -103,10 +109,11 @@ async function setAIPermission(allowed: boolean) {
 }
 
 beforeAll(async () => {
-  ctx = await createTestContext({ catalog: true });
+  ctx = await createTestContext({ catalog: true, aiKeys: true });
   clock = new Date(Date.now() + 1_000);
-  // The fake AI is wired in like a configured key: the registry permission decides.
-  worker = createImportWorker({ db: ctx.db, config: ctx.config, now, resolver, transport, captionAI: fakeAI });
+  initialSources = (await new Client(ctx.app).req("GET", "/sources")).json;
+  // Every account has a key here (ai-keys.test.ts covers the others): the registry permission decides.
+  worker = createImportWorker({ db: ctx.db, config: ctx.config, now, resolver, transport, aiProvider: fakeAI });
 });
 afterAll(async () => ctx?.dispose());
 beforeEach(async () => {
@@ -147,19 +154,19 @@ describe("TikTok URLs", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("lists TikTok in the source registry: public imports, AI off", async () => {
-    const reg = (await new Client(ctx.app).req("GET", "/sources")).json;
-    await setAIPermission(false);
+  it("lists TikTok in the source registry: public imports, AI on (22/12/2026) and only here", async () => {
+    const reg = initialSources;
     const tiktok = reg.recipeSources.find((x: { key: string }) => x.key === "tiktok");
     expect(tiktok).toMatchObject({ status: "enabled", parserVersion: "tiktok-oembed-1" });
-    expect(tiktok.permissions).toEqual({
+    expect(tiktok?.permissions).toEqual({
       fetchAllowed: true,
       storePrivateAllowed: true,
       publishMetadataAllowed: true,
       publishInstructionsAllowed: true,
       publishImagesAllowed: true,
-      sendToAIAllowed: false,
+      sendToAIAllowed: true,
     });
+    for (const src of reg.recipeSources) if (src.key !== "tiktok") expect(src.permissions.sendToAIAllowed).toBe(false);
   });
 });
 
@@ -367,6 +374,41 @@ describe("optional AI extraction", () => {
     expect(aiCalls).toHaveLength(1);
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
     expect(draft.video?.extraction).toBe("caption");
+    expect(draft.notes.map((n) => n.message).join("\n")).toMatch(/risposta che non possiamo usare/);
+  });
+
+  it.each<[string, string, number | null, number | null]>([
+    ["Torta di mele, farina e burro a sentimento: pronta in mezz'ora", "keeps half an hour", 30, 30],
+    ["Lazy roast with potatoes and butter, forget it for 1.5 hours", "keeps an hour and a half", 90, 90],
+    ["Arrosto con patate e burro, dimenticatelo nel forno per 1,5 ore", "keeps an hour and a half with a comma", 90, 90],
+    ["Arrosto con patate e burro, dimenticatelo nel forno per 1,5 ore", "removes the five hours after the comma", 300, null],
+    ["Frittata con 3 uova, patate e cipolle, come la faceva la nonna", "removes the hours read from the eggs", 180, null],
+  ])("%s: %s", async (caption, _what, minutes, kept) => {
+    await setAIPermission(true);
+    const video = `https://www.tiktok.com/@cuoca.finta/video/73000000000000003${String(minutes)}${caption.length}`;
+    oembed(video, caption);
+    aiAnswer = { ...aiResult, totalMinutes: minutes, servings: 7 };
+    const c = await signedIn();
+    const item = await importOne(c, video);
+    expect(aiCalls).toHaveLength(1);
+    const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
+    const recipe = draft.recipe as RecipeInput;
+    expect(recipe.times.totalMinutes).toBe(kept);
+    expect(recipe.yield.value).toBeNull();
+    const notes = draft.notes.map((n) => n.message).join("\n");
+    expect(notes).toMatch(/per quante persone è la ricetta, ma nel testo non c'è/);
+    if (kept === null) expect(notes).toMatch(/un tempo che non è nel testo/);
+    else expect(notes).not.toMatch(/un tempo che non è nel testo/);
+  });
+
+  it("gives all the requests to TikTok one deadline", () => {
+    let time = 0;
+    const timed = withDeadline({ allowedHosts: [], maxBytes: 1, timeoutMs: 10_000 }, 25_000, () => time);
+    expect({ ...timed }.timeoutMs).toBe(10_000);
+    time = 18_000;
+    expect({ ...timed }.timeoutMs).toBe(7_000);
+    time = 40_000;
+    expect({ ...timed }.timeoutMs).toBe(1);
   });
 
   it("validates model output against the shared contract", () => {

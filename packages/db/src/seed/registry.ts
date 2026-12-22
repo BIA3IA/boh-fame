@@ -85,12 +85,13 @@ export const RECIPE_SOURCES: RecipeSourceSeed[] = [
     // Owner's request (16/12/2026, docs/sources.md#tiktok): public oEmbed only (caption, author,
     // thumbnail link). Since 18/12/2026 (owner's decision) a saved import is public, with author
     // and link to the video. Video, audio and thumbnail are never downloaded or rehosted.
-    // sendToAIAllowed stays false until the owner turns it on here.
+    // sendToAIAllowed: the owner's decision of 22/12/2026, for TikTok only. The caption goes to the
+    // AI provider with the key of who is importing (docs/algoritmi/chiavi-ai.md), never ours.
     status: "enabled",
-    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, ...PUBLISH_AS_LINKED },
+    permissions: { ...OFF, fetchAllowed: true, storePrivateAllowed: true, sendToAIAllowed: true, ...PUBLISH_AS_LINKED },
     limits: { rateLimitPerMinute: 6, timeoutMs: 10_000, maxResponseBytes: 256 * 1024 },
     rightsReference: "docs/sources.md#tiktok",
-    reviewedAt: new Date("2026-12-18T00:00:00Z"),
+    reviewedAt: new Date("2026-12-22T00:00:00Z"),
     parserVersion: "tiktok-oembed-1",
   },
 ];

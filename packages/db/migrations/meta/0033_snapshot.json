@@ -1,9 +1,126 @@
 {
-  "id": "31ea47a3-869b-42d4-8962-57f32afeb06d",
+  "id": "2feede52-2d91-43cd-8627-ed26737b78f9",
   "prevId": "698ae8cf-b6e7-44c0-ac46-909e5325c687",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.ai_provider_keys": {
+      "name": "ai_provider_keys",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "principal_id": {
+          "name": "principal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ciphertext": {
+          "name": "ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "iv": {
+          "name": "iv",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth_tag": {
+          "name": "auth_tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_version": {
+          "name": "key_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last4": {
+          "name": "last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ok'"
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ai_provider_keys_principal_provider_uq": {
+          "name": "ai_provider_keys_principal_provider_uq",
+          "columns": [
+            {
+              "expression": "principal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ai_provider_keys_principal_id_principals_id_fk": {
+          "name": "ai_provider_keys_principal_id_principals_id_fk",
+          "tableFrom": "ai_provider_keys",
+          "tableTo": "principals",
+          "columnsFrom": [
+            "principal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ai_provider_keys_status_check": {
+          "name": "ai_provider_keys_status_check",
+          "value": "\"ai_provider_keys\".\"status\" in ('ok', 'refused')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.alias_dismissals": {
       "name": "alias_dismissals",
       "schema": "",
@@ -4281,169 +4398,6 @@
         "meal_options_withdrawn_by": {
           "name": "meal_options_withdrawn_by",
           "value": "\"meal_options\".\"withdrawn_by_principal_id\" is null or \"meal_options\".\"status\" = 'withdrawn'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.meal_wheel_draws": {
-      "name": "meal_wheel_draws",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round": {
-          "name": "round",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entries": {
-          "name": "entries",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "winner_index": {
-          "name": "winner_index",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "automatic": {
-          "name": "automatic",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "drawn_by_principal_id": {
-          "name": "drawn_by_principal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "undone_at": {
-          "name": "undone_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "meal_wheel_draws_seq_uq": {
-          "name": "meal_wheel_draws_seq_uq",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "meal_wheel_draws_drawn_by_idx": {
-          "name": "meal_wheel_draws_drawn_by_idx",
-          "columns": [
-            {
-              "expression": "drawn_by_principal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "meal_wheel_draws_meal_id_meals_id_fk": {
-          "name": "meal_wheel_draws_meal_id_meals_id_fk",
-          "tableFrom": "meal_wheel_draws",
-          "tableTo": "meals",
-          "columnsFrom": [
-            "meal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "meal_wheel_draws_drawn_by_principal_id_principals_id_fk": {
-          "name": "meal_wheel_draws_drawn_by_principal_id_principals_id_fk",
-          "tableFrom": "meal_wheel_draws",
-          "tableTo": "principals",
-          "columnsFrom": [
-            "drawn_by_principal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "meal_wheel_draws_scope": {
-          "name": "meal_wheel_draws_scope",
-          "value": "\"meal_wheel_draws\".\"scope\" in ('tied', 'all')"
-        },
-        "meal_wheel_draws_entries": {
-          "name": "meal_wheel_draws_entries",
-          "value": "jsonb_typeof(\"meal_wheel_draws\".\"entries\") = 'array' and jsonb_array_length(\"meal_wheel_draws\".\"entries\") between 2 and 6"
-        },
-        "meal_wheel_draws_winner": {
-          "name": "meal_wheel_draws_winner",
-          "value": "\"meal_wheel_draws\".\"winner_index\" >= 0 and \"meal_wheel_draws\".\"winner_index\" < jsonb_array_length(\"meal_wheel_draws\".\"entries\")"
-        },
-        "meal_wheel_draws_automatic": {
-          "name": "meal_wheel_draws_automatic",
-          "value": "not \"meal_wheel_draws\".\"automatic\" or \"meal_wheel_draws\".\"drawn_by_principal_id\" is null"
         }
       },
       "isRLSEnabled": false

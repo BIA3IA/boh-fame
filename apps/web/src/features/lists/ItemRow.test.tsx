@@ -104,6 +104,38 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     expect(badge.closest("label")).toBe(screen.getByText("Latte").closest("label"));
   });
 
+  it("what is typed while a save is on its way stays in the form, still to save", async () => {
+    const user = userEvent.setup();
+    const first = deferred<Response>();
+    const sent: unknown[] = [];
+    let milk = item(MILK, "latte");
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => json(me),
+      "GET /pantries": () => json({ items: [] }),
+      "GET /houses": () => json({ items: [], maxHouses: 5 }),
+      "GET /sales-contexts": () => json({ items: [] }),
+      [`GET /shopping-lists/${LIST}`]: () => json({ ...list, items: [milk, item(BREAD, "pane")] }),
+      [`PATCH /shopping-lists/${LIST}/items/${MILK}`]: (init) => {
+        const body = JSON.parse(String(init?.body)) as { note: string };
+        sent.push(body.note);
+        milk = { ...milk, note: body.note as never, version: milk.version + 1 };
+        return sent.length === 1 ? first.promise : json(milk);
+      },
+    });
+    renderRoutes(routes, `/liste/${LIST}`);
+    await user.click(await screen.findByRole("button", { name: "Modifica latte" }, { timeout: 8000 }));
+    await user.type(screen.getByLabelText("Nota"), "uno");
+    await user.click(screen.getByRole("button", { name: "Salva" }));
+    await user.type(screen.getByLabelText("Nota"), " due");
+    await act(async () => first.resolve(json(milk)));
+    const save = await screen.findByRole("button", { name: "Salva" });
+    expect(screen.getByLabelText("Nota")).toHaveValue("uno due");
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByLabelText("Nota")).toBeNull());
+    expect(sent).toEqual(["uno", "uno due"]);
+  });
+
   it("saving one row leaves the others usable, and its error shows in the row", async () => {
     const user = userEvent.setup();
     const patch = deferred<Response>();
@@ -121,6 +153,7 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Modifica pane" }));
     const [milkSave, breadSave] = screen.getAllByRole("button", { name: /^Salv/ });
 
+    await user.type(within(milkSave!.closest("form")!).getByLabelText("Nota"), "intero");
     await user.click(milkSave!);
     expect(milkSave).toHaveTextContent("Salvo…");
     expect(milkSave).toHaveAttribute("aria-disabled", "true");
@@ -137,6 +170,7 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     expect(await within(milkRow).findByRole("alert")).toHaveTextContent("Non siamo riusciti a salvare la riga.");
     // Still open, so nothing typed is lost; nothing at the top of the page.
     expect(within(milkRow).getByRole("button", { name: "Salva" })).toBeInTheDocument();
+    expect(within(milkRow).getByLabelText("Nota")).toHaveValue("intero");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

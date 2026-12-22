@@ -119,6 +119,20 @@ function osm(res, host, path, query) {
   return false;
 }
 
+// AI provider stand-in (AI_TEST_UPSTREAM): the card of a model for a good key, 401 for any other.
+// It never writes a recipe: the captions here are clear enough for the rules, or have none in them.
+const AI_KEY = "sk-ant-e2e-finta-0123456789-abcd";
+function ai(req, res, path) {
+  if (!path.startsWith("/v1/")) return false;
+  const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+  const error = (status, type, message) => json(status, { type: "error", error: { type, message } });
+  req.resume();
+  if (req.headers["x-api-key"] !== AI_KEY && req.headers.authorization !== `Bearer ${AI_KEY}`) error(401, "authentication_error", "invalid key");
+  else if (path.startsWith("/v1/models/")) json(200, { type: "model", id: path.split("/").pop(), display_name: "Modello finto", created_at: "2026-01-01T00:00:00Z" });
+  else error(400, "invalid_request_error", "Your credit balance is too low");
+  return true;
+}
+
 http
   .createServer((req, res) => {
     const [path, query = ""] = (req.url ?? "/").split("?");
@@ -126,6 +140,7 @@ http
       res.writeHead(200, { "content-type": "text/plain" }).end("ok");
       return;
     }
+    if (ai(req, res, path)) return;
     if (tiktok(req, res, String(req.headers["x-original-host"] ?? ""), path, query)) return;
     if (osm(res, String(req.headers["x-original-host"] ?? ""), path, query)) return;
     const body = pageFor(path);

@@ -37,8 +37,9 @@ function fakeAI(answer: CaptionRecipeExtraction | null | "throw") {
   const ai: CaptionAI = {
     extract: async (caption, language) => {
       calls.push({ caption, language });
-      if (answer === "throw") return null; // the real class turns every failure into null
-      return validateCaptionExtraction(answer);
+      if (answer === "throw") return { ok: false, reason: "unreachable" };
+      const extraction = validateCaptionExtraction(answer);
+      return extraction ? { ok: true, extraction } : { ok: false, reason: "invalid" };
     },
   };
   return { ai, calls };

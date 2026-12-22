@@ -135,6 +135,11 @@ export const GATES = {
     text: "Per salvarle serve un account. Poi le ricette che le contengono non te le proponiamo in «Boh, scegli tu», nei gruppi e nella ruota, e nel catalogo hanno un avviso.",
     art: null,
   },
+  aiKey: {
+    title: "La chiave AI è per chi ha un account",
+    text: "Serve per importare le ricette dai video TikTok. Per salvarla qui serve prima un account.",
+    art: null,
+  },
   calendar: {
     title: "Il calendario è per chi ha un account",
     text: "Con un account metti le ricette nei giorni della settimana, con le persone e una nota, e ritrovi il calendario su ogni tuo dispositivo.",

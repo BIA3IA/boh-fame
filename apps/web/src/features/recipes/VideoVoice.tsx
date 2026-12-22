@@ -2,6 +2,7 @@ import type { DraftTranscript, RecipeDraft, TranscriptDecisionRequest, Transcrip
 import { AudioLines, Check, ChevronDown, Video } from "lucide-react";
 import { type MutableRefObject, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { AiKeyLink } from "../settings/aiKey.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -163,7 +164,14 @@ function Upload({ d, t, onDraft }: { d: RecipeDraft; t: DraftTranscript | null; 
           />
         </div>
       ) : upload?.reason ? (
-        <p className={f.hint}>{upload.reason}</p>
+        <>
+          <p className={f.hint}>{upload.reason}</p>
+          {upload.needsKey ? (
+            <div className={styles.voiceActions}>
+              <AiKeyLink />
+            </div>
+          ) : null}
+        </>
       ) : null}
       {error ? (
         <p className={f.error} role="alert">

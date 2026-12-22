@@ -1834,6 +1834,37 @@ export const authIdentities = pgTable(
 );
 
 /**
+ * A person's own key for an AI provider (docs/algoritmi/chiavi-ai.md §2), encrypted with
+ * AES-256-GCM under a key derived from AI_KEYS_SECRET, which is never in the database. The
+ * account and the provider are authenticated too: a row copied to someone else does not open.
+ */
+export const aiProviderKeys = pgTable(
+  "ai_provider_keys",
+  {
+    id: id(),
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    /** Base64, like `iv` (12 random bytes, new at every write) and `authTag`. */
+    ciphertext: text("ciphertext").notNull(),
+    iv: text("iv").notNull(),
+    authTag: text("auth_tag").notNull(),
+    /** Which derivation of the secret encrypted it. */
+    keyVersion: integer("key_version").notNull(),
+    /** The last 4 characters, the only part ever shown. */
+    last4: text("last4").notNull(),
+    /** ok | refused (by the provider, after it was saved). */
+    status: text("status").notNull().default("ok"),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("ai_provider_keys_principal_provider_uq").on(t.principalId, t.provider),
+    check("ai_provider_keys_status_check", sql`${t.status} in ('ok', 'refused')`),
+  ],
+);
+
+/**
  * One sign-in in progress (OIDC state, nonce and PKCE verifier), bound to the
  * browser that started it through a random cookie whose hash is the key.
  * Single use, valid for 10 minutes, never linked to a principal.

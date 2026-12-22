@@ -36,6 +36,7 @@ import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "../import/jsonld.ts";
 import { IMPORT_MESSAGES } from "../import/messages.ts";
 import { parseTargetUrl, SafeFetchError, validateTarget } from "../import/safe-fetch.ts";
 import { normalizeTikTokInput, TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
+import { keyError, keyFailure, lookupKey } from "../ai/keys.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps } from "../http/env.ts";
 import { type DraftRow, readTranscription, requireDraft, transcriberFor, TRANSCRIPT_MESSAGES, videoState } from "../import/transcript.ts";
@@ -417,6 +418,14 @@ export const importRoutes = new Hono<AppEnv>()
           .where(and(inArray(s.recipes.canonicalUrl, linkable), eq(s.recipes.visibility, "public")));
         for (const r of rows) if (r.url && r.owner !== session.principalId) published.set(r.url, r.id);
       }
+      // TikTok needs the person's own AI key (docs/algoritmi/chiavi-ai.md §4): without it nothing is
+      // opened. A link alone refuses the request; among others only its own row says why.
+      const tiktokId = sources.find((x) => x.key === TIKTOK_SOURCE_KEY)?.id;
+      const readsTikTok = (x: (typeof inputs)[number]) => !!tiktokId && x.sourceId === tiktokId && !x.failure && !x.repeated && !published.has(x.url);
+      const aiKey = inputs.some(readsTikTok) ? await lookupKey(db, config.AI_KEYS_SECRET, session.principalId) : null;
+      const keyProblem = aiKey && aiKey.state !== "ok" ? aiKey.state : null;
+      if (keyProblem && inputs.length === 1) throw keyError(keyProblem);
+
       // Each link counts once against the hourly budget (spec §23.6); a replayed request does not.
       // Only pages that will be read count: not repeats, lines refused here, or pages already public.
       enforceLimit(c, LIMITS.importUrls, Math.max(linkable.filter((u) => !published.has(u)).length, 1));
@@ -448,17 +457,19 @@ export const importRoutes = new Hono<AppEnv>()
               retryable: false,
             };
           const inCatalogId = x.failure ? undefined : published.get(x.url);
+          const failure = x.failure ?? (keyProblem && readsTikTok(x) ? keyFailure(keyProblem) : null);
           return {
             batchId: batch!.id,
             ownerPrincipalId: session.principalId,
             position,
             inputUrl: x.url.slice(0, 2048),
             sourceId: x.sourceId,
-            status: x.failure ? "failed" : inCatalogId ? "duplicate" : "queued",
-            errorCode: x.failure?.code ?? (inCatalogId ? "DUPLICATE_RECIPE" : null),
-            errorMessage: x.failure?.message ?? (inCatalogId ? IMPORT_MESSAGES.inCatalog : null),
+            status: failure ? "failed" : inCatalogId ? "duplicate" : "queued",
+            errorCode: failure?.code ?? (inCatalogId ? "DUPLICATE_RECIPE" : null),
+            errorMessage: failure?.message ?? (inCatalogId ? IMPORT_MESSAGES.inCatalog : null),
             recipeId: inCatalogId ?? null,
-            retryable: false,
+            // Only a missing key can be put right with «Riprova»; the other refusals are about the link.
+            retryable: failure !== null && failure !== x.failure,
           };
         });
         const items = await tx.insert(s.importItems).values(values).returning({ id: s.importItems.id, status: s.importItems.status });

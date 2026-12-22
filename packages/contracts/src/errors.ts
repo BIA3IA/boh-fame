@@ -44,6 +44,13 @@ export const ErrorCode = z.enum([
   "VIDEO_UNSUPPORTED",
   /** 422: longer than VideoLimits.maxSeconds. */
   "VIDEO_TOO_LONG",
+  // Personal AI key (docs/algoritmi/chiavi-ai.md §4): TikTok imports need the person's own
+  /** No account, no saved key, or one the server can no longer read. */
+  "AI_KEY_REQUIRED",
+  /** The provider refused the saved key: it has to be replaced. */
+  "AI_KEY_REFUSED",
+  /** 503: this server cannot keep keys (no AI_KEYS_SECRET). */
+  "AI_UNAVAILABLE",
   // Rooms / quotes
   "QUOTE_CHANGED",
   "ROOM_FULL",

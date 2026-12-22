@@ -206,6 +206,10 @@ export async function mergePrincipalInto(tx: Tx, guestId: string, accountId: str
   // Idempotency keys are per principal and short-lived: replaying them across principals makes no sense.
   await tx.delete(s.idempotencyRecords).where(eq(s.idempotencyRecords.principalId, guestId));
 
+  // Only accounts have an AI key, and one encrypted for the guest would not open for the account
+  // (docs/algoritmi/chiavi-ai.md §2): it is typed again, never moved.
+  await tx.delete(s.aiProviderKeys).where(eq(s.aiProviderKeys.principalId, guestId));
+
   // 3. Everything else that belongs to the guest. Sessions and identities die with the guest.
   const skip = new Set(["sessions.principal_id", "auth_identities.principal_id"]);
   for (const col of await referencingColumns(tx, "principals")) {

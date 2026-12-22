@@ -60,7 +60,12 @@ const NUMBER_WORDS: Record<string, string> = {
   dodici: "12",
 };
 
-const NUM = String.raw`(?:\d+\s*\/\s*\d+|\d+(?:[.,]\d+)*(?:\s*[½¼¾⅓⅔])?|[½¼¾⅓⅔])`;
+/**
+ * «2 1/2», «2 e 1/2», «2 e ½»: one amount, not two of a half. «Tipo 1 1/2 kg» is half a kilo of flour
+ * type 1.
+ */
+const MIXED = String.raw`(?<!tipo\s+)[1-9]\d*\s+(?:e\s+)?(?:1\s*\/\s*[2-8]|2\s*\/\s*3|3\s*\/\s*4|[½¼¾⅓⅔])(?!\d)`;
+const NUM = String.raw`(?:${MIXED}|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)*(?:\s*[½¼¾⅓⅔])?|[½¼¾⅓⅔])`;
 const NUM_RE = new RegExp(`^(${NUM})`);
 const RANGE_SEPARATOR = String.raw`\s*(?:-|–|—|a|o)\s*`;
 const RANGE_RE = new RegExp(`^(?:da\\s+)?(${NUM})${RANGE_SEPARATOR}(${NUM})(?=\\s|$|[a-zA-Z])`, "i");
@@ -81,6 +86,8 @@ function normalizeSpaces(s: string): string {
 function parseNumberToken(token: string): D | null {
   const word = NUMBER_WORDS[token.toLowerCase()];
   if (word) return new D(word);
+  const mixed = /^(\d+)\s+(?:e\s+)?(\d\s*\/\s*\d|[½¼¾⅓⅔])$/i.exec(token);
+  if (mixed) return new D(mixed[1]!).plus(parseItalianNumber(mixed[2]!)!);
   return parseItalianNumber(token);
 }
 
@@ -119,6 +126,9 @@ function readLeadingQuantity(text: string): Leading | null {
     if (value) {
       const rest = text.slice(word[0].length).trim();
       if (rest === "") return null;
+      // "due e mezzo cucchiai"
+      const half = /^e\s+mezz[oa]\b/i.exec(rest);
+      if (half) return { min: new D(value).plus("0.5"), max: new D(value).plus("0.5"), rest: rest.slice(half[0].length).trim() };
       // "mezzo limone", "un uovo", "un cucchiaio di"
       return { min: new D(value), max: new D(value), rest };
     }
@@ -230,7 +240,7 @@ const NAME_PACKAGE_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?=$|\s*[,
  * note. Only citrus: «succo di mela» is a drink, not a part of an apple.
  */
 const PART_RE = /^(?:(?:il|la|lo)\s+|l')?(succo|scorza(?:\s+grattugiata)?|buccia(?:\s+grattugiata)?)\s+(?:di\s+|d')/i;
-const CITRUS_RE = /^(?:(?:un|uno|una|un'|mezz[oa]|\d+(?:[.,]\d+)?|[½¼¾⅓⅔]|\d+\s*\/\s*\d+)\s*)?(?:(?:il|la|lo|i|le)\s+|l')?(?:limon[ei]|arance?|arancia|lime|pompelm[oi]|mandarin[oi]|clementin[ae]|cedr[oi]|bergamott[oi])\b/i;
+const CITRUS_RE = /^(?:(?:un|uno|una|un'|mezz[oa]|\d+(?:[.,]\d+)?|(?:\d+\s+(?:e\s+)?)?(?:[½¼¾⅓⅔]|\d+\s*\/\s*\d+))\s*)?(?:(?:il|la|lo|i|le)\s+|l')?(?:limon[ei]|arance?|arancia|lime|pompelm[oi]|mandarin[oi]|clementin[ae]|cedr[oi]|bergamott[oi])\b/i;
 const SQUEEZED_RE = /\s+(?:appena\s+)?spremut[oaie]\b/i;
 
 function readPart(text: string): { part: string; rest: string } | null {

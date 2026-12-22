@@ -11,6 +11,7 @@ import f from "../forms.module.css";
 import { useProviderName } from "../account/account.ts";
 import { AccountPanel } from "../account/AccountUI.tsx";
 import { GUEST_NOTICE } from "../pantry/PantriesPage.tsx";
+import { AiKeySection } from "./AiKeySection.tsx";
 import { DietarySection } from "./DietarySection.tsx";
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { dateStyle: "long" });
@@ -66,6 +67,8 @@ export function SettingsPage() {
 
       <DietarySection />
 
+      <AiKeySection />
+
       {me.data?.kind === "operator" ? (
         <section aria-labelledby="operator-title">
           <h2 id="operator-title" className={f.sectionTitle}>
@@ -99,8 +102,8 @@ export function SettingsPage() {
               </p>
             </>
           )}
-          <div className={f.actions}>
-            <ButtonAnchor variant="secondary" href="/api/v1/me/export" download="boh-fame-export.json">
+          <div className={f.actions} style={{ marginTop: "var(--space-3)" }}>
+            <ButtonAnchor variant="secondary" className="fill-narrow" href="/api/v1/me/export" download="boh-fame-export.json">
               Scarica i tuoi dati (JSON)
             </ButtonAnchor>
           </div>
@@ -114,7 +117,7 @@ export function SettingsPage() {
             <input id={confirmId} type="checkbox" checked={confirmDelete} onChange={(e) => setConfirmDelete(e.target.checked)} />
             Ho capito, voglio cancellare i miei dati
           </label>
-          <Button variant="danger" disabled={!confirmDelete || deleteAll.isPending} onClick={() => deleteAll.mutate()}>
+          <Button variant="danger" className="fill-narrow" disabled={!confirmDelete || deleteAll.isPending} onClick={() => deleteAll.mutate()}>
             {me.data.kind === "guest" ? "Cancella i miei dati" : "Cancella account e dati"}
           </Button>
           {deleteAll.isError ? <ErrorState error={deleteAll.error} /> : null}

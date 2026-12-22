@@ -8,15 +8,17 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
-import { ensureGuestSession, importBatchesQuery, importBatchQuery, importedRecipesQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
+import { aiKeyQuery, ensureGuestSession, importBatchesQuery, importBatchQuery, importedRecipesQuery, meQuery, queryKeys, sourcesQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./import.module.css";
 import recipeStyles from "./recipes.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
+import { AiKeyLink, aiKeyWorks, needsAiKey } from "../settings/aiKey.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 import { type Outcome, outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
 import { BookmarkActions } from "./Bookmarks.tsx";
 import { DISCARD_LABEL, type DiscardedState, DiscardNotice, Outcome as OutcomeNotice, restorableDay } from "./Discard.tsx";
+import { keepPastedLinks, readPastedLinks } from "./pastedLinks.ts";
 import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
@@ -74,7 +76,7 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
   }
 }
 
-function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; onRetry: (id: string) => void; retrying: boolean; onBookmarked: () => void }) {
+function ItemRow({ item, needsKey, onRetry, retrying, onBookmarked }: { item: ImportItem; needsKey: boolean; onRetry: (id: string) => void; retrying: boolean; onBookmarked: () => void }) {
   // The title saved with the bookmark wins: for a site we do not read it is the only one.
   const named = item.bookmarkTitle ?? item.title;
   const title = named ?? shortUrl(item.url);
@@ -137,6 +139,8 @@ function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; 
           <ButtonLink to={`/ricette/${item.recipeId}`} variant="secondary" aria-label={`Apri: ${title}`}>
             {outcome === "inCatalog" ? "Apri la ricetta" : "Apri"}
           </ButtonLink>
+        ) : outcome === "failed" && needsKey ? (
+          <AiKeyLink label={`Vai alle impostazioni per la chiave AI: ${title}`} className="" />
         ) : outcome === "failed" && item.retryable ? (
           <Button variant="secondary" disabled={retrying} onClick={() => onRetry(item.id)} aria-label={`Riprova: ${title}`}>
             Riprova
@@ -186,11 +190,21 @@ function BatchProgress({ batchId }: { batchId: string }) {
     },
     onError: () => void qc.invalidateQueries({ queryKey: queryKeys.imports }),
   });
+  // TikTok rows stopped by the AI key: Settings first, then «Riprova». The worker may have just
+  // found out that the key is refused, so what this browser knew of it is read again.
+  const keyRows = batch.data?.items.filter((i) => i.status === "failed" && needsAiKey(i.errorCode)).length ?? 0;
+  const aiKey = useQuery({ ...aiKeyQuery, enabled: keyRows > 0 });
+  const keyWorks = aiKeyWorks(aiKey.data);
+  useEffect(() => {
+    if (keyRows > 0) void qc.invalidateQueries({ queryKey: queryKeys.aiKey });
+  }, [keyRows, qc]);
   const wasRunning = useRef(false);
   useEffect(() => {
     if (batch.data?.status === "running") wasRunning.current = true;
     else if (wasRunning.current && batch.data) {
       wasRunning.current = false;
+      // The worker may have marked the key as refused: Settings must not say it works.
+      void qc.invalidateQueries({ queryKey: queryKeys.aiKey });
       void qc.invalidateQueries({ queryKey: queryKeys.imports, exact: true });
     }
   }, [batch.data, qc]);
@@ -210,7 +224,9 @@ function BatchProgress({ batchId }: { batchId: string }) {
   const b = batch.data;
   const c = b.counts;
   const done = c.total - c.pending;
-  const retryable = b.items.filter((i) => i.status === "failed" && i.retryable).length;
+  // Without a key, trying the TikTok ones again would only fail again.
+  const needsKey = (i: ImportItem) => needsAiKey(i.errorCode) && !keyWorks;
+  const retryable = b.items.filter((i) => i.status === "failed" && i.retryable && !needsKey(i)).length;
   const pct = c.total === 0 ? 100 : Math.round((done / c.total) * 100);
   const actionError = (retry.error ?? cancel.error) as Error | null;
   const toCheck = b.items.filter((i) => outcomeOf(i) === "ready" && i.draftId);
@@ -283,6 +299,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
           <ItemRow
             key={item.id}
             item={item}
+            needsKey={needsKey(item)}
             retrying={retry.isPending}
             onRetry={(id) => retry.mutate([id])}
             onBookmarked={() => void qc.invalidateQueries({ queryKey: queryKeys.importBatch(batchId) })}
@@ -329,12 +346,11 @@ function BatchProgress({ batchId }: { batchId: string }) {
 
 /** How to find the link, per source: one block each (owner's request, issue #31). */
 const SOURCE_HOWTO: Record<string, string> = {
-  tiktok: "Il link del video, anche quello corto di «Condividi».",
+  tiktok: "Il link del video, anche quello corto di «Condividi». Serve la tua chiave AI.",
 };
 const DEFAULT_HOWTO = "Il link della pagina della ricetta.";
 
-function LinkForm({ onStarted, onSeveral }: { onStarted: (b: ImportBatch) => void; onSeveral: (links: string[]) => void }) {
-  const [url, setUrl] = useState("");
+function LinkForm({ url, onUrl: setUrl, tiktok, onStarted, onSeveral }: { url: string; onUrl: (url: string) => void; tiktok: boolean; onStarted: (b: ImportBatch) => void; onSeveral: (links: string[]) => void }) {
   const intentKey = useRef(newIdempotencyKey());
   const ids = { input: useId(), help: useId(), error: useId() };
   const link = url.trim();
@@ -404,12 +420,44 @@ function LinkForm({ onStarted, onSeveral }: { onStarted: (b: ImportBatch) => voi
         duplicateOf(start.error) ? (
           <DuplicateNotice duplicate={duplicateOf(start.error)!}>Qualcuno l'ha importata prima di te: è nel catalogo per tutti.</DuplicateNotice>
         ) : (
-          <p className={f.error} role="alert">
-            {(start.error as Error).message}
-          </p>
+          <StartError error={start.error} />
         )
+      ) : tiktok ? (
+        <TikTokNeedsKey />
       ) : null}
     </form>
+  );
+}
+
+/** Why nothing started and, when it is the AI key, the way to it. The links stay in the field. */
+function StartError({ error }: { error: Error }) {
+  return (
+    <div className={styles.several}>
+      <p className={f.error} role="alert">
+        {error.message}
+      </p>
+      {error instanceof ApiError && needsAiKey(error.code) ? <AiKeyLink /> : null}
+    </div>
+  );
+}
+
+/** Said before pasting (docs/algoritmi/chiavi-ai.md §4). Nothing to say once the key is there. */
+function TikTokNeedsKey() {
+  const status = useQuery(aiKeyQuery);
+  // The server says it again when a TikTok link is sent: no error here for a line of advice.
+  if (!status.data || aiKeyWorks(status.data)) return null;
+  if (!status.data.available) return <p className={f.hint}>I video TikTok per ora non si possono importare.</p>;
+  return (
+    <div className={styles.several}>
+      <p className={f.hint}>
+        {!status.data.key
+          ? "Per i video TikTok serve prima una tua chiave AI."
+          : status.data.key.state === "refused"
+            ? "Per i video TikTok devi sostituire la tua chiave AI: è stata rifiutata."
+            : "Per i video TikTok devi scrivere di nuovo la tua chiave AI."}
+      </p>
+      <AiKeyLink />
+    </div>
   );
 }
 
@@ -497,9 +545,7 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
             duplicateOf(start.error) ? (
               <DuplicateNotice duplicate={duplicateOf(start.error)!}>Qualcuno l'ha importata prima di te: è nel catalogo per tutti.</DuplicateNotice>
             ) : (
-              <p className={f.error} role="alert">
-                {(start.error as Error).message}
-              </p>
+              <StartError error={start.error} />
             )
           ) : null}
         </form>
@@ -510,6 +556,8 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
 
 /** Where links come from: one block per importable source, then everything else. */
 function SourceList({ sources }: { sources: Array<{ key: string; name: string }> }) {
+  const aiKey = useQuery({ ...aiKeyQuery, enabled: sources.some((src) => src.key === "tiktok") });
+  const howto = (key: string) => (key === "tiktok" && aiKey.data?.available === false ? "Per ora non si può importare." : (SOURCE_HOWTO[key] ?? DEFAULT_HOWTO));
   return (
     <section aria-labelledby="sources-title">
       <h2 id="sources-title" className={styles.sectionTitle}>
@@ -519,7 +567,7 @@ function SourceList({ sources }: { sources: Array<{ key: string; name: string }>
         {sources.map((src) => (
           <li key={src.key} className={styles.sourceRow}>
             <h3 className={styles.sourceRowName}>{src.name}</h3>
-            <p className={f.hint}>{SOURCE_HOWTO[src.key] ?? DEFAULT_HOWTO}</p>
+            <p className={f.hint}>{howto(src.key)}</p>
           </li>
         ))}
         <li className={styles.sourceRow}>
@@ -598,8 +646,13 @@ function ImportPageContent() {
   const batches = useQuery(importBatchesQuery);
   const progressRef = useRef<HTMLDivElement>(null);
   const discarded = (useLocation().state as DiscardedState | null)?.discarded;
-  const [batchOpen, setBatchOpen] = useState(false);
-  const [batchText, setBatchText] = useState("");
+  // The page is only for accounts, so who you are is already known here.
+  const owner = useQuery(meQuery).data?.principalId;
+  const [kept] = useState(() => readPastedLinks(owner));
+  const [url, setUrl] = useState(kept.link);
+  const [batchOpen, setBatchOpen] = useState(kept.batch !== "");
+  const [batchText, setBatchText] = useState(kept.batch);
+  useEffect(() => keepPastedLinks(owner, { link: url, batch: batchText }), [owner, url, batchText]);
 
   const supported = (sources.data?.recipeSources ?? []).filter(
     (src) => src.status === "enabled" && src.permissions.fetchAllowed && src.allowedHosts.length > 0,
@@ -631,6 +684,9 @@ function ImportPageContent() {
         <div className={styles.main}>
           <div className={styles.forms}>
             <LinkForm
+              url={url}
+              onUrl={setUrl}
+              tiktok={supported.some((src) => src.key === "tiktok")}
               onStarted={onStarted}
               onSeveral={(links) => {
                 setBatchText((prev) => [prev.trimEnd(), ...links].filter(Boolean).join("\n"));
