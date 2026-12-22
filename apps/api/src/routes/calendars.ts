@@ -33,6 +33,7 @@ import { fillCalendar, previewFill } from "../calendar/fill.ts";
 import { exportDraws } from "../calendar/draws.ts";
 import { calendarPantry, PANTRY_LEFT_HOUSE, requireCalendarPantry } from "../calendar/pantry.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
+import { keepLeftoversTitle, loadLeftovers, requireOrigin } from "../calendar/leftovers.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
 import { chosenDeadline, moveDeadline, noDeadlineHere, setDeadline } from "../calendar/votes.ts";
 import { listsOfMeals } from "../lists/week-meals.ts";
@@ -69,7 +70,7 @@ const mealUndecided = () =>
   new AppError(409, "MEAL_UNDECIDED", "Questo pasto è ancora da decidere: scegli un'opzione o aggiungine una.");
 /** What was cooked stays what and when it was (§4.4): only its note, its comments and its order in the place change. */
 const mealCooked = async (db: Db, principalId: string, meal: MealRow, now: Date) =>
-  new AppError(409, "MEAL_COOKED", "Questo pasto è già cucinato: per cambiarlo segnalo prima come non cucinato.", {
+  new AppError(409, "MEAL_COOKED", meal.kind === "leftovers" ? "Questi avanzi sono già mangiati: per cambiarli segna prima che non li avete mangiati." : "Questo pasto è già cucinato: per cambiarlo segnalo prima come non cucinato.", {
     currentVersion: meal.version,
     details: { meal: await loadMeal(db, principalId, meal.id, now) },
   });
@@ -80,6 +81,8 @@ function assertDecidable(date: string, today: string) {
 const dateOutOfRange = () =>
   new AppError(422, "DATE_OUT_OF_RANGE", `Il calendario si cambia da ${CALENDAR_LIMITS.writeDaysBack} giorni fa a ${CALENDAR_LIMITS.writeDaysAhead} giorni da oggi.`);
 const invalid = (field: string, message: string) => new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [field]: [message] } });
+
+const cutTo = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
 function readSettings(raw: unknown): CalendarSummary["settings"] {
   const parsed = CalendarSettings.safeParse(raw);
@@ -271,10 +274,11 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     })),
   );
   const lists = await listsOfMeals(db, principalId, rows.map((r) => r.meal.id));
+  const leftovers = await loadLeftovers(db, principalId, rows.map((r) => r.meal));
   return rows
     .map((r): Meal => {
       const at = tables.get(r.meal.id);
-      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at), table: at?.table ?? null, warning: at?.warning ?? null, inLists: lists.get(r.meal.id) ?? [] };
+      return { ...toMeal(r, viewing, today), ...leftovers(r.meal), ...choices.choiceOf(r.meal, r.houseId, at), table: at?.table ?? null, warning: at?.warning ?? null, inLists: lists.get(r.meal.id) ?? [] };
     })
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
@@ -629,6 +633,9 @@ export const calendarRoutes = new Hono<AppEnv>()
           // In a house, no number means «follow who is at the table» (§3.3); a number is by hand.
           const follow = calendar.houseId !== null && body.servings === null;
           values = { ...base, kind: "recipe", recipeId: recipe.id, title: recipe.title, servings: body.servings ?? (await defaultServings(tx, calendar, body.date, recipe)), servingsFollowTable: follow };
+        } else if (body.kind === "leftovers") {
+          const origin = await requireOrigin(tx, session.principalId, calendar.id, body.leftoversOfMealId, body);
+          values = { ...base, kind: "leftovers", leftoversOfMealId: origin.id, title: origin.title, servings: body.servings };
         } else {
           values = { ...base, kind: "free", title: body.text };
         }
@@ -660,11 +667,14 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (meal.cookedAt) {
         const elsewhere = (body.date ?? meal.date) !== meal.date || (body.slot ?? meal.slot) !== meal.slot;
         const other = body.recipeId !== undefined && body.recipeId !== meal.recipeId;
-        if (elsewhere || other || body.servings !== undefined || body.followTable !== undefined) throw await mealCooked(tx, session.principalId, meal, now);
+        const others = body.leftoversOfMealId !== undefined && body.leftoversOfMealId !== meal.leftoversOfMealId;
+        if (elsewhere || other || others || body.kind !== undefined || body.servings !== undefined || body.followTable !== undefined) throw await mealCooked(tx, session.principalId, meal, now);
       }
       if (body.recipeId !== undefined && meal.kind !== "recipe") throw invalid("recipeId", "Questo pasto non è una ricetta.");
       if (body.servings !== undefined && meal.kind === "free") throw invalid("servings", "Una voce libera non ha persone.");
-      if (body.text !== undefined && meal.kind !== "free") throw invalid("text", "Solo una voce libera ha un testo.");
+      if (body.leftoversOfMealId !== undefined && meal.kind !== "leftovers") throw invalid("leftoversOfMealId", "Questo pasto non è di avanzi.");
+      if (body.kind !== undefined && meal.kind !== "leftovers") throw invalid("kind", "Solo gli avanzi diventano una voce libera.");
+      if (body.text !== undefined && meal.kind !== "free" && body.kind !== "free") throw invalid("text", "Solo una voce libera ha un testo.");
       if (body.followTable === true && calendar.houseId === null) throw invalid("followTable", "Nel calendario personale le persone si scelgono a mano.");
       if (body.followTable !== undefined && meal.kind === "free") throw invalid("followTable", "Una voce libera non ha persone.");
       if (body.closeRule !== undefined) {
@@ -714,7 +724,14 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (date !== meal.date || values.recipeId) values.skippedAt = null;
       if (body.closeRule !== undefined) await setDeadline(tx, meal, chosenDeadline(body.closeRule, { date, slot }, now));
       else if (moved && isUndecided(meal)) await moveDeadline(tx, meal, { date, slot }, now);
-      if (body.text !== undefined && body.text !== meal.title) Object.assign(values, { title: body.text, ...CLEAR_DECISION });
+      if (body.leftoversOfMealId !== undefined && body.leftoversOfMealId !== meal.leftoversOfMealId) {
+        const origin = await requireOrigin(tx, session.principalId, calendar.id, body.leftoversOfMealId, { date, slot });
+        Object.assign(values, { leftoversOfMealId: origin.id, title: origin.title });
+      }
+      if (body.kind === "free") {
+        const text = body.text ?? cutTo((await loadMeal(tx, session.principalId, id, now)).title, CALENDAR_LIMITS.freeText);
+        Object.assign(values, { kind: "free", title: text, servings: null, servingsFollowTable: false, leftoversOfMealId: null });
+      } else if (body.text !== undefined && body.text !== meal.title) Object.assign(values, { title: body.text, ...CLEAR_DECISION });
       if (body.note !== undefined) values.note = body.note;
       await tx
         .update(s.meals)
@@ -797,6 +814,15 @@ export const calendarRoutes = new Hono<AppEnv>()
             })
           ).title;
         }
+        if (meal.kind === "leftovers") {
+          // The meal of the path is there: what is missing is the one behind it.
+          const gone = () => invalid("leftoversOfMealId", "Il pasto d'origine non c'è più: collegali a un altro pasto o trasformali in una voce libera.");
+          if (!meal.leftoversOfMealId) throw gone();
+          const origin = await requireOrigin(tx, session.principalId, calendar.id, meal.leftoversOfMealId, body).catch((err: unknown) => {
+            throw err instanceof AppError && err.status === 404 ? gone() : err;
+          });
+          title = origin.title;
+        }
         const ids = await slotIds(tx, calendar.id, body.date, body.slot);
         if (!slotHasRoom(ids.length)) throw slotFull();
         const [row] = await tx
@@ -809,6 +835,8 @@ export const calendarRoutes = new Hono<AppEnv>()
             kind: meal.kind,
             recipeId: meal.recipeId,
             title,
+            // The leftovers of a copied meal stay with the first one; copied leftovers come from the same meal (§5).
+            leftoversOfMealId: meal.kind === "leftovers" ? meal.leftoversOfMealId : null,
             servings: meal.servings,
             servingsFollowTable: meal.servingsFollowTable,
             note: meal.note,
@@ -839,6 +867,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (meal.version !== expected) throw await mealConflict(tx, session.principalId, meal, now);
       assertWritable(meal.date, zonedDate(now));
+      await keepLeftoversTitle(tx, session.principalId, meal);
       await tx
         .update(s.meals)
         .set({ deletedAt: now, deletedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
@@ -883,8 +912,27 @@ export const calendarRoutes = new Hono<AppEnv>()
   .post("/meals/:id/skip", (c) => setSkipped(c, true))
   /** «Non era saltato». */
   .delete("/meals/:id/skip", (c) => setSkipped(c, false))
+  /** «Mangiati» (§5): the leftovers are gone. No pantry and no history; a value, not a toggle. */
+  .post("/meals/:id/eaten", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db } = c.get("deps");
+    const now = nowOf(c);
+    await inTransaction(db, async (tx) => {
+      const { meal } = await lockMeal(tx, session.principalId, id);
+      if (isUndecided(meal)) throw mealUndecided();
+      if (meal.kind !== "leftovers") throw new AppError(422, "VALIDATION_FAILED", "Solo gli avanzi si segnano come mangiati.");
+      if (meal.cookedAt) return;
+      assertCookingOpen(meal.date, zonedDate(now));
+      await tx
+        .update(s.meals)
+        .set({ cookedAt: now, cookedByPrincipalId: session.principalId, skippedAt: null, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
+        .where(eq(s.meals.id, id));
+    });
+    return c.json(await loadMeal(db, session.principalId, id, now));
+  })
   /**
-   * «Segna come non cucinato» (§9.1): only the state goes. The pantry doesn't come back by itself,
+   * «Segna come non cucinato» (§9.1), and «Non li abbiamo mangiati» on leftovers: only the state goes. The pantry doesn't come back by itself,
    * the history lines stay, and `cook_count` too: the next cooking is another pantry event.
    */
   .delete("/meals/:id/cooked", async (c) => {
@@ -900,7 +948,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       assertCookingOpen(meal.date, zonedDate(now));
       await tx
         .update(s.meals)
-        .set({ cookedAt: null, cookedByPrincipalId: null, cookedRecipeVersionId: null, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
+        .set({ cookedAt: null, cookedByPrincipalId: null, cookedRecipeVersionId: null, cookedServings: null, updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.meals.id, id));
       // Its people were still while it was cooked.
       if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });

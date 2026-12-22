@@ -7,6 +7,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { houseAccess } from "../houses/access.ts";
 import { AppError, notFound } from "../http/errors.ts";
+import { keepLeftoversTitle } from "./leftovers.ts";
 import { holdRecipes } from "../transaction.ts";
 import { memberRef, recipeAllowedIn, visibleRecipe, type CalendarRow } from "./access.ts";
 import { myMember, noteVoteEvent } from "./comments.ts";
@@ -461,6 +462,7 @@ export async function optionsToCopy(tx: Tx, ctx: OptionContext, optionIds: reado
  * caller checked the version and the state.
  */
 export async function openAlternative(tx: Tx, ctx: OptionContext, meal: MealRow, option: NewOption, rule: VoteCloseRule | undefined): Promise<void> {
+  await keepLeftoversTitle(tx, ctx.principalId, meal);
   const round = meal.voteRound + 1;
   const isRecipe = meal.kind === "recipe";
   const current = isRecipe ? await recipeOrNull(tx, ctx, meal.recipeId) : null;

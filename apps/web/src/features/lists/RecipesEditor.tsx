@@ -8,7 +8,8 @@ import { Stepper } from "../../components/ui/Controls.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { calendarKeys, SLOT_IN_SENTENCE, dayTitle } from "../calendar/data.ts";
+import { calendarKeys, SLOT_IN_SENTENCE, dayTitle, weekdayOf } from "../calendar/data.ts";
+import { splitText } from "../calendar/leftovers-text.ts";
 import { usePantryOptions } from "../houses/data.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import { cap } from "../../lib/text.ts";
@@ -58,6 +59,10 @@ const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesC
 
 /** «Giovedì 24, a cena» */
 const mealPlace = (m: SelectionMeal) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE[m.slot]}`;
+
+/** «, 2 + 2 per martedì», while the people are those of the meal and of its leftovers (calendario.md §5). */
+const splitOf = (m: SelectionMeal, people: number) =>
+  m.split && m.split.leftovers.reduce((sum, l) => sum + l.servings, m.split.own) === people ? `, ${splitText(m.split, weekdayOf)}` : "";
 
 const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string }> = [
   { kinds: ["add"], title: "Da aggiungere" },
@@ -242,7 +247,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                   Togli<span className="visually-hidden"> {s.title}{s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}</span>
                 </Button>
               </div>
-              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{s.meal.cooked ? ". Già cucinato: non conta più nella spesa" : isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
+              {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{splitOf(s.meal, value)}{s.meal.cooked ? ". Già cucinato: non conta più nella spesa" : isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
               {s.yieldKind === "servings" || s.yieldKind === "pieces" ? (
                 <Stepper
                   label={`${s.yieldKind === "servings" ? "Persone" : "Pezzi"} per ${s.title}${s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}`}

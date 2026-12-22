@@ -147,7 +147,8 @@ describe("meals (§3.3)", () => {
     const recipeId = await publicRecipeId();
     expect((await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "recipe", date: day(0), slot: "lunch", recipeId, servings: 51 })).status).toBe(422);
     expect((await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "free", date: day(0), slot: "lunch", text: "ok", note: "n".repeat(201) })).status).toBe(422);
-    expect((await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "leftovers", date: day(0), slot: "lunch", leftoversOfMealId: ID, servings: 2 })).status).toBe(422);
+    // Leftovers of a meal that is not there: a foreign or missing id is a 404.
+    expect((await a.req("POST", `/calendars/${cal.id}/meals`, { kind: "leftovers", date: day(0), slot: "lunch", leftoversOfMealId: ID, servings: 2 })).status).toBe(404);
     for (const [n, ok] of [[-14, true], [-15, false], [180, true], [181, false]] as const) {
       const res = await addFree(a, cal.id, day(n), "dinner", "pizza");
       expect([n, res.status, res.json?.error?.code ?? null]).toEqual([n, ok ? 201 : 422, ok ? null : "DATE_OUT_OF_RANGE"]);

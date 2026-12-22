@@ -219,7 +219,7 @@ L'ordine nel DOM è quello che si vede.
 | Ricetta con foto utilizzabile | Foto dalla fonte |
 | Ricetta senza foto, non più leggibile o con diritti che non la permettono | Nessuna: la scheda è il suo testo |
 | Voce libera («pizza fuori») | Nessuna |
-| Avanzi | Nessuna: il contratto attuale non porta la ricetta d'origine, e il passo 9 non c'è ancora |
+| Avanzi | Nessuna: la foto è già sul pasto d'origine |
 | Pasto da decidere | Nessuna, anche se tra le opzioni c'è una ricetta con la foto; nei pasti di casa, al posto della foto, l'icona del voto (4b) |
 
 Fino al 22/12/2026 qui c'era `RecipeArt` come segnaposto: largo quanto una foto era la cosa più grande

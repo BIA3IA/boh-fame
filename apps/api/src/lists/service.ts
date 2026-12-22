@@ -12,7 +12,7 @@ import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts"
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
 import { holdRecipes } from "../transaction.ts";
-import { freeEntriesNow, listCalendar, storedRecipes, withCalendar } from "./week-meals.ts";
+import { freeEntriesNow, listCalendar, peopleSplit, storedRecipes, withCalendar } from "./week-meals.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInput>;
@@ -398,6 +398,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
   const entries = items.some((i) => i.topUp) ? await pantryEntries(db, id, items, list.pantryId) : null;
   const foods = await pantryFoods(db, items, reader?.principalId ?? null);
   const shopping = items.map((i) => toItem(i, names, entries, foods.get(i.id)));
+  const split = await peopleSplit(db, stored.rows);
   const sels: ListSelection[] = stored.rows.map((r) => ({
     recipeId: r.recipeId,
     recipeVersionId: r.recipeVersionId,
@@ -406,7 +407,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     yieldKind: r.yield?.kind ?? "unknown",
     /** Numeric original yield ("4"), so the client can show and change the portions. */
     originalYield: r.yield?.value ?? null,
-    meal: r.meal?.id && r.place ? { id: r.meal.id, ...r.place, cooked: r.cooked } : null,
+    meal: r.meal?.id && r.place ? { id: r.meal.id, ...r.place, cooked: r.cooked, ...(split.has(r.meal.id) ? { split: split.get(r.meal.id)! } : {}) } : null,
   }));
   const refs = await loadRecipeRefs(db, reader?.principalId ?? null, sels.map((x) => x.recipeId).filter((x): x is string => x !== null));
   return {

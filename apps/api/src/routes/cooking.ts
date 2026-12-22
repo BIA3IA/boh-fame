@@ -256,7 +256,7 @@ export const cookingRoutes = new Hono<AppEnv>()
         consumption = { pantryId, pantryName: pantry.name, adjustments: adjustments.map((a) => ({ ...a, name: nameOf.get(a.ingredientId)! })), notSubtracted };
       }
       if (!(await holdRecipes(tx, [version.recipeId])).has(version.recipeId)) throw notFound();
-      if (on && !already) await markCooked(tx, session.principalId, on.meal, { versionId, title: version.title, at: now });
+      if (on && !already) await markCooked(tx, session.principalId, on.meal, { versionId, title: version.title, at: now, servings: body.servings });
       const [row] = await tx
         .insert(s.cookingRecords)
         .values({

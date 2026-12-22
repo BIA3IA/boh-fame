@@ -103,5 +103,10 @@ export const SelectionMeal = z.object({
   slot: MealSlot,
   /** «Ho cucinato» on it: it needs no more shopping (§8.1). Missing from an older server. */
   cooked: z.boolean().optional(),
+  /**
+   * «2 + 2 per martedì» (§5): its own people and, by place, those of the leftovers it is bought for too, when
+   * together they are the people of the list. Missing without leftovers and from an older server.
+   */
+  split: z.object({ own: z.int().positive(), leftovers: z.array(z.object({ date: IsoDate, slot: MealSlot, servings: z.int().positive() })) }).optional(),
 });
 export type SelectionMeal = z.infer<typeof SelectionMeal>;
