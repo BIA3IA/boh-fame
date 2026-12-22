@@ -1,5 +1,5 @@
-import type { CalendarSuggestionReason, MealSlot, Occasion } from "@boh/contracts";
-import { daysBetween } from "../calendar/calendar.ts";
+import type { CalendarRule, CalendarSuggestionReason, MealSlot, Occasion, RuleFood } from "@boh/contracts";
+import { daysBetween, weekdayIndex } from "../calendar/calendar.ts";
 import type { CompatibilityStatus } from "../rooms/constraints.ts";
 import { type SurpriseCandidate } from "./draw.ts";
 import { tasteReason, tasteStrength } from "./explain.ts";
@@ -69,6 +69,40 @@ export interface CalendarCandidate extends SurpriseCandidate, Readiness, MealCan
   dietary: CompatibilityStatus | null;
   /** Required ingredient ids (and accepted family parents) for pantry expiry matching. */
   requiredIngredientIds?: readonly string[];
+  /** A fish dish for sure, by `isFishDish`: only a rule asking for «pesce» reads it. */
+  fish?: boolean;
+}
+
+/** A rule of the calendar as the engine reads it (calendario §14 step 10). */
+export type PlaceRule = Pick<CalendarRule, "slot" | "weekday" | "foods">;
+
+/** The rule of one place: the one of that day of the week, otherwise the every-day one. */
+export function ruleFor<R extends PlaceRule>(rules: readonly R[] | undefined, day: string, slot: MealSlot): R | null {
+  const here = (rules ?? []).filter((r) => r.slot === slot);
+  return here.find((r) => r.weekday === weekdayIndex(day)) ?? here.find((r) => r.weekday === null) ?? null;
+}
+
+/** Is `c` at least one of the foods asked? No categories or unknown ingredients: not a match. */
+export function matchesFoods(c: Pick<CalendarCandidate, "categories" | "fish">, foods: readonly RuleFood[]): boolean {
+  return foods.some((f) => (f === "pesce" ? c.fish === true : c.categories.includes(f)));
+}
+
+const FISH_ALLERGENS: ReadonlySet<string> = new Set(["pesce", "crostacei", "molluschi"]);
+/** Tins eaten as the fish of the dish; anchovies, colatura, Worcester sauce and squid ink only season it. */
+const TINNED_FISH: ReadonlySet<string> = new Set(["tonno-olio", "tonno-naturale", "sgombro-olio"]);
+/** Sold with the fish, but it only seasons too. */
+const FISH_SEASONING: ReadonlySet<string> = new Set(["bottarga"]);
+
+/**
+ * Is this a fish dish, from its required ingredients? Fish or seafood sold as such or frozen, or in the
+ * tins above, and no meat. With tins only, a line nobody recognised (no `department`) may be the
+ * meat, as in vitello tonnato: unknown, so no. Allergens never reviewed (`null`) prove nothing.
+ */
+export function isFishDish(ingredients: ReadonlyArray<{ key: string | null; department: string | null; allergens: readonly string[] | null }>): boolean {
+  const hasFish = (i: (typeof ingredients)[number]) => i.allergens?.some((a) => FISH_ALLERGENS.has(a)) ?? false;
+  if (ingredients.some((i) => i.department === "carne_pesce" && !hasFish(i))) return false;
+  if (ingredients.some((i) => hasFish(i) && !FISH_SEASONING.has(i.key ?? "") && (i.department === "carne_pesce" || i.department === "surgelati"))) return true;
+  return ingredients.some((i) => i.key !== null && TINNED_FISH.has(i.key)) && ingredients.every((i) => i.department !== null);
 }
 
 export interface CalendarSuggestionOptions {
@@ -100,6 +134,8 @@ export interface CalendarSuggestionOptions {
    * lunch and dinner on Italian workdays (Mon–Fri excluding national holidays). Unknown time stays out.
    */
   weekdayMaxMinutes?: number | null;
+  /** «Regole dei pasti» of the calendar: a hard filter, see `ruleFor`. */
+  rules?: readonly PlaceRule[];
   /** Pantry lots with confirmed expiry dates for the calendar's pantry, evaluated relative to `day`. */
   expiring?: readonly PantryExpiry[];
 }
@@ -120,6 +156,8 @@ export interface CalendarSuggestionsPlan<T> {
    * true every next draw changes by at least one recipe.
    */
   hasMore: boolean;
+  /** Nothing fits, but something would without the rule of this place. */
+  ruleExcludes: boolean;
 }
 
 /**
@@ -226,12 +264,14 @@ export function scoreForPlace<T extends CalendarCandidate>(candidates: readonly 
   // 3. Dietary: incompatible AND unverified («Da controllare» never auto-proposed in calendar)
   // 4. Veto («non rifarei» of anyone at the table)
   // 5. Weekday max minutes (workday lunch/dinner only; unknown time stays out)
-  // 7. Place rule: dessert accepts only «dolci»
+  // 7. Place rules: dessert accepts only «dolci», then the calendar's own rule
   // 8. Already present on the same day
+  const rule = ruleFor(options.rules, day, slot);
   const eligible = readyOnly(candidates).filter((c) => {
     if (presentSet.has(c.id)) return false;
     if (vetoed(table, c.id)) return false;
     if (slot === "dessert" && !c.categories.includes("dolci")) return false;
+    if (rule && !matchesFoods(c, rule.foods)) return false;
     if (!passesWeekdayMaxMinutes(c, day, slot, options.weekdayMaxMinutes)) return false;
     return true;
   });
@@ -318,10 +358,13 @@ export function planCalendarSuggestions<T extends CalendarCandidate>(candidates:
   const { day, slot, ownerId, table } = options;
   const count = options.count ?? CALENDAR_SUGGESTIONS_COUNT;
   const draw = Math.max(0, Math.floor(options.draw ?? 0));
-  if (count <= 0) return { picks: [], poolSize: 0, hasMore: false };
+  if (count <= 0) return { picks: [], poolSize: 0, hasMore: false, ruleExcludes: false };
 
   const { propose, queued, scored } = scoreForPlace(candidates, options);
-  if (propose.length === 0 && queued.length === 0) return { picks: [], poolSize: 0, hasMore: false };
+  if (scored.size === 0) {
+    const ruleExcludes = ruleFor(options.rules, day, slot) !== null && scoreForPlace(candidates, { ...options, rules: [] }).scored.size > 0;
+    return { picks: [], poolSize: 0, hasMore: false, ruleExcludes };
+  }
 
   const weightOf = (c: T) => scored.get(c.id)?.weight ?? 0;
   const untried = table.length > 0 ? (c: T) => neverCookedByAnyone(table, c.id) : undefined;
@@ -352,5 +395,6 @@ export function planCalendarSuggestions<T extends CalendarCandidate>(candidates:
     }),
     poolSize: result.poolSize,
     hasMore: result.poolSize > result.picked.length,
+    ruleExcludes: false,
   };
 }

@@ -1,7 +1,7 @@
 import type { MealSlot } from "@boh/contracts";
 import { addDays, compareMeals, daysBetween, mondayOf } from "../calendar/calendar.ts";
 import type { CompatibilityStatus } from "../rooms/constraints.ts";
-import { expirySignalOn, scoreForPlace, type CalendarCandidate, type CalendarPick, type PantryExpiry } from "./calendar.ts";
+import { expirySignalOn, matchesFoods, ruleFor, scoreForPlace, type CalendarCandidate, type CalendarPick, type PantryExpiry, type PlaceRule } from "./calendar.ts";
 import { seededDraw, untriedQuota } from "./draw.ts";
 import { neverCookedByAnyone } from "./group.ts";
 import type { TasteProfile } from "./taste.ts";
@@ -16,8 +16,9 @@ import type { TasteProfile } from "./taste.ts";
  * - two main meals in a row don't share a category while something else is left;
  * - at least one proposal in three was never cooked by anyone at the table, week by week;
  * - an expiring lot pushes one meal only;
- * - lunch and dinner never get a recipe that is only a dessert or a breakfast: among three
- *   suggestions one can be skipped, here it would be the meal.
+ * - lunch and dinner never get a recipe that is only a dessert, a breakfast, a starter, a snack or
+ *   a side, unless the rule of the place names it: among three suggestions one can be skipped,
+ *   here it would be the meal.
  *
  * Pure and deterministic: same data, same week, same proposals.
  */
@@ -49,6 +50,8 @@ export interface CalendarFillOptions<T> {
   /** Against the union of who is at the table that day. */
   dietaryOn: (day: string, c: T) => CompatibilityStatus | null;
   weekdayMaxMinutes?: number | null;
+  /** «Regole dei pasti» of the calendar. */
+  rules?: readonly PlaceRule[];
   expiring?: readonly PantryExpiry[];
   /** «Rigenera»: which redraw of the place this is (0 the preview), and what it already showed, oldest first. */
   step?: number;
@@ -60,6 +63,8 @@ export interface CalendarFillPick<T> extends FillPlace {
   pick: CalendarPick<T> | null;
   /** Nothing fits, but something would without the limit of minutes of weekdays. */
   longerExist: boolean;
+  /** Nothing fits, but something would without the rule of this place (whatever its time, if it's not `longerExist`). */
+  ruleExcludes: boolean;
 }
 
 /**
@@ -76,11 +81,13 @@ function mainMealIndex({ day, slot }: FillPlace): number | null {
   return daysBetween("2020-01-01", day) * 2 + (slot === "dinner" ? 1 : 0);
 }
 
-const NOT_A_MEAL: ReadonlySet<string> = new Set(["dolci", "colazioni_merende"]);
+const NOT_A_MEAL: ReadonlySet<string> = new Set(["dolci", "colazioni_merende", "antipasti", "aperitivi_snack", "contorni"]);
 
 /** Can this recipe be the whole of this place? Only lunch and dinner ask; without categories, yes. */
-function standsAsMeal(c: CalendarCandidate, slot: MealSlot): boolean {
+function standsAsMeal(c: CalendarCandidate, slot: MealSlot, rule: PlaceRule | null): boolean {
   if (slot !== "lunch" && slot !== "dinner") return true;
+  // «A cena: contorni» asks for a side as the meal; «pesce» doesn't ask for a fish starter.
+  if (rule && matchesFoods({ categories: c.categories }, rule.foods)) return true;
   return c.categories.length === 0 || c.categories.some((category) => !NOT_A_MEAL.has(category));
 }
 
@@ -127,9 +134,9 @@ export function planCalendarFill<T extends CalendarCandidate>(candidates: readon
   return places.map(({ day, slot }) => {
     const table = tableOn(day);
     const monday = mondayOf(day);
-    const score = (weekdayMaxMinutes: number | null | undefined) =>
+    const score = (weekdayMaxMinutes: number | null | undefined, rules = options.rules) =>
       scoreForPlace(
-        candidates.filter((c) => standsAsMeal(c, slot)).map((c) => ({ ...c, dietary: dietaryOn(day, c) })),
+        candidates.filter((c) => standsAsMeal(c, slot, ruleFor(rules, day, slot))).map((c) => ({ ...c, dietary: dietaryOn(day, c) })),
         {
           day,
           today,
@@ -138,6 +145,7 @@ export function planCalendarFill<T extends CalendarCandidate>(candidates: readon
           alreadyPresent: placed.filter((m) => mondayOf(m.day) === monday).map((m) => m.recipeId),
           plannedSoon: placed.filter((m) => m.day >= addDays(day, -2) && m.day <= addDays(day, 2)).map((m) => m.recipeId),
           weekdayMaxMinutes,
+          rules,
           expiring: (options.expiring ?? []).filter((lot) => !spent.has(lotOf(lot))),
         },
       );
@@ -169,13 +177,16 @@ export function planCalendarFill<T extends CalendarCandidate>(candidates: readon
     const drawn = seededDraw(neverCooked.length > 0 ? neverCooked : pool, 1, calendarFillSeed(ownerId, { day, slot }, step), weight, before)[0];
     if (!drawn) {
       const limited = options.weekdayMaxMinutes !== null && options.weekdayMaxMinutes !== undefined;
-      const wider = limited ? score(null) : null;
-      return { day, slot, pick: null, longerExist: wider !== null && [...wider.propose, ...wider.queued].some((c) => c.id !== last && wider.scored.has(c.id)) };
+      const some = ({ scored: found }: ReturnType<typeof score>) => [...found.keys()].some((id) => id !== last);
+      const longerExist = limited && some(score(null));
+      const ruled = ruleFor(options.rules, day, slot) !== null;
+      const ruleExcludes = ruled && (some(score(options.weekdayMaxMinutes, [])) || (limited && !longerExist && some(score(null, []))));
+      return { day, slot, pick: null, longerExist, ruleExcludes };
     }
     const candidate = byId.get(drawn.id)!;
     placed.push({ day, slot, recipeId: drawn.id, proposed: true });
     spend(candidate, day);
     if (untriedOn(day, drawn.id)) week.untried++;
-    return { day, slot, pick: { candidate, ...scored.get(drawn.id)! }, longerExist: false };
+    return { day, slot, pick: { candidate, ...scored.get(drawn.id)! }, longerExist: false, ruleExcludes: false };
   });
 }

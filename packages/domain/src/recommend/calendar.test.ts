@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   calendarSlotSeed,
   expirySignalOn,
+  isFishDish,
+  matchesFoods,
   mealFactor,
   passesWeekdayMaxMinutes,
   planCalendarSuggestions,
+  ruleFor,
   slotToMeal,
   tasteProfile,
   type CalendarCandidate,
@@ -314,5 +317,58 @@ describe("draw («Altre tre») and deterministic seed", () => {
     const p3 = planCalendarSuggestions(three, { day: WORKDAY, slot: "dinner", ownerId: OWNER, table: [], draw: 0 });
     expect(p3.hasMore).toBe(false);
     expect(p3.poolSize).toBe(3);
+  });
+});
+
+describe("«Regole dei pasti» (calendario.md §14 step 10)", () => {
+  const FRIDAY = "2026-12-25";
+  const every = { slot: "dinner" as const, weekday: null, foods: ["primi" as const] };
+  const friday = { slot: "dinner" as const, weekday: 4, foods: ["pesce" as const] };
+
+  it("the rule of the day takes the place of the every-day one, whatever their order", () => {
+    for (const rules of [[every, friday], [friday, every]]) {
+      expect(ruleFor(rules, FRIDAY, "dinner")).toBe(friday);
+      expect(ruleFor(rules, WORKDAY, "dinner")).toBe(every);
+      expect(ruleFor(rules, FRIDAY, "lunch")).toBeNull();
+    }
+    expect(ruleFor(undefined, FRIDAY, "dinner")).toBeNull();
+  });
+
+  it("asks for any of the foods; what is unknown is not a match", () => {
+    expect(matchesFoods({ categories: ["dolci", "colazioni_merende"] }, ["colazioni_merende", "primi"])).toBe(true);
+    expect(matchesFoods({ categories: [] }, ["primi"])).toBe(false);
+    expect(matchesFoods({ categories: ["secondi"] }, ["pesce"])).toBe(false);
+    expect(matchesFoods({ categories: [], fish: true }, ["pesce"])).toBe(true);
+  });
+
+  it("knows a fish dish from its ingredients", () => {
+    const i = (key: string | null, department: string | null, allergens: string[] | null = []) => ({ key, department, allergens });
+    const pasta = i("spaghetti", "dispensa", ["glutine"]);
+    expect(isFishDish([i("salmone", "carne_pesce", ["pesce"]), pasta])).toBe(true);
+    expect(isFishDish([i("gamberi", "surgelati", ["crostacei"])])).toBe(true);
+    expect(isFishDish([i("cozze", "carne_pesce", ["molluschi"])])).toBe(true);
+    expect(isFishDish([pasta, i("tonno-olio", "dispensa", ["pesce"])])).toBe(true);
+    // Fish that only seasons, meat with fish, meat, allergens never looked at.
+    expect(isFishDish([pasta, i("acciughe-sale", "dispensa", ["pesce"])])).toBe(false);
+    const bottarga = i("bottarga", "carne_pesce", ["pesce"]);
+    expect(isFishDish([pasta, bottarga])).toBe(false);
+    expect(isFishDish([pasta, bottarga, i("vongole", "carne_pesce", ["molluschi"])])).toBe(true);
+    expect(isFishDish([i("vitello", "carne_pesce"), i("tonno-olio", "dispensa", ["pesce"])])).toBe(false);
+    // A line nobody recognised may be the meat of the tuna, not of the salmon.
+    expect(isFishDish([i(null, null, null), i("tonno-olio", "dispensa", ["pesce"])])).toBe(false);
+    expect(isFishDish([i(null, null, null), i("salmone", "carne_pesce", ["pesce"])])).toBe(true);
+    expect(isFishDish([i("pollo", "carne_pesce")])).toBe(false);
+    expect(isFishDish([i("pescato-misto", "carne_pesce", null)])).toBe(false);
+    expect(isFishDish([])).toBe(false);
+  });
+
+  it("filters the proposals, and an empty place says when it is the rule", () => {
+    const plan = (candidates: CalendarCandidate[], day: string) => planCalendarSuggestions(candidates, { day, slot: "dinner", ownerId: OWNER, table: [person()], rules: [every, friday] });
+    const pool = [cand("p1"), cand("p2"), cand("s1", { categories: ["secondi"] }), cand("f1", { categories: ["secondi"], fish: true })];
+    expect(plan(pool, WORKDAY).picks.map((p) => p.candidate.id).sort()).toEqual(["p1", "p2"]);
+    expect(plan(pool, FRIDAY).picks.map((p) => p.candidate.id)).toEqual(["f1"]);
+    expect(plan([cand("p1")], FRIDAY)).toMatchObject({ picks: [], ruleExcludes: true });
+    expect(plan([cand("p1", { dietary: "incompatible" })], FRIDAY)).toMatchObject({ picks: [], ruleExcludes: false });
+    expect(plan([], FRIDAY)).toMatchObject({ picks: [], ruleExcludes: false });
   });
 });

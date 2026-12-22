@@ -115,10 +115,47 @@ export const CalendarSettings = z.object({
 });
 export type CalendarSettings = z.infer<typeof CalendarSettings>;
 
+/**
+ * What a rule can ask for: the recipe categories, and «pesce», which is read from the ingredients
+ * (a recipe with fish and no meat), because no category says it.
+ */
+export const RULE_FOODS = [...Category.options, "pesce"] as const;
+export const RuleFood = z.enum(RULE_FOODS);
+export type RuleFood = z.infer<typeof RuleFood>;
+
+/** The places that can have a rule: «dolce» already takes only `dolci` (§4.2). */
+export const RULE_SLOTS = ["breakfast", "lunch", "snack", "dinner"] as const;
+export type RuleSlot = (typeof RULE_SLOTS)[number];
+
+const RulePlace = z.object({
+  slot: z.enum(RULE_SLOTS),
+  /** 0 Monday … 6 Sunday; null: every day. A day's own rule takes the place of the every-day one. */
+  weekday: z.int().min(0).max(6).nullable(),
+});
+
+/** «Venerdì a cena: pesce» (§14 step 10): only recipes that are at least one of these are proposed there. */
+export const CalendarRule = RulePlace.extend({ id: Id, foods: z.array(RuleFood).min(1) });
+export type CalendarRule = z.infer<typeof CalendarRule>;
+
+/** PUT /calendars/:id/rules: one rule per place and day, so saving again changes it. */
+export const CalendarRulePut = RulePlace.extend({
+  foods: z
+    .array(RuleFood)
+    .min(1, "Scegli almeno una cosa")
+    .max(RULE_FOODS.length)
+    .transform((foods) => RULE_FOODS.filter((f) => foods.includes(f))),
+});
+export type CalendarRulePut = z.input<typeof CalendarRulePut>;
+
+export const CalendarRules = z.object({ rules: z.array(CalendarRule) });
+export type CalendarRules = z.infer<typeof CalendarRules>;
+
 export const CalendarSummary = z.object({
   id: Id,
   owner: z.discriminatedUnion("kind", [z.object({ kind: z.literal("me") }), z.object({ kind: z.literal("house"), houseId: Id, houseName: z.string() })]),
   settings: CalendarSettings,
+  /** «Regole dei pasti», by place, the every-day one first. Missing from an older server. */
+  rules: z.array(CalendarRule).optional(),
   /**
    * The pantry «Ho cucinato» takes from (calendario.md §9.2): the chosen one, or the only one there
    * is (`chosen: false`); null when there is none or there are several to pick from. `houseName`:
@@ -879,6 +916,8 @@ export const CalendarSuggestionsResponse = z.object({
   /** Number of eligible recipes the draws cycle through. */
   poolSize: z.int().nonnegative(),
   items: z.array(CalendarSuggestion),
+  /** No recipe, but there would be some without the rule of this place. Missing from an older server. */
+  ruleExcludes: z.boolean().optional(),
 });
 export type CalendarSuggestionsResponse = z.infer<typeof CalendarSuggestionsResponse>;
 
@@ -913,6 +952,8 @@ export const CalendarFillPlace = FillPlaceKey.extend({
   suggestion: CalendarSuggestion.nullable(),
   /** No recipe, but there would be some without the limit of minutes of weekdays. */
   longerExist: z.boolean(),
+  /** No recipe, but there would be some without the rule of this place. Missing from an older server. */
+  ruleExcludes: z.boolean().optional(),
 });
 export type CalendarFillPlace = z.infer<typeof CalendarFillPlace>;
 
