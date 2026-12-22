@@ -416,6 +416,24 @@ describe("the version of before writes the list, then this one comes back (docs/
     expect(after.calendar!.changes).toEqual([]);
   });
 
+  it("the answer about one recipe doesn't double the others, found again by themselves", async () => {
+    const w = await monday();
+    const riso = await recipe(w.c, input("Riso", 2, "160 g di riso carnaroli"));
+    const wed = await put(w.c, w.cal.id, WED, "dinner", riso, 3);
+    await refresh(w.c, w.list.id);
+    await oldRecalculation(w.list.id);
+    const thu = await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    const unclear = (await changesOf(w.c, w.list.id)).filter((x) => x.kind === "unclear").map((x) => x.meal.id);
+    expect(unclear).toEqual([w.mon.id, thu.id]);
+    const answered = await w.c.req("POST", `/shopping-lists/${w.list.id}/recalculate-from-calendar`, { listedMealIds: [w.mon.id] });
+    expect(answered.status, JSON.stringify(answered.json)).toBe(201);
+    const after = await apply(w.c, await get(w.c, w.list.id), answered.json as Recalculation);
+    expect(after.selections.map((x) => x.meal?.id).sort()).toEqual([w.mon.id, wed.id, thu.id].sort());
+    expect(row(after, "riso").content!.required).toEqual(g("240"));
+    expect(row(after, "spaghetti").content!.required).toEqual(g("400"));
+    expect(after.calendar!.changes).toEqual([]);
+  });
+
   it("the meals of a list that lost them are not bought again by another list", async () => {
     const w = await monday();
     await oldRecalculation(w.list.id);

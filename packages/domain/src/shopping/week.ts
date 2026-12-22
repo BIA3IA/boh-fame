@@ -234,7 +234,14 @@ export function relink<R extends Relinkable>(rows: readonly R[], plan: ListPlan,
   for (const recipeId of new Set([...lost].map((i) => out[i]!.recipeId!))) {
     const mine = () => [...lost].filter((i) => out[i]!.recipeId === recipeId);
     const meals = () => [...free].filter((m) => m.recipe.id === recipeId);
+    for (const people of new Set(meals().map((m) => m.servings))) {
+      const same = meals().filter((m) => m.servings === people);
+      const at = mine().filter((i) => samePeople(i, same[0]!));
+      if (at.length >= same.length) same.forEach((m, k) => attach(at[k]!, m));
+    }
+    if (mine().length === 1 && meals().length === 1) attach(mine()[0]!, meals()[0]!);
     if (listed) {
+      // The answer is about the meals left unclear above: the others have found their recipe already.
       for (const m of meals().filter((x) => listed.has(x.id))) {
         const i = mine().find((x) => samePeople(x, m)) ?? mine()[0];
         if (i === undefined) return null;
@@ -242,12 +249,6 @@ export function relink<R extends Relinkable>(rows: readonly R[], plan: ListPlan,
       }
       continue;
     }
-    for (const people of new Set(meals().map((m) => m.servings))) {
-      const same = meals().filter((m) => m.servings === people);
-      const at = mine().filter((i) => samePeople(i, same[0]!));
-      if (at.length >= same.length) same.forEach((m, k) => attach(at[k]!, m));
-    }
-    if (mine().length === 1 && meals().length === 1) attach(mine()[0]!, meals()[0]!);
     const left = meals();
     for (const i of mine()) if (left.length === 0) out[i] = { ...out[i]!, alone: true };
     if (mine().length > 0) for (const m of left) unclear.add(m.id);
