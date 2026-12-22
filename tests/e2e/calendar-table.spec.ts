@@ -83,7 +83,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 1 porzione, Bruno non c'è" })).toBeVisible(POLL);
 
   // Not in Bruno's «Mie» any more.
-  await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Mie" }).click();
+  await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Il mio" }).click();
   await expect(bruno.getByText("Nessun pasto in questa settimana")).toBeVisible();
 
   // Anna adds Luca, who doesn't eat gluten: 2 people again, and only she sees why.
@@ -110,7 +110,7 @@ test("a tavola: presenze, un ospite, le persone che seguono la tavola", async ({
   await panel.getByRole("switch", { name: "Tu a tavola" }).click();
   await expect(panel.getByRole("button", { name: "A tavola, tu, Anna e 1 ospite" })).toBeVisible();
   await bruno.keyboard.press("Escape");
-  await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Mie" }).click();
+  await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Il mio" }).click();
   await expect(mondayCell(bruno, "Cena").getByRole("button", { name: `Spaghetti alla carbonara, pasto di ${house}, 3 porzioni` })).toBeVisible();
 
   await anna.context().close();

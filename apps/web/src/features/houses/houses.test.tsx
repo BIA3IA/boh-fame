@@ -179,10 +179,10 @@ describe("house invite page", () => {
 });
 
 describe("owner selector and house lists", () => {
-  it("a remembered house one left falls back to «Mie» without an error", async () => {
+  it("a remembered house one left falls back to «Le mie» without an error", async () => {
     writePreference(`owner.${PRINCIPAL}`, GONE);
     renderAt("/liste", { "GET /shopping-lists": () => json({ items: [] }) });
-    const mine = await screen.findByRole("button", { name: "Mie" }, { timeout: 3000 });
+    const mine = await screen.findByRole("button", { name: "Le mie" }, { timeout: 3000 });
     expect(mine).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Casa Milano" })).toHaveAttribute("aria-pressed", "false");
     expect(await screen.findByText("Nessuna lista per ora")).toBeInTheDocument();

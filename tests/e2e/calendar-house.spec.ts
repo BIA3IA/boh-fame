@@ -93,7 +93,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible(POLL);
 
   // In «Mie» the house dinner is there, read-only, with the way back to the house's week.
-  await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Mie" }).click();
+  await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Il mio" }).click();
   const mine = mondayCell(bruno, "Cena").getByRole("button", { name: `Spaghetti alla carbonara, pasto di ${house}, 3 porzioni` });
   await expect(mine).toBeVisible();
   await mine.click();

@@ -75,7 +75,10 @@ export function housePoll(base: number) {
     q.state.data?.owner.kind === "house" && !gone(q.state.error) ? pollDelay(q.state.fetchFailureCount, base) : false;
 }
 
-/** «Mie» or a house: what Dispensa and Liste show. */
+/** «Casa Milano», «Casa NonLoSo», but «La nostra casa» and «Casetta»: a house's name where nothing else says it is a house. */
+export const houseLabel = (name: string) => (/\b(casa|casetta|casina)\b/i.test(name) ? name : `Casa ${name}`);
+
+/** «Mie» or a house: what Liste and Calendario show. */
 export type Scope = { kind: "me" } | { kind: "house"; house: HouseSummary };
 
 /**
@@ -97,14 +100,28 @@ export function useScope(): { scope: Scope; houses: HouseSummary[]; setScope: (h
 }
 
 /** A pantry one can use, with the house's name when it is a house's: stocks of different houses never add up (§3.3). */
-export type PantryChoice = { id: string; name: string; label: string; houseId: string | null };
+export type PantryChoice = { id: string; name: string; label: string; houseId: string | null; houseName: string | null };
 
 /**
  * Every pantry the person sees: their own, then those of their houses. Quotes,
  * personal lists and «Ho cucinato» may use any of them (§7.4); a house list only
  * its house's (`usePantryOptions`).
  */
-export function useAllPantries(): { ready: boolean; items: PantryChoice[] } {
+export function useAllPantries(): {
+  ready: boolean;
+  items: PantryChoice[];
+  houses: HouseSummary[];
+  /** The houses that surely have no pantry yet: not those whose answer failed. */
+  without: HouseSummary[];
+  /** The houses whose answer is still on its way. */
+  waiting: HouseSummary[];
+  /** Something could not be read, so a pantry may be missing from `items`. */
+  error: unknown;
+  /** One's own are known, or could not be read. */
+  ownReady: boolean;
+  ownError: unknown;
+  retry: () => void;
+} {
   const me = useQuery(meQuery);
   const account = Boolean(me.data && me.data.kind !== "guest");
   const mine = useQuery(pantriesQuery);
@@ -112,11 +129,24 @@ export function useAllPantries(): { ready: boolean; items: PantryChoice[] } {
   const list = account ? (houses.data?.items ?? []) : [];
   const housePantries = useQueries({ queries: list.map((h) => housePantriesQuery(h.id)) });
   const items: PantryChoice[] = [
-    ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null })),
-    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${h.name})`, houseId: h.id }))),
+    ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null, houseName: null })),
+    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${h.name})`, houseId: h.id, houseName: h.name }))),
   ];
   const ready = !mine.isPending && !me.isPending && (!account || (!houses.isPending && housePantries.every((q) => !q.isPending)));
-  return { ready, items };
+  // A house one has just left answers 404: it is not a failure, it has nothing to show.
+  const failed = [mine, ...(account ? [houses] : []), ...housePantries].filter((q) => q.isError && q.data === undefined && !gone(q.error));
+  return {
+    ready,
+    items,
+    houses: list,
+    // Nor a house one is no longer in, whose list was emptied here and now answers 404.
+    without: list.filter((_, i) => housePantries[i]?.data?.length === 0 && !gone(housePantries[i].error)),
+    waiting: list.filter((_, i) => housePantries[i]?.isPending),
+    error: failed[0]?.error ?? null,
+    ownReady: !mine.isPending && !me.isPending,
+    ownError: failed.includes(mine) ? mine.error : null,
+    retry: () => failed.forEach((q) => void q.refetch()),
+  };
 }
 
 /** The pantries a list may be computed with (§7.4): a house list only its house's, a personal list any. */

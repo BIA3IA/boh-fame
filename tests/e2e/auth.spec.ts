@@ -32,7 +32,8 @@ test("guest → sign-in panel → Accedi con PocketID → pantry → Esci", asyn
   expect(cookies[0]?.httpOnly).toBe(true);
 
   await page.goto("/dispense");
-  await expect(page.getByText(pantry)).toBeVisible();
+  await expect(page).toHaveURL(/\/dispense\/[0-9a-f-]+$/);
+  await expect(page.getByRole("heading", { level: 1, name: pantry })).toBeVisible();
 
   await page.getByRole("button", { name: "Account" }).click();
   await expect(page.getByText(EMAIL)).toBeVisible();

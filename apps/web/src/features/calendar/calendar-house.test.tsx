@@ -119,11 +119,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
-  it("switches between «Mie» and the house, through the address", async () => {
+  it("switches between «Il mio» and the house, through the address", async () => {
     const user = userEvent.setup();
     const { router } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")] });
     const picker = await screen.findByRole("group", { name: "Di chi è il calendario" }, LAZY);
-    expect(within(picker).getByRole("button", { name: /Mie/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(picker).getByRole("button", { name: "Il mio" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("I tuoi pasti: li vedi solo tu.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
 
