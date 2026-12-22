@@ -18,9 +18,9 @@ type Picks = Record<string, string>;
 export type RowErrors = ReadonlyMap<number, string>;
 
 /**
- * The ingredients, one per line as on paper. What the app read stays out of the way: a tick with
- * the food it recognised, a question when more than one fits, and the amount only when it is not
- * plainly the written one.
+ * The ingredients, one per line as on paper. What the app read stays out of the way, and shows
+ * only when there is something to look at: a food that is not plainly the written one, a question
+ * when more than one fits, a food not recognised, an amount read differently.
  */
 export function IngredientRows({
   titleId,
@@ -41,6 +41,8 @@ export function IngredientRows({
 }) {
   const ids = { help: useId(), error: useId(), how: useId() };
   const [how, setHow] = useState(false);
+  // Chosen on this page: shown even when it is the written food, to change one's mind.
+  const [chosenHere, setChosenHere] = useState<ReadonlySet<string>>(new Set());
   const editor = useRowsEditor(rows, setRows, "ingredients");
   const lines = useMemo(() => parseIngredientsText(rows.filter((r) => !isBlank(r)).map(rowText)), [rows]);
   // The n-th line read is the n-th row that is neither empty nor a section.
@@ -51,7 +53,7 @@ export function IngredientRows({
     queryFn: ({ signal }) => api<IngredientResolveResponse>("/ingredients/resolve", { method: "POST", body: { names }, signal }),
     enabled: names.length > 0,
     staleTime: 5 * 60_000,
-    // While a new answer comes, the old one stays: no rows turning to «…», no rows jumping.
+    // While a new answer comes, the old one stays: no rows jumping.
     placeholderData: keepPreviousData,
   });
   // Every name read so far keeps its last answer, so a line already resolved (and an open
@@ -81,9 +83,22 @@ export function IngredientRows({
           {rows.map((row, i) => {
             const section = row.section || isSection(row, SECTION_MAX.ingredients);
             const line = lineOf.get(row.id);
-            const status = line ? lineStatus({ line, text: row.text, answer: byName.get(nameKey(line.name)), pick: picks[nameKey(line.name)], onPick: (v) => setPicks({ ...picks, [nameKey(line.name)]: v }) }) : null;
+            const key = line ? nameKey(line.name) : "";
+            const status = line
+              ? lineStatus({
+                  line,
+                  text: row.text,
+                  answer: byName.get(key),
+                  pick: picks[key],
+                  chosenHere: chosenHere.has(key),
+                  onPick: (v) => {
+                    setChosenHere((c) => new Set(c).add(key));
+                    setPicks({ ...picks, [key]: v });
+                  },
+                })
+              : null;
             return (
-              <li key={row.id} data-row={row.id} data-section={section || undefined} className={styles.row}>
+              <li key={row.id} data-row={row.id} data-section={section || undefined} data-check={status?.check || undefined} className={styles.row}>
                 <div className={styles.rowMain}>
                   <RowField
                     editor={editor}
@@ -93,11 +108,7 @@ export function IngredientRows({
                     invalid={!!error && lines.length === 0 && i === 0}
                     error={rowErrors.get(row.id)}
                   />
-                  {status ? (
-                    <div className={styles.status} data-brief={status.brief || undefined}>
-                      {status.body}
-                    </div>
-                  ) : null}
+                  {status ? <div className={styles.status}>{status.body}</div> : null}
                 </div>
                 <RowMenu editor={editor} index={i} name={`riga ${i + 1} degli ingredienti`} />
               </li>
@@ -109,7 +120,7 @@ export function IngredientRows({
           <button type="button" className={styles.textButton} onClick={() => editor.addSection()}>
             Dividi in parti
           </button>
-          <button type="button" className={`${styles.textButton} ${styles.quiet}`} aria-expanded={how} aria-controls={ids.how} onClick={() => setHow(!how)}>
+          <button type="button" className={styles.textButton} aria-expanded={how} aria-controls={ids.how} onClick={() => setHow(!how)}>
             Come si scrive?
           </button>
         </div>
@@ -135,32 +146,31 @@ export function IngredientRows({
   );
 }
 
-/** What to say next to a line. `brief`: on a phone the tick is enough. */
+/** What to say next to a line, or nothing when it was read as written. `check`: it is for the person to look at. */
 function lineStatus({
   line,
   text,
   answer,
   pick,
+  chosenHere,
   onPick,
 }: {
   line: IngredientLineInput;
   text: string;
   answer: IngredientResolution | undefined;
   pick: string | undefined;
+  chosenHere: boolean;
   onPick: (id: string) => void;
-}): { body: ReactNode; brief: boolean } {
+}): { body: ReactNode; check: boolean } | null {
   const read = readingToNotice(line);
   const amount = read ? <span className={styles.amount}>{read}</span> : null;
-  if (!answer) return { brief: !read, body: <>{amount}<span className={styles.unknown}>…</span></> };
+  const onlyAmount = amount ? { check: true, body: amount } : null;
+  if (!answer) return onlyAmount;
 
-  const found = (name: string) => (
-    <>
-      <span aria-hidden="true">✓</span> <span className={styles.foodName}>{name}</span>
-    </>
-  );
   // More than one food fits, or one was chosen: it can be changed.
   if (answer.candidates.length > 1 || pick !== undefined) {
     const chosen = pick ? (answer.candidates.find((c) => c.id === pick) ?? (answer.ingredient?.id === pick ? answer.ingredient : { name: "scelto da te" })) : null;
+    if (chosen && !chosenHere && saysTheSame(text, chosen.name)) return onlyAmount;
     const question = `Quale ${line.name}?`;
     const choice = (className: string | undefined, children: ReactNode) => (
       <ChoiceMenu
@@ -174,19 +184,20 @@ function lineStatus({
       </ChoiceMenu>
     );
     return {
-      brief: !read && !!chosen && saysTheSame(text, chosen.name),
+      check: !!read || pick === undefined,
       body: (
         <>
           {amount}
           {chosen
-            ? choice(styles.found, <span>{found(chosen.name)}<span className="visually-hidden">, cambia</span></span>)
+            ? choice(undefined, <span>{chosen.name}<span className="visually-hidden">, cambia</span></span>)
             : pick === undefined
               ? choice(styles.ask, <span>{question}</span>)
-              : choice(styles.unknown, <span>non riconosciuto<span className="visually-hidden">: {question}</span></span>)}
+              : choice(undefined, <span>non riconosciuto<span className="visually-hidden">: {question}</span></span>)}
         </>
       ),
     };
   }
-  if (answer.ingredient) return { brief: !read && saysTheSame(text, answer.ingredient.name), body: <>{amount}<span className={styles.found}>{found(answer.ingredient.name)}</span></> };
-  return { brief: false, body: <>{amount}<span className={styles.unknown}>non riconosciuto</span></> };
+  if (!answer.ingredient) return { check: true, body: <>{amount}<span>non riconosciuto</span></> };
+  if (saysTheSame(text, answer.ingredient.name)) return onlyAmount;
+  return { check: !!read, body: <>{amount}<span>letto come {answer.ingredient.name}</span></> };
 }

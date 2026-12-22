@@ -4001,7 +4001,7 @@ Le scelte, ognuna **decisa su delega della proprietaria, 20/12/2026, si può cam
   didascalia originale resta nella scheda del video, accanto alla traduzione, e una nota chiede di
   confrontarle. Quando arriverà il controllo dei numeri del §5.3 di `import.md`, va fatto sulla
   risposta del modello **prima** della conversione delle once, che è nostra.
-- **La didascalia è sempre aperta** nella revisione, intera, e sotto ha «Copia negli ingredienti»
+- **La didascalia è sempre aperta** nella revisione (dal 22/12/2026 sta nella riga della fonte, che si apre), intera, e sotto ha «Copia negli ingredienti»
   e «Copia nei passaggi». Copiano le righe della didascalia (divise come le divide il lettore,
   senza emoji, pallini, intestazioni e hashtag) **in fondo** al campo, senza sostituire niente: chi
   importa toglie quello che non serve. Se la didascalia ha almeno una delle sue intestazioni
@@ -4924,22 +4924,24 @@ può cambiare**:
   una parte a un ingrediente. «Per la crema:» scritto a mano diventa una parte appena si esce dalla riga.
   Un elenco incollato nel nome di una parte arriva intero: il nome si ferma alla sua lunghezza massima e
   quello che avanza va su una riga sua.
-- **Come l'abbiamo letto**: «✓ spaghetti», «Quale pepe?», oppure «Non riconosciuto», che va bene lo
-  stesso. La quantità letta si mostra **solo quando è diversa da quella scritta** («letto 800 g»,
-  «quantità non letta»), anche per una misura non capita («5 dag di burro»: «letto 5 pezzi»): così un errore si nota senza rimettere la tabella. Sul telefono, se il nome
-  riconosciuto è già quello scritto, resta la sola spunta. Le etichette «facoltativo» e «alternativa»
-  non ci sono più: lo dice già il testo.
+- **Come l'abbiamo letto** si dice solo quando c'è da guardare: «letto come sale fino» se l'alimento non è
+  quello scritto, «Quale pepe?», «non riconosciuto» (che va bene lo stesso), la quantità se è diversa da
+  quella scritta («letto 800 g», «quantità non letta») o se la misura non è stata capita («5 dag di
+  burro»: «letto 5 pezzi»). Una riga letta com'è scritta non dice niente: la spunta da sola non si capiva.
+  Le etichette «facoltativo» e «alternativa» non ci sono più: lo dice già il testo.
 - **Tempi**: niente casella «Le fasi sono una dopo l'altra». Se «In tutto» è vuoto e ci sono la
   preparazione e almeno un'altra fase, il modulo chiede «In tutto fanno 25 minuti?» e lo scrive solo con
   il sì. Dopo il sì il totale segue le sue fasi finché restano quelle; con una fase in più o in meno si
   richiede. `totalIsDerived` («stimato») vale solo con tutte e tre le fasi note, come prima: con una
   sconosciuta il totale è quello che hai confermato tu. Una ricetta salvata con un totale calcolato si
   riapre e si risalva identica.
-- **Da controllare**: in «Controlla e salva» viene per prima cosa quello che c'è da controllare, con un
-  pulsante che porta al campo; la stessa nota sta anche accanto al campo e sparisce quando lo hai
-  sistemato (gli ingredienti e i passaggi già letti restano da confrontare). Le note che non chiedono
-  niente stanno chiuse in «Come l'abbiamo letta». La didascalia resta aperta (20/12/2026), ma in un
-  riquadro più basso che scorre.
+- **Controlla e salva** comincia dal titolo della ricetta. Subito sotto c'è quello che c'è da controllare:
+  ogni avviso intero, una volta sola, con un pulsante che porta al primo campo da sistemare; accanto al
+  campo restano poche parole («Mancano i tempi.»), che spariscono quando lo hai sistemato (gli ingredienti
+  e i passaggi già letti restano da confrontare). Le note che non chiedono niente stanno chiuse in «Come
+  l'abbiamo letta». Poi una riga che si apre, «Da TikTok · …», con l'originale, la didascalia e il video:
+  la didascalia non è più aperta dall'inizio (lo era dal 20/12/2026), ma basta un tocco; se il video
+  aspetta una risposta la riga è già aperta.
 - **Azioni** in una barra ferma in basso. Dopo un rifiuto il fuoco va al primo campo da correggere, o
   alla categoria che manca. «Salva la bozza per dopo» è «Salva per dopo»; che la ricetta la leggono tutti
   lo dice una riga, con il resto a richiesta.
@@ -4947,4 +4949,5 @@ può cambiare**:
   scheda chiusa. Mai dopo un salvataggio riuscito; dopo «Salva per dopo» contano solo le modifiche nuove.
 - **Invio** nelle persone e nei minuti passa al campo dopo, come nel titolo: salva solo il pulsante.
 - **Gli errori** del server spariscono quando si cambia il loro campo, e «Da controllare (N)» scende.
-- **Titolo della pagina** piccolo, e in modifica senza il nome della ricetta: quello grande è il campo.
+- **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
+  grande, e in modifica non ripete il nome della ricetta.

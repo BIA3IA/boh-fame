@@ -79,7 +79,7 @@ export function YieldField({ value, onChange, error }: { value: string; onChange
           inputMode={words ? "text" : "numeric"}
           autoComplete="off"
           enterKeyHint="next"
-          placeholder={words ? "12 biscotti, 1 kg…" : "–"}
+          placeholder={words ? "12 biscotti, 1 kg…" : undefined}
           maxLength={60}
           value={words ? value : (n ?? "")}
           onChange={(e) => write(e.target.value)}
@@ -91,7 +91,7 @@ export function YieldField({ value, onChange, error }: { value: string; onChange
         )}
       </div>
       {words ? null : <span aria-hidden="true">{n === 1 ? "persona" : "persone"}</span>}
-      <button type="button" className={`${styles.textButton} ${styles.quiet}`} onClick={swap}>
+      <button type="button" className={styles.textButton} onClick={swap}>
         {words ? "A persone" : "Pezzi o peso"}
       </button>
       {hint ? (

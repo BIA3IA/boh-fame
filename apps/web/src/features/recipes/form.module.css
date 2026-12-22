@@ -5,14 +5,6 @@
   margin-inline: auto;
 }
 
-/* On the sheet the big title is the recipe's: the page's own name steps back. */
-.sheetPage h1 {
-  margin-bottom: var(--space-1);
-  color: var(--text-muted);
-  font-size: 1.25rem;
-  letter-spacing: -0.01em;
-}
-
 .form {
   display: flex;
   flex-direction: column;
@@ -63,34 +55,22 @@
   opacity: 1;
 }
 
-/* The title of the recipe: large, on a line of its own that lights up while writing. */
+/* The title of the recipe: a field like the others, in larger letters than what is under it. */
 .title {
-  border-bottom: 2px solid var(--border);
-  font-family: var(--font-display);
-  font-size: clamp(1.625rem, 5vw, 2.125rem);
-  font-weight: var(--weight-heavy);
-  letter-spacing: -0.02em;
+  font-size: 1.25rem;
+  font-weight: var(--weight-strong);
 }
 
-.title::after,
-.title > textarea {
-  padding: var(--space-1) 0 var(--space-2);
-  line-height: 1.2;
+.title ::placeholder {
+  font-weight: 400;
 }
 
-.title:focus-within {
-  border-color: var(--primary);
+.titleLabel {
+  display: block;
+  margin-bottom: var(--space-1);
 }
 
-.title > textarea:focus-visible {
-  outline: none;
-}
-
-.title:has([aria-invalid="true"]) {
-  border-color: var(--danger);
-}
-
-/* A text of a few lines in a field with a frame (the description). */
+/* A text of a few lines in a field with a frame (the title, the description). */
 .boxed::after,
 .boxed > textarea {
   padding: calc((var(--tap) - 1.5em - 2px) / 2) var(--space-3);
@@ -209,6 +189,13 @@
   text-align: center;
 }
 
+/* Between − and +, two rules: an empty number still looks like a box to write in. */
+.yieldBox:not([data-words]) input {
+  width: 3.5rem;
+  border-inline: 1px solid var(--border);
+  border-radius: 0;
+}
+
 .yieldBox[data-words] input {
   width: 11rem;
   padding: 0 var(--space-3);
@@ -232,14 +219,8 @@
   background: var(--primary-soft);
 }
 
-.quiet {
-  color: var(--text-muted);
-  font-weight: 400;
-}
-
 /* The sheet: one box, and rows divided by thin rules, with no frames of their own. */
-.sheet,
-.times {
+.sheet {
   overflow: hidden;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-m);
@@ -309,7 +290,7 @@
   font-weight: 700;
 }
 
-/* Under the text on a phone, unless a tick is all there is to say. */
+/* Only on the rows with something to look at: under the text on a phone, right after it on a wide screen. */
 .status {
   display: flex;
   flex-wrap: wrap;
@@ -318,32 +299,9 @@
   flex-basis: 100%;
   min-width: 0;
   padding-bottom: var(--space-1);
+  color: var(--text-muted);
   font-size: var(--text-s);
   overflow-wrap: anywhere;
-}
-
-.status[data-brief] {
-  flex: none;
-  min-height: var(--tap);
-  padding: 0;
-}
-
-.status[data-brief] .foodName {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.found {
-  color: var(--success);
-}
-
-.unknown,
-.amount {
-  color: var(--text-muted);
 }
 
 .amount {
@@ -352,6 +310,8 @@
 
 .status button {
   padding: 0;
+  color: var(--primary);
+  font-weight: 650;
 }
 
 .status .ask {
@@ -433,22 +393,15 @@
     flex-wrap: nowrap;
   }
 
-  .status,
-  .status[data-brief] {
+  .rowMain:has(.status) .rowField {
     flex: 0 1 auto;
-    justify-content: flex-end;
+  }
+
+  .status {
+    flex: 0 0 auto;
     max-width: 45%;
     min-height: var(--tap);
     padding: 0;
-  }
-
-  .status[data-brief] .foodName {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
   }
 
   .status .ask {
@@ -465,9 +418,8 @@
 .times {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* The gaps, on this background, are the rules between the boxes. */
-  gap: 1px;
-  background: var(--border-soft);
+  align-items: start;
+  gap: var(--space-3);
 }
 
 @media (min-width: 640px) {
@@ -476,53 +428,54 @@
   }
 }
 
-.time {
-  padding: var(--space-2) var(--space-4);
-  background: var(--surface);
-}
-
-.time:focus-within {
-  box-shadow: inset 0 0 0 2px var(--primary);
-}
-
-.time:has([aria-invalid="true"]) {
-  box-shadow: inset 0 0 0 1px var(--danger);
-}
-
 .time label {
   display: block;
+  margin-bottom: var(--space-1);
+  font-size: 0.9375rem;
+}
+
+.time small {
   color: var(--text-muted);
   font-size: var(--text-s);
 }
 
+/* The number and its «min» in one box, empty or not. */
 .timeValue {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
   color: var(--text-muted);
 }
 
+.timeValue:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.timeValue:has([aria-invalid="true"]) {
+  border-color: var(--danger);
+}
+
 .timeValue input {
-  width: 5ch;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: var(--tap);
-  padding: 0;
+  padding: 0 0 0 var(--space-3);
   border: 0;
   background: none;
   color: var(--text);
-  font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: 1.125rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .timeValue input:focus-visible {
   outline: none;
-}
-
-.timeValue small {
-  margin-left: var(--space-2);
-  font-size: var(--text-s);
 }
 
 /* A question with its answer: it enters the field only with a tap. */
@@ -533,6 +486,21 @@
   gap: var(--space-1) var(--space-3);
   margin: 0;
   color: var(--text-muted);
+}
+
+/* The categories: two even columns on a phone, instead of rows of any length. */
+@media (max-width: 639.98px) {
+  .categories > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .categories button {
+    justify-content: center;
+    padding: var(--space-1) var(--space-2);
+    font-size: 0.9375rem;
+    line-height: 1.2;
+  }
 }
 
 /* What is rarely filled in. */
@@ -600,6 +568,8 @@
   gap: var(--space-2);
   width: fit-content;
   min-height: var(--tap);
+  color: var(--primary);
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -650,6 +620,11 @@ html:has(.bar) {
   html:has(.bar) {
     scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 9rem);
   }
+
+  /* The room for the phone's bar is under the footer already: here it would be a gap after the actions. */
+  main:has(.bar) {
+    padding-bottom: 0;
+  }
 }
 
 /* A low window (a phone on its side, or with a keyboard that takes room from the page): the bar
@@ -661,6 +636,16 @@ html:has(.bar) {
 
   html:has(.bar) {
     scroll-padding-bottom: calc(var(--bottom-nav-h) + var(--space-3));
+  }
+}
+
+/* As wide as the form it belongs to; on a phone it goes from edge to edge, like the bar under it. */
+@media (min-width: 768px) {
+  .bar {
+    margin-inline: 0;
+    padding-inline: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m) var(--radius-m) 0 0;
   }
 }
 

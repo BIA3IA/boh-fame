@@ -55,31 +55,33 @@ export function TimesFields({ titleId, state, setState, errors }: { titleId: str
   return (
     <div role="group" aria-labelledby={titleId} className={styles.timesGroup}>
       <div ref={fields} className={styles.times}>
-        {FIELDS.map((k) => (
-          <div key={k} className={styles.time}>
-            <label htmlFor={`${id}-${k}`}>{k === "total" ? "In tutto" : LABELS[k][0]}</label>
-            <div className={styles.timeValue}>
-              <input
-                id={`${id}-${k}`}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="–"
-                data-time={k}
-                enterKeyHint="next"
-                aria-invalid={!!errors[k] || undefined}
-                aria-describedby={errors[k] ? `${id}-${k}-unit ${id}-error` : `${id}-${k}-unit`}
-                value={value(k)}
-                onChange={(e) => {
-                  if (k !== "total") setTaken((t) => ({ ...t, [k]: undefined }));
-                  write(k, e.target.value.replace(/\D/g, "").slice(0, 5));
-                }}
-              />
-              <span id={`${id}-${k}-unit`}>
-                min{note(k) ? <small>{note(k)}</small> : null}
-              </span>
+        {FIELDS.map((k) => {
+          const unit = note(k) ? `${id}-${k}-unit ${id}-${k}-note` : `${id}-${k}-unit`;
+          return (
+            <div key={k} className={styles.time}>
+              <label htmlFor={`${id}-${k}`}>{k === "total" ? "In tutto" : LABELS[k][0]}</label>
+              <div className={styles.timeValue}>
+                <input
+                  id={`${id}-${k}`}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  data-time={k}
+                  enterKeyHint="next"
+                  aria-invalid={!!errors[k] || undefined}
+                  aria-describedby={errors[k] ? `${unit} ${id}-error` : unit}
+                  value={value(k)}
+                  onChange={(e) => {
+                    if (k !== "total") setTaken((t) => ({ ...t, [k]: undefined }));
+                    write(k, e.target.value.replace(/\D/g, "").slice(0, 5));
+                  }}
+                />
+                <span id={`${id}-${k}-unit`}>min</span>
+              </div>
+              {/* On a line of its own: next to the number it does not fit on a phone. */}
+              {note(k) ? <small id={`${id}-${k}-note`}>{note(k)}</small> : null}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {error ? (
         <p id={`${id}-error`} className={f.error}>

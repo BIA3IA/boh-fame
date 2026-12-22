@@ -34,7 +34,7 @@ test("import → review → commit: an imported recipe is public, credits its so
   await review.click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
-  await expect(page.getByText("Autrice E2E")).toBeVisible();
+  await page.getByRole("heading", { name: "Da GialloZafferano · Autrice E2E" }).click();
   await expect(page.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", RECIPE);
   await page.getByText("Come l'abbiamo letta").click();
   await expect(page.getByText(/la somma la proponiamo soltanto/)).toBeVisible();
@@ -116,7 +116,7 @@ test("microdata: a page with the recipe only in itemprop reads like a JSON-LD on
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await page.getByRole("link", { name: "Controlla e salva: Frittata E2E" }).click({ timeout: 15_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Controlla e salva" })).toBeVisible();
-  await expect(page.getByText("Autore Microdata E2E")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Autore Microdata E2E/ })).toBeVisible();
   await expect(page.getByLabel("Titolo")).toHaveValue("Frittata E2E");
   await expect(rowWith(page, "Ingredienti", "40 g di parmigiano grattugiato")).toBeVisible();
 });

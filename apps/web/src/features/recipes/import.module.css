@@ -466,19 +466,52 @@
 }
 
 /* Draft review */
-.review {
-  display: grid;
-  gap: var(--space-5);
+/* «Da TikTok · …»: one row that opens on the original, the caption and the video's voice. */
+.source {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-m);
+  background: var(--surface);
 }
 
-.source {
+.source > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+.source > summary > svg {
+  grid-area: 1 / 2 / span 2;
+  color: var(--primary);
+}
+
+.source > summary h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.source > summary small {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.sourceBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.sourceHead {
   display: flex;
   gap: var(--space-4);
   align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: var(--space-3);
+  min-width: 0;
 }
 
 .sourceImage {
@@ -498,7 +531,7 @@
   margin: 0;
 }
 
-/* What to check: the names of the fields to go to, then how the rest was read, closed. */
+/* What to check: the fields to go to and why, then how the rest was read, closed. */
 .toCheck {
   display: grid;
   gap: var(--space-2);
@@ -517,12 +550,28 @@
 }
 
 .places {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.places > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-1);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .places > li {
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+  }
 }
 
 .howRead summary {
@@ -531,7 +580,8 @@
   gap: var(--space-2);
   width: fit-content;
   min-height: var(--tap);
-  color: var(--text-muted);
+  color: var(--primary);
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -570,22 +620,6 @@
 }
 
 /* Video drafts (TikTok): link + caption, nothing rehosted. */
-.video {
-  display: grid;
-  gap: var(--space-3);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: var(--space-3);
-}
-
-.videoHead {
-  display: flex;
-  gap: var(--space-4);
-  align-items: center;
-  min-width: 0;
-}
-
 .videoThumbLink {
   position: relative;
   flex: none;
@@ -620,12 +654,6 @@
   color: #fff;
 }
 
-.videoTitle {
-  margin: 0;
-  font-size: 1.0625rem;
-  overflow-wrap: anywhere;
-}
-
 .videoLink {
   font-weight: 650;
 }
@@ -641,6 +669,11 @@
   min-height: var(--tap);
   font-weight: 650;
   cursor: pointer;
+}
+
+.caption h3 {
+  margin: 0;
+  font-size: 1rem;
 }
 
 .captionText {
@@ -666,10 +699,8 @@
 .voice {
   display: grid;
   gap: var(--space-3);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: var(--space-3) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 .voice > [role="status"] {

@@ -20,24 +20,44 @@ import { HeardCheck, VideoVoice } from "./VideoVoice.tsx";
 import type { TagHints } from "./TagPicker.tsx";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
-function SourceCard({ d, control }: { d: RecipeDraft; control: MutableRefObject<RecipeFormControl | null> }) {
-  if (d.video) return <VideoCard d={d} video={d.video} control={control} />;
+type Control = MutableRefObject<RecipeFormControl | null>;
+
+/**
+ * Where the recipe comes from, in one row that opens: the original, a video's caption with its
+ * two ways into the form, and the video's voice. What is inside keeps working while it is closed.
+ */
+function SourceRow({ d, control, open, onToggle, children }: { d: RecipeDraft; control: Control; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+  const author = d.video?.authorName ?? d.author;
+  const empty = !(d.recipe as RecipeInput).ingredients.length;
   return (
-    <div className={styles.source}>
-      {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
-      <div className={styles.sourceText}>
-        <p>
-          Da <strong>{d.sourceName}</strong>
-          {d.author ? ` · ${d.author}` : ""}
-        </p>
-        <p>
-          <a href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
-            Apri la ricetta originale
-          </a>
-        </p>
-        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })}</p>
+    <details className={styles.source} open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
+      <summary>
+        <h2>
+          Da {d.sourceName}
+          {author ? ` · ${author}` : ""}
+        </h2>
+        <small>{!d.video ? "originale" : d.videoUpload?.allowed && empty ? "è detta nel video? aggiungilo" : "video e didascalia"}</small>
+        <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+      </summary>
+      <div className={styles.sourceBody}>
+        {d.video ? (
+          <VideoSource video={d.video} control={control} />
+        ) : (
+          <div className={styles.sourceHead}>
+            {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
+            <div className={styles.sourceText}>
+              <p>
+                <a href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
+                  Apri la ricetta originale
+                </a>
+              </p>
+              <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })}</p>
+            </div>
+          </div>
+        )}
+        {children}
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -46,11 +66,11 @@ function SourceCard({ d, control }: { d: RecipeDraft; control: MutableRefObject<
  * link it and show the caption so the user can compare while correcting.
  * The thumbnail is the platform's own (short-lived) link, never a copy.
  */
-function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<RecipeDraft["video"]>; control: MutableRefObject<RecipeFormControl | null> }) {
+function VideoSource({ video, control }: { video: NonNullable<RecipeDraft["video"]>; control: Control }) {
   const [thumbOk, setThumbOk] = useState(true);
   return (
-    <section className={styles.video} aria-labelledby="video-title">
-      <div className={styles.videoHead}>
+    <>
+      <div className={styles.sourceHead}>
         {video.thumbnailUrl && thumbOk ? (
           <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoThumbLink} tabIndex={-1} aria-hidden="true">
             <img
@@ -71,10 +91,6 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
           </span>
         )}
         <div className={styles.sourceText}>
-          <h2 id="video-title" className={styles.videoTitle}>
-            Da {d.sourceName}
-            {video.authorName ? ` · ${video.authorName}` : d.author ? ` · ${d.author}` : ""}
-          </h2>
           <p>
             <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoLink}>
               Guarda il video originale
@@ -90,12 +106,12 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
       ) : (
         <p className={f.hint}>Il video non ha una didascalia: scrivi tu ingredienti e passaggi guardandolo.</p>
       )}
-    </section>
+    </>
   );
 }
 
 /**
- * The whole caption, open, and two ways to bring it into the form when the
+ * The whole caption, and two ways to bring it into the form when the
  * reading missed something (docs/decisions.md, «Didascalie TikTok»): its lines
  * are added after what the form has, never replacing it, and the person removes
  * what does not belong. When the caption has an «Ingredienti»/«Ingredients» or
@@ -105,7 +121,7 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
  * become the app's own (as the reading does), so «2 tbsp» is not read as 2 pieces.
  * Each copy happens once: a second tap would add nothing new.
  */
-function CaptionBox({ caption, control }: { caption: string; control: MutableRefObject<RecipeFormControl | null> }) {
+function CaptionBox({ caption, control }: { caption: string; control: Control }) {
   type Where = "ingredienti" | "passaggi";
   const [copied, setCopied] = useState<{ where: Where; added: number }[]>([]);
   const lines = captionLines(caption);
@@ -127,8 +143,8 @@ function CaptionBox({ caption, control }: { caption: string; control: MutableRef
   const last = copied.at(-1);
   const into = (where: Where) => (where === "ingredienti" ? "agli ingredienti" : "ai passaggi");
   return (
-    <details className={styles.caption} open>
-      <summary>Didascalia del video</summary>
+    <section className={styles.caption} aria-labelledby="caption-title">
+      <h3 id="caption-title">Didascalia del video</h3>
       <p className={styles.captionText}>{caption}</p>
       {lines.length ? (
         <div className={styles.captionActions}>
@@ -149,7 +165,7 @@ function CaptionBox({ caption, control }: { caption: string; control: MutableRef
             ? "Manca qualcosa? Copiala dove serve, poi togli le righe in più."
             : ""}
       </p>
-    </details>
+    </section>
   );
 }
 
@@ -187,7 +203,7 @@ function ReviewForm({
   control,
   next,
   after,
-  onDealtWith,
+  afterTitle,
 }: {
   d: RecipeDraft;
   version: MutableRefObject<number>;
@@ -195,7 +211,7 @@ function ReviewForm({
   next: ImportItem | null;
   /** What comes after this draft, above the buttons. */
   after: ReactNode;
-  onDealtWith: (fields: ReviewNote["field"][]) => void;
+  afterTitle: (dealt: ReviewNote["field"][]) => ReactNode;
 }) {
   const qc = useQueryClient();
   // Numbers heard in the video are never confirmed by themselves (docs/algoritmi/import.md §7.3).
@@ -206,7 +222,7 @@ function ReviewForm({
       initial={fromInput(d.recipe as RecipeInput)}
       tagHints={tagHintsOf(d)}
       notes={d.notes}
-      onDealtWith={onDealtWith}
+      afterTitle={afterTitle}
       control={control}
       beforeActions={
         <>
@@ -302,15 +318,25 @@ const NOTE_PLACES = [
 ] as const satisfies readonly (readonly [ReviewNote["field"], string])[];
 
 /**
- * What to check, first on the page: the names of the fields, one tap away. The reason is written
- * next to each field; how the rest was read opens on request.
+ * What to check, right under the title: each field to go to, and why. The reason is said only
+ * here, once even when it is about more fields; next to the field there are a few words.
  */
 function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readonly ReviewNote["field"][] }) {
   const warnings = notes.filter((n) => n.level === "warning" && !dealt.includes(n.field));
   const read = notes.filter((n) => n.level === "info");
-  const places = NOTE_PLACES.filter(([p]) => warnings.some((n) => n.field === p));
+  const said = new Set<string>();
+  const once = (list: readonly ReviewNote[]) =>
+    list.map((n) => n.message).filter((m) => {
+      const isNew = !said.has(m);
+      said.add(m);
+      return isNew;
+    });
+  const places = NOTE_PLACES.flatMap(([field, name]) => {
+    const own = warnings.filter((n) => n.field === field);
+    return own.length ? [{ field, name, messages: once(own) }] : [];
+  });
   // The photo has no field, and what is under «Altri dettagli» may be closed: told here.
-  const loose = warnings.filter((n) => !NOTE_PLACES.some(([p]) => p === n.field));
+  const loose = once(warnings.filter((n) => !NOTE_PLACES.some(([p]) => p === n.field)));
   const count = places.length + loose.length;
   if (!notes.length) return null;
   return (
@@ -318,17 +344,22 @@ function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readon
       <h2 id="notes-title">{count ? `Da controllare (${count})` : "Niente di urgente da controllare"}</h2>
       {places.length ? (
         <ul className={styles.places}>
-          {places.map(([field, name]) => (
+          {places.map(({ field, name, messages }) => (
             <li key={field}>
               <Button variant="secondary" onClick={() => goToField(field)}>
                 {name}
               </Button>
+              <div>
+                {messages.map((m) => (
+                  <p key={m}>{m}</p>
+                ))}
+              </div>
             </li>
           ))}
         </ul>
       ) : null}
-      {loose.map((n, i) => (
-        <p key={i}>{n.message}</p>
+      {loose.map((m) => (
+        <p key={m}>{m}</p>
       ))}
       {read.length ? (
         <details className={styles.howRead}>
@@ -348,6 +379,7 @@ function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readon
 }
 
 const LISTENING = new Set(["queued", "running"]);
+const WAITING = new Set(["queued", "running", "ready"]);
 
 function DraftReviewPageContent() {
   const { draftId = "" } = useParams();
@@ -361,7 +393,8 @@ function DraftReviewPageContent() {
   // The draft's version moves forward with every "save draft" and every merge; the form keeps the user's text.
   const version = useRef<number | null>(null);
   const control = useRef<RecipeFormControl | null>(null);
-  const [dealt, setDealt] = useState<ReviewNote["field"][]>([]);
+  // «Da TikTok · …», closed until asked for, unless the video waits for an answer.
+  const [sourceOpen, setSourceOpen] = useState<boolean | null>(null);
   const { next, left } = useNextDraft(draft.data?.batchId ?? null, draftId);
   const saved = (useLocation().state as SavedState | null)?.saved;
 
@@ -390,7 +423,7 @@ function DraftReviewPageContent() {
   }
 
   return (
-    <div className={`${fm.formPage} ${fm.sheetPage}`}>
+    <div className={fm.formPage}>
       <Link to={back} className={styles.back}>
         Torna all'importazione
       </Link>
@@ -400,27 +433,38 @@ function DraftReviewPageContent() {
         </p>
       ) : null}
       <PageHeader title="Controlla e salva" lead="Correggi quello che non va, poi salvala: nel catalogo la leggono tutti." />
-      <div className={styles.review}>
-        <ToCheck notes={d.notes} dealt={dealt} />
-        {d.existingRecipeId ? (
-          <p className={f.notice} role="note">
-            Hai già questa ricetta e sulla fonte è cambiata: salvando ne crei una nuova versione, quelle di prima restano.{" "}
-            <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
-          </p>
-        ) : null}
-        <SourceCard d={d} control={control} />
-        <VideoVoice d={d} control={control} version={versionRef} onDraft={(next) => qc.setQueryData(queryKeys.draft(d.id), next)} />
-        {/* After «Sì, è questo» the form starts again from the merged draft. */}
-        <ReviewForm
-          key={d.transcript?.status === "applied" ? "heard" : "caption"}
-          d={d}
-          version={versionRef}
-          control={control}
-          next={next}
-          onDealtWith={setDealt}
-          after={next ? <NextDraft next={next} left={left} /> : null}
-        />
-      </div>
+      {/* After «Sì, è questo» the form starts again from the merged draft. */}
+      <ReviewForm
+        key={d.transcript?.status === "applied" ? "heard" : "caption"}
+        d={d}
+        version={versionRef}
+        control={control}
+        next={next}
+        afterTitle={(dealt) => (
+          <>
+            {d.existingRecipeId ? (
+              <p className={f.notice} role="note">
+                Hai già questa ricetta e sulla fonte è cambiata: salvando ne crei una nuova versione, quelle di prima restano.{" "}
+                <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
+              </p>
+            ) : null}
+            <ToCheck notes={d.notes} dealt={dealt} />
+            <SourceRow d={d} control={control} open={sourceOpen ?? WAITING.has(d.transcript?.status ?? "")} onToggle={setSourceOpen}>
+              <VideoVoice
+                d={d}
+                control={control}
+                version={versionRef}
+                onDraft={(next) => {
+                  // What happened with the video is said in there.
+                  setSourceOpen(true);
+                  qc.setQueryData(queryKeys.draft(d.id), next);
+                }}
+              />
+            </SourceRow>
+          </>
+        )}
+        after={next ? <NextDraft next={next} left={left} /> : null}
+      />
     </div>
   );
 }

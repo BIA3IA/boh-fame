@@ -477,10 +477,18 @@ describe("/importazioni/:draftId", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
     expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
-    // First on the page: where to look. The reason is by the field.
+    // The title, then what to check, then the source in one closed row.
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
-    expect(notes.compareDocumentPosition(screen.getByText(/Autrice Finta/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText(/una pentola/)).toBeInTheDocument();
+    const source = screen.getByRole("heading", { name: "Da GialloZafferano · Autrice Finta" });
+    expect(screen.getByLabelText("Titolo").compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notes.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(source.closest("details")).not.toHaveAttribute("open");
+    // The reason is said once; by the field, a few words. Its button goes to the field itself.
+    expect(within(notes).getByText(/una pentola/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Non abbiamo capito per quante persone/)).toHaveLength(1);
+    expect(screen.getByText("Per quante persone è?")).toBeInTheDocument();
+    await userEvent.click(within(notes).getByRole("button", { name: "Dosi" }));
+    expect(screen.getByLabelText(/^Dosi per/)).toHaveFocus();
     expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
     expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta", ""]);
     expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
@@ -604,6 +612,29 @@ describe("/importazioni/:draftId", () => {
     await vi.waitFor(() => expect(calls.find((c) => c.url.endsWith("/commit"))?.body).toMatchObject({ expectedVersion: 1 }));
   });
 
+  it("each button goes to the first field to fix; a note about more fields is said once", async () => {
+    const both = "Riordinati da un modello AI: controllali con il video.";
+    const recipe = { ...(draft.recipe as RecipeInput), ingredients: [], times: { ...(draft.recipe as RecipeInput).times, prepMinutes: 30, cookMinutes: null, totalMinutes: 10 } };
+    const notes = [
+      { field: "ingredients", level: "warning", message: both },
+      { field: "steps", level: "warning", message: both },
+      { field: "times", level: "warning", message: "Il tempo totale è più corto di una delle fasi: controllalo." },
+      { field: "categories", level: "warning", message: "Sceglila tu." },
+    ] satisfies RecipeDraft["notes"];
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET" ? json({ ...draft, notes, recipe: { ...recipe, categories: [] } }) : undefined));
+    const box = await screen.findByRole("region", { name: "Da controllare (4)" }, { timeout: 5000 });
+    expect(screen.getAllByText(both)).toHaveLength(1);
+    const go = (name: string) => userEvent.click(within(box).getByRole("button", { name }));
+    await go("Ingredienti");
+    expect(formRows("Ingredienti")[0]).toHaveFocus();
+    await go("Procedimento");
+    expect(formRows("Procedimento")[0]).toHaveFocus();
+    await go("Tempi");
+    expect(screen.getByLabelText("In tutto")).toHaveFocus();
+    await go("Che piatto è");
+    expect(screen.getByRole("button", { name: "Antipasti" })).toHaveFocus();
+  });
+
   it("«Da controllare (N)» goes down as things are dealt with", async () => {
     renderAt(`/importazioni/${DRAFT}`);
     expect(await screen.findByRole("heading", { name: "Da controllare (1)" }, { timeout: 5000 })).toBeInTheDocument();
@@ -642,9 +673,11 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     const unread: RecipeDraft = { ...videoDraft, recipe: empty, video: { ...videoDraft.video!, caption } };
     renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(unread) : undefined));
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
-    const details = screen.getByText("Didascalia del video").closest("details")!;
-    expect(details).toHaveAttribute("open");
-    expect(within(details).getByText(caption)).toBeInTheDocument();
+    const box = screen.getByRole("region", { name: "Didascalia del video" });
+    expect(within(box).getByText(caption)).toBeInTheDocument();
+    // One row to open: no second one inside.
+    await userEvent.click(screen.getByRole("heading", { name: /Da TikTok/ }));
+    expect(box.closest("details")).toHaveAttribute("open");
 
     expect(formRowTexts("Procedimento")).toEqual([""]);
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
@@ -767,14 +800,16 @@ describe("/importazioni/:draftId: the voice of a TikTok video", () => {
       if (url.endsWith("/commit") && method === "POST") return json({ recipeId: PUBLIC_ID, slug: "pasta-al-limone", status: "imported" });
       return at(current)(url, method);
     });
-    expect(await screen.findByRole("heading", { name: "È questo video?" }, { timeout: 5000 })).toBeInTheDocument();
+    const question = await screen.findByRole("heading", { name: "È questo video?" }, { timeout: 5000 });
+    // It waits for an answer: its row is open, and stays so to say what was done.
+    expect(question.closest("details")).toHaveAttribute("open");
     expect(screen.getByText(/Vi servono 320 g di spaghetti/)).toBeInTheDocument();
     const title = screen.getByLabelText("Titolo");
     await userEvent.clear(title);
     await userEvent.type(title, "Pasta al limone di prova");
     await userEvent.click(screen.getByRole("button", { name: "Sì, usa le parole del video" }));
 
-    expect(await screen.findByRole("heading", { name: "Parole del video usate" })).toBeInTheDocument();
+    expect((await screen.findByRole("heading", { name: "Parole del video usate" })).closest("details")).toHaveAttribute("open");
     const sent = calls.find((c) => c.url.endsWith("/transcript"))!;
     expect(sent.body).toMatchObject({ expectedVersion: 0, decision: "confirm", recipe: { title: "Pasta al limone di prova" } });
     expect(screen.getByText(/Dal video: ingredienti/)).toBeInTheDocument();

@@ -41,13 +41,23 @@ Element.prototype.scrollIntoView = () => {};
 describe("recipe form: what was read, next to each line", { timeout: 15_000 }, () => {
   const row = (name: string) => formRows("Ingredienti").find((r) => r.value.endsWith(name))!.closest("li")!;
 
-  it("a tick for what it knows; what it doesn't know is fine as it is", async () => {
+  it("says nothing about a line read as written; what it doesn't know is fine as it is", async () => {
     renderForm("200 g di spaghetti\n100 g di quinoa");
     expect(await within(row("quinoa")).findByText("non riconosciuto")).toBeInTheDocument();
-    expect(row("spaghetti")).toHaveTextContent("✓ spaghetti");
+    // Nothing to look at: no tick, no words, nothing to go to.
+    expect(row("spaghetti")).toHaveTextContent(/^200 g di spaghetti$|^$/);
+    expect(row("spaghetti")).not.toHaveAttribute("data-check");
+    expect(row("quinoa")).toHaveAttribute("data-check");
+    expect(screen.queryByText(/✓/)).toBeNull();
     expect(screen.getByText(/«Non riconosciuto» va bene lo stesso/)).toBeInTheDocument();
     // Read as written: nothing to say about the amounts.
     expect(screen.queryByText(/^letto/)).toBeNull();
+  });
+
+  it("says which food it is when it is not plainly the written one", async () => {
+    stubApi({ "POST /ingredients/resolve": () => json({ items: [{ name: "sale", status: "confirmed", ingredient: ref("5", "sale fino"), candidates: [ref("5", "sale fino")] }] }) });
+    renderUi(<RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText("sale q.b.") }} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} />);
+    expect(await screen.findByText("letto come sale fino")).toBeInTheDocument();
   });
 
   it("an amount read differently from what is written stands out", async () => {
@@ -74,13 +84,10 @@ describe("recipe form: what was read, next to each line", { timeout: 15_000 }, (
     fireEvent.change(formRows("Ingredienti")[1]!, { target: { value: "200 ml di panna\n2 uova" } });
     await waitFor(() => expect(calls()).toBe(2), { timeout: 3000 });
 
-    // Waiting for the answer: only the new line says «…»; the others and the question stay.
-    expect(screen.getAllByText("…")).toHaveLength(1);
-    expect(within(row("uova")).getByText("…")).toBeInTheDocument();
-    expect(row("spaghetti")).toHaveTextContent("✓ spaghetti");
+    // Waiting for the answer: the question stays, and the new line says nothing yet.
     expect(within(row("panna")).getByRole("button", { name: "Quale panna?" })).toBeInTheDocument();
     await act(async () => held.resolve(json({})));
-    await waitFor(() => expect(screen.queryByText("…")).toBeNull());
+    expect(within(row("panna")).getByRole("button", { name: "Quale panna?" })).toBeInTheDocument();
   });
 
   it("tells screen readers one short line, not every row", async () => {
@@ -359,13 +366,16 @@ describe("recipe form: rows and times", { timeout: 15_000 }, () => {
     stubApi({ "POST /ingredients/resolve": () => json({ items: [] }) });
     const notes = [
       { field: "title", level: "warning", message: "Il titolo è provvisorio." },
-      { field: "steps", level: "warning", message: "Manca il procedimento." },
+      { field: "steps", level: "warning", message: "La didascalia non ha il procedimento." },
       { field: "times", level: "info", message: "Solo da sapere." },
     ] as const;
     renderUi(<RecipeForm initial={{ ...EMPTY, title: "Prova" }} notes={notes} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} />);
     expect(screen.queryByText("Solo da sapere.")).toBeNull();
-    await userEvent.type(screen.getByLabelText("Titolo"), " mia");
+    // By the field a few words; the whole note is said once, by the page.
     expect(screen.queryByText("Il titolo è provvisorio.")).toBeNull();
+    expect(screen.getByText("Dagli un titolo tuo.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Titolo"), " mia");
+    expect(screen.queryByText("Dagli un titolo tuo.")).toBeNull();
     expect(screen.getByText("Manca il procedimento.")).toBeInTheDocument();
     await userEvent.type(formRows("Procedimento")[0]!, "Mescolate.");
     expect(screen.queryByText("Manca il procedimento.")).toBeNull();
@@ -453,10 +463,31 @@ describe("recipe form: nothing lost, nothing sent by surprise", { timeout: 15_00
   it("an error about the whole list takes the focus there, and goes once the list changes", async () => {
     open({ steps: rowsFromText("Uno.") }, { onSave: refuse({ "recipe.steps": ["Troppi passaggi."] }) });
     await save();
-    await waitFor(() => expect(document.getElementById("campo-steps")).toHaveFocus());
+    await waitFor(() => expect(formRows("Procedimento")[0]).toHaveFocus());
     expect(screen.getByRole("group", { name: "Procedimento" })).toHaveAccessibleDescription(/Troppi passaggi/);
     await userEvent.type(formRows("Procedimento")[0]!, " Due.");
     expect(screen.queryByText("Troppi passaggi.")).toBeNull();
+    // With the only field to fix changed, neither does the general message stay.
+    expect(screen.queryByText("Alcuni campi non sono validi.")).toBeNull();
+  });
+
+  it("«Serve almeno un ingrediente» and «Alcuni campi non sono validi» go once it is all filled in", async () => {
+    open({ title: "" }, { onSave: refuse({ title: ["Serve un titolo."], ingredients: ["Serve almeno un ingrediente"] }) });
+    await save();
+    expect(await screen.findByText("Serve almeno un ingrediente")).toBeInTheDocument();
+    expect(screen.getByText("Alcuni campi non sono validi.")).toBeInTheDocument();
+    await userEvent.type(formRows("Ingredienti")[0]!, "2 uova");
+    expect(screen.queryByText("Serve almeno un ingrediente")).toBeNull();
+    // The title is still to fix.
+    expect(screen.getByText("Alcuni campi non sono validi.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Titolo"), "Frittata");
+    expect(screen.queryByText("Alcuni campi non sono validi.")).toBeNull();
+  });
+
+  it("an empty number says nothing that looks like a sign, and the title has its label", () => {
+    open();
+    expect(document.querySelector('[placeholder="–"]')).toBeNull();
+    expect(screen.getByText("Titolo", { selector: "label" })).toBeInTheDocument();
   });
 
   it("an error about the total marks the total only, with the focus; like the title's, it goes when corrected", async () => {

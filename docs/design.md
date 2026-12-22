@@ -33,10 +33,12 @@ Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sin
 - **Il foglio.** Il modulo della ricetta (nuova, modifica, «Controlla e salva») somiglia alla ricetta scritta su un foglio, non a un modulo. Vale per ogni modulo in cui si scrive un testo a righe:
   - *Un riquadro solo per elenco*, con dentro righe senza cornice separate da filetti; il fuoco colora la riga. Una riga vuota in fondo c'è sempre: è lei che dice «scrivi qui», quindi non serve un pulsante «Aggiungi».
   - *L'esempio al posto della spiegazione.* Il segnaposto dice cosa ci va («320 g di spaghetti», «Poi cosa si fa?»); il campo ha comunque il suo nome per i lettori di schermo. Quello che serve a pochi sta dietro un pulsante o una riga che si apre («Come si scrive?», «Altri dettagli», che da chiusa dice cosa c'è dentro).
+  - *Un campo vuoto sembra un campo:* etichetta visibile e bordo, mai un trattino come segnaposto (accanto a − e + sembra un segno). Il nome della pagina resta la scritta più grande.
+  - *Quello che si preme ha il colore dei link*, anche quando è solo testo («Come si scrive?», «Pezzi o peso»).
   - *I comandi rari in un solo «⋯»* alla fine della riga (`ActionMenu` in `components/ui/Menu.tsx`, un menu ARIA), non tre pulsanti per riga.
-  - *Quello che abbiamo capito sta accanto a quello che hai scritto*, in due parole, e ripete la quantità solo se è diversa. Non riconosciuto non è un errore: tono calmo, niente rosso.
+  - *Quello che abbiamo capito si dice solo quando c'è da guardare* (un alimento diverso da quello scritto, una quantità letta in un altro modo, un dubbio), in due parole vicino al testo: una riga letta come è scritta non dice niente, nemmeno una spunta. Non riconosciuto non è un errore: tono calmo, niente rosso.
   - *Quello che l'app può calcolare è una domanda con il suo sì* («In tutto fanno 25 minuti? Sì, 25 min»), mai un valore scritto da sola.
-  - *Le azioni in una barra ferma in basso*, su fondo pieno, sopra la barra del telefono: la principale in zucca è l'unica della pagina. Lo spazio che copre sta in `scroll-padding`, così un campo col fuoco non ci finisce sotto; sotto i 520 px di altezza (telefono di traverso, tastiera aperta) la barra torna nel testo.
+  - *Le azioni in una barra ferma in basso*, su fondo pieno, sopra la barra del telefono: larga quanto il modulo; la principale in zucca è l'unica della pagina. Lo spazio che copre sta in `scroll-padding`, così un campo col fuoco non ci finisce sotto; sotto i 520 px di altezza (telefono di traverso, tastiera aperta) la barra torna nel testo.
 - **Ritmo verticale.** Un titolo di sezione ha più spazio sopra (32 px) che sotto (12 px), così si vede dove comincia una parte nuova. Oggi lo fa la classe `.prose` (Privacy); le altre pagine lo prendono quando vengono riviste.
 
 Controllo: screenshot a 1280, 1440, 1920 e 2560 px oltre a quelli della regola 21.

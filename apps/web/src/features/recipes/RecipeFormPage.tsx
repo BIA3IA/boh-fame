@@ -28,11 +28,19 @@ type NoteField = ReviewNote["field"];
 /** Where each field of the form is, to go there from what is to check. */
 const fieldId = (field: NoteField) => `campo-${field}`;
 
-/** Takes the page, and the focus, to a field of the form. */
+/** Takes the page, and the focus, to what there is to fix in a field of the form: a list or a group opens at its first field to fix. */
 export function goToField(field: NoteField) {
   const el = document.getElementById(fieldId(field));
-  el?.scrollIntoView({ block: "start" });
-  el?.focus({ preventScroll: true });
+  if (!el) return;
+  const find = (selector: string) => el.querySelector<HTMLElement>(selector);
+  const total = find('[data-time="total"]') as HTMLInputElement | null;
+  const target = el.matches("input, textarea")
+    ? el
+    : (find('[aria-invalid="true"]') ?? find("[data-check] textarea") ?? find("[data-row] textarea") ?? (total?.value ? total : find("input, button[aria-pressed]")) ?? el);
+  el.scrollIntoView({ block: "start" });
+  target.focus({ preventScroll: true });
+  // Further down a long list.
+  target.scrollIntoView({ block: "nearest" });
 }
 
 /**
@@ -99,10 +107,10 @@ export interface RecipeFormProps {
   duplicateHint?: string;
   /** What an import guessed about its tags, said next to them. */
   tagHints?: TagHints;
-  /** What an import asks to check: each note next to its field, until the field changes. */
+  /** Right under the title; it is told the fields whose note is dealt with (import review: what to check, the source). */
+  afterTitle?: (dealtWith: NoteField[]) => ReactNode;
+  /** What an import asks to check: a few words next to each field, until it changes; the whole note is for `afterTitle` to say. */
   notes?: readonly ReviewNote[];
-  /** The fields whose note is dealt with, told as they change (import review: «Da controllare (N)»). */
-  onDealtWith?: (fields: NoteField[]) => void;
   /** Filled by the form on every render (import review: the words heard in a video). */
   control?: MutableRefObject<RecipeFormControl | null>;
   /** Shown just above the buttons (e.g. «Ho controllato…»). */
@@ -132,7 +140,7 @@ export function RecipeForm({
   duplicateHint,
   tagHints,
   notes = NO_NOTES,
-  onDealtWith,
+  afterTitle,
   control,
   beforeActions,
   afterSave,
@@ -199,10 +207,6 @@ export function RecipeForm({
   // Saving without a required category: say it next to the choices and go there.
   const [askedCategory, setAskedCategory] = useState(0);
   const missingCategory = requireCategory && state.categories.length === 0;
-  const goToCategory = () => {
-    goToField("categories");
-    document.getElementById(fieldId("categories"))?.querySelector("button")?.focus({ preventScroll: true });
-  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (missingCategory) {
@@ -211,7 +215,7 @@ export function RecipeForm({
       saveSecondary.reset();
       setAskedCategory((n) => n + 1);
       // No scroll `behavior`: the CSS decides, and stays still for reduced motion (docs/design.md 19).
-      requestAnimationFrame(goToCategory);
+      requestAnimationFrame(() => goToField("categories"));
       return;
     }
     save.mutate();
@@ -260,6 +264,19 @@ export function RecipeForm({
   const busy = save.isPending || saveSecondary.isPending;
   const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
   const detailsError = descriptionError ?? (["difficulty", "occasions", "attributes"] as const).map((k) => (asSent(k) ? fieldError(k) : undefined)).find(Boolean);
+  // «Alcuni campi non sono validi» is over once each of those fields has been changed.
+  const named = Object.keys(fieldErrors).map((path) => path.replace(/^recipe\./, "").split(".")[0]!);
+  const leftToFix =
+    titleError ||
+    yieldError ||
+    detailsError ||
+    Object.keys(timeErrors).length ||
+    ingredientErrors.error ||
+    ingredientErrors.rowErrors.size ||
+    stepErrors.error ||
+    stepErrors.rowErrors.size ||
+    (named.includes("categories") && asSent("categories"));
+  const allFixed = err?.code === "VALIDATION_FAILED" && named.length > 0 && named.every((n) => SHOWN_FIELDS.has(n)) && !leftToFix;
   const duplicate = duplicateOf(lastError);
 
   // The buttons are always at hand, the reason for a refusal may be far up: go to the first field
@@ -267,11 +284,9 @@ export function RecipeForm({
   const goToError = useRef(() => {});
   goToError.current = () => {
     const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error]');
-    // An error about a whole list: its first field to fix, else the list itself.
-    const inside = field?.matches("[data-error]") ? field.querySelector<HTMLElement>('[aria-invalid="true"]') : field;
-    if (inside) inside.focus();
-    else if (field) goToField(field.dataset.error as NoteField);
-    else if (categoryError) goToCategory();
+    if (field?.dataset.error) goToField(field.dataset.error as NoteField);
+    else if (field) field.focus();
+    else if (categoryError) goToField("categories");
     else formRef.current?.querySelector("[data-alert]")?.scrollIntoView({ block: "nearest" });
   };
   useEffect(() => {
@@ -290,22 +305,21 @@ export function RecipeForm({
     if (field === "ingredients" || field === "steps") return initial[field].every(isBlank) && !state[field].every(isBlank);
     return false;
   };
-  const dealt = [...new Set(notes.map((n) => n.field))].filter(dealtWith).join();
-  const tellDealt = useRef(onDealtWith);
-  tellDealt.current = onDealtWith;
-  useEffect(() => tellDealt.current?.(dealt ? (dealt.split(",") as NoteField[]) : []), [dealt]);
   const toCheck = (field: NoteField) => notes.filter((n) => n.field === field && n.level === "warning" && !dealtWith(field));
-  const noted = (field: NoteField) => <FieldNotes notes={toCheck(field)} />;
+  const noted = (field: keyof typeof TO_CHECK) => (toCheck(field).length ? <FieldNote text={TO_CHECK[field](state)} /> : null);
   const hints = hintsFor(tagHints, state);
 
   return (
     <form ref={formRef} onSubmit={onSubmit} onKeyDown={enterGoesOn} noValidate className={styles.form}>
       {lead ? <div className={styles.lead}>{lead}</div> : null}
       <div>
-        <div className={`${styles.grow} ${styles.title}`} data-value={state.title || "Come si chiama?"}>
+        <label htmlFor={fieldId("title")} className={`${f.label} ${styles.titleLabel}`}>
+          Titolo
+        </label>
+        <div className={`${styles.grow} ${styles.boxed} ${styles.title}`} data-value={state.title || "Come si chiama?"}>
           <textarea
             id={fieldId("title")}
-            aria-label="Titolo"
+            className={f.input}
             placeholder="Come si chiama?"
             rows={1}
             value={state.title}
@@ -330,11 +344,12 @@ export function RecipeForm({
         ) : null}
         {noted("title")}
       </div>
+      {afterTitle?.([...new Set(notes.map((n) => n.field))].filter(dealtWith))}
 
-      <div id={fieldId("ingredients")} tabIndex={-1} data-error={ingredientErrors.error ? "ingredients" : undefined} className={styles.section}>
+      <div id={fieldId("ingredients")} data-error={ingredientErrors.error ? "ingredients" : undefined} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.ingredients}>Ingredienti</h2>
-          <div id={fieldId("yield")} tabIndex={-1}>
+          <div id={fieldId("yield")}>
             <YieldField value={state.yieldText} onChange={(v) => set("yieldText", v)} error={yieldError} />
           </div>
         </div>
@@ -343,7 +358,7 @@ export function RecipeForm({
         <IngredientRows titleId={ids.ingredients} rows={state.ingredients} setRows={(r) => set("ingredients", r)} picks={state.picks} setPicks={(p) => set("picks", p)} {...ingredientErrors} />
       </div>
 
-      <div id={fieldId("steps")} tabIndex={-1} data-error={stepErrors.error ? "steps" : undefined} className={styles.section}>
+      <div id={fieldId("steps")} data-error={stepErrors.error ? "steps" : undefined} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.steps}>Procedimento</h2>
         </div>
@@ -351,7 +366,7 @@ export function RecipeForm({
         <StepRows titleId={ids.steps} rows={state.steps} setRows={(r) => set("steps", r)} {...stepErrors} />
       </div>
 
-      <div id={fieldId("times")} tabIndex={-1} className={styles.section}>
+      <div id={fieldId("times")} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.times}>Quanto ci vuole</h2>
         </div>
@@ -359,11 +374,13 @@ export function RecipeForm({
         <TimesFields titleId={ids.times} state={state} setState={setState} errors={timeErrors} />
       </div>
 
-      <div id={fieldId("categories")} tabIndex={-1} role="group" aria-labelledby={ids.category} aria-describedby={`${ids.category}-below`} className={styles.section}>
+      <div id={fieldId("categories")} role="group" aria-labelledby={ids.category} aria-describedby={`${ids.category}-below`} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.category}>Che piatto è?</h2>
         </div>
-        <TagChips options={Category.options} labels={CATEGORY_LABELS} chosen={state.categories} onChange={(v) => set("categories", v)} />
+        <div className={styles.categories}>
+          <TagChips options={Category.options} labels={CATEGORY_LABELS} chosen={state.categories} onChange={(v) => set("categories", v)} />
+        </div>
         <div id={`${ids.category}-below`}>
           {categoryError ? (
             // A new element at each save without a category, so it is announced again.
@@ -391,7 +408,7 @@ export function RecipeForm({
           <DuplicateNotice duplicate={duplicate} />
           {duplicateHint ? <p className={f.hint}>{duplicateHint}</p> : null}
         </div>
-      ) : err ? (
+      ) : allFixed ? null : err ? (
         <div data-alert role="alert" className={styles.alert}>
           <p className={f.error}>
             {err.code === "VERSION_CONFLICT"
@@ -425,6 +442,8 @@ export function RecipeForm({
   );
 }
 
+/** The fields that say their own error, and take it away once changed. */
+const SHOWN_FIELDS: ReadonlySet<string> = new Set(["title", "description", "yield", "times", "difficulty", "categories", "occasions", "attributes", "ingredients", "steps"]);
 const NO_NOTES: readonly ReviewNote[] = [];
 
 /** Enter in a one-line field (people, minutes) goes on to the next one, as in the title: it never saves by surprise. */
@@ -472,17 +491,26 @@ function useLeaveGuard(dirty: boolean) {
   };
 }
 
-/** What the import asks to check about a field, right above it. */
-function FieldNotes({ notes }: { notes: readonly ReviewNote[] }) {
-  return notes.map((n, i) => (
-    <p key={i} className={styles.note}>
+/** A few words by the field; why is said once, with the other things to check. */
+const TO_CHECK = {
+  title: () => "Dagli un titolo tuo.",
+  yield: () => "Per quante persone è?",
+  ingredients: (s: FormState) => (s.ingredients.every(isBlank) ? "Mancano gli ingredienti." : "Confrontali con l'originale."),
+  steps: (s: FormState) => (s.steps.every(isBlank) ? "Manca il procedimento." : "Confrontalo con l'originale."),
+  times: (s: FormState) => (totalOf(s).totalMinutes === null ? "Mancano i tempi." : "Il totale non torna con le fasi."),
+  categories: () => "Scegline una: serve per salvarla.",
+} satisfies Partial<Record<NoteField, (s: FormState) => string>>;
+
+function FieldNote({ text }: { text: string }) {
+  return (
+    <p className={styles.note}>
       <Icon as={CircleAlert} size={18} />
       <span>
         <span className="visually-hidden">Da controllare: </span>
-        {n.message}
+        {text}
       </span>
     </p>
-  ));
+  );
 }
 
 /** One line, and the rest for who wants it. */
@@ -690,7 +718,7 @@ function NewRecipePageContent() {
   // «Scrivila tu» from a report row: the title found on the page, if any.
   const title = (params.get("titolo") ?? "").trim().slice(0, 160);
   return (
-    <div className={`${styles.formPage} ${styles.sheetPage}`}>
+    <div className={styles.formPage}>
       <PageHeader title="Nuova ricetta" lead="La vedi solo tu, finché non decidi di renderla pubblica." />
       {bookmarkId && UUID.test(bookmarkId) ? <FromBookmark id={bookmarkId} /> : <OwnRecipeForm initial={{ ...EMPTY, title }} />}
     </div>
@@ -707,7 +735,7 @@ function EditRecipePageContent() {
   }
   if (!recipe.data.capabilities.canEdit) return <NotFoundPage />;
   return (
-    <div className={`${styles.formPage} ${styles.sheetPage}`}>
+    <div className={styles.formPage}>
       <PageHeader title="Modifica la ricetta" lead="Salvando crei una nuova versione: quella di adesso resta consultabile." />
       <OwnRecipeForm key={recipe.data.currentVersion.id} initial={fromDetail(recipe.data)} existing={recipe.data} />
     </div>
