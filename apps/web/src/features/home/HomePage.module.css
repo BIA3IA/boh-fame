@@ -179,6 +179,10 @@
   font-weight: var(--weight-strong);
 }
 
+.resumeLink svg {
+  flex: none;
+}
+
 .minis {
   list-style: none;
   margin: 0;
@@ -252,7 +256,6 @@ img.miniPicture {
 
 .miniMore {
   align-self: center;
-  padding-inline: var(--space-2);
   color: var(--text-muted);
   font-size: 0.9375rem;
 }

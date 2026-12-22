@@ -70,7 +70,7 @@ export function FinishedButton({ pantryId, lot, onDone }: { pantryId: string; lo
       aria-label={`Finito: ${lot.ingredient.name}`}
       onClick={() => finish.mutate({ type: "finished", adjustments: [{ ingredientId: lot.ingredient.id, lotId: lot.id }] })}
     >
-      <Icon as={Check} />
+      <Icon as={Check} size={18} />
       Finito
     </Button>
   );

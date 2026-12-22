@@ -385,6 +385,17 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Il calendario è cambiato" })).toHaveFocus());
   });
 
+  it("says all that is missing of what is already bought, not one more addition", async () => {
+    const user = userEvent.setup();
+    render(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(changed),
+      [`POST /shopping-lists/${LIST}/recalculate-from-calendar`]: () => json({ ...preview, changes: [{ kind: "top_up", itemId: M1, name: "spaghetti", before: { value: "500", unit: "g" }, after: { value: "1800", unit: "g" } }] }, 201),
+    });
+    await user.click(await screen.findByRole("button", { name: "Aggiorna la lista" }, LAZY));
+    expect(await screen.findByText("Già presi, da integrare")).toBeInTheDocument();
+    expect(screen.getByText("Spaghetti: ne mancano 1,8 kg in tutto")).toBeInTheDocument();
+  });
+
   it("a recipe left without its meal is said, with where to take it out", async () => {
     render(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(list({ calendar: { id: CAL, days: ["2026-12-24"], changes: [{ kind: "alone", meal: { id: null, date: null, slot: null, title: "Carbonara" } }] } })) });
     expect(await screen.findByText("Carbonara resta in lista, ma nessun pasto la usa più: se non serve, toglila da «Ricette e dosi»", undefined, LAZY)).toBeInTheDocument();

@@ -93,7 +93,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(changed.getByText("Lunedì cena, Spaghetti alla carbonara: da 2 a 4 persone")).toBeVisible();
   await changed.getByRole("button", { name: "Aggiorna la lista" }).click();
   await expect(changed.getByRole("heading", { name: "Ecco cosa cambia" })).toBeVisible();
-  await expect(changed.getByText("Già presi, ma ne serve di più")).toBeVisible();
+  await expect(changed.getByText("Già presi, da integrare")).toBeVisible();
   await changed.getByRole("button", { name: "Aggiorna la lista" }).click();
   await expect(page.getByText("Fatto: la lista è aggiornata con il calendario.")).toBeVisible();
   await expect(page.getByText("Fatto: la lista è aggiornata con il calendario.")).toBeFocused();

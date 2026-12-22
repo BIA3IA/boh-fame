@@ -12,6 +12,7 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, productsQuery, queryKeys, salesContextQuery } from "../../lib/queries.ts";
+import { keepUnits } from "../../lib/text.ts";
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
@@ -269,7 +270,7 @@ function ProductRow({ contextId, product, canPrice }: { contextId: string; produ
             {product.brand ? <span className={styles.brand}> · {product.brand}</span> : null}
           </p>
           <p className={f.hint}>
-            {product.packageLabel}
+            {keepUnits(product.packageLabel)}
             {o ? ` · visto il ${observedLabel(o.observedAt, o.observedAtPrecision)}` : ""}
             <PriceCredit attribution={o?.attribution} />
           </p>
@@ -336,6 +337,7 @@ export function StoreDetailPage() {
     <>
       <PageHeader title={contextName(c)} lead={contextDetails(c)}>
         <div className={styles.badges}>
+          {currentId === c.id ? <Badge tone="success">In uso per le stime</Badge> : null}
           {c.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
           {c.osmId ? <Badge>Scelto vicino a te</Badge> : c.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
           <Badge tone={c.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(c)}</Badge>
@@ -351,11 +353,7 @@ export function StoreDetailPage() {
           </p>
         ) : null}
         <div className={f.actions} style={{ marginTop: "var(--space-3)" }}>
-          {currentId === c.id ? (
-            <Badge tone="success">Negozio in uso per le stime</Badge>
-          ) : (
-            <Button onClick={() => setCurrentId(c.id)}>Usa questo negozio</Button>
-          )}
+          {currentId === c.id ? null : <Button onClick={() => setCurrentId(c.id)}>Usa questo negozio</Button>}
           <ButtonLink variant="secondary" to="/negozi">
             Altri negozi
           </ButtonLink>

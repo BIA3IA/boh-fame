@@ -205,7 +205,7 @@ function OpenRooms() {
   const open = (rooms.data ?? []).filter((r) => r.state !== "closed" && r.state !== "expired" && Date.parse(r.expiresAt) > now);
   if (open.length === 0) return null;
   return (
-    <section aria-labelledby="mine-title" className={styles.mine}>
+    <section aria-labelledby="mine-title" className={styles.panel}>
       <h2 id="mine-title" className={styles.panelTitle}>
         {open.length === 1 ? "La tua stanza aperta" : "Le tue stanze aperte"}
       </h2>

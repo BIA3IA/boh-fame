@@ -14,6 +14,11 @@
   .status {
     grid-column: 1 / -1;
   }
+  /* No names beside it yet: the wheel stays in the middle. */
+  .wheel[data-empty] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
 }
 
 .stage {
@@ -205,4 +210,9 @@
   .stage[data-phase="settled"] .pointer {
     animation: none;
   }
+}
+
+/* Still there for screen readers, but its gap does not push the empty space down. */
+.status:empty {
+  position: absolute;
 }

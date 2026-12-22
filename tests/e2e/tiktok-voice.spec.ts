@@ -23,6 +23,7 @@ test("TikTok link → the saved video is heard → its words fill the empty fiel
   const review = page.getByRole("link", { name: /Controlla e salva: Ricetta di @cuoca\.e2e/ });
   await expect(review).toBeVisible({ timeout: 15_000 });
   await review.click();
+  await page.getByRole("heading", { name: /Da TikTok/ }).click();
   await expect(page.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", VIDEO);
   await expect(rowFields(page, "Ingredienti")).toHaveValue("");
 

@@ -34,3 +34,30 @@ export async function watchPageWidth(page: Page): Promise<{ widest: () => Promis
     },
   };
 }
+
+/**
+ * The boxes stacked in the page's reading column that do not share its two edges, as text for the
+ * failure message. A box is anything with a border all round that takes more than half of the
+ * column; what is inside another box follows that box, so only the outer ones count.
+ */
+export async function crookedBoxes(page: Page): Promise<{ boxes: number; crooked: string[] }> {
+  return page.evaluate(() => {
+    const column = document.querySelector("main h1")!.closest<HTMLElement>("[class*='reading']")!;
+    const { left, right, width } = column.getBoundingClientRect();
+    const boxes: Element[] = [];
+    const visit = (el: Element) => {
+      const style = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      const bordered = ["Top", "Right", "Bottom", "Left"].every((side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0);
+      const control = el.matches("input, button, select, textarea, a");
+      if (bordered && !control && box.height > 0 && box.width > width / 2) boxes.push(el);
+      else for (const child of el.children) visit(child);
+    };
+    visit(column);
+    const crooked = boxes
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => Math.abs(box.left - left) > 1 || Math.abs(box.right - right) > 1)
+      .map(({ el, box }) => `«${el.textContent.trim().slice(0, 40)}»: ${Math.round(box.left)}–${Math.round(box.right)}, not ${Math.round(left)}–${Math.round(right)}`);
+    return { boxes: boxes.length, crooked };
+  });
+}

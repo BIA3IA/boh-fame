@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -45,12 +45,9 @@ function MemberRow({ house, member, canManage }: { house: HouseDetail; member: H
   const error = patch.error ?? remove.error;
   return (
     <li className={styles.member}>
-      <div className={styles.memberHead}>
-        <span className={styles.memberName}>{member.isMe ? `${member.displayName} (tu)` : member.displayName}</span>
-        {member.role === "admin" ? <Badge tone="success">Amministra</Badge> : member.manages ? <Badge tone="warning">Gestisce la casa</Badge> : null}
-      </div>
+      <span className={styles.memberName}>{member.isMe ? `${member.displayName} (tu)` : member.displayName}</span>
       <p className={styles.meta}>
-        In casa dal {joinedFmt.format(new Date(member.joinedAt))}
+        {member.role === "admin" ? "Amministra la casa. " : member.manages ? "Gestisce la casa. " : ""}In casa dal {joinedFmt.format(new Date(member.joinedAt))}
         {member.invitedByName ? `, con il link di ${member.invitedByName}` : ""}
       </p>
       {canManage && !member.isMe ? (

@@ -1,43 +1,69 @@
-import type { CommitDraftResponse, ImportBatch, ImportItem, RecipeDraft, RecipeInput } from "@boh/contracts";
+import type { CommitDraftResponse, ImportBatch, ImportItem, RecipeDraft, RecipeInput, ReviewNote } from "@boh/contracts";
 import { captionLines, localizeIngredientLine, parseRecipeCaption, stepsToText } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
-import { type MutableRefObject, useRef, useState } from "react";
+import { ChevronDown, Play } from "lucide-react";
+import { type MutableRefObject, type ReactNode, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { draftQuery, importBatchQuery, queryKeys } from "../../lib/queries.ts";
+import { DOT } from "../../lib/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { DISCARD_LABEL, type DiscardedState, DiscardNotice, AlreadyThere, Outcome, restorableDay, restoreDraft } from "./Discard.tsx";
 import styles from "./import.module.css";
 import fm from "./form.module.css";
-import { fromInput, RecipeForm, type RecipeFormControl } from "./RecipeFormPage.tsx";
+import { fromInput } from "./formState.ts";
+import { goToField, RecipeForm, type RecipeFormControl } from "./RecipeFormPage.tsx";
 import { HeardCheck, VideoVoice } from "./VideoVoice.tsx";
 import type { TagHints } from "./TagPicker.tsx";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 
-function SourceCard({ d, control }: { d: RecipeDraft; control: MutableRefObject<RecipeFormControl | null> }) {
-  if (d.video) return <VideoCard d={d} video={d.video} control={control} />;
+type Control = MutableRefObject<RecipeFormControl | null>;
+
+/**
+ * Where the recipe comes from, in one row that opens: the original, a video's caption with its
+ * two ways into the form, and the video's voice. What is inside keeps working while it is closed.
+ */
+function SourceRow({ d, control, open, onToggle, children }: { d: RecipeDraft; control: Control; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+  const author = d.video?.authorName ?? d.author;
+  const empty = !(d.recipe as RecipeInput).ingredients.length;
   return (
-    <div className={styles.source}>
-      {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
-      <div className={styles.sourceText}>
-        <p>
-          Da <strong>{d.sourceName}</strong>
-          {d.author ? ` · ${d.author}` : ""}
-        </p>
-        <p>
-          <a href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
-            Apri la ricetta originale
-          </a>
-        </p>
-        <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })} · salvata, la leggono tutti</p>
+    <Disclosure
+      look="box"
+      open={open}
+      onOpenChange={onToggle}
+      title={
+        <span role="heading" aria-level={2}>
+          Da {d.sourceName}
+          {author ? `${DOT}${author}` : ""}
+        </span>
+      }
+      hint={!d.video ? "originale" : d.videoUpload?.allowed && empty ? "è detta nel video? aggiungilo" : "video e didascalia"}
+    >
+      <div className={styles.sourceBody}>
+        {d.video ? (
+          <VideoSource video={d.video} control={control} />
+        ) : (
+          <div className={styles.sourceHead}>
+            {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
+            <div className={styles.sourceText}>
+              <p>
+                <a href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
+                  Apri la ricetta originale
+                </a>
+              </p>
+              <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })}</p>
+            </div>
+          </div>
+        )}
+        {children}
       </div>
-    </div>
+    </Disclosure>
   );
 }
 
@@ -46,11 +72,11 @@ function SourceCard({ d, control }: { d: RecipeDraft; control: MutableRefObject<
  * link it and show the caption so the user can compare while correcting.
  * The thumbnail is the platform's own (short-lived) link, never a copy.
  */
-function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<RecipeDraft["video"]>; control: MutableRefObject<RecipeFormControl | null> }) {
+function VideoSource({ video, control }: { video: NonNullable<RecipeDraft["video"]>; control: Control }) {
   const [thumbOk, setThumbOk] = useState(true);
   return (
-    <section className={styles.video} aria-labelledby="video-title">
-      <div className={styles.videoHead}>
+    <>
+      <div className={styles.sourceHead}>
         {video.thumbnailUrl && thumbOk ? (
           <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoThumbLink} tabIndex={-1} aria-hidden="true">
             <img
@@ -71,17 +97,13 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
           </span>
         )}
         <div className={styles.sourceText}>
-          <h2 id="video-title" className={styles.videoTitle}>
-            Da {d.sourceName}
-            {video.authorName ? ` · ${video.authorName}` : d.author ? ` · ${d.author}` : ""}
-          </h2>
           <p>
             <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoLink}>
               Guarda il video originale
             </a>
           </p>
           <p className={f.hint}>
-            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"} · salvata, la leggono tutti
+            {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"}
           </p>
         </div>
       </div>
@@ -90,12 +112,12 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
       ) : (
         <p className={f.hint}>Il video non ha una didascalia: scrivi tu ingredienti e passaggi guardandolo.</p>
       )}
-    </section>
+    </>
   );
 }
 
 /**
- * The whole caption, open, and two ways to bring it into the form when the
+ * The whole caption, and two ways to bring it into the form when the
  * reading missed something (docs/decisions.md, «Didascalie TikTok»): its lines
  * are added after what the form has, never replacing it, and the person removes
  * what does not belong. When the caption has an «Ingredienti»/«Ingredients» or
@@ -105,7 +127,7 @@ function VideoCard({ d, video, control }: { d: RecipeDraft; video: NonNullable<R
  * become the app's own (as the reading does), so «2 tbsp» is not read as 2 pieces.
  * Each copy happens once: a second tap would add nothing new.
  */
-function CaptionBox({ caption, control }: { caption: string; control: MutableRefObject<RecipeFormControl | null> }) {
+function CaptionBox({ caption, control }: { caption: string; control: Control }) {
   type Where = "ingredienti" | "passaggi";
   const [copied, setCopied] = useState<{ where: Where; added: number }[]>([]);
   const lines = captionLines(caption);
@@ -127,8 +149,8 @@ function CaptionBox({ caption, control }: { caption: string; control: MutableRef
   const last = copied.at(-1);
   const into = (where: Where) => (where === "ingredienti" ? "agli ingredienti" : "ai passaggi");
   return (
-    <details className={styles.caption} open>
-      <summary>Didascalia del video</summary>
+    <section className={styles.caption} aria-labelledby="caption-title">
+      <h3 id="caption-title">Didascalia del video</h3>
       <p className={styles.captionText}>{caption}</p>
       {lines.length ? (
         <div className={styles.captionActions}>
@@ -146,10 +168,10 @@ function CaptionBox({ caption, control }: { caption: string; control: MutableRef
             ? `${last.added === 1 ? "Una riga aggiunta" : `${last.added} righe aggiunte`} in fondo ${into(last.where)}: togli quelle che non servono.`
             : `Niente da aggiungere ${into(last.where)}: le righe della didascalia ci sono già.`
           : lines.length
-            ? "Se nel modulo manca qualcosa, copia la didascalia dove serve e togli le righe in più."
+            ? "Manca qualcosa? Copiala dove serve, poi togli le righe in più."
             : ""}
       </p>
-    </details>
+    </section>
   );
 }
 
@@ -186,22 +208,25 @@ function ReviewForm({
   version,
   control,
   next,
+  after,
+  afterTitle,
 }: {
   d: RecipeDraft;
   version: MutableRefObject<number>;
   control: MutableRefObject<RecipeFormControl | null>;
   next: ImportItem | null;
+  /** What comes after this draft, above the buttons. */
+  after: ReactNode;
+  afterTitle: (dealt: ReviewNote["field"][]) => ReactNode;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   /**
    * «Non la voglio»: at once, without asking, since «Annulla» is on the page that opens. Changes
-   * not saved go into the draft in the same request, so «Annulla» gives those back too. After
-   * «Salva la bozza per dopo» the form always goes: `isDirty` compares it with the draft as it was
-   * opened, not with the one saved since.
+   * not saved go into the draft in the same request, so «Annulla» gives those back too.
    */
   const discard = async (recipe: RecipeInput) => {
-    const dirty = (control.current?.isDirty() ?? false) || version.current !== d.version;
+    const dirty = control.current?.isDirty() ?? false;
     const send = (withChanges: boolean) =>
       api<RecipeDraft>(`/recipe-drafts/${d.id}/discard`, { method: "POST", body: { expectedVersion: version.current, ...(withChanges ? { recipe } : {}) } });
     let discarded: RecipeDraft;
@@ -218,6 +243,7 @@ function ReviewForm({
     await qc.invalidateQueries({ queryKey: queryKeys.imports });
     const items = d.batchId ? qc.getQueryData<ImportBatch>(queryKeys.importBatch(d.batchId))?.items : undefined;
     const { next } = nextDraft(items ?? [], d.id);
+    control.current?.letGo();
     void navigate(next ? `/importazioni/${next.draftId}` : backTo(d), { state: { discarded: { id: d.id, title, version: discarded.version } } satisfies DiscardedState });
   };
   // Numbers heard in the video are never confirmed by themselves (docs/algoritmi/import.md §7.3).
@@ -227,8 +253,15 @@ function ReviewForm({
     <RecipeForm
       initial={fromInput(d.recipe as RecipeInput)}
       tagHints={tagHintsOf(d)}
+      notes={d.notes}
+      afterTitle={afterTitle}
       control={control}
-      beforeActions={needsCheck ? <HeardCheck checked={heardChecked} onChange={setHeardChecked} /> : null}
+      beforeActions={
+        <>
+          {after}
+          {needsCheck ? <HeardCheck checked={heardChecked} onChange={setHeardChecked} /> : null}
+        </>
+      }
       afterSave={(saved) =>
         next?.draftId
           ? { to: `/importazioni/${next.draftId}`, state: { saved: { ...saved, title: control.current?.current().title ?? "" } } satisfies SavedState }
@@ -250,21 +283,24 @@ function ReviewForm({
         return { id: r.recipeId, slug: r.slug };
       }}
       secondary={{
-        label: "Salva la bozza per dopo",
+        label: "Salva per dopo",
         pendingLabel: "Salvo la bozza…",
         doneLabel: "Bozza salvata. La ritrovi nell'importazione.",
         onSave: async (recipe) => {
           const next = await api<RecipeDraft>(`/recipe-drafts/${d.id}`, { method: "PATCH", body: { expectedVersion: version.current, recipe } });
           version.current = next.version;
+          // The page holds the draft as saved: a form that starts again starts from there.
+          qc.setQueryData(queryKeys.draft(d.id), next);
         },
       }}
       tertiary={{ label: DISCARD_LABEL, pendingLabel: "La scarto…", onRun: discard }}
       conflictMessage="La bozza è stata modificata, salvata o scartata in un'altra scheda. Ricarica la pagina per vedere com'è adesso; il testo qui sopra resta finché non ricarichi."
-      notice={
-        d.video
-          ? "Salvandola la metti nel catalogo: la leggono tutti, anche chi non ha un account. Autore e link al video restano sempre visibili; il video resta sulla piattaforma. Solo tu puoi modificarla o eliminarla."
-          : "Salvandola la metti nel catalogo: la leggono tutti, anche chi non ha un account. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine, solo linkata. Solo tu puoi modificarla o eliminarla."
-      }
+      notice={{
+        text: "Nel catalogo la leggono tutti",
+        details: d.video
+          ? "Anche chi non ha un account. Autore e link al video restano sempre visibili; il video resta sulla piattaforma. Solo tu puoi modificarla o eliminarla."
+          : "Anche chi non ha un account. Autore e link all'originale restano sempre visibili; la foto resta sul sito di origine, solo linkata. Solo tu puoi modificarla o eliminarla.",
+      }}
     />
   );
 }
@@ -291,10 +327,10 @@ interface SavedState {
 
 /**
  * «Prossima da controllare» (docs/algoritmi/import.md §4.2): the drafts of a batch are checked
- * and saved one by one, never all together. Saving or discarding this one opens the next; this row says
- * which, and lets you skip to it (asking first if the form has changes not saved).
+ * and saved one by one, never all together. Saving or discarding this one opens the next; this row
+ * says which, and lets you skip to it (the form asks first, with changes not saved).
  */
-function NextDraft({ next, left, isDirty }: { next: ImportItem; left: number; isDirty: () => boolean }) {
+function NextDraft({ next, left }: { next: ImportItem; left: number }) {
   return (
     <section className={styles.nextDraft} aria-labelledby="next-draft-title">
       <div>
@@ -303,20 +339,83 @@ function NextDraft({ next, left, isDirty }: { next: ImportItem; left: number; is
         </h2>
         <p className={f.hint}>Salvandola o scartandola passi alla prossima{next.title ? `, «${next.title}»` : ""}.</p>
       </div>
-      <ButtonLink
-        to={`/importazioni/${next.draftId}`}
-        variant="secondary"
-        onClick={(e) => {
-          if (isDirty() && !window.confirm(leaving("Passare alla prossima?"))) e.preventDefault();
-        }}
-      >
+      <ButtonLink to={`/importazioni/${next.draftId}`} variant="secondary">
         Salta, passa alla prossima
       </ButtonLink>
     </section>
   );
 }
 
-const leaving = (question: string) => `Le modifiche a questa bozza non sono salvate e si perdono. ${question}`;
+/** The fields of the form a note can point at, in their order on the sheet. */
+const NOTE_PLACES = [
+  ["title", "Titolo"],
+  ["yield", "Dosi"],
+  ["ingredients", "Ingredienti"],
+  ["steps", "Procedimento"],
+  ["times", "Tempi"],
+  ["categories", "Che piatto è"],
+] as const satisfies readonly (readonly [ReviewNote["field"], string])[];
+
+/**
+ * What to check, right under the title: each field to go to, and why. The reason is said only
+ * here, once even when it is about more fields; next to the field there are a few words.
+ */
+function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readonly ReviewNote["field"][] }) {
+  const warnings = notes.filter((n) => n.level === "warning" && !dealt.includes(n.field));
+  const read = notes.filter((n) => n.level === "info");
+  const said = new Set<string>();
+  const once = (list: readonly ReviewNote[]) =>
+    list.map((n) => n.message).filter((m) => {
+      const isNew = !said.has(m);
+      said.add(m);
+      return isNew;
+    });
+  const places = NOTE_PLACES.flatMap(([field, name]) => {
+    const own = warnings.filter((n) => n.field === field);
+    return own.length ? [{ field, name, messages: once(own) }] : [];
+  });
+  // The photo has no field, and what is under «Altri dettagli» may be closed: told here.
+  const loose = once(warnings.filter((n) => !NOTE_PLACES.some(([p]) => p === n.field)));
+  const count = places.length + loose.length;
+  if (!notes.length) return null;
+  return (
+    <section className={styles.toCheck} aria-labelledby="notes-title">
+      <h2 id="notes-title">{count ? `Da controllare (${count})` : "Niente di urgente da controllare"}</h2>
+      {places.length ? (
+        <ul className={styles.places}>
+          {places.map(({ field, name, messages }) => (
+            <li key={field}>
+              <Button variant="secondary" onClick={() => goToField(field)}>
+                {name}
+              </Button>
+              <div>
+                {messages.map((m) => (
+                  <p key={m}>{m}</p>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {loose.map((m) => (
+        <p key={m}>{m}</p>
+      ))}
+      {read.length ? (
+        <details className={styles.howRead}>
+          <summary>
+            Come l'abbiamo letta
+            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+          </summary>
+          <ul>
+            {read.map((n, i) => (
+              <li key={i}>{n.message}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
 
 /** A draft discarded, opened again from a link or with the browser's «back». */
 function DiscardedDraft({ d, onRestored }: { d: RecipeDraft; onRestored: (d: RecipeDraft) => void }) {
@@ -349,6 +448,7 @@ function DiscardedDraft({ d, onRestored }: { d: RecipeDraft; onRestored: (d: Rec
 }
 
 const LISTENING = new Set(["queued", "running"]);
+const WAITING = new Set(["queued", "running", "ready"]);
 
 function DraftReviewPageContent() {
   const { draftId = "" } = useParams();
@@ -362,6 +462,8 @@ function DraftReviewPageContent() {
   // The draft's version moves forward with every "save draft" and every merge; the form keeps the user's text.
   const version = useRef<number | null>(null);
   const control = useRef<RecipeFormControl | null>(null);
+  // «Da TikTok · …», closed until asked for, unless the video waits for an answer.
+  const [sourceOpen, setSourceOpen] = useState<boolean | null>(null);
   const { here, next, left } = useNextDraft(draft.data?.batchId ?? null, draftId);
   const { saved, discarded } = (useLocation().state as (SavedState & DiscardedState) | null) ?? {};
   const [restoredHere, setRestoredHere] = useState(false);
@@ -402,7 +504,6 @@ function DraftReviewPageContent() {
     );
   }
 
-  const warnings = d.notes.filter((n) => n.level === "warning").length;
   return (
     <div className={fm.formPage}>
       <Link to={back} className={styles.back}>
@@ -420,54 +521,41 @@ function DraftReviewPageContent() {
           <Outcome>Rimessa tra quelle da controllare.</Outcome>
         )
       ) : discarded ? (
-        <DiscardNotice
-          discarded={discarded}
-          batchId={d.batchId}
-          onOpen={(e) => {
-            if (control.current?.isDirty() && !window.confirm(leaving("Aprire l'altra?"))) e.preventDefault();
-          }}
-        />
+        <DiscardNotice discarded={discarded} batchId={d.batchId} />
       ) : null}
-      <PageHeader
-        title="Controlla e salva"
-        lead={`${recipe.title || "Ricetta senza titolo"}: dai un'occhiata a quello che abbiamo letto, correggi se serve e salvala nel catalogo, per tutti.`}
+      <PageHeader title="Controlla e salva" lead="Correggi quello che non va, poi salvala: nel catalogo la leggono tutti." />
+      {/* After «Sì, è questo» the form starts again from the merged draft. */}
+      <ReviewForm
+        key={d.transcript?.status === "applied" ? "heard" : "caption"}
+        d={d}
+        version={versionRef}
+        control={control}
+        next={next}
+        afterTitle={(dealt) => (
+          <>
+            {d.existingRecipeId ? (
+              <p className={f.notice} role="note">
+                Hai già questa ricetta: salvando ne crei una nuova versione, quelle di prima restano.{" "}
+                <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
+              </p>
+            ) : null}
+            <ToCheck notes={d.notes} dealt={dealt} />
+            <SourceRow d={d} control={control} open={sourceOpen ?? WAITING.has(d.transcript?.status ?? "")} onToggle={setSourceOpen}>
+              <VideoVoice
+                d={d}
+                control={control}
+                version={versionRef}
+                onDraft={(next) => {
+                  // What happened with the video is said in there.
+                  setSourceOpen(true);
+                  qc.setQueryData(queryKeys.draft(d.id), next);
+                }}
+              />
+            </SourceRow>
+          </>
+        )}
+        after={next ? <NextDraft next={next} left={left} /> : null}
       />
-      <div className={styles.review}>
-        <SourceCard d={d} control={control} />
-        <VideoVoice d={d} control={control} version={versionRef} onDraft={(next) => qc.setQueryData(queryKeys.draft(d.id), next)} />
-        {d.existingRecipeId ? (
-          <p className={f.notice} role="note">
-            Hai già questa ricetta: salvando ne crei una nuova versione, e quelle precedenti restano consultabili.{" "}
-            <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
-          </p>
-        ) : null}
-        {d.notes.length ? (
-          <section className={styles.notes} aria-labelledby="notes-title">
-            <h2 id="notes-title">{warnings ? `Da controllare (${warnings})` : "Note sulla lettura"}</h2>
-            <ul className={styles.noteList}>
-              {[...d.notes]
-                .sort((a, b) => (a.level === b.level ? 0 : a.level === "warning" ? -1 : 1))
-                .map((n, i) => (
-                  <li key={i} className={styles.note} data-level={n.level}>
-                    <span>
-                      {n.level === "warning" ? <span className="visually-hidden">Attenzione: </span> : null}
-                      {n.message}
-                    </span>
-                  </li>
-                ))}
-            </ul>
-          </section>
-        ) : null}
-        {/* After «Sì, è questo» the form starts again from the merged draft. */}
-        <ReviewForm key={d.transcript?.status === "applied" ? "heard" : "caption"} d={d} version={versionRef} control={control} next={next} />
-        {next ? (
-          <NextDraft
-            next={next}
-            left={left}
-            isDirty={() => control.current?.isDirty() ?? false}
-          />
-        ) : null}
-      </div>
     </div>
   );
 }

@@ -482,13 +482,23 @@ describe("/importazioni/:draftId", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
     expect(screen.getByText(/Autrice Finta/)).toBeInTheDocument();
+    // The title, then what to check, then the source in one closed row.
     const notes = screen.getByRole("region", { name: "Da controllare (1)" });
+    const source = screen.getByRole("heading", { name: "Da GialloZafferano\u00a0· Autrice Finta" });
+    expect(screen.getByLabelText("Titolo").compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notes.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(source.closest("details")).not.toHaveAttribute("open");
+    // The reason is said once; by the field, a few words. Its button goes to the field itself.
     expect(within(notes).getByText(/una pentola/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Non abbiamo capito per quante persone/)).toHaveLength(1);
+    expect(screen.getByText("Per quante persone è?")).toBeInTheDocument();
+    await userEvent.click(within(notes).getByRole("button", { name: "Dosi" }));
+    expect(screen.getByLabelText(/^Dosi per/)).toHaveFocus();
     expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
-    expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta", ""]);
     expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Salva la bozza per dopo" })).toBeEnabled();
-    expect(screen.getByText(/Salvandola la metti nel catalogo: la leggono tutti/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salva per dopo" })).toBeEnabled();
+    expect(screen.getByText("Nel catalogo la leggono tutti")).toBeInTheDocument();
   });
 
   it("needs a category to save: proposed when inferred, asked with a tap when not (docs/algoritmi/import.md §6.2)", async () => {
@@ -507,13 +517,11 @@ describe("/importazioni/:draftId", () => {
             : undefined,
     );
     await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
-    const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
-    expect(categoria).toHaveAttribute("open");
-    expect(within(categoria).getByText("obbligatoria")).toBeInTheDocument();
+    const categoria = screen.getByRole("group", { name: "Che piatto è?" });
     expect(within(categoria).getByText("La fonte non la dice in modo chiaro: sceglila tu.")).toBeInTheDocument();
 
-    // «Salva la bozza per dopo» still works without it.
-    await userEvent.click(screen.getByRole("button", { name: "Salva la bozza per dopo" }));
+    // «Salva per dopo» still works without it.
+    await userEvent.click(screen.getByRole("button", { name: "Salva per dopo" }));
     expect(await screen.findByText(/Bozza salvata/)).toBeInTheDocument();
     // Saving without a category stays on the page, says why next to it, and goes there.
     await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
@@ -532,7 +540,7 @@ describe("/importazioni/:draftId", () => {
   it("proposes the inferred category and saves it as it is", async () => {
     renderAt(`/importazioni/${DRAFT}`);
     await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
-    const categoria = screen.getByText("Categoria", { selector: "summary span" }).closest("details")!;
+    const categoria = screen.getByRole("group", { name: "Che piatto è?" });
     expect(within(categoria).getByRole("button", { name: /Primi/ })).toHaveAttribute("aria-pressed", "true");
     expect(within(categoria).queryByText("Serve per salvarla: scegline una.")).toBeNull();
   });
@@ -560,7 +568,7 @@ describe("/importazioni/:draftId", () => {
     const next = await screen.findByRole("region", { name: "Ne restano altre 2 da controllare" }, { timeout: 5000 });
     expect(next).toHaveTextContent("Salvandola o scartandola passi alla prossima, «Pasta dopo».");
     expect(within(next).getByRole("link", { name: "Salta, passa alla prossima" })).toHaveAttribute("href", `/importazioni/${OTHER}`);
-    // Skipping with changes not saved asks first.
+    // Skipping with changes not saved asks first, once.
     await userEvent.type(screen.getByRole("textbox", { name: "Titolo" }), " bis");
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
@@ -581,6 +589,67 @@ describe("/importazioni/:draftId", () => {
     );
     await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
     expect(screen.queryByRole("link", { name: "Salta, passa alla prossima" })).toBeNull();
+  });
+
+  it("«Salva per dopo» is what one finds coming back, and does not count as a change", async () => {
+    const calls = renderAt(`/importazioni/${DRAFT}`, (url, method) =>
+      url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "PATCH"
+        ? json({ ...draft, version: 1, recipe: (calls.findLast((c) => c.method === "PATCH")!.body as { recipe: RecipeInput }).recipe })
+        : url.endsWith(`/recipe-drafts/${DRAFT}`) && calls.some((c) => c.method === "PATCH")
+          ? json({ ...draft, version: 1, recipe: { ...(draft.recipe as RecipeInput), title: "Pasta di prova bis" } })
+          : url.endsWith("/commit")
+            ? json({ recipeId: PUBLIC_ID, slug: "pasta-di-prova", outcome: "created" })
+            : undefined,
+    );
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 });
+    expect(screen.getByText("Correggi quello che non va, poi salvala: nel catalogo la leggono tutti.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Titolo"), " bis");
+    await userEvent.click(screen.getByRole("button", { name: "Salva per dopo" }));
+    await screen.findByText(/Bozza salvata/);
+    // Said only while it is true: gone with a new change, back when that is undone.
+    await userEvent.type(screen.getByLabelText("Titolo"), "!");
+    expect(screen.queryByText(/Bozza salvata/)).toBeNull();
+    await userEvent.type(screen.getByLabelText("Titolo"), "{Backspace}");
+    expect(screen.getByText(/Bozza salvata/)).toBeInTheDocument();
+    // Away and back, without a question.
+    await userEvent.click(screen.getByRole("link", { name: "Torna all'importazione" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Controlla e salva: Pasta di prova" }, { timeout: 5000 }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText("Titolo")).toHaveValue("Pasta di prova bis");
+    await userEvent.click(screen.getByRole("button", { name: "Salva nel catalogo" }));
+    await vi.waitFor(() => expect(calls.find((c) => c.url.endsWith("/commit"))?.body).toMatchObject({ expectedVersion: 1 }));
+  });
+
+  it("each button goes to the first field to fix; a note about more fields is said once", async () => {
+    const both = "Riordinati da un modello AI: controllali con il video.";
+    const recipe = { ...(draft.recipe as RecipeInput), ingredients: [], times: { ...(draft.recipe as RecipeInput).times, prepMinutes: 30, cookMinutes: null, totalMinutes: 10 } };
+    const notes = [
+      { field: "ingredients", level: "warning", message: both },
+      { field: "steps", level: "warning", message: both },
+      { field: "times", level: "warning", message: "Il tempo totale è più corto di una delle fasi: controllalo." },
+      { field: "categories", level: "warning", message: "Sceglila tu." },
+    ] satisfies RecipeDraft["notes"];
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET" ? json({ ...draft, notes, recipe: { ...recipe, categories: [] } }) : undefined));
+    const box = await screen.findByRole("region", { name: "Da controllare (4)" }, { timeout: 5000 });
+    expect(screen.getAllByText(both)).toHaveLength(1);
+    const go = (name: string) => userEvent.click(within(box).getByRole("button", { name }));
+    await go("Ingredienti");
+    expect(formRows("Ingredienti")[0]).toHaveFocus();
+    await go("Procedimento");
+    expect(formRows("Procedimento")[0]).toHaveFocus();
+    await go("Tempi");
+    expect(screen.getByLabelText("In tutto")).toHaveFocus();
+    await go("Che piatto è");
+    expect(screen.getByRole("button", { name: "Antipasti" })).toHaveFocus();
+  });
+
+  it("«Da controllare (N)» goes down as things are dealt with", async () => {
+    renderAt(`/importazioni/${DRAFT}`);
+    expect(await screen.findByRole("heading", { name: "Da controllare (1)" }, { timeout: 5000 })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Dosi per/), " grande");
+    expect(await screen.findByRole("heading", { name: "Niente di urgente da controllare" })).toBeInTheDocument();
   });
 
   it("links the public copy when someone saved the same page first", async () => {
@@ -680,6 +749,38 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     expect(screen.queryByText(/^Scartata:/)).toBeNull();
   });
 
+  it("with changes not saved it leaves without the question of who leaves; the next page asks again", async () => {
+    const { handler } = server();
+    let refuse = true;
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => {
+      if (!url.endsWith("/discard") || !refuse) return handler(url, method);
+      refuse = false;
+      return json({ error: { code: "VERSION_CONFLICT", message: "x", fieldErrors: {}, retryable: false, requestId: "r" } }, 409);
+    });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await userEvent.type(await titleField(), " bis");
+    // Not discarded: what is written is still to be kept.
+    await userEvent.click(screen.getByRole("button", { name: "Non la voglio" }));
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("link", { name: "Salta, passa alla prossima" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "Titolo" })).toHaveValue("Pasta di prova bis");
+    confirm.mockClear();
+
+    await userEvent.click(screen.getByRole("button", { name: "Non la voglio" }));
+    expect(await screen.findByText("Scartata: «Pasta di prova bis».")).toBeInTheDocument();
+    expect(await titleField()).toHaveValue("Pasta dopo");
+    expect(confirm).not.toHaveBeenCalled();
+
+    // The next one has a question of its own, asked once, also from the notice.
+    await userEvent.type(await titleField(), " bis");
+    await userEvent.click(screen.getByRole("button", { name: /^Annulla/ }));
+    await userEvent.click(await screen.findByRole("link", { name: "Aprila: Pasta di prova bis" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "Titolo" })).toHaveValue("Pasta dopo bis");
+  });
+
   it("asks only when the changes cannot be kept, and says why a discard did not go through", async () => {
     const { handler } = server([DRAFT]);
     const error = (status: number, code: string, message: string) => json({ error: { code, message, fieldErrors: {}, retryable: false, requestId: "r" } }, status);
@@ -742,14 +843,14 @@ describe("«Non la voglio» (docs/algoritmi/import.md §4.3)", () => {
     expect(screen.queryByText(/Rimessa tra quelle/)).toBeNull();
   });
 
-  it("sends the form after «Salva la bozza per dopo», even when it is back as it was opened", async () => {
+  it("sends the form after «Salva per dopo», even when it is back as it was opened", async () => {
     const { drafts, handler } = server([DRAFT]);
     const calls = renderAt(`/importazioni/${DRAFT}`, (url, method) => {
       if (method === "PATCH") drafts.get(DRAFT)!.version++;
       return handler(url, method);
     });
     await userEvent.type(await titleField(), " bis");
-    await userEvent.click(screen.getByRole("button", { name: "Salva la bozza per dopo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salva per dopo" }));
     await screen.findByText(/^Bozza salvata/);
     await userEvent.type(await titleField(), "{Backspace}{Backspace}{Backspace}{Backspace}");
     expect(await titleField()).toHaveValue("Pasta di prova");
@@ -821,7 +922,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     renderAt(`/importazioni/${VIDEO_DRAFT}`);
     // The review page is a lazy chunk: under a loaded machine its first render takes more than 1 s.
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Da TikTok · @cuoca.finta" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Da TikTok\u00a0· @cuoca.finta" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", videoDraft.video!.url);
     expect(screen.getByText("Didascalia del video")).toBeInTheDocument();
     expect(screen.getByText(/ricetta nel video!/)).toBeInTheDocument();
@@ -838,14 +939,16 @@ describe("/importazioni/:draftId for a TikTok video", () => {
     const unread: RecipeDraft = { ...videoDraft, recipe: empty, video: { ...videoDraft.video!, caption } };
     renderAt(`/importazioni/${VIDEO_DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${VIDEO_DRAFT}`) && method === "GET" ? json(unread) : undefined));
     expect(await screen.findByRole("heading", { level: 1, name: "Controlla e salva" }, { timeout: 5000 })).toBeInTheDocument();
-    const details = screen.getByText("Didascalia del video").closest("details")!;
-    expect(details).toHaveAttribute("open");
-    expect(within(details).getByText(caption)).toBeInTheDocument();
+    const box = screen.getByRole("region", { name: "Didascalia del video" });
+    expect(within(box).getByText(caption)).toBeInTheDocument();
+    // One row to open: no second one inside.
+    await userEvent.click(screen.getByRole("heading", { name: /Da TikTok/ }));
+    expect(box.closest("details")).toHaveAttribute("open");
 
     expect(formRowTexts("Procedimento")).toEqual([""]);
     await userEvent.click(screen.getByRole("button", { name: "Copia nei passaggi" }));
     // The caption has its own headings: only the part under «Directions» goes into the steps.
-    expect(formRowTexts("Procedimento")).toEqual(["Boil the pasta. Toss with the oil."]);
+    expect(formRowTexts("Procedimento")).toEqual(["Boil the pasta. Toss with the oil.", ""]);
     expect(screen.getByText(/Una riga aggiunta in fondo ai passaggi/)).toBeInTheDocument();
 
     // Once is enough: a second tap would add nothing new.
@@ -853,7 +956,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
     // Only the part under «Ingredients», with the English units made the app's, as in the reading.
-    expect(formRowTexts("Ingredienti")).toEqual(["2 cucchiai di olive oil", "200g spaghetti"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["2 cucchiai di olive oil", "200g spaghetti", ""]);
     expect(screen.getByText(/2 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copia negli ingredienti" })).toBeDisabled();
   });
@@ -868,7 +971,7 @@ describe("/importazioni/:draftId for a TikTok video", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Copia negli ingredienti" }));
     // «200g spaghetti» is already there as «200 g spaghetti»: it is not added twice.
-    expect(formRowTexts("Ingredienti")).toEqual(["200 g spaghetti", "Garlic pasta for 2", "3 spicchi di garlic", "Boil the pasta, then toss with the garlic."]);
+    expect(formRowTexts("Ingredienti")).toEqual(["200 g spaghetti", "Garlic pasta for 2", "3 spicchi di garlic", "Boil the pasta, then toss with the garlic.", ""]);
     expect(screen.getByText(/3 righe aggiunte in fondo agli ingredienti/)).toBeInTheDocument();
 
     await userEvent.type(formRows("Procedimento")[0]!, "Garlic pasta for 2{enter}200g spaghetti{enter}3 cloves garlic{enter}Boil the pasta, then toss with the garlic.");
@@ -963,22 +1066,24 @@ describe("/importazioni/:draftId: the voice of a TikTok video", () => {
       if (url.endsWith("/commit") && method === "POST") return json({ recipeId: PUBLIC_ID, slug: "pasta-al-limone", status: "imported" });
       return at(current)(url, method);
     });
-    expect(await screen.findByRole("heading", { name: "È questo video?" }, { timeout: 5000 })).toBeInTheDocument();
+    const question = await screen.findByRole("heading", { name: "È questo video?" }, { timeout: 5000 });
+    // It waits for an answer: its row is open, and stays so to say what was done.
+    expect(question.closest("details")).toHaveAttribute("open");
     expect(screen.getByText(/Vi servono 320 g di spaghetti/)).toBeInTheDocument();
     const title = screen.getByLabelText("Titolo");
     await userEvent.clear(title);
     await userEvent.type(title, "Pasta al limone di prova");
     await userEvent.click(screen.getByRole("button", { name: "Sì, usa le parole del video" }));
 
-    expect(await screen.findByRole("heading", { name: "Parole del video usate" })).toBeInTheDocument();
+    expect((await screen.findByRole("heading", { name: "Parole del video usate" })).closest("details")).toHaveAttribute("open");
     const sent = calls.find((c) => c.url.endsWith("/transcript"))!;
     expect(sent.body).toMatchObject({ expectedVersion: 0, decision: "confirm", recipe: { title: "Pasta al limone di prova" } });
     expect(screen.getByText(/Dal video: ingredienti/)).toBeInTheDocument();
-    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", ""]);
 
     // «Forse manca»: one tap adds the line the caption did not have.
     await userEvent.click(screen.getByRole("button", { name: "Aggiungi 2 limoni" }));
-    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", "2 limoni"]);
+    expect(formRowTexts("Ingredienti")).toEqual(["320 g di spaghetti", "2 limoni", ""]);
 
     // Numbers heard are confirmed by a person, never by themselves.
     const check = screen.getByRole("checkbox", { name: "Ho controllato dosi e tempi sentiti nel video" });

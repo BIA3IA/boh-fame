@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -56,7 +57,7 @@ function CurrentStore({ id, onClear }: { id: string; onClear: () => void }) {
   );
 }
 
-function AddStoreForm({ onCreated, onToggle }: { onCreated: (ctx: SalesContext) => void; onToggle: (open: boolean) => void }) {
+function AddStoreForm({ onCreated, onCancel }: { onCreated: (ctx: SalesContext) => void; onCancel: () => void }) {
   const qc = useQueryClient();
   const nameId = useId();
   const cityId = useId();
@@ -90,38 +91,39 @@ function AddStoreForm({ onCreated, onToggle }: { onCreated: (ctx: SalesContext) 
     create.mutate({ storeName: name.trim(), city: city.trim() || null, postalCode: cap.trim() || null, channel: "physical", fulfillment: "in_store" });
   };
   return (
-    <details className={styles.addStore} onToggle={(e) => onToggle(e.currentTarget.open)}>
-      <summary>Aggiungi un tuo negozio</summary>
-      <form className={styles.stack} onSubmit={submit} noValidate>
-        <p className={f.hint}>Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino.</p>
+    <form className={styles.stack} onSubmit={submit} noValidate>
+      <div className={f.field}>
+        <label htmlFor={nameId} className={f.label}>
+          Nome del negozio
+        </label>
+        <input id={nameId} className={f.input} value={name} maxLength={200} aria-invalid={tried && !name.trim()} onChange={(e) => setName(e.target.value)} placeholder="es. Alimentari sotto casa" />
+        {tried && !name.trim() ? <p className={f.error}>Dai un nome al negozio.</p> : null}
+      </div>
+      <div className={styles.twoCols}>
         <div className={f.field}>
-          <label htmlFor={nameId} className={f.label}>
-            Nome del negozio
+          <label htmlFor={cityId} className={f.label}>
+            Comune <span className={styles.optional}>(facoltativo)</span>
           </label>
-          <input id={nameId} className={f.input} value={name} maxLength={200} aria-invalid={tried && !name.trim()} onChange={(e) => setName(e.target.value)} placeholder="es. Alimentari sotto casa" />
-          {tried && !name.trim() ? <p className={f.error}>Dai un nome al negozio.</p> : null}
+          <input id={cityId} className={f.input} value={city} maxLength={80} onChange={(e) => setCity(e.target.value)} />
         </div>
-        <div className={styles.twoCols}>
-          <div className={f.field}>
-            <label htmlFor={cityId} className={f.label}>
-              Comune <span className={styles.optional}>(facoltativo)</span>
-            </label>
-            <input id={cityId} className={f.input} value={city} maxLength={80} onChange={(e) => setCity(e.target.value)} />
-          </div>
-          <div className={f.field}>
-            <label htmlFor={capId} className={f.label}>
-              CAP <span className={styles.optional}>(facoltativo)</span>
-            </label>
-            <input id={capId} className={f.input} value={cap} inputMode="numeric" maxLength={5} aria-invalid={tried && !capOk} onChange={(e) => setCap(e.target.value)} />
-            {tried && !capOk ? <p className={f.error}>Il CAP ha 5 cifre.</p> : null}
-          </div>
+        <div className={f.field}>
+          <label htmlFor={capId} className={f.label}>
+            CAP <span className={styles.optional}>(facoltativo)</span>
+          </label>
+          <input id={capId} className={f.input} value={cap} inputMode="numeric" maxLength={5} aria-invalid={tried && !capOk} onChange={(e) => setCap(e.target.value)} />
+          {tried && !capOk ? <p className={f.error}>Il CAP ha 5 cifre.</p> : null}
         </div>
+      </div>
+      <div className={f.actions}>
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? "Aggiungo…" : "Aggiungi negozio"}
         </Button>
-        {create.isError ? <ErrorState error={create.error} /> : null}
-      </form>
-    </details>
+        <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
+          Annulla
+        </Button>
+      </div>
+      {create.isError ? <ErrorState error={create.error} /> : null}
+    </form>
   );
 }
 
@@ -210,7 +212,19 @@ export function StoresPage() {
             })}
           </ul>
         )}
-        {access === "account" ? <AddStoreForm onCreated={(ctx) => setCurrentId(ctx.id)} onToggle={setAdding} /> : null}
+        {access === "account" ? (
+          <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+            {(close) => (
+              <AddStoreForm
+                onCreated={(ctx) => {
+                  setCurrentId(ctx.id);
+                  close();
+                }}
+                onCancel={close}
+              />
+            )}
+          </OpenInPlace>
+        ) : null}
       </section>
       <p className={f.notice}>
         I prezzi demo sono inventati e servono solo a provare il sito. Nessun prezzo viene recuperato automaticamente finché una fonte non è

@@ -26,7 +26,7 @@
   gap: var(--space-1);
   min-height: 32px;
   padding: 0 var(--space-2);
-  border: 1px dashed var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-muted);
@@ -37,7 +37,6 @@
 
 .quietButton:hover,
 .quietButton[aria-expanded="true"] {
-  border-style: solid;
   border-color: var(--primary);
   color: var(--text);
 }
@@ -579,6 +578,14 @@
   font-size: 0.875rem;
   transition-property: border-color, background-color;
   transition-duration: var(--dur-fast);
+  position: relative;
+}
+
+/* 44 px to the finger, small to the eye. */
+.roundBtn::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 
 .roundBtn:hover {
@@ -605,25 +612,6 @@
   font-size: 0.875rem;
   color: var(--text-muted);
   padding: 0;
-}
-
-.raw summary {
-  cursor: pointer;
-  color: var(--text-muted);
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: fit-content;
-  font-weight: 600;
-}
-
-.raw summary:hover {
-  color: var(--text);
-}
-
-.raw ul {
-  margin: 0 0 var(--space-3);
 }
 
 .steps {
