@@ -90,6 +90,8 @@ export const CALENDAR_LIMITS = {
   cookDaysBack: 7,
   /** …to this many days ahead: who cooks the evening before. */
   cookDaysAhead: 1,
+  /** Leftovers are eaten at most this many days after their meal (§5). We don't say how long they keep. */
+  leftoversDays: 7,
 } as const;
 
 /** A real day (no 2026-02-30), "YYYY-MM-DD". */
@@ -160,7 +162,7 @@ const FreeOptionInput = z.object({ kind: z.literal("free"), text: FreeText });
 export const OptionInput = z.discriminatedUnion("kind", [RecipeOptionInput, FreeOptionInput, z.object({ kind: z.literal("again"), optionId: Id })]);
 export type OptionInput = z.input<typeof OptionInput>;
 
-/** POST /calendars/:id/meals (Idempotency-Key). Leftovers come with step 9. */
+/** POST /calendars/:id/meals (Idempotency-Key). */
 export const MealCreate = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("recipe"),
@@ -176,6 +178,11 @@ export const MealCreate = z.discriminatedUnion("kind", [
     note: Note.default(null),
   }),
   z.object({ kind: z.literal("free"), date: IsoDate, slot: MealSlot, text: FreeText, note: Note.default(null) }),
+  /**
+   * «Cucina anche per un altro pasto» (§5): what is left of a recipe meal of the same calendar, at most
+   * `leftoversDays` after it. That meal buys and cooks for these people too.
+   */
+  z.object({ kind: z.literal("leftovers"), date: IsoDate, slot: MealSlot, leftoversOfMealId: Id, servings: Servings, note: Note.default(null) }),
   /** A meal to be decided, with its first options or none (at most 4 in a house, 6 in the personal calendar). */
   z.object({
     kind: z.literal("undecided"),
@@ -198,6 +205,8 @@ export type MealCreate = z.input<typeof MealCreate>;
  * `followTable: true` («Segui chi è a tavola») attaches them again, only in a house calendar
  * and not together with `servings`. A new day empties «Non ci sono» (§4.4). `closeRule` only on a
  * house meal to be decided; without it, a new day moves the deadline by the same rule.
+ * Only on leftovers: `leftoversOfMealId` links them to another meal, `kind: "free"` makes them a free
+ * entry (with `text`, or the title they have), without people.
  */
 export const MealUpdate = z
   .object({
@@ -211,6 +220,12 @@ export const MealUpdate = z
     text: FreeText.optional(),
     note: Note.optional(),
     closeRule: VoteCloseRule.optional(),
+    leftoversOfMealId: Id.optional(),
+    kind: z.literal("free").optional(),
+  })
+  .refine((v) => !(v.kind === "free" && (v.leftoversOfMealId !== undefined || v.servings !== undefined || v.followTable !== undefined || v.recipeId !== undefined)), {
+    message: "Una voce libera è solo un testo",
+    path: ["kind"],
   })
   .refine((v) => Object.keys(v).some((k) => k !== "expectedVersion"), "Niente da cambiare")
   .refine((v) => !(v.servings !== undefined && v.followTable === true), { message: "O le persone a mano, o chi è a tavola", path: ["followTable"] });
@@ -448,6 +463,13 @@ export const MealDecision = z.object({
 });
 export type MealDecision = z.infer<typeof MealDecision>;
 
+/**
+ * Why leftovers no longer count for the meal they come from (§5): it is gone (or no longer a recipe), it
+ * is now after them, more than seven days before, back to be decided, or skipped.
+ */
+export const LeftoversProblem = z.enum(["gone", "after", "too_far", "undecided", "skipped"]);
+export type LeftoversProblem = z.infer<typeof LeftoversProblem>;
+
 export const Meal = z.object({
   id: Id,
   calendarId: Id,
@@ -474,7 +496,7 @@ export const Meal = z.object({
       categories: z.array(Category),
     })
     .nullable(),
-  /** Never null for a recipe: there is always a default (§3.3). null for a free meal. */
+  /** Never null for a recipe or for leftovers: there is always a default (§3.3). null for a free meal. */
   servings: z.int().nullable(),
   followTable: z.boolean(),
   note: z.string().nullable(),
@@ -520,6 +542,14 @@ export const Meal = z.object({
   cooked: z.object({ at: Timestamp, by: MemberRef.nullable(), inMyHistory: z.boolean() }).nullable().optional(),
   /** «No» to «L'hai cucinato?» (§9.3): «saltato». Missing from an older server. */
   skipped: z.boolean().optional(),
+  /** Leftovers only (§5): the live meal they come from; null for the others and once it is gone. Missing from an older server. */
+  leftoversOf: z.object({ id: Id, date: IsoDate, slot: MealSlot, title: z.string() }).nullable().optional(),
+  /** Leftovers only: why that meal is not bought and cooked for them too; null while it is. */
+  leftoversProblem: LeftoversProblem.nullable().optional(),
+  /** A recipe meal: the leftovers it is cooked for too, in order. */
+  leftovers: z.array(z.object({ id: Id, date: IsoDate, slot: MealSlot, servings: z.int() })).optional(),
+  /** A recipe meal: its people plus those of its leftovers or, once cooked, the people it was cooked for. */
+  cookFor: z.int().nullable().optional(),
   /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
   /** The house of a house meal, in its calendar and in «Mie»; null for a personal meal. */

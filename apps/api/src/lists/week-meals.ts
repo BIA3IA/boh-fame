@@ -1,8 +1,9 @@
-import { type ListCalendar, type ListedIn, type MealSlot, QuoteRecipeInput } from "@boh/contracts";
+import { type ListCalendar, type ListedIn, type MealSlot, QuoteRecipeInput, type SelectionMeal } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, comparesWithCalendar, freeEntriesOf, type ListedRecipe, type MealTag, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
+import { calendarChanges, comparesWithCalendar, freeEntriesOf, type ListedRecipe, type MealTag, peopleToCookFor, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
 import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { z } from "zod";
+import { cookForOf, leftoversCounted, leftoversOfLiveMeals } from "../calendar/leftovers.ts";
 import { listVisible } from "../houses/access.ts";
 import { dec } from "../pricing/visibility.ts";
 
@@ -104,6 +105,25 @@ export async function storedRecipes(db: Db, list: ListRow, calendar: CalendarRow
 }
 
 /**
+ * «2 + 2 per martedì» (calendario.md §5) on the recipes of a list, by meal: only while the calendar says
+ * the people the list was made for; otherwise «Il calendario è cambiato» says it.
+ */
+export async function peopleSplit(db: Db, rows: readonly StoredRecipe[]): Promise<Map<string, NonNullable<SelectionMeal["split"]>>> {
+  const people = new Map(rows.flatMap((r) => (r.meal?.id ? [[r.meal.id, r.meal.servings] as const] : [])));
+  if (people.size === 0) return new Map();
+  const meals = await db.select().from(s.meals).where(and(inArray(s.meals.id, [...people.keys()]), isNull(s.meals.deletedAt)));
+  const counted = await leftoversCounted(db, meals);
+  return new Map(
+    meals.flatMap((m) => {
+      const mine = counted.get(m.id);
+      return mine && m.servings !== null && peopleToCookFor({ servings: m.servings, cookedServings: null }, mine) === people.get(m.id)
+        ? [[m.id, { own: m.servings, leftovers: mine.map(({ date, slot, servings }) => ({ date, slot, servings })) }] as const]
+        : [];
+    }),
+  );
+}
+
+/**
  * Live meals of one calendar with the recipe they may hold there (A.2): in a house, public or
  * shared with it, whoever reads; in the personal one, public or its owner's. A recipe that is no
  * longer readable there says why, and its private title of now never comes out.
@@ -124,6 +144,8 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .where(and(eq(s.meals.calendarId, calendar.id), isNull(s.meals.deletedAt), where))
     .orderBy(asc(s.meals.date), asc(s.meals.slot), asc(s.meals.position), asc(s.meals.id));
+  const counted = await leftoversCounted(db, rows.map((r) => r.meal));
+  const withOrigin = await leftoversOfLiveMeals(db, rows.map((r) => r.meal));
   return rows.map(({ meal: m, recipeId, versionId, title, yieldKind, yieldValue }) => ({
     id: m.id,
     date: m.date,
@@ -131,12 +153,14 @@ export async function loadShoppingMeals(db: Db, calendar: CalendarOwner, where: 
     position: m.position,
     kind: m.kind,
     title: m.title,
-    servings: m.servings,
+    servings: m.kind === "recipe" ? cookForOf(m, counted.get(m.id)) : m.servings,
     version: m.version,
     recipe: recipeId && versionId && title !== null && yieldKind ? { id: recipeId, versionId, title, yield: { kind: yieldKind, value: dec(yieldValue) } } : null,
     unavailable: recipeId && versionId ? null : m.recipeId === null || !calendar.houseId ? "gone" : "not_shared",
     cooked: m.cookedAt !== null,
     skipped: m.skippedAt !== null,
+    leftovers: counted.get(m.id) ?? [],
+    boughtWithOrigin: withOrigin.has(m.id),
   }));
 }
 

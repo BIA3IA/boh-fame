@@ -4,6 +4,7 @@ import { cookingOpenOn } from "@boh/domain";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { AppError, notFound } from "../http/errors.ts";
 import { visibleRecipe, type CalendarRow } from "./access.ts";
+import { cookForOf, leftoversCounted } from "./leftovers.ts";
 
 /**
  * «Ho cucinato» on a calendar meal (docs/algoritmi/calendario.md §9): the state of the meal. The
@@ -55,10 +56,13 @@ export async function takenBack(tx: Tx, mealId: string, confirmedAt: Date): Prom
 }
 
 export async function markCooked(tx: Tx, principalId: string, meal: MealRow, cooked: { versionId: string; title: string; at: Date }) {
+  const people = cookForOf(meal, (await leftoversCounted(tx, [meal])).get(meal.id));
   const [row] = await tx
     .update(s.meals)
     .set({
       cookedAt: cooked.at,
+      // Its leftovers too (§5): those written from now on don't make it cook more.
+      cookedServings: people,
       cookedByPrincipalId: principalId,
       cookedRecipeVersionId: cooked.versionId,
       cookCount: sql`${s.meals.cookCount} + 1`,

@@ -267,6 +267,13 @@
       "when": 1797957106240,
       "tag": "0037_meal-cooked",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797969952462,
+      "tag": "0038_meal-leftovers",
+      "breakpoints": true
     }
   ]
 }

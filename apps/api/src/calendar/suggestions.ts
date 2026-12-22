@@ -20,6 +20,7 @@ import { AppError, notFound } from "../http/errors.ts";
 import { loadTable } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "../routes/recipes.ts";
 import { seasonalProduce } from "../routes/recommendations.ts";
+import { eatenRecipeId } from "./leftovers.ts";
 import { calendarPantry } from "./pantry.ts";
 import { followNeeds, readNeeds } from "./table.ts";
 
@@ -256,14 +257,14 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
     seasonalProduce(db, versionIds, principalId),
     loadTable(db, tablePrincipalIds, now),
     db
-      .select({ date: s.meals.date, recipeId: s.meals.recipeId })
+      .select({ date: s.meals.date, recipeId: eatenRecipeId })
       .from(s.meals)
       .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
       .where(
         and(
           inThisCalendar,
           isNull(s.meals.deletedAt),
-          isNotNull(s.meals.recipeId),
+          isNotNull(eatenRecipeId),
           between(s.meals.date, date, addDays(date, 2)),
         ),
       ),

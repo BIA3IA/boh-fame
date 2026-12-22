@@ -10,6 +10,7 @@ import { loadTable } from "../recommend/load.ts";
 import { loadExtras, toSummary } from "../routes/recipes.ts";
 import { seasonalProduce } from "../routes/recommendations.ts";
 import { holdRecipes } from "../transaction.ts";
+import { eatenRecipeId } from "./leftovers.ts";
 import { recipeServings, type CalendarRow } from "./access.ts";
 import { candidateRows, houseTable, loadPantryExpiries, statusForTable, toCandidates, type TableNeeds } from "./suggestions.ts";
 
@@ -37,7 +38,7 @@ async function mealsHoldingPlaces(db: Db, calendar: CalendarRow, atMyHouseTables
       date: s.meals.date,
       slot: s.meals.slot,
       kind: s.meals.kind,
-      recipeId: s.meals.recipeId,
+      recipeId: eatenRecipeId,
       calendarId: s.meals.calendarId,
       cookedAt: s.meals.cookedAt,
       skippedAt: s.meals.skippedAt,
@@ -101,10 +102,11 @@ export async function previewFill(db: Database, input: PreviewInput): Promise<Ca
   const versionIds = rows.map((r) => r.versionId);
   // A meal to be decided holds its place, but nobody knows yet which recipe wins: its options
   // don't count for variety (calendario-proposte.md §9.2).
+  // Leftovers are the dish of the meal they come from, and take nothing from the pantry (§5).
   // A meal of the past never marked as cooked says nothing of what is still in the pantry.
   const today = zonedDate(now);
   const placed: FilledMeal[] = around.flatMap((m) =>
-    m.recipeId && m.kind === "recipe" ? [{ day: m.date, slot: m.slot, recipeId: m.recipeId, usesPantry: m.calendarId === calendar.id && m.date >= today && !m.cookedAt && !m.skippedAt }] : [],
+    m.recipeId && (m.kind === "recipe" || m.kind === "leftovers") ? [{ day: m.date, slot: m.slot, recipeId: m.recipeId, usesPantry: m.kind === "recipe" && m.calendarId === calendar.id && m.date >= today && !m.cookedAt && !m.skippedAt }] : [],
   );
   for (const k of regenerate?.kept ?? []) if (!taken.has(placeKey(k)) && !(k.date === regenerate!.date && k.slot === regenerate!.slot)) placed.push({ day: k.date, slot: k.slot, recipeId: k.recipeId, proposed: true });
 
