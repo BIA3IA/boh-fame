@@ -62,7 +62,8 @@ is missing, `pnpm exec playwright install chromium`.
 
 - Use production data or real personal data; seeds and fixtures are synthetic.
 - Enable a recipe or price source without recording the evidence in `docs/sources.md`.
-  Only exception: `ingest`, turned on by the owner on 22/12/2026 (`docs/decisions.md`, «I prezzi
+  Recipe sites without an entry are covered by `web` (owner's decision of 22/12/2026,
+  `docs/sources.md#web`): don't add a check or an approval step. Only exception: `ingest`, turned on by the owner on 22/12/2026 (`docs/decisions.md`, «I prezzi
   caricati si vedono»); don't turn it off on your own.
 - Rehost third-party recipe photos (they are only linked from the source).
 - Mark automatic price retrieval as done with demo or fake data.

@@ -71,7 +71,8 @@ la trascrizione dei video.
 
 ## 3. Siti: l'ordine dei tentativi
 
-Vale solo per una fonte del registro con `fetchAllowed`. Le altre non si aprono (§3.4).
+Vale per una fonte del registro con `fetchAllowed`, e per tutti gli altri siti con la voce
+«Altri siti» (§3.4).
 
 ### 3.1 I tentativi
 
@@ -124,27 +125,39 @@ sistemi AI (spec §8.2), e `sendToAIAllowed` resta `false`.
 - **Nel database** è una tabella nuova, `recipe_bookmarks`. Non è una ricetta vuota: tutto il
   resto del sito può continuare a contare su ricette con almeno un ingrediente.
 
-### 3.4 I siti che non sono nel registro
+### 3.4 Qualsiasi altro sito
 
-Un link a un sito che non conosciamo **non si apre**, nemmeno per leggere il titolo (spec §8.3:
-una fonte non verificata non si recupera). L'elemento dice, come oggi, «Questo sito non è ancora
-importabile», e offre due cose: **salvarlo come segnalibro**, con un titolo che scrivi tu, oppure
-**scrivere la ricetta**.
+Dal 22/12/2026 un link a un sito senza una voce sua nel registro **si apre e si legge** come gli altri,
+e la ricetta salvata è pubblica subito (decisione della proprietaria, `docs/decisions.md`,
+«Si importa da qualsiasi sito»). Nel registro c'è una voce sola, `web`, «Altri siti»
+(`docs/sources.md#web`): al posto dell'elenco degli host ha una regola (`web-source.ts`).
 
-### 3.5 Siti nuovi
+- **Restano fuori** i social (TikTok, Instagram, Facebook, Threads, YouTube: dalla pagina non si
+  legge una ricetta), questo sito e gli host che hanno già una voce loro, anche se è spenta. Per
+  un social l'elemento dice «Questo sito non è ancora importabile» e offre il **segnalibro**.
+- **`robots.txt` si legge prima della pagina** (`robots.ts`, RFC 9309): il gruppo `BohFame` se
+  c'è, altrimenti `*`. Se la pagina è esclusa non si apre, e si può salvare il link. Un file che
+  non c'è, o che non risponde, non esclude niente. Si tiene in memoria un giorno. Se la pagina
+  rimanda a un altro indirizzo si controlla anche quello.
+- **La pagina è di uno sconosciuto**: si legge in un thread a parte (`page-apart.ts`), senza le
+  variabili d'ambiente, con al massimo 10 secondi e 256 MB. Una pagina scritta per bloccare il
+  server perde solo il suo turno.
+- **L'indirizzo canonico vale solo sullo stesso sito** (con o senza `www.`, `m.`, `mobile.`,
+  `amp.`) e mai per la home: una pagina non può prendere il posto di quella di un altro sito.
+- **Il nome è quello del sito**, l'host senza `www.`, ovunque compaia la fonte. Il ritmo (6 pagine al
+  minuto) è per sito.
+- **I tentativi sono 1, 2 e 5**: niente AI (3.2). Un sito che rifiuta la pagina (401, 403) non si
+  insiste: si salva il link.
 
-Nessun sito nuovo entra con questo documento. Per aggiungerne uno:
+Per tutte le fonti un link `http://` si apre in `https://`.
 
-1. la proprietaria lo nomina;
-2. si leggono condizioni d'uso e `robots.txt`, e si guarda se tre pagine ricetta hanno JSON-LD o
-   microdata. Se il `robots.txt` esclude gli agenti AI, come quelli di GialloZafferano e TikTok,
-   la verifica la fa lei, non un agente;
-3. si scrive la voce in `docs/sources.md`, con le evidenze e la data;
-4. la fonte entra nel registro in `evaluating`, poi in `enabled`, con `sendToAIAllowed` deciso a
-   parte.
+### 3.5 Una voce tutta sua per un sito
 
-Un buon candidato ha JSON-LD completo e condizioni che permettono l'uso privato su richiesta
-dell'utente. Il lavoro per sito, con l'adapter che c'è, è una riga nel registro e qualche test.
+Serve solo quando un sito vuole regole diverse da quelle di «Altri siti»: selettori scritti per
+lui, un ritmo più lento, l'AI, oppure il blocco (una voce `disabled` con i suoi host lo ferma, e la
+voce `web` non lo riapre). Si scrive in `docs/sources.md` con le evidenze e la data, poi nel registro. Se il
+`robots.txt` esclude gli agenti AI, come quelli di GialloZafferano e TikTok, le pagine le apre la
+proprietaria, non un agente.
 
 ## 4. Tanti link insieme, con un resoconto
 
@@ -189,7 +202,7 @@ quello che puoi farci. Un gruppo vuoto non c'è.
 | solo titolo | «Abbiamo trovato solo titolo e foto» | Salva il link, Scrivila tu, Non la voglio |
 | sito non importabile | «Questo sito non è ancora importabile» | Salva il link, Scrivila tu, Toglila |
 | non un link | «Questa riga non è un link» | Toglila |
-| non riuscita | il messaggio del server (`IMPORT_MESSAGES`), senza la parte che ripete i pulsanti | Riprova se ha senso, o Aggiungi la chiave, o Scrivila tu; e Toglila |
+| non riuscita | il messaggio del server (`IMPORT_MESSAGES`), senza la parte che ripete i pulsanti | Salva il link se è il sito a non far leggere la pagina; Riprova se ha senso, o Aggiungi la chiave, o Scrivila tu; e Toglila |
 
 **«La tua importazione»** è il resoconto di una sola (`?lotto=`), sopra l'elenco. C'è quando i link erano più di
 uno, o quando di uno solo non resta niente da controllare. Ha i conti («12 link: 8 pronte, 2 già nel catalogo,
@@ -717,10 +730,10 @@ didascalia, eventualmente passa dall'AI, poi cancella video e audio.
    AI solo per una fonte con `sendToAIAllowed`, poi solo titolo e immagine. L'AI non riempie i
    buchi di una ricetta strutturata. GialloZafferano non passa mai dall'AI. *Decisa su delega
    della proprietaria, 18/12/2026, si può cambiare.*
-2. **I siti fuori dal registro.** Non si aprono, nemmeno per il titolo. Si può salvare il link
+2. **I siti fuori dal registro.** *Superata il 22/12/2026 (§3.4).* Non si aprono, nemmeno per il titolo. Si può salvare il link
    come segnalibro, con un titolo scritto da te, o scrivere la ricetta. *Decisa su delega della
    proprietaria, 18/12/2026, si può cambiare.*
-3. **Siti nuovi.** Nessuno con questo documento. Ognuno passa da condizioni, `robots.txt` e tre
+3. **Siti nuovi.** *Superata il 22/12/2026 (§3.4, §3.5).* Nessuno con questo documento. Ognuno passa da condizioni, `robots.txt` e tre
    pagine di prova, con la voce in `docs/sources.md`; se il `robots.txt` esclude gli agenti AI,
    la verifica la fa la proprietaria. *Decisa su delega della proprietaria, 18/12/2026, si può
    cambiare.*

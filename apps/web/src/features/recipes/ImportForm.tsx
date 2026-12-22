@@ -1,4 +1,4 @@
-import { type AiKeyStatus, type ImportBatch, ImportLimits } from "@boh/contracts";
+import { type AiKeyStatus, ANY_SITE_SOURCE_KEY, type ImportBatch, ImportLimits } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ClipboardEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
@@ -158,7 +158,7 @@ function tiktokLine(key: AiKeyStatus | undefined): { text: string; action: strin
 /** Where links come from, at the bottom of the same block: what can be pasted above. */
 export function ImportSources() {
   const sources = useQuery(sourcesQuery);
-  const supported = (sources.data?.recipeSources ?? []).filter((src) => src.status === "enabled" && src.permissions.fetchAllowed && src.allowedHosts.length > 0);
+  const supported = (sources.data?.recipeSources ?? []).filter((src) => src.status === "enabled" && src.permissions.fetchAllowed);
   const aiKey = useQuery({ ...aiKeyQuery, enabled: supported.some((src) => src.key === "tiktok") });
   if (sources.isError) return <ErrorState error={sources.error} onRetry={() => void sources.refetch()} />;
   if (!sources.data) return null;
@@ -170,7 +170,7 @@ export function ImportSources() {
           {supported.map((src) => (
             <li key={src.key}>
               <h3 className={styles.sourceName}>{src.name}</h3>
-              <p className={f.hint}>{src.key === "tiktok" ? tiktok.text : "La pagina della ricetta"}</p>
+              <p className={f.hint}>{src.key === "tiktok" ? tiktok.text : src.key === ANY_SITE_SOURCE_KEY ? "La pagina della ricetta, se il sito la fa leggere" : "La pagina della ricetta"}</p>
             </li>
           ))}
         </ul>

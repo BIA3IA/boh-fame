@@ -1,4 +1,4 @@
-import { type ImportBatch, type ImportItem, ImportLimits, type ImportToCheck, type RecipeBookmark, type RecipeDraft } from "@boh/contracts";
+import { type ImportBatch, type ImportItem, ImportLimits, type ImportToCheck, offersBookmark as bookmarkFrom, type RecipeBookmark, type RecipeDraft } from "@boh/contracts";
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -103,7 +103,7 @@ const pace = (row: ImportToCheck) => (row.sourceName && row.sourceRatePerMinute 
 export type KeyWorks = boolean | undefined;
 
 /** The buttons of a page we could not read: they are the ways out its message ends with. */
-const offersBookmark = (row: ImportToCheck) => ["titleOnly", "notImportable"].includes(outcomeOf(row));
+const offersBookmark = (row: ImportToCheck) => row.status === "failed" && bookmarkFrom(row.errorCode, !!row.sourceName);
 const needsKey = (row: ImportToCheck, keyWorks: KeyWorks) => needsAiKey(row.errorCode) && !keyWorks;
 const offersWriting = (row: ImportToCheck, keyWorks: KeyWorks) => offersBookmark(row) || (outcomeOf(row) === "failed" && !row.retryable && !needsKey(row, keyWorks));
 

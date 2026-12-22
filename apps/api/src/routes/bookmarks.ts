@@ -1,10 +1,11 @@
-import { BOOKMARKABLE_ERRORS, BookmarkLimits, CreateBookmarkRequest, type RecipeBookmark, type RecipeBookmarkList } from "@boh/contracts";
+import { BookmarkLimits, CreateBookmarkRequest, offersBookmark, type RecipeBookmark, type RecipeBookmarkList } from "@boh/contracts";
 import { schema as s, type Database } from "@boh/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
+import { siteName, sourceLabelSql } from "../import/web-source.ts";
 import { requireAccount } from "../security/session.ts";
 
 /**
@@ -19,25 +20,17 @@ const columns = {
   url: s.recipeBookmarks.url,
   title: s.recipeBookmarks.title,
   imageUrl: s.recipeBookmarks.imageUrl,
-  sourceName: s.recipeSources.name,
+  sourceName: sourceLabelSql<string | null>(s.recipeBookmarks.url),
   createdAt: s.recipeBookmarks.createdAt,
 };
 type Row = { id: string; url: string; title: string; imageUrl: string | null; sourceName: string | null; createdAt: Date };
-
-function siteOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
 
 const toBookmark = (r: Row): RecipeBookmark => ({
   id: r.id,
   url: r.url,
   title: r.title,
   imageUrl: r.imageUrl,
-  siteName: r.sourceName ?? siteOf(r.url),
+  siteName: r.sourceName ?? siteName(r.url),
   createdAt: r.createdAt.toISOString(),
 });
 
@@ -91,10 +84,9 @@ export const bookmarkRoutes = new Hono<AppEnv>()
         .from(s.importItems)
         .where(and(eq(s.importItems.id, body.importItemId), eq(s.importItems.ownerPrincipalId, session.principalId)));
       if (!item) throw notFound();
-      // Only rows that offer it (§4.2): title only, a site we do not read, a source suspended.
-      // A TikTok link that is not a video is UNSUPPORTED_SOURCE with a source: not one of them.
-      const code = item.errorCode as (typeof BOOKMARKABLE_ERRORS)[number] | null;
-      if (item.status !== "failed" || !code || !BOOKMARKABLE_ERRORS.includes(code) || (code === "UNSUPPORTED_SOURCE" && item.sourceId)) throw notBookmarkable();
+      // Only rows that offer it (§4.2).
+      const code = item.errorCode;
+      if (item.status !== "failed" || !offersBookmark(code, !!item.sourceId)) throw notBookmarkable();
 
       // Title only: the page's canonical address and image, as read. The draft may be gone
       // (retention): then the link as pasted, without an image.

@@ -171,7 +171,7 @@ describe("batch import with partial failures (AC-07)", () => {
   it("keeps one item per pasted line, in order: repeats read once, non-links and repeats included", async () => {
     web.set(`${GZ}/Doppia.html`, { status: 200, body: recipePage({ name: "Pasta doppia" }) });
     const c = await newUser();
-    const lines = [`${GZ}/Doppia.html`, "non è un link", `${GZ}/Doppia.html#commenti`, "non è un link", `${GZ}/Doppia.html?utm_source=x`, "https://altro.example.it/ricetta"];
+    const lines = [`${GZ}/Doppia.html`, "non è un link", `${GZ}/Doppia.html#commenti`, "non è un link", `${GZ}/Doppia.html?utm_source=x`, "https://www.instagram.com/p/ricetta"];
     const b = await startImport(c, lines);
     expect(b.items.map((i) => [i.position, i.status, i.errorCode])).toEqual([
       [0, "queued", null],
@@ -538,13 +538,13 @@ describe("source policy (AC-09, AC-10)", () => {
     try {
       const b = await startImport(c, [
         `${GZ}/Ok-1.html`,
-        "https://www.sito-sconosciuto.it/ricetta",
-        "http://ricette.giallozafferano.it/Ok-1.html",
+        "https://www.instagram.com/p/ricetta",
+        "http://ricette.giallozafferano.it/Ok-2.html",
         "https://169.254.169.254/latest/meta-data",
         "ciao",
       ]);
       expect(b.status).toBe("done");
-      expect(b.items.map((i) => i.errorCode)).toEqual(["SOURCE_DISABLED", "UNSUPPORTED_SOURCE", "FETCH_BLOCKED", "FETCH_BLOCKED", "VALIDATION_FAILED"]);
+      expect(b.items.map((i) => i.errorCode)).toEqual(["SOURCE_DISABLED", "UNSUPPORTED_SOURCE", "SOURCE_DISABLED", "FETCH_BLOCKED", "VALIDATION_FAILED"]);
       expect(b.items[0]!.message).toMatch(/a mano/);
       expect(b.items[1]!.message).toBe("Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta.");
       expect(b.items.every((i) => !/SSRF|DNS|HTTP/.test(i.message ?? ""))).toBe(true);
@@ -787,7 +787,7 @@ describe("cancel, polling and the curated selection", () => {
 
   it("answers 304 to polling when nothing changed", async () => {
     const c = await newUser();
-    const b = await startImport(c, ["https://www.sito-sconosciuto.it/x"]);
+    const b = await startImport(c, ["https://www.instagram.com/p/x"]);
     const first = await c.req("GET", `/recipe-imports/${b.id}`);
     const etag = first.headers.get("etag")!;
     const again = await c.req("GET", `/recipe-imports/${b.id}`, undefined, { "if-none-match": etag });
@@ -1053,7 +1053,7 @@ describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
 
   it("a site we do not read leaves once its link is a bookmark", async () => {
     const c = await newUser();
-    await startImport(c, ["https://altro.example.it/torta"]);
+    await startImport(c, ["https://www.instagram.com/p/torta"]);
     const [row] = (await toCheck(c)).items;
     expect(row).toMatchObject({ status: "failed", errorCode: "UNSUPPORTED_SOURCE" });
     expect((await c.req("POST", "/recipe-bookmarks", { importItemId: row!.id, title: "Torta di un altro sito" })).status).toBeLessThan(300);

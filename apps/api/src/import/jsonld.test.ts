@@ -216,6 +216,13 @@ describe("draft normalization", () => {
   });
 });
 
+describe("the address a page declares for its recipe", () => {
+  it("is not the word «True» some sites write in mainEntityOfPage", () => {
+    const r = extractRecipeFromPage(page({ "@type": "Recipe", name: "Torta", mainEntityOfPage: "True" }), "text/html", BASE);
+    expect(r).toMatchObject({ kind: "ok", canonicalCandidates: [BASE.href] });
+  });
+});
+
 describe("text helpers", () => {
   it("decodes entities, including numeric ones, and refuses invalid code points", () => {
     expect(decodeEntities("Caff&egrave; &#8211; &#x2019;&amp;&#0;")).toBe("Caffè – ’&�");

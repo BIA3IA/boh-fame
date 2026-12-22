@@ -7,7 +7,8 @@ import zlib from "node:zlib";
 /**
  * The only network client allowed to fetch third-party pages (spec §23.3, §20.8).
  *
- * - HTTPS only, default port, no credentials, no IP literals, exact host allowlist.
+ * - HTTPS only, default port, no credentials, no IP literals; hosts from an exact list, or
+ *   from a rule for the sites not in the registry (./web-source.ts).
  * - DNS is resolved here and every address must be public; the connection is pinned
  *   to the validated address (no second, uncontrolled resolution) while TLS still
  *   verifies the certificate for the hostname.
@@ -69,8 +70,11 @@ export interface TransportResponse {
 }
 export type Transport = (req: TransportRequest) => Promise<TransportResponse>;
 
+/** An exact list of hosts, or a rule that says whether a (normalized) host may be opened. */
+export type AllowedHosts = readonly string[] | ((host: string) => boolean);
+
 export interface FetchLimits {
-  allowedHosts: readonly string[];
+  allowedHosts: AllowedHosts;
   maxBytes: number;
   timeoutMs: number;
   maxRedirects?: number;
@@ -81,6 +85,8 @@ export interface FetchLimits {
   followRedirects?: boolean;
   /** Accept header; default: HTML and JSON-LD pages. */
   accept?: string;
+  /** Content types accepted instead of HTML and JSON. */
+  contentTypes?: readonly string[];
   /** Socket inactivity limit; default 5 s. A slow API may need longer (still bounded by timeoutMs). */
   idleTimeoutMs?: number;
   /**
@@ -169,13 +175,13 @@ export function normalizeHost(hostname: string): string {
 }
 
 /** Static checks, no network. `allowHttp` exists for injected test transports only. */
-export function validateTarget(url: URL, allowedHosts: readonly string[], allowHttp = false): void {
+export function validateTarget(url: URL, allowedHosts: AllowedHosts, allowHttp = false): void {
   if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) throw new SafeFetchError("scheme", url.protocol);
   if (url.username || url.password) throw new SafeFetchError("credentials");
   if (url.port !== "" && !allowHttp) throw new SafeFetchError("port", url.port);
   const host = normalizeHost(url.hostname);
   if (isIP(host.replace(/^\[|\]$/g, ""))) throw new SafeFetchError("ip_literal");
-  if (!allowedHosts.map(normalizeHost).includes(host)) throw new SafeFetchError("host_not_allowed", host);
+  if (!(typeof allowedHosts === "function" ? allowedHosts(host) : allowedHosts.map(normalizeHost).includes(host))) throw new SafeFetchError("host_not_allowed", host);
 }
 
 // ---------------------------------------------------------------------------
@@ -270,7 +276,7 @@ export class SafeFetcher {
     try {
       for (let hop = 0; ; hop++) {
         validateTarget(url, limits.allowedHosts, this.allowHttp);
-        const address = await this.resolve(normalizeHost(url.hostname));
+        const address = await this.resolve(normalizeHost(url.hostname), signal);
         const res = await this.transport({
           url,
           address,
@@ -315,7 +321,7 @@ export class SafeFetcher {
           return { status: res.status, url, contentType, body: "", retryAfterSeconds };
         }
         const mime = (contentType ?? "").split(";")[0]!.trim().toLowerCase();
-        if (!ALLOWED_TYPES.includes(mime)) {
+        if (!(limits.contentTypes ?? ALLOWED_TYPES).includes(mime)) {
           res.dispose();
           throw new SafeFetchError("content_type", mime || "none");
         }
@@ -334,10 +340,10 @@ export class SafeFetcher {
     }
   }
 
-  private async resolve(host: string): Promise<ResolvedAddress> {
+  private async resolve(host: string, signal: AbortSignal): Promise<ResolvedAddress> {
     let addresses: ResolvedAddress[];
     try {
-      addresses = await this.resolver(host);
+      addresses = await withinTime(this.resolver(host), signal);
     } catch (err) {
       if (err instanceof SafeFetchError) throw err;
       throw new SafeFetchError("dns");
@@ -347,6 +353,16 @@ export class SafeFetcher {
     if (addresses.some((a) => !isPublicAddress(a.address))) throw new SafeFetchError("private_address");
     return addresses[0]!;
   }
+}
+
+/** A DNS lookup cannot be stopped: past the total timeout its answer is not waited for. */
+function withinTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const late = () => reject(new SafeFetchError("timeout", "dns"));
+    if (signal.aborted) late();
+    signal.addEventListener("abort", late, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", late));
+  });
 }
 
 /** Reads the body, decompressing if needed, and stops as soon as the decoded size exceeds the limit. */

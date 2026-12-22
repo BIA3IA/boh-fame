@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { RobotsCache, robotsAllow, robotsRules } from "./robots.ts";
+import { SafeFetcher, type Transport } from "./safe-fetch.ts";
+
+const allows = (text: string, path: string) => robotsAllow(robotsRules(text), new URL(path, "https://cucina.example.it"));
+
+describe("robots.txt", () => {
+  it("allows everything without rules, or with an empty Disallow", () => {
+    expect(allows("", "/ricetta")).toBe(true);
+    expect(allows("User-agent: *\nDisallow:", "/ricetta")).toBe(true);
+    expect(allows("<html>non trovata</html>", "/ricetta")).toBe(true);
+  });
+
+  it("follows the group for our name when there is one, else the one for everybody", () => {
+    const text = "User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /privato/ # solo noi\n\nUser-agent: Altro\nuser-agent: BohFame/1.0\nDisallow: /ricette/";
+    expect(allows(text, "/ricette/torta")).toBe(false);
+    expect(allows(text, "/privato/torta")).toBe(true);
+    const others = "User-agent: Googlebot\nDisallow: /\nUser-agent: *\nCrawl-delay: 3\nDisallow: /privato/";
+    expect(allows(others, "/ricette/torta")).toBe(true);
+    expect(allows(others, "/privato/torta")).toBe(false);
+  });
+
+  it("the longest rule wins, and Allow on a tie", () => {
+    const text = "User-agent: *\nDisallow: /\nAllow: /ricette/\nDisallow: /ricette/bozze\nDisallow: /pari\nAllow: /pari";
+    expect(allows(text, "/ricette/torta")).toBe(true);
+    expect(allows(text, "/ricette/bozze/1")).toBe(false);
+    expect(allows(text, "/altro")).toBe(false);
+    expect(allows(text, "/pari")).toBe(true);
+  });
+
+  it("understands * and a final $, on the query too", () => {
+    const text = "User-agent: *\nDisallow: /*?stampa=\nDisallow: /*.pdf$\nDisallow: /a*b*b$";
+    expect(allows(text, "/torta?stampa=1")).toBe(false);
+    expect(allows(text, "/torta.pdf")).toBe(false);
+    expect(allows(text, "/torta.pdf?x=1")).toBe(true);
+    expect(allows(text, "/ab")).toBe(true);
+    expect(allows(text, "/abb")).toBe(false);
+  });
+
+  it("a rule full of wildcards takes no time", () => {
+    const from = performance.now();
+    expect(allows(`User-agent: *\nDisallow: /${"*a".repeat(2_000)}$`, `/${"a".repeat(1_900)}b`)).toBe(true);
+    expect(performance.now() - from).toBeLessThan(500);
+  });
+
+  it("reads a site's file once a day, and again soon when the site did not answer", async () => {
+    let asked = 0;
+    let status = 503;
+    const transport: Transport = async () => {
+      asked++;
+      return {
+        status,
+        headers: { "content-type": "text/plain" },
+        body: (async function* () {
+          yield Buffer.from("User-agent: *\nDisallow: /privato");
+        })(),
+        dispose: () => {},
+      };
+    };
+    const fetcher = new SafeFetcher({ userAgent: "test", resolver: async () => [{ address: "93.184.215.14", family: 4 }], transport });
+    const cache = new RobotsCache();
+    const may = (at: number) => cache.allows(fetcher, new URL("https://cucina.example.it/privato"), () => true, at);
+    expect(await may(0)).toBe(true);
+    status = 200;
+    expect(await may(60_000)).toBe(true);
+    expect(await may(11 * 60_000)).toBe(false);
+    expect(await may(20 * 3_600_000)).toBe(false);
+    expect(asked).toBe(2);
+  });
+});

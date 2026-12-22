@@ -1,4 +1,4 @@
-import type { SourceLimits, SourcePermissions } from "@boh/contracts";
+import { ANY_SITE_SOURCE_KEY, Limits, type SourceLimits, type SourcePermissions } from "@boh/contracts";
 import { schema as s, type Database } from "@boh/db";
 import type { CaptionLanguage } from "@boh/domain";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
@@ -7,15 +7,19 @@ import type { AiProvider, CaptionAnswer } from "../ai/provider.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import { errorFields, type Logger } from "../log.ts";
 import { inTransaction } from "../transaction.ts";
-import { buildDraft, type DraftContent, MICRODATA_ORIGIN, titleOnlyDraft } from "./draft.ts";
-import { extractRecipeFromPage, isHtml, JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
+import { type DraftContent, titleOnlyDraft } from "./draft.ts";
+import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
 import { MICRODATA_ADAPTER_VERSION } from "./microdata.ts";
-import { PAGE_META_ADAPTER_VERSION, readPageMeta } from "./page-meta.ts";
+import { readPageApart } from "./page-apart.ts";
+import { PAGE_META_ADAPTER_VERSION } from "./page-meta.ts";
+import { readPage } from "./page-read.ts";
 import { IMPORT_MESSAGES, type ItemFailure } from "./messages.ts";
 import type { SourceRateLimiter } from "./rate-limit.ts";
-import { normalizeHost, type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
+import type { RobotsCache } from "./robots.ts";
+import { type AllowedHosts, normalizeHost, type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
 import { storable } from "./text.ts";
 import { buildTikTokDraft, fetchTikTokOEmbed, resolveTikTokVideo, TIKTOK_ADAPTER_VERSION, TIKTOK_SOURCE_KEY, TikTokError, withDeadline } from "./tiktok.ts";
+import { isOwnCanonical, isWebHost, sourceLabel } from "./web-source.ts";
 
 /**
  * Import pipeline for one item (spec §8.4): provider check → fetch → extraction →
@@ -29,6 +33,10 @@ export interface ImportPipelineDeps {
   db: Database;
   fetcher: SafeFetcher;
   limiter: SourceRateLimiter;
+  /** The robots.txt of the sites not in the registry: without it they are not read. */
+  robots?: RobotsCache;
+  /** This app's own address, never imported from. */
+  appOrigin?: string;
   now?: () => Date;
   /** Global cap from IMPORT_MAX_BYTES; a source may only be stricter. */
   maxBytes?: number;
@@ -135,7 +143,7 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   const [source] = item.sourceId ? await db.select().from(s.recipeSources).where(eq(s.recipeSources.id, item.sourceId)) : [];
   if (!source || !sourceAllowsImport(source)) {
     // Policy changed after the item was queued: stop, never look for a way around (AC-10).
-    await failItem(db, itemId, { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source?.name ?? "questo sito"), retryable: false });
+    await failItem(db, itemId, { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source ? sourceLabel(source, item.inputUrl) : "questo sito"), retryable: false });
     return { kind: "fail", error: "SOURCE_DISABLED" };
   }
   // An attempt before this one asked the AI and ended without a draft (a crash, the database away).
@@ -152,7 +160,9 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     return { kind: "fail", error: f.code };
   }
   const limits = source.limits as SourceLimits;
-  const slot = deps.limiter.take(source.key, limits.rateLimitPerMinute, now.getTime());
+  const anySite = source.key === ANY_SITE_SOURCE_KEY;
+  // Each of the other sites has a budget of its own: they have nothing to do with one another.
+  const slot = deps.limiter.take(anySite ? `${source.key}:${new URL(item.inputUrl).hostname}` : source.key, limits.rateLimitPerMinute, now.getTime());
   if (!slot.ok) return { kind: "defer", until: new Date(slot.retryAt) };
 
   await db
@@ -176,8 +186,8 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     return { kind: "fail", error: f.code };
   };
 
-  const settings = {
-    allowedHosts: source.allowedHosts,
+  const settings: FetchSettings = {
+    allowedHosts: anySite ? await webHosts(db, deps.appOrigin) : source.allowedHosts,
     maxBytes: Math.min(limits.maxResponseBytes, deps.maxBytes ?? Number.POSITIVE_INFINITY),
     timeoutMs: limits.timeoutMs,
   };
@@ -351,14 +361,21 @@ async function finishTitleOnly(tx: Tx, itemId: string, owner: string, sourceId: 
     .where(eq(s.importItems.id, itemId));
 }
 
+/** The hosts «Altri siti» may open, redirects included, by the registry as it is now. */
+async function webHosts(db: Database, appOrigin: string | undefined): Promise<(host: string) => boolean> {
+  const sources = await db.select({ allowedHosts: s.recipeSources.allowedHosts }).from(s.recipeSources);
+  return (host) => isWebHost(host, sources, appOrigin);
+}
+
 /** The first candidate that stays on this source over https (spec §8.6), else the page fetched. */
 function canonicalOnSource(source: SourceRow, candidates: string[], fetched: URL): string {
+  const isOurs = (u: URL) => (source.key === ANY_SITE_SOURCE_KEY ? isOwnCanonical(u, fetched) : u.protocol === "https:" && !!sourceForHost([source], u.hostname));
   return (
     candidates
       .map((c) => {
         try {
           const u = new URL(c);
-          return u.protocol === "https:" && sourceForHost([source], u.hostname) ? normalizePageUrl(u) : null;
+          return isOurs(u) && u.href.length <= Limits.url ? normalizePageUrl(u) : null;
         } catch {
           return null;
         }
@@ -373,7 +390,7 @@ const externalIdOf = (canonicalUrl: string) => {
 };
 
 type Finish = (f: ItemFailure, delayMs?: number) => Promise<JobOutcome>;
-type FetchSettings = { allowedHosts: string[]; maxBytes: number; timeoutMs: number };
+type FetchSettings = { allowedHosts: AllowedHosts; maxBytes: number; timeoutMs: number };
 
 /**
  * schema.org Recipe pages (spec §8.4, import.md §3.1): one fetch, then JSON-LD, then microdata,
@@ -388,12 +405,20 @@ async function prepareJsonLd(
   temporary: Finish,
   permanent: Finish,
 ): Promise<PreparedDraft | JobOutcome> {
+  const anySite = source.key === ANY_SITE_SOURCE_KEY;
+  const asked = new URL(inputUrl);
+  /** Whether a site nobody checked lets programs read this page (docs/algoritmi/import.md §3.2). */
+  const lets = async (url: URL) => typeof settings.allowedHosts !== "function" || !!(await deps.robots?.allows(deps.fetcher, url, settings.allowedHosts, now.getTime()));
+  const forbidden: ItemFailure = { code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.robots, retryable: false };
+  if (anySite && !(await lets(asked))) return permanent(forbidden);
+
   // 1. Fetch through the shared safe client.
   let page;
   try {
     page = await deps.fetcher.fetch(inputUrl, { ...settings, maxRedirects: 3 });
   } catch (err) {
     if (!(err instanceof SafeFetchError)) throw err;
+    if (anySite && err.reason === "host_not_allowed") return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.elsewhere, retryable: false });
     const f = classifyFetchError(err);
     return f.retryable ? temporary(f) : permanent(f);
   }
@@ -408,12 +433,18 @@ async function prepareJsonLd(
   if (page.status >= 500) return temporary({ code: "DEPENDENCY_UNAVAILABLE", message: IMPORT_MESSAGES.busy, retryable: true });
   if (page.status < 200 || page.status >= 300) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.blocked, retryable: false });
 
+  if (anySite && page.url.href !== asked.href && !(await lets(page.url))) return permanent(forbidden);
+  // An address longer than ours can keep, reached from a redirect.
+  if (page.url.href.length > Limits.url) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unreachable, retryable: false });
+
   // 2. Extraction and normalization: JSON-LD, then microdata (import.md §3.1).
-  const extraction = extractRecipeFromPage(page.body, page.contentType, page.url);
-  if (extraction.kind === "none") {
+  const read = anySite
+    ? await readPageApart({ body: page.body, contentType: page.contentType, url: page.url.href })
+    : readPage(page.body, page.contentType, page.url);
+  if (read.kind === "none") return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notRecipe, retryable: false });
+  if (read.kind === "title") {
     // 5. Only title and image: a bookmark to propose. No AI and no site selectors yet (§3.1, 3–4).
-    const meta = isHtml(page.contentType) ? readPageMeta(page.body, page.url) : null;
-    if (!meta) return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notRecipe, retryable: false });
+    const { meta } = read;
     const canonicalUrl = canonicalOnSource(source, meta.canonicalCandidates, page.url);
     return {
       canonicalUrl,
@@ -437,26 +468,23 @@ async function prepareJsonLd(
       },
     };
   }
-  if (extraction.kind === "multiple") return permanent({ code: "MULTIPLE_RECIPES", message: IMPORT_MESSAGES.multiple, retryable: false });
-  const microdata = extraction.format === "microdata";
-  let draft;
-  try {
-    draft = buildDraft(extraction.recipe, microdata ? MICRODATA_ORIGIN : undefined);
-  } catch {
-    return permanent({ code: "PARSE_ERROR", message: IMPORT_MESSAGES.parse, retryable: false });
-  }
+  if (read.kind === "multiple") return permanent({ code: "MULTIPLE_RECIPES", message: IMPORT_MESSAGES.multiple, retryable: false });
+  if (read.kind === "too_heavy") return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.tooLarge, retryable: false });
+  if (read.kind === "unreadable") return permanent({ code: "PARSE_ERROR", message: IMPORT_MESSAGES.parse, retryable: false });
+  const microdata = read.format === "microdata";
+  const { draft, recipe } = read;
 
   // 3. Canonical URL: the first candidate that stays on this source over https (spec §8.6).
-  const canonicalUrl = canonicalOnSource(source, extraction.canonicalCandidates, page.url);
+  const canonicalUrl = canonicalOnSource(source, read.canonicalCandidates, page.url);
 
   return {
     canonicalUrl,
     externalId: externalIdOf(canonicalUrl),
     draft,
-    author: extraction.recipe.author?.slice(0, 160) ?? null,
-    imageUrl: extraction.recipe.imageUrl,
+    author: recipe.author?.slice(0, 160) ?? null,
+    imageUrl: recipe.imageUrl,
     extracted: {
-      ...extraction.recipe,
+      ...recipe,
       provenance: {
         adapter: microdata ? "microdata" : "jsonld",
         adapterVersion: microdata ? MICRODATA_ADAPTER_VERSION : JSONLD_ADAPTER_VERSION,

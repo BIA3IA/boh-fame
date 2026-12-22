@@ -7,6 +7,7 @@ import type { Logger } from "../log.ts";
 import { type JobHandler, type JobRow, JobWorker } from "../jobs/worker.ts";
 import { IMPORT_JOB_TYPE, importJobHandler } from "./pipeline.ts";
 import { SourceRateLimiter } from "./rate-limit.ts";
+import { RobotsCache } from "./robots.ts";
 import { type Resolver, SafeFetcher, type Transport } from "./safe-fetch.ts";
 
 /**
@@ -17,7 +18,7 @@ export const IMPORT_USER_AGENT = "BohFame/0.2 (ricettario privato; importa una r
 
 export interface ImportRuntimeOptions {
   db: Database;
-  config: Pick<Config, "IMPORT_MAX_BYTES" | "IMPORT_TEST_UPSTREAM" | "AI_KEYS_SECRET" | "AI_TEST_UPSTREAM">;
+  config: Pick<Config, "APP_ORIGIN" | "IMPORT_MAX_BYTES" | "IMPORT_TEST_UPSTREAM" | "AI_KEYS_SECRET" | "AI_TEST_UPSTREAM">;
   /** Tests: a fake AI provider. It is only ever called with the key of the person importing. */
   aiProvider?: AiProvider;
   log?: Logger;
@@ -67,6 +68,8 @@ export function importHandlers(options: ImportRuntimeOptions): Record<string, Jo
     db: options.db,
     fetcher,
     limiter: new SourceRateLimiter(),
+    robots: new RobotsCache(),
+    appOrigin: options.config.APP_ORIGIN,
     now: options.now,
     maxBytes: options.config.IMPORT_MAX_BYTES,
     aiKeysSecret: options.config.AI_KEYS_SECRET,
