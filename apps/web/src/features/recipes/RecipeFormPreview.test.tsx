@@ -476,6 +476,8 @@ describe("recipe form: nothing lost, nothing sent by surprise", { timeout: 15_00
     await save();
     expect(await screen.findByText("Serve almeno un ingrediente")).toBeInTheDocument();
     expect(screen.getByText("Alcuni campi non sono validi.")).toBeInTheDocument();
+    // The form goes to the first field to fix a frame later: writing before that would end up there.
+    await waitFor(() => expect(screen.getByLabelText("Titolo")).toHaveFocus());
     await userEvent.type(formRows("Ingredienti")[0]!, "2 uova");
     expect(screen.queryByText("Serve almeno un ingrediente")).toBeNull();
     // The title is still to fix.

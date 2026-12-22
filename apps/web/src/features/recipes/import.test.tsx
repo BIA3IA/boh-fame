@@ -608,6 +608,11 @@ describe("/importazioni/:draftId", () => {
     await userEvent.type(screen.getByLabelText("Titolo"), " bis");
     await userEvent.click(screen.getByRole("button", { name: "Salva per dopo" }));
     await screen.findByText(/Bozza salvata/);
+    // Said only while it is true: gone with a new change, back when that is undone.
+    await userEvent.type(screen.getByLabelText("Titolo"), "!");
+    expect(screen.queryByText(/Bozza salvata/)).toBeNull();
+    await userEvent.type(screen.getByLabelText("Titolo"), "{Backspace}");
+    expect(screen.getByText(/Bozza salvata/)).toBeInTheDocument();
     // Away and back, without a question.
     await userEvent.click(screen.getByRole("link", { name: "Torna all'importazione" }));
     await userEvent.click(await screen.findByRole("link", { name: "Controlla e salva: Pasta di prova" }, { timeout: 5000 }));

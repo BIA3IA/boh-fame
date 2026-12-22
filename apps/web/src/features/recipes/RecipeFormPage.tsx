@@ -437,7 +437,8 @@ export function RecipeForm({
             {saveSecondary.isPending ? secondary.pendingLabel : secondary.label}
           </Button>
         ) : null}
-        {secondary && saveSecondary.isSuccess && !saveSecondary.isPending ? (
+        {/* Only while it is true: with something changed since, it is not saved any more. */}
+        {secondary && saveSecondary.isSuccess && !dirty ? (
           <p className={f.hint} role="status">
             {secondary.doneLabel}
           </p>
