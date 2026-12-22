@@ -130,7 +130,8 @@ function CookForm({ meal, recipeId, calendar, onSaved, onDraft }: { meal: Meal; 
   if (recipe.isPending || !pantries.ready) return <Loading />;
   if (recipe.isError) return <ErrorState error={recipe.error} onRetry={() => void recipe.refetch()} />;
   const r = recipe.data;
-  const servings = r.yield.kind === "servings" ? meal.servings : null;
+  // Its leftovers too: 2 + 2 cooks for 4 (§5).
+  const servings = r.yield.kind === "servings" ? (meal.cookFor ?? meal.servings) : null;
   const has = (id: string | null | undefined) => (id && pantries.options.some((o) => o.value === id) ? id : NOWHERE);
   const pantryId = picked === null ? has(calendar.pantry?.id) : has(picked);
   return (

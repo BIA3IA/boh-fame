@@ -194,6 +194,15 @@ describe("chooseMeals: what goes in (calendario.md §8.1)", () => {
   });
 });
 
+describe("leftovers in the shopping (calendario.md §5)", () => {
+  const left = { ...monday, id: "left", kind: "leftovers", title: "Avanzi di Carbonara", recipe: null };
+  it("are not «Non nella spesa» while their meal is bought for them too, and are once it isn't", () => {
+    expect(freeEntriesOf([{ ...left, boughtWithOrigin: true }])).toEqual([]);
+    expect(freeEntriesOf([left]).map((e) => e.id)).toEqual(["left"]);
+    expect(isToBuy({ ...left, boughtWithOrigin: true })).toBe(false);
+  });
+});
+
 type Input = { recipeVersionId: string; targetYield: { kind: "servings"; value: string } | null };
 const listed = (m: ShoppingMeal): ListedRecipe<Input> => ({
   title: m.recipe!.title,

@@ -4,7 +4,7 @@ import type { UserEvent } from "@testing-library/user-event";
 import { expect } from "vitest";
 
 /** Opens a row of a meal («A tavola», «Commenti», «Modifica») if it is closed, and gives what is in it. */
-export async function openRow(user: UserEvent, meal: HTMLElement, title: "Ho cucinato" | "Cucinato" | "A tavola" | "Porzioni" | "Commenti" | "Modifica") {
+export async function openRow(user: UserEvent, meal: HTMLElement, title: "Ho cucinato" | "Cucinato" | "Mangiati" | "Cucina anche per un altro pasto" | "Avanzi per un altro pasto" | "A tavola" | "Porzioni" | "Commenti" | "Modifica") {
   const toggle = within(meal).getByRole("button", { name: new RegExp(`^${title}( \\(\\d+\\))?(,|$)`) });
   if (toggle.getAttribute("aria-expanded") === "false") await user.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");

@@ -2,7 +2,7 @@ import type { CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contrac
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { cookingOpenOn, skippingOpenOn } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Plus, Sparkles } from "lucide-react";
+import { ChevronDown, Plus, Soup, Sparkles } from "lucide-react";
 import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -22,6 +22,8 @@ import { CookSection } from "./CookSection.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { type EditAction, MealActions } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
+import { AddLeftovers, CookForAnother, EatenSection, LeftoversLine } from "./Leftovers.tsx";
+import { leftoversSummary } from "./leftovers-text.ts";
 import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
@@ -56,7 +58,7 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
   );
 }
 
-type Row = "cook" | "table" | "comments" | "edit";
+type Row = "cook" | "another" | "table" | "comments" | "edit";
 
 /**
  * A meal, the same in the day (`inline`, a card with its photo) and in the week (a panel, without):
@@ -143,6 +145,7 @@ export function MealPanel({
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const [cookDraft, setCookDraft] = useState(false);
   const [cookSeen, setCookSeen] = useState(false);
+  const [anotherDraft, setAnotherDraft] = useState(false);
   const [action, setAction] = useState<EditAction | null>(null);
   // Half done in a row and not saved: a guest, a day to move to.
   const [guestDraft, setGuestDraft] = useState(false);
@@ -164,7 +167,8 @@ export function MealPanel({
   const inWindow = meal.date >= window.from && meal.date <= window.to;
   const writable = inWindow && !meal.readOnly;
   // A meal to be decided has its people from the start: whatever recipe is chosen takes them (§3.1).
-  const hasPeople = meal.kind === "recipe" || (undecided && meal.servings !== null);
+  const leftovers = meal.kind === "leftovers";
+  const hasPeople = meal.kind === "recipe" || leftovers || (undecided && meal.servings !== null);
   const toggle = (row: Row) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -266,10 +270,12 @@ export function MealPanel({
 
   const warnings = warningLines(meal);
   const facts = [
-    meal.cooked ? (meal.cooked.by ? `cucinato da ${authorLabel(meal.cooked.by)}` : "cucinato") : meal.skipped ? "saltato" : null,
+    // Who pressed «Mangiati» isn't who ate them.
+    meal.cooked && leftovers ? "mangiati" : meal.cooked ? (meal.cooked.by ? `cucinato da ${authorLabel(meal.cooked.by)}` : "cucinato") : meal.skipped ? "saltato" : null,
     // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
     table && table.size > 0 ? `${table.size} a tavola` : null,
     hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
+    meal.kind === "recipe" && meal.cookFor && meal.cookFor !== meal.servings ? `${meal.cooked ? "cucinato" : "si cucina"} per ${meal.cookFor}` : null,
     meal.kind === "free" ? "non entra nella spesa" : null,
   ].filter((x) => x !== null);
   // What was cooked stays as it was (calendario.md §4.4).
@@ -281,6 +287,15 @@ export function MealPanel({
   // «Ho cucinato» (§9.1), and what one can take back. Without `cooked` the server is one of before.
   const cookRow =
     writable && meal.kind === "recipe" && meal.cooked !== undefined && (cooked || meal.recipe?.available ? cookingOpenOn(meal.date, today) : !!meal.skipped && skippingOpenOn(meal.date, today));
+
+  const eatenRow = writable && leftovers && meal.cooked !== undefined && cookingOpenOn(meal.date, today);
+  // Also once cooked: that there is some left is often seen only then. Without `leftovers` the server is one of before.
+  const anotherRow = writable && meal.kind === "recipe" && meal.leftovers !== undefined && !meal.skipped && !!meal.recipe?.available;
+  const doneWithCook = () => {
+    const at = document.activeElement;
+    if (at === document.body || cookToggle.current?.closest("div")?.contains(at)) cookToggle.current?.focus({ preventScroll: true });
+    setOpen((prev) => new Set([...prev].filter((r) => r !== "cook")));
+  };
 
   const portionRows = portions ? (
     <form
@@ -325,6 +340,7 @@ export function MealPanel({
             {meal.recipe?.available && meal.recipe.id ? <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`}>{name}</Link> : name}
           </Title>
           {facts.length ? <p className={`${styles.facts} num`}>{cap(facts.join(", "))}</p> : null}
+          <LeftoversLine meal={meal} writable={writable} />
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
           {meal.createdBy ? <p className={styles.facts}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
           {meal.recipe && !meal.recipe.available ? (
@@ -407,13 +423,26 @@ export function MealPanel({
                 onNotice={onNotice}
                 onChanged={onChanged}
                 onDraft={setCookDraft}
-                onDone={() => {
-                  const at = document.activeElement;
-                  if (at === document.body || cookToggle.current?.closest("div")?.contains(at)) cookToggle.current?.focus({ preventScroll: true });
-                  setOpen((prev) => new Set([...prev].filter((r) => r !== "cook")));
-                }}
+                onDone={doneWithCook}
               />
             ) : null}
+          </MealRow>
+        ) : null}
+        {eatenRow ? (
+          <MealRow level={inline ? 5 : 4} title="Mangiati" summary={cooked ? "già segnati" : "da segnare"} open={open.has("cook")} onToggle={() => toggle("cook")} toggleRef={cookToggle}>
+            <EatenSection meal={meal} onNotice={onNotice} onChanged={onChanged} onDone={doneWithCook} />
+          </MealRow>
+        ) : null}
+        {anotherRow ? (
+          <MealRow
+            level={inline ? 5 : 4}
+            title={cooked ? "Avanzi per un altro pasto" : "Cucina anche per un altro pasto"}
+            summary={leftoversSummary(meal)}
+            unsaved={anotherDraft}
+            open={open.has("another")}
+            onToggle={() => toggle("another")}
+          >
+            <CookForAnother meal={meal} window={window} onNotice={onNotice} onChanged={onChanged} onDraft={setAnotherDraft} />
           </MealRow>
         ) : null}
         {table || portions ? (
@@ -451,7 +480,7 @@ export function MealPanel({
             level={inline ? 5 : 4}
             title="Modifica"
             unsaved={textDirty || noteDirty || moveDraft}
-            summary={cooked ? "nota, copia" : undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : "nota, piatto, giorno"}
+            summary={cooked ? "nota, copia" : undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : leftovers ? "nota, origine, giorno" : "nota, piatto, giorno"}
             open={open.has("edit")}
             onToggle={() => toggle("edit")}
             toggleRef={editToggle}
@@ -591,6 +620,8 @@ export function AddPanel({
   }, []);
   // Closed before the answer: the page says it, and which place it was about.
   const fail = (sentTo: MealSlot, n: PanelNotice) => (closed.current ? onLateError({ ...n, text: `${SLOT_LABEL[sentTo]}, ${dayLong(date)}: ${n.text}` }) : setNotice(n));
+  const [showLeftovers, setShowLeftovers] = useState(false);
+  const leftoversId = useId();
   const suggestionsId = useId();
   const searchId = useId();
   const textId = useId();
@@ -731,6 +762,28 @@ export function AddPanel({
               </Button>
             </div>
           </form>
+        ) : null}
+      </section>
+
+      <section className={styles.addSection} aria-label="Avanzi di un altro pasto">
+        <div className={`${styles.formActions} fill-rows`}>
+          <Button variant="secondary" className={`${styles.suggestionsToggle} fill-narrow`} aria-expanded={showLeftovers} aria-controls={leftoversId} onClick={() => setShowLeftovers((v) => !v)}>
+            <Icon as={Soup} size={18} />
+            <span>Avanzi di un altro pasto</span>
+            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+          </Button>
+        </div>
+        {showLeftovers ? (
+          <div id={leftoversId} className={styles.addLeftovers}>
+            <AddLeftovers
+              calendarId={calendarId}
+              houseName={house?.name ?? null}
+              place={{ date, slot }}
+              people={house && tableSize ? tableSize : context.people}
+              busy={add.isPending}
+              onAdd={(body) => add.mutate({ body })}
+            />
+          </div>
         ) : null}
       </section>
 

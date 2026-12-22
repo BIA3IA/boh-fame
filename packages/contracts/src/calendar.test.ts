@@ -38,8 +38,17 @@ describe("calendar contracts (calendario.md A.5)", () => {
     expect(MealCreate.safeParse({ kind: "free", date: "2026-12-26", slot: "dinner", text: "x".repeat(CALENDAR_LIMITS.freeText + 1) }).success).toBe(false);
     expect(MealCreate.safeParse({ kind: "free", date: "2026-12-26", slot: "dinner", text: "ok", note: "n".repeat(CALENDAR_LIMITS.note + 1) }).success).toBe(false);
     expect(MealCreate.safeParse({ kind: "free", date: "2026-12-26", slot: "brunch", text: "ok" }).success).toBe(false);
-    // Leftovers arrive with step 9.
-    expect(MealCreate.safeParse({ kind: "leftovers", date: "2026-12-26", slot: "lunch", leftoversOfMealId: ID, servings: 2 }).success).toBe(false);
+  });
+
+  it("puts leftovers with their meal and their people, and links them again or frees them (step 9)", () => {
+    const left = { kind: "leftovers", date: "2026-12-26", slot: "lunch", leftoversOfMealId: ID, servings: 2 };
+    expect(MealCreate.parse(left)).toEqual({ ...left, note: null });
+    // Nobody guesses how many eat them, nor which meal they come from.
+    for (const bad of [{ servings: null }, { servings: 0 }, { servings: undefined }, { leftoversOfMealId: undefined }, { leftoversOfMealId: "lunedì" }]) expect(MealCreate.safeParse({ ...left, ...bad }).success).toBe(false);
+    expect(MealUpdate.safeParse({ expectedVersion: 1, leftoversOfMealId: ID }).success).toBe(true);
+    expect(MealUpdate.safeParse({ expectedVersion: 1, kind: "free" }).success).toBe(true);
+    expect(MealUpdate.safeParse({ expectedVersion: 1, kind: "free", text: "pasta di ieri" }).success).toBe(true);
+    for (const bad of [{ kind: "recipe" }, { kind: "free", servings: 2 }, { kind: "free", leftoversOfMealId: ID }]) expect(MealUpdate.safeParse({ expectedVersion: 1, ...bad }).success).toBe(false);
   });
 
   it("changes something, with a version, a position in 0–2", () => {
