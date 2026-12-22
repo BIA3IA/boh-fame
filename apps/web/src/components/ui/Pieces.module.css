@@ -1,0 +1,25 @@
+/* Every piece starts with its dot; the box starts one dot further left and that strip is cut
+   off, so the dot of the first piece of each line is never seen. */
+.pieces {
+  --dot: 1em;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--dot));
+  clip-path: inset(0 0 0 var(--dot));
+}
+
+.piece {
+  position: relative;
+  max-width: 100%;
+  padding-left: var(--dot);
+}
+
+.piece::before {
+  position: absolute;
+  left: 0;
+  width: var(--dot);
+  text-align: center;
+  content: "·";
+  /* Not read aloud. */
+  content: "·" / "";
+}

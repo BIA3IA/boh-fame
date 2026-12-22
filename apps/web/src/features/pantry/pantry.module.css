@@ -4,10 +4,14 @@
   margin-top: var(--space-5);
 }
 
-.mainCol {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+.group {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The closed rows at the end: no gap between them, one line each (Disclosure). */
+.folds {
   min-width: 0;
 }
 
@@ -18,68 +22,22 @@
   align-items: center;
 }
 
-/* "Cosa hai in casa?": search on the left, the basics on the right (stacked on a phone). */
-.addCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-s);
-}
-
-/* The title, and «Aggiungi con il codice» with its panel under it, over the whole card. */
-.addHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+/* The top of the page: one field with the barcode beside it, no card around it. */
+.add {
+  display: grid;
   gap: var(--space-3);
-}
-
-.barcode {
-  display: contents;
+  max-width: 40rem;
 }
 
 .barcodePanel {
-  flex: 1 1 100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
 }
 
 .barcodeResult {
   margin: 0;
   max-width: 68ch;
-}
-
-.addGrid {
-  display: grid;
-  gap: var(--space-5);
-}
-
-@media (min-width: 600px) {
-  .addCard {
-    padding: var(--space-4) var(--space-5) var(--space-5);
-  }
-}
-
-@media (min-width: 900px) {
-  .addGrid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-6);
-  }
-
-  .addGrid > .basics {
-    border-top: 0;
-    padding-top: 0;
-    border-left: 1px solid var(--border);
-    padding-left: var(--space-6);
-  }
 }
 
 .addForm,
@@ -88,11 +46,6 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.basics {
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-4);
 }
 
 .basicsTitle {
@@ -149,6 +102,9 @@
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: var(--tap);
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
@@ -179,43 +135,68 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  /* Columns of lots, not 1200 px rows with the buttons a metre from the name
-     (docs/design.md, «Le griglie riempiono la riga»). An open editor grows its own card. */
+  /* Columns of low rows with thin rules, not cards (docs/design.md, «La dispensa»); the open one
+     grows where it is. Rows side by side are as tall as each other, so their lines meet. */
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-  align-items: start;
-  gap: var(--space-2);
+  column-gap: var(--space-6);
 }
 
 .lot {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  box-shadow: var(--shadow-s);
+  min-width: 0;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .lotMain {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2);
+  min-height: var(--tap);
 }
 
+.lotMain > button {
+  flex: none;
+}
+
+.lotMain > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The pencil, and the barcode beside the field. */
 .iconButton {
   width: var(--tap);
   padding: 0;
   border-radius: 50%;
 }
 
+.iconButton[aria-expanded="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.lotText {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.lotHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+}
+
 .lotName {
-  font-weight: 700;
-  font-size: 1.0625rem;
+  font-weight: 650;
 }
 
 .lotQty {
   font-weight: 650;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .lotMeta {
@@ -223,107 +204,40 @@
   font-size: 0.9375rem;
 }
 
-.lotText {
-  flex: 1 1 200px;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
+/* The words say it; the colour makes it quick to find. */
+.due {
+  font-weight: 650;
 }
 
-/* A row of their own under the food, from its left edge; the pencil stays beside the name. */
-.lotActions {
-  flex: 1 0 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+.due[data-status="expired"] {
+  color: var(--danger);
 }
 
-/* Up to five actions on an expired lot: they go to a new line, never squeezed. */
-.lotActions > * {
-  flex: none;
-  white-space: nowrap;
+.due[data-status="expiring"] {
+  color: var(--warning);
 }
 
-/* «Finito» and «Buttato»: words, the same height as the round edit button. */
 .lotButton {
-  gap: 6px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
   font-size: 0.9375rem;
 }
 
-.listHead {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-/* What the last tap did, in one line; empty takes no room. */
+/* What the last tap did, in one line; empty it is out of the column and takes no gap. */
 .said {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.9375rem;
 }
 
+.said:empty {
+  position: absolute;
+}
+
 .choiceGroup {
-  border: 0;
-  margin: 0;
-  padding: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.choiceGroup > legend {
-  padding: 0;
-  margin-bottom: var(--space-2);
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* A choice you can take back: melanzana when chosen (selection, docs/design.md rule 3). */
-.choice {
-  min-height: var(--tap);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    transform var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) ease,
-    border-color var(--dur-fast) ease;
-}
-
-.choice:hover:not(:disabled) {
-  border-color: var(--primary);
-}
-
-.choice:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.choice:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.choice:disabled {
-  cursor: not-allowed;
-  color: var(--text-muted);
-}
-
-.choice[aria-pressed="true"] {
-  background: var(--primary-soft);
-  border-color: var(--primary);
 }
 
 /* Short answers get short fields (docs/design.md). */
@@ -360,13 +274,18 @@
   flex: 1 1 220px;
 }
 
+/* Under its row, in the row's own column: no frame, the next line closes it. */
+.lotPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-block: var(--space-3) var(--space-2);
+}
+
 .lotEdit {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
 }
 
 /* The pantry's name is a few words: its field and «Rinomina» don't span the page. */
@@ -391,30 +310,13 @@
   flex: none;
 }
 
-.lotName::first-letter {
-  text-transform: uppercase;
-}
-
-/* «Da ricomprare» and «Da tenere sempre» (frigo.md §5): rows of a list with thin rules, not cards
-   (docs/design.md, rule 5); each row says why in one muted line. */
-.restock,
 .staples {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
-.staples {
-  border-top: 1px solid var(--border-soft);
-  padding-top: var(--space-4);
-}
-
-/* «Finiti» already draws the line between them. */
-details + .staples {
-  border-top: 0;
-  padding-top: 0;
-}
-
+/* «Da ricomprare» (frigo.md §5): nothing to press but the list, each row says why. */
 .rows {
   list-style: none;
   margin: 0;
@@ -434,23 +336,6 @@ details + .staples {
   min-width: 0;
 }
 
-.rowMain {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-
-.rowText {
-  flex: 1 1 12rem;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-}
-
 .rowName {
   font-weight: 650;
 }
@@ -461,12 +346,11 @@ details + .staples {
 }
 
 .stapleEdit {
-  flex: 1 1 100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   max-width: 32rem;
-  padding-top: var(--space-2);
+  padding-block: var(--space-2);
 }
 
 .stapleAdd {
@@ -499,4 +383,9 @@ details + .staples {
 .suggestionDate {
   color: var(--text-muted);
   font-size: 0.9375rem;
+}
+
+/* The fold below draws its own line. */
+.folds .lot:last-child {
+  border-bottom: 0;
 }

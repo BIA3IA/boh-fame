@@ -379,7 +379,7 @@ function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readon
   const count = places.length + loose.length;
   if (!notes.length) return null;
   return (
-    <section className={styles.toCheck} aria-labelledby="notes-title">
+    <section className={styles.toCheck} data-pending={count > 0 || undefined} aria-labelledby="notes-title">
       <h2 id="notes-title">{count ? `Da controllare (${count})` : "Niente di urgente da controllare"}</h2>
       {places.length ? (
         <ul className={styles.places}>

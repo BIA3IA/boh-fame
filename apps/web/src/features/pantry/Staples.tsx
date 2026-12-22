@@ -1,10 +1,15 @@
 import type { Dimension, IngredientRef, PantryDetail, PantryOutlook, PantryStaple, Quantity, RestockItem, Unit } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { Pencil, Plus } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
+import { Pieces } from "../../components/ui/Pieces.tsx";
 import { Select } from "../../components/ui/Select.tsx";
+import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { basicsQuery, pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
@@ -44,13 +49,10 @@ export function restockReasonText(r: Pick<RestockItem, "reason" | "recorded" | "
  * «Da ricomprare» (frigo.md §5.5, §8.2): the staples that are finished, thrown away, missing or
  * under their threshold, from facts only. Nothing to choose here: the next list proposes them.
  */
-export function RestockSection({ outlook }: { outlook: PantryOutlook }) {
+export function RestockFold({ outlook }: { outlook: PantryOutlook }) {
   if (outlook.restock.length === 0) return null;
   return (
-    <section aria-labelledby="restock-title" className={styles.restock}>
-      <h2 id="restock-title" className={styles.cardTitle}>
-        Da ricomprare <span className={styles.count}>{outlook.restock.length}</span>
-      </h2>
+    <Disclosure title={`Da ricomprare ${outlook.restock.length}`} hint={cap(outlook.restock.map((r) => r.ingredient.name).join(", "))}>
       <p className={f.hint}>Le cose da tenere sempre che sono finite o sotto la soglia: la prossima lista della spesa con questa dispensa le propone.</p>
       <ul className={styles.rows}>
         {outlook.restock.map((r) => (
@@ -66,7 +68,7 @@ export function RestockSection({ outlook }: { outlook: PantryOutlook }) {
           </li>
         ))}
       </ul>
-    </section>
+    </Disclosure>
   );
 }
 
@@ -74,7 +76,7 @@ export function RestockSection({ outlook }: { outlook: PantryOutlook }) {
 const DEFAULT_UNIT: Record<Dimension, Unit> = { mass: "g", volume: "ml", count: "piece" };
 
 /** «Avvisami sotto…»: a number and a unit, or none (only when it is finished). */
-function ThresholdForm({ staple, busy, onSave, onCancel }: { staple: PantryStaple; busy: boolean; onSave: (threshold: Quantity | null) => void; onCancel: () => void }) {
+function ThresholdForm({ staple, busy, onSave, onCancel, children }: { staple: PantryStaple; busy: boolean; onSave: (threshold: Quantity | null) => void; onCancel: () => void; children: ReactNode }) {
   const amountId = useId();
   const start = staple.threshold ?? staple.recorded;
   const [amount, setAmount] = useState(staple.threshold ? staple.threshold.value.replace(".", ",") : "");
@@ -110,12 +112,14 @@ function ThresholdForm({ staple, busy, onSave, onCancel }: { staple: PantryStapl
         <Button variant="secondary" onClick={onCancel}>
           Annulla
         </Button>
+        {children}
       </div>
     </form>
   );
 }
 
-function StapleRow({ pantryId, staple }: { pantryId: string; staple: PantryStaple }) {
+/** One of the basics: whether it is there, and when to say so; the pencil opens the threshold. */
+function StapleRow({ pantryId, staple, inPantry, onRemoved }: { pantryId: string; staple: PantryStaple; inPantry: boolean; onRemoved: () => void }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const save = useMutation({
@@ -123,7 +127,6 @@ function StapleRow({ pantryId, staple }: { pantryId: string; staple: PantryStapl
       api<PantryOutlook>(`/pantries/${pantryId}/staples/${staple.ingredient.id}`, { method: "PUT", body: { threshold, expectedVersion: staple.version } }),
     onSuccess: (data) => {
       qc.setQueryData(queryKeys.pantryOutlook(pantryId), data);
-      setEditing(false);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "VERSION_CONFLICT") void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
@@ -131,36 +134,51 @@ function StapleRow({ pantryId, staple }: { pantryId: string; staple: PantryStapl
   });
   const remove = useMutation({
     mutationFn: () => api<void>(`/pantries/${pantryId}/staples/${staple.ingredient.id}`, { method: "DELETE" }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) }),
+    onSuccess: () => {
+      onRemoved();
+      void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
+    },
   });
   const error = save.error ?? remove.error;
+  const name = staple.ingredient.name;
+  const pencil = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setEditing(false);
+    pencil.current?.focus();
+  };
   return (
-    <li className={styles.row}>
-      <div className={styles.rowMain}>
-        <span className={styles.rowText}>
-          <span className={styles.rowName}>{cap(staple.ingredient.name)}</span>
-          <span className={styles.rowMeta}>{staple.threshold ? `avvisami sotto ${qtyLabel(staple.threshold)}` : "quando finisce"}</span>
-          {staple.recorded ? <span className={styles.rowMeta}>risultano {qtyLabel(staple.recorded)}</span> : null}
+    <li className={styles.lot} data-staple="">
+      <div className={styles.lotMain}>
+        <span className={styles.lotText}>
+          <span className={styles.lotName}>{cap(name)}</span>
+          <Pieces
+            className={styles.lotMeta}
+            parts={[inPantry ? "ce l'hai" : "non ce l'hai", staple.threshold ? `avvisami sotto ${qtyLabel(staple.threshold)}` : "avvisami quando finisce"]}
+          />
         </span>
-        <span className={styles.lotActions}>
-          <Button
-            variant="secondary"
-            className={styles.lotButton}
-            aria-expanded={editing}
-            aria-label={`Soglia: ${staple.ingredient.name}`}
-            onClick={() => {
-              save.reset();
-              setEditing((v) => !v);
-            }}
-          >
-            Soglia
-          </Button>
-          <Button variant="secondary" className={styles.lotButton} aria-label={`Non tenere sempre: ${staple.ingredient.name}`} disabled={remove.isPending} onClick={() => remove.mutate()}>
-            Togli
-          </Button>
-        </span>
+        <Button
+          ref={pencil}
+          variant="secondary"
+          className={styles.iconButton}
+          data-focus="threshold"
+          aria-expanded={editing}
+          aria-label={`Soglia: ${name}`}
+          title="Soglia"
+          onClick={() => {
+            save.reset();
+            setEditing((v) => !v);
+          }}
+        >
+          <Icon as={Pencil} size={18} />
+        </Button>
       </div>
-      {editing ? <ThresholdForm staple={staple} busy={save.isPending} onSave={(t) => save.mutate(t)} onCancel={() => setEditing(false)} /> : null}
+      {editing ? (
+        <ThresholdForm staple={staple} busy={save.isPending || remove.isPending} onSave={(t) => save.mutate(t, { onSuccess: close })} onCancel={close}>
+          <Button variant="danger" className={styles.pushEnd} aria-label={`Non tenere sempre: ${name}`} disabled={remove.isPending} onClick={() => remove.mutate()}>
+            Non tenere sempre
+          </Button>
+        </ThresholdForm>
+      ) : null}
       {error ? (
         <p className={f.error} role="alert">
           {error instanceof ApiError && error.code === "VERSION_CONFLICT" ? "La soglia è stata cambiata da un'altra parte: l'abbiamo ricaricata, riprova." : (error as Error).message}
@@ -170,17 +188,35 @@ function StapleRow({ pantryId, staple }: { pantryId: string; staple: PantryStapl
   );
 }
 
+/** The field that adds a staple, not the ones in the thresholds above it. */
+const ADD_INPUT = "[data-staple-add] input";
+
 /**
- * «Da tenere sempre» (frigo.md §5.1): you choose what must never be missing. The catalogue's
- * basics are only proposals, off until you tap them (spec §10.3). In a house these are the
- * house's: anyone in it changes them (§8.3).
+ * «Le basi» (frigo.md §5.1): you choose what must never be missing. The catalogue's basics are
+ * only proposals, off until you tap them (spec §10.3). In a house these are the house's: anyone
+ * in it changes them (§8.3). `children`: what else is about the basics; it needs no outlook, so
+ * it is there even when that does not load.
  */
-export function StaplesSection({ pantry, outlook }: { pantry: Pick<PantryDetail, "id" | "owner">; outlook: PantryOutlook }) {
+export function StaplesFold({ pantry, outlook, error, onRetry, children }: { pantry: PantryDetail; outlook: PantryOutlook | undefined; error: unknown; onRetry: () => void; children?: ReactNode }) {
   const qc = useQueryClient();
   const basics = useQuery(basicsQuery);
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
-  const marked = new Set(outlook.staples.map((s) => s.ingredient.id));
+  const staples = outlook?.staples ?? [];
+  const total = staples.length;
+  const inside = useRef<HTMLDivElement>(null);
+  // The row or the proposal just tapped goes away: the focus goes to the one that takes its place.
+  const refocus = useRef<{ list: string; index: number } | null>(null);
+  useEffect(() => {
+    const at = refocus.current;
+    refocus.current = null;
+    if (!at || (document.activeElement && document.activeElement !== document.body)) return;
+    const left = inside.current?.querySelectorAll<HTMLElement>(at.list);
+    (left?.[Math.min(at.index, left.length - 1)] ?? inside.current?.querySelector<HTMLElement>(ADD_INPUT))?.focus();
+  }, [total]);
+  const marked = new Set(staples.map((s) => s.ingredient.id));
+  const have = new Set(pantry.lots.filter((l) => l.quantityState !== "absent").map((l) => l.ingredient.id));
+  const missing = staples.filter((s) => !have.has(s.ingredient.id)).map((s) => s.ingredient.name);
   const mark = useMutation({
     mutationFn: (ingredientId: string) => api<PantryOutlook>(`/pantries/${pantry.id}/staples/${ingredientId}`, { method: "PUT", body: {} }),
     onSuccess: (data) => {
@@ -190,63 +226,103 @@ export function StaplesSection({ pantry, outlook }: { pantry: Pick<PantryDetail,
     },
   });
   const proposals = (basics.data?.items ?? []).filter((b) => !marked.has(b.id));
+  const purpose = `Quello che non deve mai mancare${pantry.owner.kind === "house" ? ` in ${pantry.owner.houseName}` : ""}: quando finisce te lo mettiamo tra le cose da ricomprare.`;
+  if (!outlook) {
+    return (
+      <Disclosure title="Le basi" hint={error ? "Non siamo riusciti a caricare quelle da tenere sempre" : purpose}>
+        <div ref={inside} className={styles.staples}>
+          {error ? (
+            <>
+              <p className={f.hint}>Non sappiamo dirti quali cose tieni sempre e cosa c'è da ricomprare. Il resto della dispensa funziona.</p>
+              <ErrorState
+                error={error}
+                onRetry={() => {
+                  // The button goes away while it tries again: the focus waits on the fold's title.
+                  inside.current?.closest("details")?.querySelector("summary")?.focus();
+                  onRetry();
+                }}
+              />
+            </>
+          ) : (
+            <p className={f.hint}>Carichiamo quelle da tenere sempre…</p>
+          )}
+          {children}
+        </div>
+      </Disclosure>
+    );
+  }
   return (
-    <section aria-labelledby="staples-title" className={styles.staples}>
-      <h2 id="staples-title" className={styles.cardTitle}>
-        Da tenere sempre {outlook.staples.length > 0 ? <span className={styles.count}>{outlook.staples.length}</span> : null}
-      </h2>
-      <p className={f.hint}>
-        Quello che non deve mai mancare{pantry.owner.kind === "house" ? ` in ${pantry.owner.houseName}` : ""}: quando finisce, lo butti o scende sotto la soglia, va in «Da ricomprare».
-      </p>
-      {outlook.staples.length > 0 ? (
-        <ul className={styles.rows}>
-          {outlook.staples.map((s) => (
-            <StapleRow key={s.ingredient.id} pantryId={pantry.id} staple={s} />
-          ))}
-        </ul>
-      ) : null}
-      <form
-        className={styles.stapleAdd}
-        aria-label="Aggiungi una cosa da tenere sempre"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ingredient && !mark.isPending) mark.mutate(ingredient.id);
-        }}
-      >
-        <IngredientPicker key={pickerKey} label="Cosa non deve mancare?" value={ingredient} onChange={setIngredient} />
-        {ingredient ? (
-          <Button type="submit" variant="secondary" disabled={mark.isPending || marked.has(ingredient.id)}>
-            {marked.has(ingredient.id) ? `${cap(ingredient.name)} c'è già` : `Tieni sempre ${ingredient.name}`}
-          </Button>
-        ) : null}
-      </form>
-      {proposals.length > 0 ? (
-        <div className={styles.basics}>
-          <h3 className={styles.basicsTitle}>Proposte dalle basi</h3>
-          <ul className={styles.chips}>
-            {proposals.map((b) => (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  className={styles.chip}
-                  aria-label={`Tieni sempre ${b.name}`}
-                  aria-disabled={mark.isPending || undefined}
-                  onClick={() => {
-                    if (!mark.isPending) mark.mutate(b.id);
-                  }}
-                >
-                  <span aria-hidden="true">+</span> {b.name}
-                </button>
-              </li>
+    <Disclosure
+      title={total > 0 ? `Le basi: ne hai ${total - missing.length} su ${total}` : "Le basi"}
+      hint={total === 0 ? purpose : missing.length > 0 ? `${missing.length === 1 ? "Manca" : "Mancano"}: ${missing.join(", ")}` : "Ci sono tutte"}
+    >
+      <div ref={inside} className={styles.staples}>
+        {total > 0 ? <p className={f.hint}>{purpose}</p> : null}
+        {total > 0 ? (
+          <ul className={styles.lots}>
+            {staples.map((s, i) => (
+              <StapleRow
+                key={s.ingredient.id}
+                pantryId={pantry.id}
+                staple={s}
+                inPantry={have.has(s.ingredient.id)}
+                onRemoved={() => {
+                  refocus.current = { list: "[data-focus=threshold]", index: i };
+                }}
+              />
             ))}
           </ul>
-        </div>
-      ) : null}
-      {mark.isError ? (
-        <p className={f.error} role="alert">
-          {(mark.error as Error).message}
-        </p>
-      ) : null}
-    </section>
+        ) : null}
+        <form
+          className={styles.stapleAdd}
+          data-staple-add=""
+          aria-label="Aggiungi una cosa da tenere sempre"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!ingredient || mark.isPending) return;
+            refocus.current = { list: ADD_INPUT, index: 0 };
+            mark.mutate(ingredient.id);
+          }}
+        >
+          <IngredientPicker key={pickerKey} label="Cosa non deve mancare?" value={ingredient} onChange={setIngredient} />
+          {ingredient ? (
+            <Button type="submit" variant="secondary" disabled={mark.isPending || marked.has(ingredient.id)}>
+              {marked.has(ingredient.id) ? `${cap(ingredient.name)} c'è già` : `Tieni sempre ${ingredient.name}`}
+            </Button>
+          ) : null}
+        </form>
+        {proposals.length > 0 ? (
+          <div className={styles.basics}>
+            <h3 className={styles.basicsTitle}>Da tenere sempre, per esempio</h3>
+            <ul className={styles.chips}>
+              {proposals.map((b, i) => (
+                <li key={b.id}>
+                  <button
+                    type="button"
+                    className={styles.chip}
+                    data-proposal=""
+                    aria-label={`Tieni sempre ${b.name}`}
+                    aria-disabled={mark.isPending || undefined}
+                    onClick={() => {
+                      if (mark.isPending) return;
+                      refocus.current = { list: "[data-proposal]", index: i };
+                      mark.mutate(b.id);
+                    }}
+                  >
+                    <Icon as={Plus} size={16} /> {b.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {mark.isError ? (
+          <p className={f.error} role="alert">
+            {(mark.error as Error).message}
+          </p>
+        ) : null}
+        {children}
+      </div>
+    </Disclosure>
   );
 }
