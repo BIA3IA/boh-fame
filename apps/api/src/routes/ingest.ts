@@ -8,9 +8,21 @@ import {
   type IngestStoresResult,
   type IngestStoreView,
 } from "@boh/contracts";
-import { ingredientUsableBy, loadPublicIngredientsByKey, schema as s, type Database, type Tx } from "@boh/db";
-import { zonedDate, zonedStartOfDay } from "@boh/domain";
-import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
+import {
+  holdVocabulary,
+  ingredientUsableBy,
+  linkByName,
+  loadProductLinks,
+  loadProductMatcher,
+  loadPublicIngredientsByKey,
+  type ProductLink,
+  schema as s,
+  type Database,
+  type Tx,
+  writeProductLink,
+} from "@boh/db";
+import { type ProductMatch, zonedDate, zonedStartOfDay } from "@boh/domain";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -165,6 +177,10 @@ export function ingestRoutes(log: Logger) {
        * Products with their price at a store. A product is upserted on its `externalId`;
        * a price is appended once (its `priceId`, or store + product + time + price),
        * so sending the same batch twice stores nothing new. One transaction per request.
+       *
+       * The ingredient is the caller's when a known key comes with the product; without a key it is
+       * the one its name surely says, unless the caller or a person chose before
+       * (docs/algoritmi/prodotti.md §3).
        */
       .post("/products", async (c) => {
         const body = await jsonBody(c, IngestProductsBody);
@@ -173,6 +189,7 @@ export function ingestRoutes(log: Logger) {
         const today = zonedDate(now);
 
         const out = await db.transaction(async (tx) => {
+          await holdVocabulary(tx);
           const provider = await ingestProvider(tx);
           const storeIds = [...new Set(body.products.map((p) => p.storeExternalId))];
           const contexts = await tx
@@ -190,12 +207,19 @@ export function ingestRoutes(log: Logger) {
             products: { created: 0, updated: 0 },
             prices: { inserted: 0, alreadyKnown: 0 },
             skipped: [],
+            autoMatched: [],
             unmatched: [],
           };
+          const matcher = await loadProductMatcher(tx);
+          // Read once per product, after the upsert has locked its row, and kept up to date below.
+          const linkOf = new Map<string, ProductLink>();
           const seenProducts = new Map<string, string>();
-          const productIndex: { index: number; externalId: string; productId: string; ingredientKey: string | null }[] = [];
+          // Each upsert locks its row until the end: always in the same order, whatever the caller's,
+          // or two loads of the same products would wait for each other. The sort is stable.
+          const inLockOrder = [...body.products.entries()].sort(([, a], [, b]) => (a.externalId < b.externalId ? -1 : a.externalId > b.externalId ? 1 : 0));
+          const productIndex: { index: number; externalId: string; productId: string; ingredientKey: string | null; match: ProductMatch }[] = [];
 
-          for (const [index, p] of body.products.entries()) {
+          for (const [index, p] of inLockOrder) {
             const contextId = contextOf.get(p.storeExternalId);
             if (!contextId) {
               result.skipped.push({ index, externalId: p.externalId, reason: "unknown_store" });
@@ -212,7 +236,9 @@ export function ingestRoutes(log: Logger) {
             const values = {
               gtin: p.gtin,
               name: p.name,
-              brand: p.brand,
+              // Like every optional field, what this load doesn't say is forgotten: no earlier brand stays.
+              brand: p.brand ?? null,
+              noBrand: p.brand === null,
               packageLabel: packageLabel(p),
               netQuantity: p.packageQuantity.value,
               netUnit: p.packageQuantity.unit,
@@ -238,19 +264,30 @@ export function ingestRoutes(log: Logger) {
               if (product!.inserted) result.products.created++;
               else result.products.updated++;
             }
-            productIndex.push({ index, externalId: p.externalId, productId, ingredientKey: p.ingredientKey });
+            const match = matcher.match({
+              name: p.name,
+              brand: p.brand,
+              amount: Number(p.packageQuantity.value),
+              unit: p.packageQuantity.unit,
+              multipack: p.multipackCount,
+              variableWeight: p.variableWeight,
+            });
+            productIndex.push({ index, externalId: p.externalId, productId, ingredientKey: p.ingredientKey, match });
 
+            const before = linkOf.get(productId) ?? (await loadProductLinks(tx, [productId])).get(productId)!;
             const ingredientId = p.ingredientKey ? ingredientOf.get(p.ingredientKey) : undefined;
+            let after = before;
             if (ingredientId) {
               // The caller says which ingredient this is: that becomes the product's public match.
-              await tx
-                .delete(s.productMatches)
-                .where(and(eq(s.productMatches.productId, productId), isNull(s.productMatches.ownerPrincipalId), ne(s.productMatches.ingredientId, ingredientId)));
-              await tx
-                .insert(s.productMatches)
-                .values({ productId, ingredientId, status: "approved", scope: "public", ownerPrincipalId: null })
-                .onConflictDoUpdate({ target: [s.productMatches.productId, s.productMatches.ingredientId, s.productMatches.ownerPrincipalId], set: { status: "approved" } });
+              after = { mark: { by: "caller", outcome: "linked" }, ingredientId };
+            } else if (p.ingredientKey === null) {
+              after = linkByName(before, match);
+            } else if (before.ingredientId === null && before.mark?.by !== "person") {
+              // The caller meant a food we don't have under that key: not ours to guess, a person can.
+              after = { mark: { by: "caller", outcome: matcher.proposals(match).length ? "doubt" : "none" }, ingredientId: null };
             }
+            await writeProductLink(tx, productId, before, after);
+            linkOf.set(productId, after);
 
             // A price is one store's: the caller's price id counts within that store only.
             const identity = p.priceId ? `id|${p.storeExternalId}|${p.priceId}` : `${p.storeExternalId}|${p.externalId}|${observedAt.toISOString()}|${p.priceCents}`;
@@ -281,30 +318,23 @@ export function ingestRoutes(log: Logger) {
             else result.prices.alreadyKnown++;
           }
 
-          // Products no recipe cost can use: no approved public match to a catalogue ingredient.
-          const ids = [...new Set(productIndex.map((r) => r.productId))];
-          const unmatched = ids.length
-            ? await tx
-                .select({ id: s.products.id })
-                .from(s.products)
-                .where(
-                  and(
-                    inArray(s.products.id, ids),
-                    notExists(
-                      tx
-                        .select({ one: sql`1` })
-                        .from(s.productMatches)
-                        .where(and(eq(s.productMatches.productId, s.products.id), eq(s.productMatches.status, "approved"), isNull(s.productMatches.ownerPrincipalId))),
-                    ),
-                  ),
-                )
-            : [];
-          const unmatchedIds = new Set(unmatched.map((r) => r.id));
-          for (const r of productIndex) {
+          // The answer follows the order of the request.
+          result.skipped.sort((a, b) => a.index - b.index);
+          productIndex.sort((a, b) => a.index - b.index);
+          for (const { index, externalId, productId, ingredientKey, match } of productIndex) {
+            const link = linkOf.get(productId)!;
             // A key we do not know is reported even when an earlier push matched the product:
             // the caller must learn that this key was not taken.
-            const unknownKey = r.ingredientKey !== null && !ingredientOf.has(r.ingredientKey);
-            if (unknownKey || unmatchedIds.has(r.productId)) result.unmatched.push({ index: r.index, externalId: r.externalId, ingredientKey: r.ingredientKey });
+            const unknownKey = ingredientKey !== null && !ingredientOf.has(ingredientKey);
+            if (unknownKey || link.ingredientId === null) {
+              const refused = !unknownKey && link.mark?.by === "person" && link.mark.outcome === "none";
+              const candidates = refused ? [] : matcher.proposals(match).map(({ key, name, why }) => ({ key, name, why }));
+              const reason = unknownKey ? "unknown_key" : refused ? "refused" : candidates.length ? "doubtful" : "no_match";
+              result.unmatched.push({ index, externalId, ingredientKey, reason, candidates });
+            } else if (ingredientKey === null && link.mark?.by === "auto") {
+              const food = matcher.food(link.ingredientId)!;
+              result.autoMatched.push({ index, externalId, ingredientKey: food.key, ingredientName: food.name });
+            }
           }
 
           await tx.update(s.priceProviders).set({ lastSuccessAt: now, updatedAt: now }).where(eq(s.priceProviders.id, provider.id));
@@ -318,6 +348,7 @@ export function ingestRoutes(log: Logger) {
           pricesInserted: out.prices.inserted,
           pricesKnown: out.prices.alreadyKnown,
           skipped: out.skipped.length,
+          autoMatched: out.autoMatched.length,
           unmatched: out.unmatched.length,
         });
         return c.json(out);

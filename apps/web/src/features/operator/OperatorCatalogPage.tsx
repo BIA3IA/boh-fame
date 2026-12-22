@@ -36,7 +36,9 @@ import { api, ApiError } from "../../lib/api.ts";
 import { meQuery, operatorCatalogQueueQuery, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { DuplicatesSection, MergeInto } from "./Duplicates.tsx";
+import { More } from "./More.tsx";
 import { OutcomeRows, useOpener, type RowOutcome } from "./Outcome.tsx";
+import { ProductLinksSection, ProductReviewRow } from "./Products.tsx";
 import { RowError } from "./RowError.tsx";
 import styles from "./OperatorCatalog.module.css";
 
@@ -94,7 +96,7 @@ export function OperatorCatalogPage() {
     <div className={styles.page}>
       <PageHeader
         title="Coda del catalogo"
-        lead="Nomi non riconosciuti nelle ricette pubbliche, sinonimi proposti da più persone, alimenti in attesa, correzioni, righe curate da rivedere e alimenti doppi."
+        lead="Nomi non riconosciuti nelle ricette pubbliche, sinonimi proposti da più persone, alimenti in attesa, correzioni, righe curate da rivedere, prodotti da abbinare e alimenti doppi."
       />
       {feedback ? (
         <div className={styles.notice} role="status" aria-live="polite">
@@ -119,12 +121,13 @@ export function OperatorCatalogPage() {
           onMore={(section) => setLimits((l) => ({ ...l, [section]: (l[section] ?? OPERATOR_QUEUE_PAGE) + OPERATOR_QUEUE_PAGE }))}
         />
       )}
+      <ProductLinksSection />
       <DuplicatesSection />
     </div>
   );
 }
 
-/** «Mostra altri» under a section the queue has cut, with how many rows are on screen. */
+/** `More` for a section the queue has cut. */
 function MoreRows({ section, what, data, loading, onMore }: {
   section: OperatorQueueSection;
   what: string;
@@ -133,17 +136,7 @@ function MoreRows({ section, what, data, loading, onMore }: {
   onMore: (section: OperatorQueueSection) => void;
 }) {
   const { total, items } = data[section];
-  if (items.length >= total) return null;
-  return (
-    <div className={styles.more}>
-      <p className={styles.itemMeta}>
-        Ne vedi <span className="num">{items.length}</span> su <span className="num">{total}</span>.
-      </p>
-      <Button variant="secondary" disabled={loading} onClick={() => onMore(section)} aria-label={`Mostra altri ${what}`}>
-        {loading ? "Carico…" : "Mostra altri"}
-      </Button>
-    </div>
-  );
+  return <More shown={items.length} total={total} what={what} loading={loading} onMore={() => onMore(section)} />;
 }
 
 function QueueContent({ data, onFeedback, loadingMore, onMore }: {
@@ -158,7 +151,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
   const pendingTitle = useRef<HTMLHeadingElement>(null);
   const { counts } = data;
   const totalAll =
-    counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews;
+    counts.unrecognized + counts.aliasProposals + counts.pendingIngredients + counts.corrections + counts.curatedReviews + counts.products;
 
   // With something dismissed the sections stay: their «Annulla» lives there. So does the outcome of a merge.
   const empty = totalAll === 0 && data.dismissedAliases.total === 0 && !merged;
@@ -176,7 +169,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
     return (
       <div ref={emptyRef} tabIndex={-1}>
         <Empty title="La coda è vuota" art="list">
-          <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione o riga curata da rivedere.</p>
+          <p>Nessun nome non riconosciuto, sinonimo proposto, alimento in attesa, correzione, riga curata da rivedere o prodotto da abbinare.</p>
         </Empty>
       </div>
     );
@@ -188,6 +181,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
     { id: "alimenti", label: "Alimenti in attesa", count: counts.pendingIngredients },
     { id: "correzioni", label: "Correzioni", count: counts.corrections },
     { id: "curate", label: "Righe curate da rivedere", count: counts.curatedReviews },
+    { id: "prodotti", label: "Prodotti da abbinare", count: counts.products },
     { id: "doppioni", label: "Doppioni", count: null },
   ];
 
@@ -342,6 +336,30 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
         )}
         <MoreRows section="curatedReviews" what="righe curate" {...more} />
       </section>
+
+      <section id="prodotti" className={styles.section} aria-labelledby="sec-prodotti">
+        <div className={styles.sectionHeader}>
+          <h2 id="sec-prodotti" className={styles.sectionTitle}>
+            Prodotti da abbinare
+          </h2>
+          <Badge tone={counts.products > 0 ? "warning" : "muted"}>
+            <span className="num">{counts.products}</span>
+          </Badge>
+        </div>
+        <p className={styles.sectionLead}>
+          Prodotti caricati con i prezzi dei negozi, con un nome che non basta per sapere che alimento sono. Finché non scegli, i loro prezzi non entrano nei costi delle ricette.
+        </p>
+        {data.products.items.length === 0 ? (
+          <p className={styles.sectionEmpty}>Nessun prodotto da abbinare.</p>
+        ) : (
+          <ul className={styles.rows}>
+            {data.products.items.map((item) => (
+              <ProductReviewRow key={item.productId} item={item} onDone={onFeedback} />
+            ))}
+          </ul>
+        )}
+        <MoreRows section="products" what="prodotti da abbinare" {...more} />
+      </section>
     </>
   );
 }
@@ -377,7 +395,7 @@ function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onF
           </p>
         </div>
         {!open ? (
-          <Button variant="secondary" onClick={() => setOpen(true)}>
+          <Button variant="secondary" className="fill-narrow" onClick={() => setOpen(true)}>
             Aggiungi sinonimo
           </Button>
         ) : null}
@@ -418,7 +436,7 @@ function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onF
             />
           </div>
           <RowError error={addAlias.error} onReload={addAlias.reset} />
-          <div className={f.actions}>
+          <div className="fill-rows">
             <Button type="submit" disabled={!target || addAlias.isPending}>
               {addAlias.isPending ? "Salvo…" : "Salva sinonimo pubblico"}
             </Button>
@@ -474,7 +492,7 @@ function DismissedAliasRow({ item, onFeedback }: { item: DismissedAliasItem; onF
         <p className={styles.itemTitle}>
           «{item.aliasNormalized}» per {item.ingredient.name}
         </p>
-        <div className={f.actions}>
+        <div className="fill-rows">
           <RestoreAlias pair={item} onFeedback={onFeedback} />
         </div>
       </div>
@@ -516,7 +534,7 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
             Scelto in privato da <span className="num">{item.userCount}</span> persone
           </p>
         </div>
-        <div className={f.actions}>
+        <div className="fill-rows">
           <Select
             label={`Tipo per ${item.aliasNormalized}`}
             labelHidden
@@ -591,7 +609,7 @@ function PendingIngredientRow({ item, onFeedback, onMerged }: { item: PendingIng
           <p className={styles.itemMeta}>{metaParts.length > 0 ? metaParts.join(" · ") : "Nessun dettaglio aggiuntivo indicato."}</p>
         </div>
         {!editing && !merging.open ? (
-          <div className={f.actions}>
+          <div className="fill-rows">
             <Button variant="secondary" disabled={reject.isPending} onClick={() => setEditing(true)}>
               Approva…
             </Button>
@@ -659,7 +677,7 @@ function PendingIngredientRow({ item, onFeedback, onMerged }: { item: PendingIng
           </label>
           {allergensReviewed ? <AllergenChips legend="Allergeni certi" value={allergens} onChange={setAllergens} /> : null}
           <RowError error={approve.error} onReload={approve.reset} />
-          <div className={f.actions}>
+          <div className="fill-rows">
             <Button type="submit" disabled={name.trim().length < 2 || approve.isPending}>
               {approve.isPending ? "Pubblico…" : "Pubblica nel catalogo"}
             </Button>
@@ -709,7 +727,7 @@ function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onF
             · ora {before}, proposto «{item.proposedIngredient.name}»
           </p>
         </div>
-        <div className={f.actions}>
+        <div className="fill-rows">
           <Button variant="secondary" disabled={decide.isPending} onClick={() => decide.mutate({ decision: "accept" })}>
             Accetta
           </Button>
@@ -758,7 +776,7 @@ function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFee
           · {nowText} {thenText}
         </p>
       </div>
-      <div className={f.actions}>
+      <div className="fill-rows">
         {item.candidates.map((c) => (
           <Button key={c.id} variant="secondary" disabled={settle.isPending} onClick={() => settle.mutate({ ingredientId: c.id })}>
             Usa {c.name}
