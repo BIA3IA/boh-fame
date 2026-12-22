@@ -912,7 +912,6 @@
   color: var(--on-primary);
 }
 
-/* One row on a phone too: the count wraps, the buttons keep their size. */
 .stickyBar {
   position: sticky;
   bottom: calc(var(--bottom-nav-h) + var(--space-2));
@@ -942,6 +941,31 @@
   min-width: 0;
   margin: 0;
   font-weight: 700;
+}
+
+/* On a phone the count has its own line, whatever it says: the bar never changes height and both
+   buttons fit down to 320 px, also with «Prepariamo il voto…». */
+@media (max-width: 479px) {
+  .stickyBar {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+
+  .stickyText {
+    flex: 1 0 100%;
+  }
+
+  .stickyBar > div {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+
+  .stickyBar > div > * {
+    flex: 1 1 auto;
+    padding-inline: var(--space-2);
+  }
 }
 
 /* Waiting */
