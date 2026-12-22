@@ -22,24 +22,23 @@ test("una riga da rivedere: si vede solo il riquadro, si sceglie, sparisce", asy
   await expect(page.getByRole("heading", { level: 1, name: "Frittelle della E2E da rivedere" })).toBeVisible();
   const recipeId = new URL(page.url()).pathname.split("/")[2]!;
 
-  // The job's mark on the oil line, as GET /recipes/:id returns it to the owner.
+  // The recipe as GET /recipes/:id returns it to the owner, read once: a handler that asks the server
+  // itself fails when the reload drops the request it was answering.
+  const read = await page.request.get(`/api/v1/recipes/${recipeId}`);
+  expect(read.ok()).toBe(true);
+  const settledRecipe = await read.json();
+  // The job's mark on the oil line.
+  const marked = {
+    ...settledRecipe,
+    ingredients: settledRecipe.ingredients.map((l: { name: string; ingredient: unknown }) =>
+      l.name === "olio di semi" ? { ...l, review: { current: l.ingredient, candidates: [CANDIDATE], markedAt: new Date().toISOString() } } : l,
+    ),
+  };
   let sent: unknown = null;
-  let settled = false;
-  await page.route(`**/api/v1/recipes/${recipeId}`, async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    if (!settled) {
-      for (const l of body.ingredients) {
-        if (l.name === "olio di semi") l.review = { current: l.ingredient, candidates: [CANDIDATE], markedAt: new Date().toISOString() };
-      }
-    }
-    await route.fulfill({ response: res, json: body });
-  });
-  await page.route(`**/api/v1/recipes/${recipeId}/lines/*/review`, async (route) => {
+  await page.route(`**/api/v1/recipes/${recipeId}`, (route) => route.fulfill({ json: sent ? settledRecipe : marked }));
+  await page.route(`**/api/v1/recipes/${recipeId}/lines/*/review`, (route) => {
     sent = route.request().postDataJSON();
-    settled = true;
-    const res = await route.fetch({ method: "GET", url: route.request().url().replace(/\/lines\/.*$/, "") });
-    await route.fulfill({ response: res, status: 200, json: await res.json() });
+    return route.fulfill({ json: settledRecipe });
   });
   await page.reload();
 

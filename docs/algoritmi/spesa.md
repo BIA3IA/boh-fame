@@ -532,6 +532,46 @@ di quando le hai spuntate. Per cambiare c'è [Ricalcola], a mano.
 
 Niente notifiche push (spec §3.2): gli avvisi si vedono nell'app, nella lista.
 
+### 8.1 Quanto manca di una riga già comprata
+
+Vale per ogni riga di cui si sanno le quantità, a ogni ricalcolo:
+
+> **da comprare = fabbisogno − dispensa della lista adesso − comprato che non è mai entrato in quella
+> dispensa**
+
+e non è mai più di «fabbisogno dei pasti da oggi − dispensa adesso». Il fabbisogno conta i pasti in due
+modi, secondo dove è finito il comprato:
+
+| Il comprato | Quanto se ne toglie | Pasti che contano |
+|---|---|---|
+| Mai messo in dispensa | Quello che la lista chiedeva quando l'hai spuntato | Anche quelli già passati: l'hanno mangiato loro, e nessuno l'ha scalato |
+| Tutto nella dispensa della lista | Niente: è già nella dispensa di adesso | Solo da oggi: la dispensa è già scalata |
+| In un'altra dispensa, anche più di una | La somma registrata da «Aggiungi gli acquisti» | Anche quelli già passati |
+| Un po' nella dispensa della lista, un po' altrove | La parte altrove | Anche quelli già passati; se è proprio questo a decidere tra «basta» e «manca», «controlla» |
+
+- **I passati si contano dal giorno in cui la riga è stata calcolata** (`countedFrom`): un pasto di prima
+  non c'entra con quello che si è comprato dopo. Conta anche un pasto passato prima di entrare in lista.
+- **Mai troppo poco in silenzio.** Dove l'app non può sapere chi ha mangiato cosa, chiede di più o dice
+  «controlla se bastano». Una quantità sconosciuta è sempre «controlla»: né zero né un numero. Vale anche
+  per un pasto nuovo senza quantità («spaghetti», «q.b.») su una riga comprata a peso.
+  Se una parte manca di sicuro, la riga dice tutte e due le cose: quanto integrare e di controllare.
+- **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
+  lista aperta non c'è un'anteprima che lo dica. Se ne va con «Basta così», toccando la spunta, mettendo
+  l'acquisto in dispensa o quando il ricalcolo dopo sa la risposta. La riga ricorda per quanto l'ha chiesto
+  (`checked_for`, pasti passati compresi) e lo richiede solo se c'è più da cucinare di allora, o se nella
+  dispensa della lista ce n'è meno (un lotto tolto, un'altra dispensa). Per saperlo ricorda quanto del
+  fabbisogno restava scoperto e se lì c'era qualcosa (`gaps`): `missing` non basta, perché con un «q.b.»
+  accanto è sempre sconosciuto. Può richiederlo anche perché un
+  pasto cucinato oggi l'ha usata. Limite: se manca un numero sicuro e in più c'è un pasto senza quantità,
+  con parte del comprato altrove, la riga può dire solo «controlla», senza il numero.
+- **Un pasto passato ha mangiato quello che dice il calendario adesso**, persone e ricetta, anche se la
+  lista era stata fatta per altri numeri. Nella lista resta com'era, come storia.
+- **«Da integrare» si rifà ogni volta**: quando non manca più niente se ne va, e l'anteprima lo dice.
+
+Lo controlla `packages/domain/src/lists/bought-once.test.ts`: 600 storie casuali con seme fisso (pasti
+aggiunti e tolti, giorni che passano, spunte, acquisti nella dispensa della lista o in un'altra, pasti
+cucinati, ricalcoli) contro un libro dei conti che sa dov'è ogni grammo.
+
 ## 9. Come si prova
 
 ### 9.1 Liste di prova
@@ -601,8 +641,9 @@ scrive data, campione e motivo in `docs/sources.md`.
 Ogni passo è una PR con i suoi test, e ogni migrazione aggiunge senza togliere (così il ritorno
 automatico alla versione precedente funziona, `docs/deploy.md`).
 
-1. **Fabbisogni dal calendario** (dopo #29): pasti → lista, voci libere in «Non nella spesa», la
-   stessa ricetta più volte (S1, S2). Correzioni del codice elencate in A.10.
+1. **Fabbisogni dal calendario** (dopo #29): **Fatto** (`decisions.md`, «Calendario, passo 6»). Pasti →
+   lista, voci libere in «Non nella spesa», la stessa ricetta più volte (S1, S2). Correzioni del
+   codice elencate in A.10.
 2. **Domande sulla dispensa** e prenotazioni del calendario (S3, S12).
 3. **Scelte di marca ricordate** (S5).
 4. **Carte per catena e giorno della spesa** (S8).
@@ -871,7 +912,7 @@ Tutte additive, con colonne nullable (o con un default) e tabelle nuove:
 - tabelle `product_preferences`, `ingredient_preferences`, `loyalty_cards`;
 - `sales_contexts.retailer_id`;
 - su `shopping_lists`: `shopping_date` (giorno della spesa), `free_entries` (jsonb, «Non nella
-  spesa»), `released_meal_ids` (prenotazioni tolte);
+  spesa»; c'è dal passo 1), `released_meal_ids` (prenotazioni tolte);
 - su `shopping_items`: `purchased_quantity` e `purchased_unit`, `added_to_pantry_at`;
 - le soglie dei due negozi: nelle impostazioni dell'account (una tabella per persona, se quando
   si scrive il codice non esiste ancora).

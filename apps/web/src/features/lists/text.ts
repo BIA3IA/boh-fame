@@ -78,7 +78,7 @@ export function listAsText(list: ShoppingList): string {
     lines.push("", g.label.toUpperCase());
     for (const i of g.items) {
       const detail = productText(i) ?? needText(i);
-      const top = i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : "";
+      const top = `${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
       lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${i.note ? ` · ${i.note}` : ""}`);
     }
   }

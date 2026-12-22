@@ -342,6 +342,17 @@
   font-style: italic;
 }
 
+.toCheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  /* Under the name, past the tick. */
+  padding: 0 0 var(--space-3) calc(28px + var(--space-3));
+  color: var(--warning);
+}
+
 .itemSide {
   display: flex;
   flex-wrap: wrap;
@@ -773,4 +784,16 @@
 /* «Aggiungi anche da ricomprare: …» above the buttons that create the list (frigo.md §8.2). */
 .restockChoice {
   max-width: 40rem;
+}
+
+/* «Il calendario è cambiato» (calendario.md §8.3). */
+.calendarChanges {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.unclearMeals {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
