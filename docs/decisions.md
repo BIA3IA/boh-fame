@@ -5590,3 +5590,23 @@ il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
   non perde le parole. Chiusa, va al suo posto e il fuoco la segue.
 - **«Togli» delle basi sta con la soglia**, dietro la matita, e si chiama «Non tenere sempre».
 - **«Niente di urgente da controllare»** (importazione) ha un bordo neutro: l'ambra resta a «Da controllare».
+
+## Link e pulsanti (22/12/2026)
+
+La proprietaria: «Non mi piacciono in generale i link sottolineati al posto dei pulsanti» e «in giro per il
+sito se riusciamo ad evitare i link sottolineati è meglio». La regola è in `docs/design.md`, «Link e
+pulsanti»; qui il perché delle scelte, che si possono cambiare. Nessun cambio a API o database.
+
+- **La regola sta in `base.css`, con `:where()`**: specificità zero, così un pulsante o una scheda non si
+  sottolineano per sbaglio al passaggio del puntatore. Il peso 600 vale solo per i link senza classe, e nei
+  titoli resta quello del titolo.
+- **Un colore in più, `--link`.** Senza sottolineatura il colore conta, e `--primary` dal testo intorno si
+  stacca poco: 1,7:1 nel tema scuro, 2,0:1 nel chiaro. `--link` è lo stesso viola, più scuro nel tema scuro e
+  più chiaro nel chiaro: 3,1:1 e 3,3:1 dal testo, almeno 4,5:1 sulla pagina e sui riquadri
+  (`contrast.test.ts`). Accanto al testo attenuato si ferma a 1,8:1 e 1,4:1: un colore che arrivi a 3:1 da lì
+  non si leggerebbe più sullo sfondo. Lì il segno è il peso, più la sottolineatura con puntatore e tastiera.
+- **Nel banner demo il link usa `--primary`**: sul fondo ambra `--link` non si legge abbastanza.
+- **`quiet` ha un fondo tenue** al posto della sottolineatura. Un bordo l'avrebbe reso uguale a `secondary`,
+  accanto al quale sta sempre.
+- **Restano link** le attribuzioni (fonte, autore, OpenStreetMap), l'elenco delle versioni di una ricetta e gli
+  indirizzi delle pagine importate: sono riferimenti, non azioni.

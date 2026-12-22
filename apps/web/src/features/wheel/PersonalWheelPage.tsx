@@ -241,9 +241,8 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
               {fill.isPending ? "Cerco…" : <Phrase text="Non lo so, riempila tu" />}
             </Button>
             {entries.length > 0 ? (
-              <button
-                type="button"
-                className={rooms.linkButton}
+              <Button
+                variant="quiet"
                 onClick={() => {
                   // The button goes away with the slices: focus to the list's heading.
                   focusAfterRemove.current = { next: null };
@@ -252,7 +251,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
                 disabled={busy}
               >
                 Svuota la ruota
-              </button>
+              </Button>
             ) : null}
           </div>
           <p className={f.hint} aria-live="polite">

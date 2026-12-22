@@ -2,8 +2,8 @@ import type { HouseDetail } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { House } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { useNavigate } from "react-router";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { LinkRow } from "../../components/ui/LinkRow.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { PageHeader, Reading } from "../../components/ui/Page.tsx";
@@ -120,14 +120,14 @@ function HousesPageContent() {
                 meta={`${memberCountLabel(h.memberCount)}${h.role === "admin" ? ", la gestisci tu" : ""}`}
               >
                 {h.newCalendarComments > 0 ? (
-                  <Link to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                  <ButtonLink variant="secondary" to={`/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
                     Novità nel calendario
-                  </Link>
+                  </ButtonLink>
                 ) : null}
                 {h.mealsToDecide > 0 ? (
-                  <Link to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
+                  <ButtonLink variant="secondary" to={h.firstToDecide ? houseCalendarHref(h.id, h.firstToDecide.date, h.firstToDecide.mealId) : `/calendario?casa=${encodeURIComponent(h.id)}`} className={styles.newComments}>
                     Pasti da decidere nel calendario
-                  </Link>
+                  </ButtonLink>
                 ) : null}
               </LinkRow>
             ))}

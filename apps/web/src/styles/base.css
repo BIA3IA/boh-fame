@@ -88,9 +88,28 @@ p {
   margin: 0 0 var(--space-3);
 }
 
-a {
-  color: var(--primary);
+/*
+ * Links (docs/design.md, «Link e pulsanti»): never underlined at rest. The words inside a sentence
+ * have the link colour and a heavier weight, so colour is not the only sign, and the line comes
+ * under the pointer or the keyboard. A link that stands alone is a ButtonLink, not this.
+ * :where() keeps every rule at zero specificity: any class wins, on hover too.
+ */
+:where(a) {
+  color: var(--link);
+  text-decoration: none;
   text-underline-offset: 3px;
+}
+
+:where(a:not([class])) {
+  font-weight: 600;
+}
+
+:where(h1, h2, h3, strong) :where(a:not([class])) {
+  font-weight: inherit;
+}
+
+:where(a:hover, a:focus-visible) {
+  text-decoration: underline;
 }
 
 button,

@@ -285,15 +285,14 @@
   display: block;
 }
 
+/* One per confirmed row: smaller words, same height for the finger. */
 .undo {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--primary);
-  text-decoration: underline;
-  cursor: pointer;
+  padding-inline: var(--space-3);
   font-size: 0.8125rem;
-  min-height: 24px;
+}
+
+.fixPrice {
+  margin-top: var(--space-2);
 }
 
 .assumptions {

@@ -575,9 +575,9 @@ function RecentImports() {
           Le ultime che hai importato
         </h2>
         {total > items.length ? (
-          <Link to="/ricette?mie=1" className={styles.seeAll}>
+          <ButtonLink variant="secondary" to="/ricette?mie=1">
             Vedi tutte
-          </Link>
+          </ButtonLink>
         ) : null}
       </div>
       <ul className={recipeStyles.grid}>

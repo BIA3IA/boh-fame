@@ -2,6 +2,7 @@ import type { ListRecipeRef, ShoppingListSummary } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ChevronRight, ShoppingBasket } from "lucide-react";
+import { ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { LogoMark } from "../../components/ui/Logo.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
@@ -79,14 +80,14 @@ function ResumeList({ list }: { list: ShoppingListSummary }) {
   const more = Math.max(0, new Set(list.recipeTitles).size - shown.length);
   return (
     <li className={styles.resumeList}>
-      <Link to={`/liste/${list.id}`} className={styles.resumeLink}>
+      <ButtonLink variant="secondary" to={`/liste/${list.id}`} className={styles.resumeLink}>
         <Icon as={ShoppingBasket} size={18} />
         <span>
           {list.name}
           {DOT}
           {left === 1 ? "1 cosa da prendere" : `${left} cose da prendere`}
         </span>
-      </Link>
+      </ButtonLink>
       {shown.length > 0 ? (
         <ul className={styles.minis} aria-label={`Ricette di ${list.name}`}>
           {shown.map((r) => (
@@ -162,7 +163,9 @@ export function HomePage() {
           <Empty title="Oggi non abbiamo ricette da proporti" art="search">
             <p>Il catalogo è ancora vuoto. Quando ci saranno ricette, qui trovi quella di oggi.</p>
             <p>
-              <Link to="/importa">Importa una ricetta</Link>
+              <ButtonLink variant="secondary" to="/importa">
+                Importa una ricetta
+              </ButtonLink>
             </p>
           </Empty>
         )}

@@ -3,8 +3,8 @@ import { captionLines, localizeIngredientLine, parseRecipeCaption, stepsToText }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Play } from "lucide-react";
 import { type MutableRefObject, type ReactNode, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { useLocation, useNavigate, useParams } from "react-router";
+import { Button, ButtonAnchor, ButtonLink } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -53,9 +53,9 @@ function SourceRow({ d, control, open, onToggle, children }: { d: RecipeDraft; c
             {d.imageUrl ? <img className={styles.sourceImage} src={d.imageUrl} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null}
             <div className={styles.sourceText}>
               <p>
-                <a href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
+                <ButtonAnchor variant="secondary" href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
                   Apri la ricetta originale
-                </a>
+                </ButtonAnchor>
               </p>
               <p className={f.hint}>Importata il {new Date(d.importedAt).toLocaleDateString("it-IT", { dateStyle: "long" })}</p>
             </div>
@@ -98,9 +98,9 @@ function VideoSource({ video, control }: { video: NonNullable<RecipeDraft["video
         )}
         <div className={styles.sourceText}>
           <p>
-            <a href={video.url} target="_blank" rel="noopener noreferrer" className={styles.videoLink}>
+            <ButtonAnchor variant="secondary" href={video.url} target="_blank" rel="noopener noreferrer">
               Guarda il video originale
-            </a>
+            </ButtonAnchor>
           </p>
           <p className={f.hint}>
             {video.extraction === "ai" ? "Ricetta estratta dall'AI dalla sola didascalia" : "Ricetta letta dalla didascalia"}
@@ -431,9 +431,9 @@ function DiscardedDraft({ d, onRestored }: { d: RecipeDraft; onRestored: (d: Rec
   const day = restorableDay(d.restorableUntil);
   return (
     <div className={fm.formPage}>
-      <Link to={backTo(d)} className={styles.back}>
+      <ButtonLink variant="secondary" to={backTo(d)} className={styles.back}>
         Torna all'importazione
-      </Link>
+      </ButtonLink>
       <PageHeader title={(d.recipe as RecipeInput).title || "Bozza"} lead={`Questa bozza l'hai scartata${day ? `. La teniamo fino al ${day}, poi si cancella` : " e sta per essere cancellata"}: se ci ripensi, rimettila tra quelle da controllare.`} />
       <Button disabled={restore.isPending} onClick={() => restore.mutate()}>
         {restore.isPending ? "La rimetto…" : "Rimettila"}
@@ -495,9 +495,9 @@ function DraftReviewPageContent() {
   if (d.status !== "ready") {
     return (
       <div className={fm.formPage}>
-        <Link to={back} className={styles.back}>
+        <ButtonLink variant="secondary" to={back} className={styles.back}>
           Torna all'importazione
-        </Link>
+        </ButtonLink>
         <PageHeader title={recipe.title || "Bozza"} lead="Questa bozza è già stata salvata nel catalogo." />
         {d.committedRecipeId ? <ButtonLink to={`/ricette/${d.committedRecipeId}`}>Apri la ricetta</ButtonLink> : null}
       </div>
@@ -506,13 +506,16 @@ function DraftReviewPageContent() {
 
   return (
     <div className={fm.formPage}>
-      <Link to={back} className={styles.back}>
+      <ButtonLink variant="secondary" to={back} className={styles.back}>
         Torna all'importazione
-      </Link>
+      </ButtonLink>
       {saved ? (
-        <p className={f.notice} role="status">
-          «{saved.title || "La ricetta"}» è salvata nel catalogo. <Link to={`/ricette/${saved.id}/${saved.slug}`}>Apri la ricetta salvata</Link>
-        </p>
+        <div className={styles.outcome} role="status">
+          <p>«{saved.title || "La ricetta"}» è salvata nel catalogo.</p>
+          <ButtonLink variant="secondary" to={`/ricette/${saved.id}/${saved.slug}`}>
+            Apri la ricetta salvata
+          </ButtonLink>
+        </div>
       ) : null}
       {restoredHere ? (
         here?.status === "duplicate" ? (
@@ -534,10 +537,12 @@ function DraftReviewPageContent() {
         afterTitle={(dealt) => (
           <>
             {d.existingRecipeId ? (
-              <p className={f.notice} role="note">
-                Hai già questa ricetta: salvando ne crei una nuova versione, quelle di prima restano.{" "}
-                <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
-              </p>
+              <div className={styles.outcome} role="note">
+                <p>Hai già questa ricetta: salvando ne crei una nuova versione, quelle di prima restano.</p>
+                <ButtonLink variant="secondary" to={`/ricette/${d.existingRecipeId}`}>
+                  Apri quella che hai
+                </ButtonLink>
+              </div>
             ) : null}
             <ToCheck notes={d.notes} dealt={dealt} />
             <SourceRow d={d} control={control} open={sourceOpen ?? WAITING.has(d.transcript?.status ?? "")} onToggle={setSourceOpen}>

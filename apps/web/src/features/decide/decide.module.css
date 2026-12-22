@@ -454,7 +454,8 @@
   font-size: 0.9375rem;
 }
 
-.cards + .hint {
+.cards + .hint,
+.excluded {
   margin-top: var(--space-4);
 }
 

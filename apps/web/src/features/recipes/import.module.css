@@ -368,10 +368,6 @@
   overflow-wrap: anywhere;
 }
 
-.itemUrl a {
-  color: var(--text-muted);
-}
-
 .itemAction {
   display: flex;
 }
@@ -432,10 +428,9 @@
   margin-bottom: var(--space-4);
 }
 
-/* «Scarta le N da controllare»: under the rows, its words in line with them. */
+/* «Scarta le N da controllare»: under the rows. */
 .discardAll {
   align-self: start;
-  margin-inline-start: calc(-1 * var(--space-4));
 }
 
 /* Imports with work left: rows with thin rules, each a link back to its batch. */
@@ -495,17 +490,10 @@
 
 .recentHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
-}
-
-.seeAll {
-  font-weight: 650;
-  min-height: var(--tap);
-  display: inline-flex;
-  align-items: center;
 }
 
 /* Draft review */
@@ -629,7 +617,6 @@
 }
 
 .back {
-  display: inline-block;
   margin-bottom: var(--space-3);
 }
 
@@ -666,10 +653,6 @@
   border-radius: 50%;
   background: rgb(0 0 0 / 0.6);
   color: #fff;
-}
-
-.videoLink {
-  font-weight: 650;
 }
 
 .caption {

@@ -74,7 +74,7 @@ Controllo: screenshot a 1280, 1440, 1920 e 2560 px oltre a quelli della regola 2
 ### Composizione
 5. Niente muro di schede uguali. Le voci di navigazione sono **righe di una lista** con filetti sottili. Una scheda si usa solo quando contiene un'interazione (un modulo, una proposta da scegliere).
 6. Prova della scheda: se togli bordo, fondo e raggio e si capisce lo stesso, la scheda non serve.
-7. Una sola azione principale per vista. Le secondarie sono a contorno o link. In home la scelta di come partire conta come un'azione sola, divisa in cinque pulsanti uguali (vedi Zucca, sopra).
+7. Una sola azione principale per vista. Le secondarie sono pulsanti a contorno, mai parole sottolineate («Link e pulsanti», sotto). In home la scelta di come partire conta come un'azione sola, divisa in cinque pulsanti uguali (vedi Zucca, sopra).
 8. Le composizioni asimmetriche (7/5 su desktop) sono meglio dei blocchi centrati impilati. Su desktop nessuna colonna resta vuota per metà pagina.
 9. Le spaziature vengono dalla scala dei token (4, 8, 12, 16, 24, 32, 48, 64). Nessun valore inventato.
 
@@ -92,6 +92,16 @@ In `components/ui/`, da usare invece di rifarli.
 - **Un clic fuori non butta via le parole.** Se un foglio o un cassetto si chiude con un clic fuori, il testo scritto e non inviato resta finché la pagina è aperta, e riaprendo si ritrova, senza una finestra che chiede conferma. Nel calendario vale per commento, nota e voce libera di ogni pasto. Se nel frattempo qualcun altro ha cambiato la stessa nota o la stessa voce, lo dice una riga accanto al campo, con le parole di adesso, prima di salvare.
 - **Interruttori** (`Switch`): sì o no su una riga intera, che si preme tutta. Il nome a sinistra; a destra lo stato **in parole** («A tavola», «Non c'è») e l'interruttore: mai solo il colore, e mai una frase come «Ci sono» usata da pulsante. `role="switch"`, col nome della persona o della cosa («Giulia a tavola»). Vale subito, senza «Salva».
 - **«Salva» solo quando serve.** Nei campi di una scheda che si guarda più di quanto si modifichi, «Salva» compare quando c'è qualcosa da salvare e poi sparisce; il fuoco passa alla riga che lo conteneva.
+
+### Link e pulsanti
+Niente link sottolineati al posto dei pulsanti (la proprietaria, 22/12/2026).
+
+- **Un'azione, o una strada verso un'altra pagina che sta da sola** («Torna alla stanza», «Annulla», «Vedi tutte»), è un pulsante: `Button` se fa qualcosa, `ButtonLink` se porta a un'altra pagina, `ButtonAnchor` se apre un altro sito (con la sua icona) o scarica un file. `secondary`, alto almeno 44 px, senza frecce scritte come caratteri. Il testo va a capo dentro il pulsante, non si taglia.
+- **`quiet`** è per l'uscita accanto alle azioni che contano («Non la voglio», «Svuota la ruota»): fondo tenue, niente bordo.
+- **Niente muri di pulsanti a contorno.** Un'azione che si ripete in ogni riga è un'icona con il suo nome accessibile, o un pulsante a contorno con parole più piccole. Se un link ripete qualcosa che si preme lì accanto, si toglie.
+- **Dentro una frase** (pagine legali, fonti, inviti ad accedere, piè di pagina, banner demo) resta un link: colore `--link` e peso 600, sottolineato solo con il puntatore sopra o il fuoco della tastiera. Lo fa già `styles/base.css` per ogni `<a>` senza classe: non serve altro. `--link` è un viola diverso da `--primary` perché deve staccarsi dal testo intorno (3:1) e restare leggibile sulla pagina (4,5:1); accanto al testo attenuato a 3:1 non ci si arriva con nessun colore leggibile, e lì a distinguerlo è il peso.
+- Righe e schede che si premono intere (`LinkRow`, le tessere) restano come sono: il titolo si può sottolineare al passaggio del puntatore.
+- `styles/shared.test.ts` non lascia passare una sottolineatura a riposo.
 
 ### Testo
 14. Il testo dice cose concrete: "Tre idee che rispettano i tuoi vincoli", non "Scopri un mondo di sapori". Le frasi di riempimento si tagliano.

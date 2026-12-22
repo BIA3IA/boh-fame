@@ -28,8 +28,7 @@
 }
 
 .banner a {
-  color: inherit;
-  font-weight: 700;
+  color: var(--primary); /* --link is too dark on this ground */
   white-space: nowrap;
   /* A taller target, up to the banner's own edges. */
   padding-block: 7px;

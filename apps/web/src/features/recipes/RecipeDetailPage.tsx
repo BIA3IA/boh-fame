@@ -1,11 +1,11 @@
 import { ATTRIBUTE_LABELS, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ExternalLink, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
+import { ChevronDown, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { DietaryNotice } from "../../components/dietary/Dietary.tsx";
-import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Button, ButtonAnchor, ButtonLink } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
@@ -502,10 +502,9 @@ function Credits({ r }: { r: RecipeDetail }) {
       </p>
       {r.attribution.url ? (
         <p className={styles.creditsLink}>
-          <a href={r.attribution.url} target="_blank" rel={r.attribution.sourceKey === "own" ? "noopener noreferrer nofollow ugc" : "noopener noreferrer"}>
+          <ButtonAnchor variant="secondary" href={r.attribution.url} target="_blank" rel={r.attribution.sourceKey === "own" ? "noopener noreferrer nofollow ugc" : "noopener noreferrer"}>
             {r.attribution.sourceKey === "tiktok" ? "Guarda il video originale" : r.attribution.sourceKey === "own" ? "Apri la pagina di partenza" : "Apri la ricetta originale"}
-            <Icon as={ExternalLink} size={16} />
-          </a>
+          </ButtonAnchor>
         </p>
       ) : null}
       <div>
@@ -601,9 +600,12 @@ export function RecipeDetailPage() {
       </PageHeader>
 
       {isOld ? (
-        <p className={styles.versionNotice} role="note">
-          Stai guardando la versione {r.shownVersion.revision}. <Link to={`/ricette/${r.id}/${r.slug}`}>Vai alla versione attuale ({r.currentVersion.revision})</Link>
-        </p>
+        <div className={styles.versionNotice} role="note">
+          <p>Stai guardando la versione {r.shownVersion.revision}.</p>
+          <ButtonLink variant="secondary" to={`/ricette/${r.id}/${r.slug}`}>
+            Vai alla versione attuale ({r.currentVersion.revision})
+          </ButtonLink>
+        </div>
       ) : null}
 
       <Times r={r} />
@@ -629,14 +631,14 @@ export function RecipeDetailPage() {
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
           <h2 id="steps-title">Procedimento</h2>
           {r.steps === null ? (
-            <p>
-              La fonte non permette di mostrare il procedimento qui.{" "}
+            <>
+              <p>La fonte non permette di mostrare il procedimento qui.</p>
               {r.attribution.url ? (
-                <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+                <ButtonAnchor variant="secondary" href={r.attribution.url} target="_blank" rel="noopener noreferrer">
                   Leggilo sulla ricetta originale
-                </a>
+                </ButtonAnchor>
               ) : null}
-            </p>
+            </>
           ) : r.steps.length === 0 ? (
             <p className={f.hint}>Nessun passaggio inserito.</p>
           ) : (

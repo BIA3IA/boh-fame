@@ -2,9 +2,9 @@ import { type Coordinates, NEARBY_RADII_KM, type NearbyResult, type NearbySearch
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LocateFixed, Search } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { Chip } from "../../components/ui/Controls.tsx";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState } from "../../components/ui/Status.tsx";
@@ -184,9 +184,12 @@ export function NearbyStores({ currentId, onChosen, primary }: { currentId: stri
         ) : null}
         {choose.isError ? <ErrorState error={choose.error} /> : null}
         {chosen ? (
-          <p className={styles.saved} role="status">
-            Fatto: {chosen.storeName} è il tuo negozio per le stime. <Link to={`/negozi/${chosen.id}`}>Inserisci i prezzi che vedi</Link>
-          </p>
+          <div className={styles.saved} role="status">
+            <p>Fatto: {chosen.storeName} è il tuo negozio per le stime.</p>
+            <ButtonLink variant="secondary" to={`/negozi/${chosen.id}`}>
+              Inserisci i prezzi che vedi
+            </ButtonLink>
+          </div>
         ) : null}
       </div>
     </section>
@@ -219,17 +222,14 @@ function NearbyList({
           {result.truncated ? ", i più vicini" : ""}
         </p>
         {result.alternatives.length ? (
-          <p className={f.hint}>
-            Non è il posto giusto?{" "}
-            {result.alternatives.map((a, i) => (
-              <span key={a.label}>
-                {i ? ", " : ""}
-                <button type="button" className={styles.linkButton} onClick={() => onAlternative(a)}>
-                  {a.label}
-                </button>
-              </span>
+          <div className={styles.otherPlaces}>
+            <p className={f.hint}>Non è il posto giusto?</p>
+            {result.alternatives.map((a) => (
+              <Button key={a.label} variant="secondary" onClick={() => onAlternative(a)}>
+                {a.label}
+              </Button>
             ))}
-          </p>
+          </div>
         ) : null}
       </div>
       {n === 0 ? (
