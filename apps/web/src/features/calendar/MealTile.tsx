@@ -2,7 +2,7 @@ import type { Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
-import { optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
+import { deadlineShort, isTied, optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
 import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
@@ -80,13 +80,20 @@ export function MealTiles({ meals, side = false, swapping, selectedId, onMeal }:
   );
 }
 
+/** «si decide mer 20:00», where there is room for it; «si sta decidendo» is a sentence already. */
+const deadlineSaid = (m: Meal, deadline: string) => (m.vote?.closing ? deadline : `si decide ${deadline}`);
+
 function Facts({ meal: m, preview }: { meal: Meal; preview: boolean }) {
   if (m.kind === "undecided") {
     const n = optionsOf(m).length;
+    const deadline = deadlineShort(m);
     return (
       <>
         <span className="num">{n > 0 ? optionsLabel(n) : optionsPreview(m)}</span>
         {preview && n > 0 ? <span className={styles.preview}>{optionsPreview(m)}</span> : null}
+        {deadline ? <span className="num">{preview ? deadlineSaid(m, deadline) : deadline}</span> : null}
+        {isTied(m) ? <span>Pari</span> : null}
+        {m.vote?.awaitingMyVote ? <span className={styles.new}>Da votare</span> : null}
       </>
     );
   }
@@ -134,6 +141,12 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (m.kind === "free") parts.push("non nella spesa");
   if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
   if (m.kind === "undecided") parts.push(optionsOf(m).length > 0 ? `${optionsLabel(optionsOf(m).length)}: ${optionsPreview(m)}` : optionsPreview(m));
+  if (m.kind === "undecided") {
+    const deadline = deadlineShort(m);
+    if (deadline) parts.push(deadlineSaid(m, deadline));
+    if (isTied(m)) parts.push("pari");
+    if (m.vote?.awaitingMyVote) parts.push("da votare");
+  }
   if (m.recipe && !m.recipe.available) parts.push(unavailableLabel(m));
   const absent = absentLabel(m.table);
   // «Giulia non c'è» keeps the name as it is; «Non ci sei» goes in the middle of the sentence.

@@ -1,14 +1,15 @@
-import type { HistoricalOption, MealDecision, MealOption, MealVote, MealWarning, MemberRef, OptionHistory, OptionInput } from "@boh/contracts";
+import type { HistoricalOption, MealDecision, MealOption, MealTable, MealVote, MealWarning, MemberRef, OptionHistory, OptionInput, VoteCloseRule } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { closeRound, optionsPerPerson, proposalsOpenOn, proposeOption, recipeOptionKey, reopenRound, textOptionKey } from "@boh/domain";
+import { closeRound, optionsPerPerson, proposalsOpenOn, proposeOption, rankOptions, recipeOptionKey, reopenRound, textOptionKey, zonedDate, type Deadline } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { houseAccess } from "../houses/access.ts";
 import { AppError, notFound } from "../http/errors.ts";
 import { recipeAllowedIn, visibleRecipe, type CalendarRow } from "./access.ts";
-import { noteVoteEvent } from "./comments.ts";
+import { myMember, noteVoteEvent } from "./comments.ts";
+import { addVote, chosenDeadline, noDeadlineHere, queueClose, setDeadline, standings, toVoter, votesOf } from "./votes.ts";
 
 /**
  * The options of a meal to be decided (docs/algoritmi/calendario-proposte.md §3–§4, §7, A.1):
@@ -105,7 +106,8 @@ const inHistory = or(eq(s.mealOptions.status, "discarded"), and(eq(s.mealOptions
  * `versionsOf`: the recipe versions of a meal's open options, for the table's warnings, which come
  * back in `choiceOf`. Meals that were never to be decided cost no query.
  */
-export async function loadMealChoices(db: Db, principalId: string, rows: readonly { meal: MealRow; houseId: string | null }[], today: string) {
+export async function loadMealChoices(db: Db, principalId: string, rows: readonly { meal: MealRow; houseId: string | null }[], now: Date) {
+  const today = zonedDate(now);
   const touched = rows.filter((r) => r.meal.voteRound > 0);
   const ids = touched.map((r) => r.meal.id);
   const undecided = touched.filter((r) => r.meal.kind === "undecided");
@@ -120,12 +122,21 @@ export async function loadMealChoices(db: Db, principalId: string, rows: readonl
         .where(and(inArray(s.mealOptions.mealId, ids), inHistory))
         .groupBy(s.mealOptions.mealId)
     : [];
+  const votes = await votesOf(db, open.filter((r) => r.houseId !== null).map((r) => r.option.id));
+  const deadlines = undecidedIds.length
+    ? await db
+        .select({ mealId: s.meals.id, closeRule: s.mealOptionRounds.closeRule, closesAt: s.mealOptionRounds.closesAt })
+        .from(s.meals)
+        .innerJoin(s.mealOptionRounds, and(eq(s.mealOptionRounds.mealId, s.meals.id), eq(s.mealOptionRounds.round, s.meals.voteRound)))
+        .where(inArray(s.meals.id, undecidedIds))
+    : [];
+  const deadlineOf = new Map(deadlines.map((d) => [d.mealId, d]));
   const discardedOf = new Map(counts.map((r) => [r.mealId, r.n]));
 
   const decidedIds = touched.filter((r) => r.meal.decidedAt !== null).map((r) => r.meal.id);
   const decisions = decidedIds.length
     ? await db
-        .select({ mealId: s.meals.id, chosenKind: s.mealOptions.kind, chosenRecipeId: s.mealOptions.recipeId, chosenTitle: s.mealOptions.title, name: decider.displayName, state: decider.state })
+        .select({ mealId: s.meals.id, chosenKind: s.mealOptions.kind, chosenRecipeId: s.mealOptions.recipeId, chosenTitle: s.mealOptions.title, snapshot: s.mealOptionRounds.decisionSnapshot, name: decider.displayName, state: decider.state })
         .from(s.meals)
         .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
         .innerJoin(s.mealOptionRounds, and(eq(s.mealOptionRounds.mealId, s.meals.id), eq(s.mealOptionRounds.round, s.meals.voteRound)))
@@ -142,43 +153,66 @@ export async function loadMealChoices(db: Db, principalId: string, rows: readonl
 
   return {
     versionsOf: (mealId: string): string[] => (openOf.get(mealId) ?? []).flatMap((r) => (r.option.kind === "recipe" && r.currentVersionId ? [r.currentVersionId] : [])),
-    choiceOf(meal: MealRow, houseId: string | null, warnings: ReadonlyMap<string, MealWarning | null>): MealChoice {
+    /** `at`: the meal's table and the warnings of its options, for this reader; undefined in the personal calendar. */
+    choiceOf(meal: MealRow, houseId: string | null, at: { table: MealTable; optionWarnings: ReadonlyMap<string, MealWarning | null> } | undefined): MealChoice {
       if (meal.voteRound === 0) return { vote: null, decided: null, discardedCount: 0 };
-      const stillOpen = proposalsOpenOn(meal.date, today);
-      const vote: MealVote | null =
-        meal.kind === "undecided"
-          ? {
-              round: meal.voteRound,
-              open: stillOpen,
-              options: (openOf.get(meal.id) ?? []).map((r): MealOption => {
-                const base = optionBase(r, principalId);
-                return {
-                  ...base,
-                  warning: (r.currentVersionId && warnings.get(r.currentVersionId)) || null,
-                  canWithdraw: stillOpen && base.mine,
-                  canRemove: stillOpen && !base.mine && houseId !== null && managed.get(houseId) === true,
-                };
-              }),
-            }
-          : null;
-      const d = decisionOf.get(meal.id);
-      // Compared with the chosen option too: a version of before that changes the recipe after an
-      // automatic rollback doesn't know it should clear the decision (A.9).
-      const same = d !== undefined && d.chosenKind === meal.kind && (d.chosenKind === "recipe" ? d.chosenRecipeId === meal.recipeId : d.chosenTitle === meal.title);
-      const decided: MealDecision | null =
-        same && meal.decidedAt && meal.decidedHow && meal.decidedVersion !== null
-          ? {
-              round: meal.voteRound,
-              how: meal.decidedHow,
-              at: meal.decidedAt.toISOString(),
-              by: houseId ? ref(meal.decidedByPrincipalId, d.name, d.state) : null,
-              undoUntil: meal.version === meal.decidedVersion ? new Date(meal.decidedAt.getTime() + CALENDAR_LIMITS.decisionUndoMinutes * 60_000).toISOString() : null,
-              decidedVersion: meal.decidedVersion,
-            }
-          : null;
-      return { vote, decided, discardedCount: discardedOf.get(meal.id) ?? 0 };
+      return { vote: meal.kind === "undecided" ? voteOf(meal, houseId, at) : null, decided: decidedOf(meal, houseId), discardedCount: discardedOf.get(meal.id) ?? 0 };
     },
   };
+
+  function voteOf(meal: MealRow, houseId: string | null, at: { table: MealTable; optionWarnings: ReadonlyMap<string, MealWarning | null> } | undefined): MealVote {
+    const deadline = deadlineOf.get(meal.id);
+    const closesAt = deadline?.closesAt ?? null;
+    const closing = closesAt !== null && closesAt <= now;
+    const stillOpen = proposalsOpenOn(meal.date, today) && !closing;
+    const seatedNow = (at?.table.present ?? []).filter((p) => p.inHouse);
+    const seated = new Set(seatedNow.map((p) => p.memberId));
+    const rows = openOf.get(meal.id) ?? [];
+    const options = rows.map((r): MealOption => {
+      const base = optionBase(r, principalId);
+      const voters = (votes.get(r.option.id) ?? []).map((v) => toVoter(v, principalId, r.option.proposedByPrincipalId, seated));
+      return {
+        ...base,
+        votes: houseId ? { count: voters.filter((v) => v.counts).length, voters, mine: voters.some((v) => v.me) } : null,
+        standing: "none",
+        warning: (r.currentVersionId && at?.optionWarnings.get(r.currentVersionId)) || null,
+        canWithdraw: stillOpen && base.mine,
+        canRemove: stillOpen && !base.mine && houseId !== null && managed.get(houseId) === true,
+      };
+    });
+    const byId = new Map(options.map((o) => [o.id, o]));
+    const ranked = rankOptions(
+      rows.map((r) => ({ id: r.option.id, position: r.option.position, wasMeal: r.option.wasMeal, selectable: byId.get(r.option.id)!.selectable, voters: (votes.get(r.option.id) ?? []).map((v) => v.memberId) })),
+      seated,
+    );
+    return {
+      round: meal.voteRound,
+      open: stillOpen,
+      // A house meal from before the deadlines had none.
+      closeRule: houseId ? (deadline?.closeRule ?? "manual") : null,
+      closesAt: closesAt?.toISOString() ?? null,
+      closing,
+      awaitingMyVote: stillOpen && seatedNow.some((p) => p.me) && options.length > 0 && !options.some((o) => o.votes?.mine),
+      options: houseId ? ranked.map((r) => ({ ...byId.get(r.id)!, standing: r.standing })) : options,
+    };
+  }
+
+  function decidedOf(meal: MealRow, houseId: string | null): MealDecision | null {
+    const d = decisionOf.get(meal.id);
+    // Compared with the chosen option too: a version of before that changes the recipe after an
+    // automatic rollback doesn't know it should clear the decision (A.9).
+    const same = d !== undefined && d.chosenKind === meal.kind && (d.chosenKind === "recipe" ? d.chosenRecipeId === meal.recipeId : d.chosenTitle === meal.title);
+    if (!same || !meal.decidedAt || !meal.decidedHow || meal.decidedVersion === null) return null;
+    return {
+      round: meal.voteRound,
+      how: meal.decidedHow,
+      at: meal.decidedAt.toISOString(),
+      by: houseId && meal.decidedHow !== "deadline" ? ref(meal.decidedByPrincipalId, d.name, d.state) : null,
+      tally: Snapshot.safeParse(d.snapshot).data?.tally ?? null,
+      undoUntil: meal.version === meal.decidedVersion ? new Date(meal.decidedAt.getTime() + CALENDAR_LIMITS.decisionUndoMinutes * 60_000).toISOString() : null,
+      decidedVersion: meal.decidedVersion,
+    };
+  }
 }
 
 /** «Opzioni scartate» (§7.1): the closed rounds, the latest first, and what was withdrawn in the open one. */
@@ -190,12 +224,14 @@ export async function loadOptionHistory(db: Db, principalId: string, meal: MealR
     .leftJoin(decider, houseId ? and(eq(decider.houseId, houseId), eq(decider.principalId, s.mealOptionRounds.decidedByPrincipalId)) : sql`false`)
     .where(and(eq(s.mealOptionRounds.mealId, meal.id), isNotNull(s.mealOptionRounds.closedAt)))
     .orderBy(desc(s.mealOptionRounds.round));
+  const votes = await votesOf(db, houseId ? rows.map((r) => r.option.id) : []);
   const historical = (r: OptionSelectRow): HistoricalOption => ({
     ...optionBase(r, principalId),
     status: r.option.status as HistoricalOption["status"],
     closedAt: r.option.closedAt!.toISOString(),
     withdrawnBy: houseId && r.option.status === "withdrawn" ? ref(r.option.withdrawnByPrincipalId, r.withdrawerName, r.withdrawerState) : null,
     removed: r.option.status === "withdrawn" && r.option.withdrawnByPrincipalId !== r.option.proposedByPrincipalId,
+    voters: houseId ? (votes.get(r.option.id) ?? []).map(({ name, inHouse }) => ({ name, inHouse })) : null,
   });
   const of = (round: number) => rows.filter((r) => r.option.round === round).map(historical);
   return {
@@ -203,7 +239,7 @@ export async function loadOptionHistory(db: Db, principalId: string, meal: MealR
       round: r.round,
       closedAt: r.closedAt!.toISOString(),
       how: r.decidedHow!,
-      decidedBy: houseId ? ref(r.decidedByPrincipalId, name, state) : null,
+      decidedBy: houseId && r.decidedHow !== "deadline" ? ref(r.decidedByPrincipalId, name, state) : null,
       chosenOptionId: r.chosenOptionId,
       options: of(r.round),
     })),
@@ -231,11 +267,14 @@ export interface OptionContext {
   now: Date;
   today: string;
 }
+/** Who decides: nobody, when the deadline does. */
+export type DecisionContext = Omit<OptionContext, "principalId"> & { principalId: string | null };
 
 /** The recipe of an option where the meal is, or null when it can't be there any more. */
-async function recipeOrNull(tx: Tx, ctx: Pick<OptionContext, "principalId" | "calendar">, recipeId: string | null) {
+async function recipeOrNull(tx: Tx, ctx: Pick<DecisionContext, "principalId" | "calendar">, recipeId: string | null) {
   if (!recipeId) return null;
-  return visibleRecipe(tx, ctx.principalId, recipeId, ctx.calendar).catch((err: unknown) => {
+  // Nobody only where the reader doesn't matter: a deadline is of a house.
+  return visibleRecipe(tx, ctx.principalId ?? "", recipeId, ctx.calendar).catch((err: unknown) => {
     if (err instanceof AppError && err.status === 404) return null;
     throw err;
   });
@@ -294,22 +333,43 @@ async function insertOption(tx: Tx, ctx: OptionContext, round: number, option: N
   return row!.id;
 }
 
-const openRound = (tx: Tx, ctx: OptionContext, round: number) => tx.insert(s.mealOptionRounds).values({ mealId: ctx.mealId, round, openedAt: ctx.now, openedByPrincipalId: ctx.principalId });
+/** A new round, in a house with its deadline (§5.5) and the job that closes it. */
+async function openRound(tx: Tx, ctx: OptionContext, round: number, deadline: Deadline | null): Promise<void> {
+  await tx.insert(s.mealOptionRounds).values({ mealId: ctx.mealId, round, openedAt: ctx.now, openedByPrincipalId: ctx.principalId, closeRule: deadline?.closeRule ?? null, closesAt: deadline?.closesAt ?? null });
+  if (deadline?.closesAt) await queueClose(tx, ctx.mealId, round, deadline.closesAt);
+}
+
+/** The deadline of a new round: none in the personal calendar, where asking for one is a mistake. */
+export function deadlineOfRound(ctx: OptionContext, place: Pick<MealRow, "date" | "slot">, rule: VoteCloseRule | undefined): Deadline | null {
+  if (ctx.calendar.houseId) return chosenDeadline(rule, place, ctx.now);
+  if (rule !== undefined) throw noDeadlineHere();
+  return null;
+}
+
+/** Proposing is voting (§9.5). In the personal calendar nobody votes. */
+async function voteAs(tx: Tx, ctx: OptionContext, principalId: string | null, optionId: string): Promise<void> {
+  const member = ctx.calendar.houseId && principalId ? await myMember(tx, ctx.calendar.houseId, principalId) : null;
+  if (member) await addVote(tx, optionId, member.id);
+}
 
 const pastDay = () => new AppError(409, "VOTE_CLOSED", "Il giorno è passato: non si propone più. Scegliete cosa avete mangiato.");
 
-/** One more option (§4.1, §4.4): what is there already comes back as it is, `created: false`. */
+/** One more option (§4.1, §4.4), with the vote of who proposes it: what is there already gets that vote, `created: false`. */
 export async function addOption(tx: Tx, ctx: OptionContext, meal: { date: string; round: number }, option: NewOption): Promise<{ optionId: string; created: boolean }> {
   const open = (await openOptions(tx, ctx.mealId)).map((o) => ({ id: o.id, key: o.dedupeKey, proposer: o.proposedByPrincipalId }));
   const answer = proposeOption(open, { key: option.key, proposer: ctx.principalId }, { mealDate: meal.date, today: ctx.today, inHouse: ctx.calendar.houseId !== null });
-  if (answer.kind === "duplicate") return { optionId: answer.id, created: false };
+  if (answer.kind === "duplicate") {
+    await voteAs(tx, ctx, ctx.principalId, answer.id);
+    return { optionId: answer.id, created: false };
+  }
   if (answer.kind === "refused") throw answer.why === "past" ? pastDay() : optionsFull(answer.why);
   const optionId = await insertOption(tx, ctx, meal.round, option, { proposer: ctx.principalId });
+  await voteAs(tx, ctx, ctx.principalId, optionId);
   await noteVoteEvent(tx, ctx.calendar.houseId, ctx.mealId, ctx.principalId, { kind: "option_added", round: meal.round, optionId, title: option.title });
   return { optionId, created: true };
 }
 
-/** A withdrawn option back among the open ones, with the checks of a new proposal (A.3). */
+/** A withdrawn option back among the open ones, with the votes it had and the checks of a new proposal (A.3). */
 export async function reopenWithdrawn(tx: Tx, ctx: OptionContext, meal: MealRow, option: OptionRow): Promise<{ optionId: string; created: boolean }> {
   const open = (await openOptions(tx, ctx.mealId)).map((o) => ({ id: o.id, key: o.dedupeKey, proposer: o.proposedByPrincipalId }));
   // The limit of four is the proposer's: who manages the house may be bringing back someone else's.
@@ -324,18 +384,20 @@ export async function reopenWithdrawn(tx: Tx, ctx: OptionContext, meal: MealRow,
 /**
  * The first round of a meal just created `undecided` (also a copy): its line in the comments and
  * its options, each once. More than one person may open in a house is out of the limits, 422.
+ * `voting`: whoever proposes them votes for them; a copy starts without votes (§7.3).
  */
-export async function startVote(tx: Tx, ctx: OptionContext, options: readonly NewOption[], field: string): Promise<void> {
+export async function startVote(tx: Tx, ctx: OptionContext, options: readonly NewOption[], of: { field: string; deadline: Deadline | null; voting: boolean }): Promise<void> {
   const once = [...new Map(options.map((o) => [o.key, o])).values()];
   const max = optionsPerPerson(ctx.calendar.houseId !== null);
   if (once.length > max) {
     const message = `Al massimo ${max} opzioni a persona in un pasto di casa.`;
-    throw new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [field]: [message] } });
+    throw new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { [of.field]: [message] } });
   }
-  await openRound(tx, ctx, 1);
+  await openRound(tx, ctx, 1, of.deadline);
   await noteVoteEvent(tx, ctx.calendar.houseId, ctx.mealId, ctx.principalId, { kind: "meal_undecided", round: 1 });
   for (const option of once) {
     const optionId = await insertOption(tx, ctx, 1, option, { proposer: ctx.principalId });
+    if (of.voting) await voteAs(tx, ctx, ctx.principalId, optionId);
     await noteVoteEvent(tx, ctx.calendar.houseId, ctx.mealId, ctx.principalId, { kind: "option_added", round: 1, optionId, title: option.title });
   }
 }
@@ -364,9 +426,11 @@ export async function optionsToCopy(tx: Tx, ctx: OptionContext, optionIds: reado
 /**
  * «Proponi un'alternativa» (§3.4): the same meal goes back to be decided, with what it was as the
  * first option, proposed by who had put it, and the alternative. The people stay; a free text had
- * none, so in a house they start following the table. The caller checked the version and the state.
+ * none, so in a house they start following the table. Two votes to start with (A.4): who proposes,
+ * and who had put the meal, for what it was, if still in the house and not the same person. The
+ * caller checked the version and the state.
  */
-export async function openAlternative(tx: Tx, ctx: OptionContext, meal: MealRow, option: NewOption): Promise<void> {
+export async function openAlternative(tx: Tx, ctx: OptionContext, meal: MealRow, option: NewOption, rule: VoteCloseRule | undefined): Promise<void> {
   const round = meal.voteRound + 1;
   const isRecipe = meal.kind === "recipe";
   const current = isRecipe ? await recipeOrNull(tx, ctx, meal.recipeId) : null;
@@ -382,6 +446,7 @@ export async function openAlternative(tx: Tx, ctx: OptionContext, meal: MealRow,
     throw new AppError(422, "VALIDATION_FAILED", message, { fieldErrors: { option: [message] } });
   }
   const house = ctx.calendar.houseId !== null;
+  const deadline = deadlineOfRound(ctx, meal, rule);
   await tx
     .update(s.meals)
     .set({
@@ -397,17 +462,23 @@ export async function openAlternative(tx: Tx, ctx: OptionContext, meal: MealRow,
       updatedAt: sql`now()`,
     })
     .where(eq(s.meals.id, meal.id));
-  await openRound(tx, ctx, round);
-  await insertOption(tx, ctx, round, was, { proposer: meal.createdByPrincipalId, wasMeal: true });
+  await openRound(tx, ctx, round, deadline);
+  const wasId = await insertOption(tx, ctx, round, was, { proposer: meal.createdByPrincipalId, wasMeal: true });
+  if (meal.createdByPrincipalId !== ctx.principalId) await voteAs(tx, ctx, meal.createdByPrincipalId, wasId);
   const optionId = await insertOption(tx, ctx, round, option, { proposer: ctx.principalId });
+  await voteAs(tx, ctx, ctx.principalId, optionId);
   await noteVoteEvent(tx, ctx.calendar.houseId, meal.id, ctx.principalId, { kind: "vote_opened", round, optionId, title: option.title });
 }
 
 /** The meal no longer says how it was decided; its rounds do. */
 export const CLEAR_DECISION = { decidedAt: null, decidedByPrincipalId: null, decidedHow: null, decidedVersion: null } as const;
 
-/** What «Annulla» puts back (A.1); the deadline joins with step 4b. */
-const Snapshot = z.object({ servings: z.int().nullable(), servingsFollowTable: z.boolean() });
+/** What «Annulla» puts back (A.1), and the votes as they were then: later someone may leave the table. */
+const Snapshot = z.object({
+  servings: z.int().nullable(),
+  servingsFollowTable: z.boolean(),
+  tally: z.object({ votes: z.int().nonnegative(), members: z.int().nonnegative() }).optional(),
+});
 
 async function roundOptions(tx: Tx, meal: MealRow) {
   return tx
@@ -418,14 +489,18 @@ async function roundOptions(tx: Tx, meal: MealRow) {
 
 /**
  * «Scegli questa» (§3.3, A.4): the same meal becomes the option's recipe or text, the option is
- * chosen, the others of the round discarded. `servingsOf`: the people when the meal has none yet.
+ * chosen, the others of the round discarded. Without a person it is the deadline deciding. The
+ * round keeps its rule and time. `servingsOf`: the people when the meal has none yet.
  */
-export async function decide(tx: Tx, ctx: OptionContext, meal: MealRow, option: OptionRow, servingsOf: (r: Awaited<ReturnType<typeof visibleRecipe>>) => number): Promise<void> {
+export async function decide(tx: Tx, ctx: DecisionContext, meal: MealRow, option: OptionRow, servingsOf: (r: Awaited<ReturnType<typeof visibleRecipe>>) => number): Promise<void> {
   const recipe = option.kind === "recipe" ? await recipeOrNull(tx, ctx, option.recipeId) : null;
   if (option.kind === "recipe" && !recipe) throw recipeUnavailable();
   const changes = closeRound(await roundOptions(tx, meal), meal.voteRound, option.id);
   if (!changes) throw new Error("The chosen option is not open in this round");
-  const how = "chosen" as const;
+  const vote = ctx.calendar.houseId ? await standings(tx, ctx.calendar.houseId, meal) : null;
+  const winner = vote?.ranked.find((r) => r.id === option.id);
+  const tally = vote && winner ? { votes: winner.votes, members: vote.tableMembers } : undefined;
+  const how = ctx.principalId === null ? ("deadline" as const) : winner?.standing === "leading" ? ("vote" as const) : ("chosen" as const);
   const decidedBy = { decidedHow: how, decidedByPrincipalId: ctx.principalId };
   const title = recipe?.title ?? option.title;
   await tx
@@ -451,10 +526,10 @@ export async function decide(tx: Tx, ctx: OptionContext, meal: MealRow, option: 
       ...decidedBy,
       closedAt: ctx.now,
       chosenOptionId: option.id,
-      decisionSnapshot: { servings: meal.servings, servingsFollowTable: meal.servingsFollowTable } satisfies z.infer<typeof Snapshot>,
+      decisionSnapshot: { servings: meal.servings, servingsFollowTable: meal.servingsFollowTable, tally } satisfies z.infer<typeof Snapshot>,
     })
     .where(roundIs(meal));
-  await noteVoteEvent(tx, ctx.calendar.houseId, meal.id, ctx.principalId, { kind: "decided", round: meal.voteRound, optionId: option.id, title, how, votes: null, tableMembers: null });
+  await noteVoteEvent(tx, ctx.calendar.houseId, meal.id, ctx.principalId, { kind: "decided", round: meal.voteRound, optionId: option.id, title, how, votes: tally?.votes ?? null, tableMembers: tally?.members ?? null });
 }
 
 const roundIs = (meal: MealRow) => and(eq(s.mealOptionRounds.mealId, meal.id), eq(s.mealOptionRounds.round, meal.voteRound));
@@ -464,20 +539,24 @@ export async function currentRound(tx: Tx, meal: MealRow): Promise<RoundRow | nu
   return row ?? null;
 }
 
-/** «Annulla» of a decision (§3.3, A.4), already checked: the options open again and the people are the ones of before. */
+/**
+ * «Annulla» of a decision (§3.3, A.4), already checked: the options open again, the people are the
+ * ones of before, and so is the deadline when it is still ahead; past, one decides by hand.
+ */
 export async function undoDecision(tx: Tx, ctx: OptionContext, meal: MealRow): Promise<void> {
   const round = await currentRound(tx, meal);
-  const before = Snapshot.parse(round?.decisionSnapshot);
+  const { servings, servingsFollowTable } = Snapshot.parse(round?.decisionSnapshot);
   const changes = reopenRound(await roundOptions(tx, meal), meal.voteRound);
   await tx
     .update(s.meals)
-    .set({ kind: "undecided", recipeId: null, title: UNDECIDED_TITLE, ...before, ...CLEAR_DECISION, updatedByPrincipalId: ctx.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
+    .set({ kind: "undecided", recipeId: null, title: UNDECIDED_TITLE, servings, servingsFollowTable, ...CLEAR_DECISION, updatedByPrincipalId: ctx.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` })
     .where(eq(s.meals.id, meal.id));
   for (const c of changes) await tx.update(s.mealOptions).set({ status: c.status, closedAt: null }).where(eq(s.mealOptions.id, c.id));
   await tx
     .update(s.mealOptionRounds)
     .set({ closedAt: null, decidedHow: null, decidedByPrincipalId: null, chosenOptionId: null, decisionSnapshot: null, undoneAt: ctx.now })
     .where(roundIs(meal));
+  if (round?.closesAt) await setDeadline(tx, meal, round.closesAt > ctx.now ? { closeRule: round.closeRule!, closesAt: round.closesAt } : { closeRule: "manual", closesAt: null });
   await noteVoteEvent(tx, ctx.calendar.houseId, meal.id, ctx.principalId, { kind: "decision_undone", round: meal.voteRound });
 }
 
@@ -500,4 +579,17 @@ export async function exportOptions(db: Db, of: { ownerPrincipalId: string } | {
     .where(and(where, isNull(s.meals.deletedAt)))
     .orderBy(asc(s.meals.date), asc(s.mealOptions.createdAt), asc(s.mealOptions.position));
   return rows.map(({ date, slot, status, createdAt, ...r }) => ({ ...r, date: includeMeal ? date : null, slot: includeMeal ? slot : null, status: includeMeal ? status : null, createdAt: createdAt.toISOString() }));
+}
+
+/** The votes this person gave in a house (§11): the option's saved title, and when. `includeMeal` as above. */
+export async function exportVotes(db: Db, houseId: string, memberId: string, includeMeal: boolean) {
+  const rows = await db
+    .select({ date: s.meals.date, slot: s.meals.slot, title: s.mealOptions.title, createdAt: s.mealOptionVotes.createdAt })
+    .from(s.mealOptionVotes)
+    .innerJoin(s.mealOptions, eq(s.mealOptions.id, s.mealOptionVotes.optionId))
+    .innerJoin(s.meals, eq(s.meals.id, s.mealOptions.mealId))
+    .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+    .where(and(eq(s.calendars.houseId, houseId), eq(s.mealOptionVotes.houseMemberId, memberId), isNull(s.meals.deletedAt)))
+    .orderBy(asc(s.meals.date), asc(s.mealOptionVotes.createdAt), asc(s.mealOptions.position));
+  return rows.map((r) => ({ title: r.title, date: includeMeal ? r.date : null, slot: includeMeal ? r.slot : null, createdAt: r.createdAt.toISOString() }));
 }

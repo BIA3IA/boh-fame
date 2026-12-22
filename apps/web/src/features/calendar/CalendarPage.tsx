@@ -16,6 +16,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
+import { DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
@@ -305,9 +306,13 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     if (now.current.panelOpen) setFocusTarget("week");
   }, [place]);
 
-  // `?pasto=<id>` («Vedi» for another day or week): the meal opens once its days are here, on its
-  // comments with `&commenti=1`, and the address goes back to the plain one, so closing it is not
-  // undone by a reload.
+  // In the day view a meal opened by something that is not its card (just put to be decided, «Vedi»)
+  // is a card, not a panel that takes focus by itself.
+  const [focusMeal, setFocusMeal] = useState<string | null>(null);
+
+  // `?pasto=<id>` («Vedi» for another day or week, the link of the page Casa): the meal opens once its
+  // days are here, on its comments with `&commenti=1`, and the address goes back to the plain one, so
+  // closing it is not undone by a reload.
   const asks = useRef(0);
   const askedMeal = params.get("pasto");
   const askedComments = params.get("commenti") === "1";
@@ -315,8 +320,9 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   useEffect(() => {
     if (!askedReady || !askedMeal) return;
     setSelection({ kind: "meal", id: askedMeal, ...(askedComments ? { comments: (asks.current += 1) } : {}) });
+    if (daily && !askedComments) setFocusMeal(askedMeal);
     setParams((p) => { const out = new URLSearchParams(p); out.delete("pasto"); out.delete("commenti"); return out; }, { replace: true, preventScrollReset: true });
-  }, [askedReady, askedMeal, askedComments, setParams]);
+  }, [askedReady, askedMeal, askedComments, daily, setParams]);
 
   // Focus moves after the element it goes to is on screen.
   useEffect(() => {
@@ -326,8 +332,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     setFocusTarget(null);
   }, [focusTarget]);
 
-  // In the day view a meal just put to be decided is a card, not a panel that takes focus by itself.
-  const [focusMeal, setFocusMeal] = useState<string | null>(null);
   useEffect(() => {
     if (!focusMeal) return;
     if (selection?.kind === "meal" && selection.id === focusMeal) document.getElementById(mealCardId(focusMeal))?.focus();
@@ -372,9 +376,12 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const swap = useMutation({
     mutationFn: ({ first, second }: { first: Meal; second: Meal }) =>
-      api("/meals/swap", { method: "POST", body: { first: { id: first.id, expectedVersion: first.version }, second: { id: second.id, expectedVersion: second.version } } }),
+      api<{ first: Meal; second: Meal }>("/meals/swap", { method: "POST", body: { first: { id: first.id, expectedVersion: first.version }, second: { id: second.id, expectedVersion: second.version } } }),
     onSettled: () => void refresh(),
-    onSuccess: () => setNotice({ tone: "success", text: "Fatto: i due pasti si sono scambiati di posto." }),
+    onSuccess: (swapped, before) => {
+      const lost = deadlineLost(before.first, swapped.first) || deadlineLost(before.second, swapped.second);
+      setNotice({ tone: "success", text: `Fatto: i due pasti si sono scambiati di posto.${lost ? ` ${DEADLINE_LOST}` : ""}` });
+    },
     onError: (err) => setNotice(noticeOf(err)),
   });
 
@@ -450,6 +457,16 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
       return out;
     }, { replace: false, preventScrollReset: true });
   };
+  // «2 pasti da decidere questa settimana, 1 aspetta il tuo voto» (calendario-proposte.md §9.5): only in the
+  // house's calendar, for the meals of any week from today on.
+  const toDecide = house && data && !stale ? undecidedNews(meals, today, data.toDecide, daily) : null;
+  const seeToDecide = (first: { mealId: string; date: string }, el: HTMLElement) => {
+    if (!meals.some((m) => m.id === first.mealId)) return openIn(first);
+    open({ kind: "meal", id: first.mealId }, el);
+    if (daily) setFocusMeal(first.mealId);
+  };
+  // «Giovedì cena è rimasta da decidere», for 7 days (§5.6). Missing from an API of before.
+  const leftOver = stale ? [] : (data?.leftUndecided ?? []);
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
   const thisWeek = mondayOf(today);
@@ -517,6 +534,22 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 Vedi
               </button>
             ) : null}
+          </p>
+        ) : null}
+        {toDecide ? (
+          <p className={styles.commentsNews}>
+            <span>{toDecide.text}</span>
+            <button type="button" className={styles.linkButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
+              Vedi
+            </button>
+          </p>
+        ) : null}
+        {leftOver[0] ? (
+          <p className={styles.commentsNews}>
+            <span>{leftUndecidedLine(leftOver[0], leftOver.length - 1)}</span>
+            <button type="button" className={styles.linkButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
+              Decidi
+            </button>
           </p>
         ) : null}
         {swapFrom ? (

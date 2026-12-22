@@ -23,10 +23,12 @@ import { and, asc, between, eq, inArray, isNull, or, sql, type SQL } from "drizz
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { calendarVisible, recipeAllowedIn, recipeServings, visibleRecipe, type CalendarRow, type RecipeInfo } from "../calendar/access.ts";
-import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, withoutLastComment } from "../calendar/comments.ts";
-import { CLEAR_DECISION, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
+import { commentCountSql, commentUnreadSql, lastComment, lastCommentSql, noteMealChange, undecidedByHouse, withoutLastComment } from "../calendar/comments.ts";
+import { CLEAR_DECISION, deadlineOfRound, exportOptions, loadMealChoices, optionsToCopy, startVote, resolveOption, UNDECIDED_TITLE, type NewOption } from "../calendar/options.ts";
+import { closeDueVotes, closeIfDue } from "../calendar/deadline.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
+import { chosenDeadline, moveDeadline, noDeadlineHere, setDeadline } from "../calendar/votes.ts";
 import { listsOfMeals } from "../lists/week-meals.ts";
 import { AppError, notFound, zodFieldErrors } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -219,7 +221,8 @@ type MealSelectRow = {
  * sees it (§6). `viewing`: the calendar on screen; meals of other calendars in it (house meals
  * in «Mie») are read-only.
  */
-async function selectMeals(db: Db, principalId: string, where: SQL | undefined, viewing: string | null, today: string): Promise<Meal[]> {
+async function selectMeals(db: Db, principalId: string, where: SQL | undefined, viewing: string | null, now: Date): Promise<Meal[]> {
+  const today = zonedDate(now);
   const rows = await db
     .select(mealColumns(principalId, today))
     .from(s.meals)
@@ -230,7 +233,7 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
     .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.recipes.sourceId))
     .where(and(where, calendarVisible(principalId), isNull(s.meals.deletedAt)));
-  const choices = await loadMealChoices(db, principalId, rows, today);
+  const choices = await loadMealChoices(db, principalId, rows, now);
   const tables = await loadTables(
     db,
     principalId,
@@ -246,7 +249,7 @@ async function selectMeals(db: Db, principalId: string, where: SQL | undefined, 
   return rows
     .map((r): Meal => {
       const at = tables.get(r.meal.id);
-      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at?.optionWarnings ?? new Map()), table: at?.table ?? null, warning: at?.warning ?? null, inLists: lists.get(r.meal.id) ?? [] };
+      return { ...toMeal(r, viewing, today), ...choices.choiceOf(r.meal, r.houseId, at), table: at?.table ?? null, warning: at?.warning ?? null, inLists: lists.get(r.meal.id) ?? [] };
     })
     // In «Mie» a place shows one's own meals first, then the houses' (each in its own order):
     // positions of two calendars don't interleave.
@@ -303,18 +306,18 @@ function toMeal(r: MealSelectRow, viewing: string | null, today: string): Omit<M
   };
 }
 
-export async function loadMeal(db: Db, principalId: string, id: string, today = zonedDate(new Date())): Promise<Meal> {
-  const [meal] = await selectMeals(db, principalId, eq(s.meals.id, id), null, today);
+export async function loadMeal(db: Db, principalId: string, id: string, now: Date): Promise<Meal> {
+  const [meal] = await selectMeals(db, principalId, eq(s.meals.id, id), null, now);
   if (!meal) throw notFound();
   return meal;
 }
 
 /** 409 with the meal as it is now, so the page can show what the other person did (§10). */
-export async function mealConflict(db: Db, principalId: string, row: MealRow): Promise<AppError> {
+export async function mealConflict(db: Db, principalId: string, row: MealRow, now: Date): Promise<AppError> {
   return new AppError(409, "VERSION_CONFLICT", "Questo pasto è appena cambiato. Ricarica e riprova.", {
     currentVersion: row.version,
     retryable: true,
-    details: { meal: await loadMeal(db, principalId, row.id) },
+    details: { meal: await loadMeal(db, principalId, row.id, now) },
   });
 }
 
@@ -339,7 +342,7 @@ async function resetAbsences(tx: Tx, mealIds: string[]) {
 export async function loadDays(db: Db, principalId: string, calendar: CalendarRow, from: string, to: string, now: Date): Promise<CalendarDays> {
   const which = calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables(principalId));
   const today = zonedDate(now);
-  const meals = await selectMeals(db, principalId, and(which, between(s.meals.date, from, to)), calendar.id, today);
+  const meals = await selectMeals(db, principalId, and(which, between(s.meals.date, from, to)), calendar.id, now);
   const window = writeWindow(today);
   const members = calendar.houseId ? await tableMembers(db, calendar.houseId) : null;
   return {
@@ -351,7 +354,18 @@ export async function loadDays(db: Db, principalId: string, calendar: CalendarRo
     writableTo: window.to,
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: members ? tableOf(members, date) : null })),
     unreadComments: calendar.houseId ? await unreadComments(db, principalId, calendar.id, today) : null,
+    leftUndecided: await leftUndecided(db, calendar.id, today),
+    toDecide: calendar.houseId ? ((await undecidedByHouse(db, principalId, [calendar.houseId], now)).get(calendar.houseId) ?? null) : null,
   };
+}
+
+/** «Giovedì cena è rimasta da decidere» (calendario-proposte.md §5.6), for 7 days after the meal, the latest first. */
+async function leftUndecided(db: Db, calendarId: string, today: string): Promise<CalendarDays["leftUndecided"]> {
+  const rows = await db
+    .select({ id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position })
+    .from(s.meals)
+    .where(and(eq(s.meals.calendarId, calendarId), eq(s.meals.kind, "undecided"), isNull(s.meals.deletedAt), sql`${s.meals.date} < ${today}::date`, sql`${s.meals.date} >= ${today}::date - ${CALENDAR_LIMITS.leftUndecidedDays}::int`));
+  return rows.sort((a, b) => compareMeals(b, a)).map((m) => ({ mealId: m.id, date: m.date, slot: m.slot }));
 }
 
 /**
@@ -375,7 +389,7 @@ export async function exportCalendar(db: Db, principalId: string) {
   if (!calendar) return null;
   return {
     settings: readSettings(calendar.settings),
-    meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id, zonedDate(new Date())),
+    meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id, new Date()),
     // Every option of every round, the discarded ones too (calendario-proposte.md §11).
     mealOptions: await exportOptions(db, { ownerPrincipalId: principalId }),
   };
@@ -498,9 +512,9 @@ export const calendarRoutes = new Hono<AppEnv>()
           const ctx = { mealId: row!.id, calendar, principalId: session.principalId, now, today };
           const options: NewOption[] = [];
           for (const o of body.options) options.push(await resolveOption(tx, ctx, o));
-          await startVote(tx, ctx, options, "options");
+          await startVote(tx, ctx, options, { field: "options", deadline: deadlineOfRound(ctx, body, body.closeRule), voting: true });
         }
-        return { status: 201 as const, body: await loadMeal(tx, session.principalId, row!.id, today) };
+        return { status: 201 as const, body: await loadMeal(tx, session.principalId, row!.id, now) };
       }, tx);
     });
     return c.json(result.body, result.status);
@@ -510,16 +524,22 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MealUpdate);
     const { db } = c.get("deps");
-    const today = zonedDate(nowOf(c));
+    const now = nowOf(c);
+    const today = zonedDate(now);
+    await closeDueVotes(db, session.principalId, [id], now);
     await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (isUndecided(meal) && (body.recipeId !== undefined || body.text !== undefined)) throw mealUndecided();
-      if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal);
+      if (meal.version !== body.expectedVersion) throw await mealConflict(tx, session.principalId, meal, now);
       if (body.recipeId !== undefined && meal.kind !== "recipe") throw invalid("recipeId", "Questo pasto non è una ricetta.");
       if (body.servings !== undefined && meal.kind === "free") throw invalid("servings", "Una voce libera non ha persone.");
       if (body.text !== undefined && meal.kind !== "free") throw invalid("text", "Solo una voce libera ha un testo.");
       if (body.followTable === true && calendar.houseId === null) throw invalid("followTable", "Nel calendario personale le persone si scelgono a mano.");
       if (body.followTable !== undefined && meal.kind === "free") throw invalid("followTable", "Una voce libera non ha persone.");
+      if (body.closeRule !== undefined) {
+        if (calendar.houseId === null) throw noDeadlineHere();
+        if (!isUndecided(meal)) throw invalid("closeRule", "Solo un pasto da decidere ha una scadenza.");
+      }
       assertWritable(meal.date, today);
 
       const date = body.date ?? meal.date;
@@ -558,6 +578,8 @@ export const calendarRoutes = new Hono<AppEnv>()
       if (body.servings !== undefined) Object.assign(values, { servings: body.servings, servingsFollowTable: false });
       if (body.followTable !== undefined) values.servingsFollowTable = body.followTable;
       if (date !== meal.date) await resetAbsences(tx, [id]);
+      if (body.closeRule !== undefined) await setDeadline(tx, meal, chosenDeadline(body.closeRule, { date, slot }, now));
+      else if (moved && isUndecided(meal)) await moveDeadline(tx, meal, { date, slot }, now);
       if (body.text !== undefined && body.text !== meal.title) Object.assign(values, { title: body.text, ...CLEAR_DECISION });
       if (body.note !== undefined) values.note = body.note;
       await tx
@@ -566,21 +588,23 @@ export const calendarRoutes = new Hono<AppEnv>()
         .where(eq(s.meals.id, id));
       if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
     });
-    return c.json(await loadMeal(db, session.principalId, id));
+    return c.json(await loadMeal(db, session.principalId, id, now));
   })
   /** Two meals trade day, place and position in one go: both or neither (§4.4). */
   .post("/meals/swap", async (c) => {
     const session = requireAccount(c);
     const body = await jsonBody(c, MealSwap);
     const { db } = c.get("deps");
-    const today = zonedDate(nowOf(c));
+    const now = nowOf(c);
+    const today = zonedDate(now);
+    await closeDueVotes(db, session.principalId, [body.first.id, body.second.id], now);
     await inTransaction(db, async (tx) => {
       const a = await lockMeal(tx, session.principalId, body.first.id);
       // The calendar is locked once, and that lock serializes every writer of its meals; both must be in it.
       const [other] = await tx.select().from(s.meals).where(and(eq(s.meals.id, body.second.id), eq(s.meals.calendarId, a.calendar.id), isNull(s.meals.deletedAt)));
       if (!other) throw notFound();
-      if (a.meal.version !== body.first.expectedVersion) throw await mealConflict(tx, session.principalId, a.meal);
-      if (other.version !== body.second.expectedVersion) throw await mealConflict(tx, session.principalId, other);
+      if (a.meal.version !== body.first.expectedVersion) throw await mealConflict(tx, session.principalId, a.meal, now);
+      if (other.version !== body.second.expectedVersion) throw await mealConflict(tx, session.principalId, other, now);
       assertWritable(a.meal.date, today);
       assertWritable(other.date, today);
       const bump = { updatedByPrincipalId: session.principalId, version: sql`${s.meals.version} + 1`, updatedAt: sql`now()` };
@@ -593,9 +617,11 @@ export const calendarRoutes = new Hono<AppEnv>()
         await noteMealChange(tx, a.calendar.houseId, other.id, session.principalId, { kind: "moved", from: from(other), to: from(a.meal) });
       }
       if (a.meal.date !== other.date) await resetAbsences(tx, [a.meal.id, other.id]);
+      if (isUndecided(a.meal)) await moveDeadline(tx, a.meal, other, now);
+      if (isUndecided(other)) await moveDeadline(tx, other, a.meal, now);
       if (a.calendar.houseId) await syncTableServings(tx, { mealIds: [a.meal.id, other.id] });
     });
-    return c.json({ first: await loadMeal(db, session.principalId, body.first.id), second: await loadMeal(db, session.principalId, body.second.id) });
+    return c.json({ first: await loadMeal(db, session.principalId, body.first.id, now), second: await loadMeal(db, session.principalId, body.second.id, now) });
   })
   /** «Copia in…»: the same meal in another day and place, at its end (§4.4). */
   .post("/meals/:id/copy", async (c) => {
@@ -605,6 +631,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const now = nowOf(c);
     const today = zonedDate(now);
+    await closeDueVotes(db, session.principalId, [id], now);
     const result = await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       return withIdempotency(c, session.principalId, `meals.copy:${id}`, body, async () => {
@@ -651,8 +678,11 @@ export const calendarRoutes = new Hono<AppEnv>()
           .returning({ id: s.meals.id });
         // A copy is a new meal: everyone at the table, no guests (a guest is a fact of that day).
         if (calendar.houseId) await syncTableServings(tx, { mealIds: [row!.id] });
-        if (isUndecided(meal)) await startVote(tx, { mealId: row!.id, calendar, principalId: session.principalId, now, today }, options, "optionIds");
-        return { status: 201 as const, body: await loadMeal(tx, session.principalId, row!.id, today) };
+        if (isUndecided(meal)) {
+          const ctx = { mealId: row!.id, calendar, principalId: session.principalId, now, today };
+          await startVote(tx, ctx, options, { field: "optionIds", deadline: deadlineOfRound(ctx, body, undefined), voting: false });
+        }
+        return { status: 201 as const, body: await loadMeal(tx, session.principalId, row!.id, now) };
       }, tx);
     });
     return c.json(result.body, result.status);
@@ -669,7 +699,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
-      if (meal.version !== expected) throw await mealConflict(tx, session.principalId, meal);
+      if (meal.version !== expected) throw await mealConflict(tx, session.principalId, meal, now);
       assertWritable(meal.date, zonedDate(now));
       await tx
         .update(s.meals)
@@ -704,8 +734,10 @@ export const calendarRoutes = new Hono<AppEnv>()
         .where(eq(s.meals.id, id));
       // The table may have changed while it was deleted (someone joined, left).
       if (calendar.houseId) await syncTableServings(tx, { mealIds: [id] });
+      // Its deadline may have passed meanwhile: nothing closes a deleted meal.
+      if (isUndecided(meal)) await closeIfDue(tx, calendar, (await lockMeal(tx, session.principalId, id)).meal, now);
     });
-    return c.json(await loadMeal(db, session.principalId, id));
+    return c.json(await loadMeal(db, session.principalId, id, now));
   })
   /**
    * «Non ci sono» and «Ci sono» (§6): for oneself (`me`) or for anyone in the house, since anyone
@@ -721,7 +753,9 @@ export const calendarRoutes = new Hono<AppEnv>()
     const memberParam = c.req.param("memberId") === "me" ? "me" : uuidParam(c, "memberId");
     const body = await jsonBody(c, MealTablePut);
     const { db } = c.get("deps");
-    const today = zonedDate(nowOf(c));
+    const now = nowOf(c);
+    const today = zonedDate(now);
+    await closeDueVotes(db, session.principalId, [id], now);
     await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();
@@ -747,7 +781,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       }
       await syncTableServings(tx, { mealIds: [id] });
     });
-    return c.json(await loadMeal(db, session.principalId, id));
+    return c.json(await loadMeal(db, session.principalId, id, now));
   })
   /**
    * A guest at the table of a house meal (condivisione.md §7.3): an optional name and needs from
@@ -759,7 +793,8 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MealGuestCreate);
     const { db } = c.get("deps");
-    const today = zonedDate(nowOf(c));
+    const now = nowOf(c);
+    const today = zonedDate(now);
     const result = await withIdempotency(c, session.principalId, `meals.guests.create:${id}`, body, async () => {
       // Someone else's private ingredient is as unknown as a missing one; a merged one is stored as its target.
       const ids = [...new Set(body.avoidedIngredientIds)];
@@ -781,7 +816,7 @@ export const calendarRoutes = new Hono<AppEnv>()
         });
         await syncTableServings(tx, { mealIds: [id] });
       });
-      return { status: 201 as const, body: withoutLastComment(await loadMeal(db, session.principalId, id)) };
+      return { status: 201 as const, body: withoutLastComment(await loadMeal(db, session.principalId, id, now)) };
     });
     return c.json(result.body, result.status);
   })
@@ -791,7 +826,8 @@ export const calendarRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const guestId = uuidParam(c, "guestId");
     const { db } = c.get("deps");
-    const today = zonedDate(nowOf(c));
+    const now = nowOf(c);
+    const today = zonedDate(now);
     await inTransaction(db, async (tx) => {
       const { meal, calendar } = await lockMeal(tx, session.principalId, id);
       if (!calendar.houseId) throw notInHouse();

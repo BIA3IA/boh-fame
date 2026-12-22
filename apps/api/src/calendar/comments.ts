@@ -1,7 +1,7 @@
-import { CALENDAR_LIMITS, type Meal, type MealSlot, type MealVoteEvent } from "@boh/contracts";
+import { CALENDAR_LIMITS, type CalendarDays, type Meal, type MealSlot, type MealVoteEvent } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { unreadFloor } from "@boh/domain";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { compareMeals, unreadFloor, zonedDate } from "@boh/domain";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 /**
  * What the meals and the houses need to know of the comments (docs/algoritmi/calendario.md
@@ -85,6 +85,38 @@ export async function unreadByHouse(db: Db, principalId: string, today: string):
   return new Map(rows.filter((r) => r.houseId !== null).map((r) => [r.houseId!, r.n]));
 }
 
+export type ToDecide = NonNullable<CalendarDays["toDecide"]>;
+
+/**
+ * The meals still to be decided in these houses' calendars, from today on and in any week
+ * (calendario-proposte.md §9.5). Waiting for the reader's vote: the same rule as `awaitingMyVote`
+ * of the meal (options.ts), at the table and with no «Mi va» on any open option before the deadline.
+ */
+export async function undecidedByHouse(db: Db, principalId: string, houseIds: readonly string[], now: Date): Promise<Map<string, ToDecide>> {
+  const today = zonedDate(now);
+  const openOption = sql`select 1 from ${s.mealOptions} o where o.meal_id = ${s.meals.id} and o.status = 'open'`;
+  const awaiting = sql<boolean>`(
+    not exists (select 1 from ${s.mealOptionRounds} r where r.meal_id = ${s.meals.id} and r.round = ${s.meals.voteRound} and r.closes_at <= ${now.toISOString()}::timestamptz)
+    and (${s.houseMembers.joinedAt} at time zone 'Europe/Rome')::date <= ${s.meals.date}
+    and not exists (select 1 from ${s.mealAbsences} a where a.meal_id = ${s.meals.id} and a.house_member_id = ${s.houseMembers.id})
+    and exists (${openOption})
+    and not exists (${openOption} and exists (select 1 from ${s.mealOptionVotes} v where v.option_id = o.id and v.house_member_id = ${s.houseMembers.id})))`;
+  const rows = await db
+    .select({ houseId: s.houseMembers.houseId, id: s.meals.id, date: s.meals.date, slot: s.meals.slot, position: s.meals.position, awaiting })
+    .from(s.meals)
+    .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
+    .innerJoin(s.houseMembers, and(eq(s.houseMembers.houseId, s.calendars.houseId), eq(s.houseMembers.principalId, principalId), eq(s.houseMembers.state, "active")))
+    .where(and(inArray(s.calendars.houseId, [...houseIds]), eq(s.meals.kind, "undecided"), isNull(s.meals.deletedAt), sql`${s.meals.date} >= ${today}::date`));
+  const out = new Map<string, ToDecide>();
+  for (const houseId of houseIds) {
+    const mine = rows.filter((r) => r.houseId === houseId).sort(compareMeals);
+    const waiting = mine.filter((r) => r.awaiting);
+    const first = waiting[0] ?? mine[0];
+    out.set(houseId, { total: mine.length, awaiting: waiting.length, first: first ? { mealId: first.id, date: first.date } : null });
+  }
+  return out;
+}
+
 /** The reader's active membership in a house: whoever writes or reads comments is one. */
 export async function myMember(db: Db, houseId: string, principalId: string) {
   const [member] = await db
@@ -123,11 +155,11 @@ export async function noteMealChange(tx: Tx, houseId: string | null, mealId: str
 /**
  * A line about a meal to be decided (calendario-proposte.md §9.5). Unlike a move, it is written
  * even when nobody commented: it is how the others notice there is something to choose. Only in a
- * house: one's own calendar tells nobody. The author is the line's actor, never in the payload.
+ * house: one's own calendar tells nobody. The author is the line's actor, never in the payload; nobody when the deadline did it.
  */
-export async function noteVoteEvent(tx: Tx, houseId: string | null, mealId: string, principalId: string, event: MealVoteEvent): Promise<void> {
+export async function noteVoteEvent(tx: Tx, houseId: string | null, mealId: string, principalId: string | null, event: MealVoteEvent): Promise<void> {
   if (!houseId) return;
-  const actor = await myMember(tx, houseId, principalId);
+  const actor = principalId ? await myMember(tx, houseId, principalId) : null;
   const { kind, ...payload } = event;
   await tx.insert(s.mealComments).values({ mealId, kind, actorMemberId: actor?.id ?? null, payload, createdAt: sql`clock_timestamp()` });
 }

@@ -9,7 +9,8 @@ import { type Client, createTestContext } from "./harness.ts";
  * Step 4a of docs/algoritmi/calendario-proposte.md §14: the meal to be decided and its options.
  * Proposing, withdrawing, duplicates and limits, «Proponi un'alternativa», «Scegli questa» and
  * its «Annulla» (A.9), «Opzioni scartate», moving and copying, races and idempotency, the lines
- * in the comments, export, deletion and cleanup. The access matrix is in houses-access.test.ts.
+ * in the comments, export, deletion and cleanup. The votes and the deadline (step 4b) are in
+ * meal-votes.test.ts, the access matrix in houses-access.test.ts.
  */
 
 let shift = 0;
@@ -202,7 +203,7 @@ describe("«Scegli questa» and «Annulla» (§3.3, A.9)", () => {
     expect(decided.table!.guests).toHaveLength(1);
     const list = await ok<MealCommentList>(w.bianca.req("GET", `/meals/${m.id}/comments`), 200);
     expect(list.items.map((c) => c.vote?.kind ?? c.body)).toEqual(["meal_undecided", "option_added", "option_added", "bon, mi piace", "decided"]);
-    expect(list.items.at(-1)).toMatchObject({ kind: "decided", author: { name: "Giulia" }, vote: { title: recipes[0]!.title, how: "chosen", votes: null } });
+    expect(list.items.at(-1)).toMatchObject({ kind: "decided", author: { name: "Giulia" }, vote: { title: recipes[0]!.title, how: "chosen", votes: 1, tableMembers: 2 } });
     // The same tap again changes nothing; someone else reads who was faster.
     expect(await ok<Meal>(choose(w.giulia, m, m.vote!.options[0]!.id), 200)).toEqual(decided);
     const late = await choose(w.bianca, m, m.vote!.options[1]!.id);
@@ -285,7 +286,8 @@ describe("«Proponi un'alternativa» and «Opzioni scartate» (§3.4, §7)", () 
     const second = await ok<Meal>(w.giulia.req("POST", `/meals/${m.id}/alternatives`, { expectedVersion: sushi.version, option: free("Ramen") }), 201);
     // The recipe discarded in round one is not back by itself; the people are there again.
     expect(second).toMatchObject({ vote: { round: 2 }, discardedCount: 1, servings: 2, followTable: true });
-    expect(titles(second.vote!.options)).toEqual(["Sushi", "Ramen"]);
+    // By votes: Giulia had put the meal and proposes, so her only vote is on what she proposes.
+    expect(titles(second.vote!.options)).toEqual(["Ramen", "Sushi"]);
     const h = await history(w.giulia, m);
     expect(h).toMatchObject({ currentWithdrawn: [], rounds: [{ round: 1, how: "chosen", decidedBy: { name: "Bianca" }, chosenOptionId: voted.vote!.options[1]!.id }] });
     const old = h.rounds[0]!.options.find((o) => o.status === "discarded")!;
@@ -293,7 +295,7 @@ describe("«Proponi un'alternativa» and «Opzioni scartate» (§3.4, §7)", () 
     const again = await ok<OptionResult>(propose(w.bianca, second, { kind: "again", optionId: old.id }), 201);
     expect(again.optionId).not.toBe(old.id);
     expect(again.meal).toMatchObject({ discardedCount: 1 });
-    expect(again.meal.vote!.options.at(-1)).toMatchObject({ title: recipes[0]!.title, mine: true, wasMeal: false });
+    expect(again.meal.vote!.options.find((o) => o.id === again.optionId)).toMatchObject({ title: recipes[0]!.title, mine: true, wasMeal: false });
     expect((await history(w.giulia, m)).rounds[0]!.options.map((o) => o.status).sort()).toEqual(["chosen", "discarded"]);
     // The first line says it was an alternative.
     const list = await ok<MealCommentList>(w.giulia.req("GET", `/meals/${m.id}/comments`), 200);

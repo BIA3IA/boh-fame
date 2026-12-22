@@ -1,6 +1,6 @@
 import type { IngredientRef } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useDebounced } from "../../lib/hooks.ts";
 import { suggestQuery } from "../../lib/queries.ts";
 import f from "../../features/forms.module.css";
@@ -16,6 +16,7 @@ export function IngredientPicker({
   value,
   onChange,
   required,
+  trailing,
   exclude,
   autoFocus,
 }: {
@@ -23,6 +24,8 @@ export function IngredientPicker({
   value: IngredientRef | null;
   onChange: (v: IngredientRef | null) => void;
   required?: boolean;
+  /** A button on the field's own line, such as the barcode. */
+  trailing?: ReactNode;
   /** A food that makes no sense here (it is the other one of the pair): never proposed. */
   exclude?: IngredientRef;
   /** Takes the focus when it appears. */
@@ -71,31 +74,34 @@ export function IngredientPicker({
       <label htmlFor={inputId} className={f.label}>
         {label}
       </label>
-      <input
-        id={inputId}
-        className={f.input}
-        role="combobox"
-        aria-expanded={shown}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={shown && items[active] ? `${listId}-${active}` : undefined}
-        aria-required={required}
-        aria-busy={stale && text.trim().length >= 2 ? true : undefined}
-        autoComplete="off"
-        autoFocus={autoFocus}
-        value={text}
-        maxLength={80}
-        placeholder="Scrivi almeno 2 lettere, es. spaghetti"
-        onChange={(e) => {
-          setText(e.target.value);
-          setActive(0);
-          setOpen(true);
-          if (value && e.target.value !== value.name) onChange(null);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={onKeyDown}
-      />
+      <div className={styles.line}>
+        <input
+          id={inputId}
+          className={f.input}
+          role="combobox"
+          aria-expanded={shown}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={shown && items[active] ? `${listId}-${active}` : undefined}
+          aria-required={required}
+          aria-busy={stale && text.trim().length >= 2 ? true : undefined}
+          autoComplete="off"
+          autoFocus={autoFocus}
+          value={text}
+          maxLength={80}
+          placeholder="Scrivi almeno 2 lettere, es. spaghetti"
+          onChange={(e) => {
+            setText(e.target.value);
+            setActive(0);
+            setOpen(true);
+            if (value && e.target.value !== value.name) onChange(null);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={onKeyDown}
+        />
+        {trailing}
+      </div>
       <ul id={listId} role="listbox" aria-label={label} className={styles.list} hidden={!shown} aria-busy={stale || undefined}>
         {items.map((item, i) => (
           <li
