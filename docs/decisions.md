@@ -4737,8 +4737,12 @@ Dopo la seconda review, sempre **deciso su delega della proprietaria, 22/12/2026
 - **I due alimenti si misurano in modo diverso** (uno a millilitri, l'altro a grammi). Il fabbisogno è nella
   misura di chi resta: le quantità della riga comprata (quanto serviva, quanto è entrato in dispensa, quanto
   copriva, «Basta così») si convertono con le conversioni del catalogo, solo per il confronto. Se una
-  conversione non c'è, o se la riga era una confezione per due cose, la riga dice «controlla», mai «non più
-  necessario». Una differenza sotto 0,001 è arrotondamento, non roba da comprare.
+  conversione non c'è, la riga dice «controlla», mai «non più necessario». Lo dice anche la riga comprata con una
+  confezione sola per due cose, ma solo se le due cose restano insieme, cioè in un fabbisogno solo. Se si
+  separano, non si sa quanto era per ciascuna: si richiede tutto, e la riga comprata resta «non più necessario».
+  Una differenza fino a 0,001, o a un centomillesimo di quello che serve se è di più, è arrotondamento e non roba
+  da comprare: le quantità hanno sei decimali, e la conversione moltiplica quello che manca (un terzo di un pezzo
+  da 3 kg fa 999,999 g).
 - **L'alimento privato di un altro**, in una ricetta condivisa con la casa, per chi non lo vede è solo una riga
   di ricetta (`line:<id>`). Se viene unito a un alimento pubblico, quella riga si legge come l'alimento pubblico.
   Se resta privato, resta una riga, e il suo nome non compare in nessuna risposta.
@@ -4746,7 +4750,9 @@ Dopo la seconda review, sempre **deciso su delega della proprietaria, 22/12/2026
   riga si ritrova dal registro dell'operatrice (`catalog.ingredient.merge`), che ha già i due id. Non si
   conserva nessun dato personale in più. Quello che era stato comprato conta come per ogni altro alimento.
 - **Un'anteprima non si applica** (409, si ricalcola) anche se l'alimento unito era coperto dalla dispensa, o
-  stava solo su una riga già scritta e non tra i fabbisogni nuovi.
+  stava solo su una riga già scritta e non tra i fabbisogni nuovi. Vale anche dove l'anteprima non c'è, tra il
+  calcolo e la scrittura: «Fai la spesa» su una lista aperta e una ricetta aggiunta alla lista della stanza. Si
+  riprova, e i conti si rifanno.
 - **La lista della stanza** segue le stesse regole quando si aggiunge una ricetta. Due righe con la stessa
   chiave di contenuto nascono solo accanto alla riga di una ricetta che non c'è più, che resta da sola: le liste
   di stanza non hanno righe così, quindi copiarle non può urtare l'indice unico.
@@ -4769,8 +4775,8 @@ Dopo la seconda review, sempre **deciso su delega della proprietaria, 22/12/2026
 - Nelle liste: quello che si compra **durante** l'unione, su una riga nata allora per tutti e due, dopo
   l'annullamento conta solo per chi è rimasto, e la parte dell'altro si chiede di nuovo.
 - Una riga già comprata con **una confezione per più cose** («datterino, basilico») si ritrova se la confezione
-  copre ancora le stesse cose. Se con l'unione le cose si dividono in altro modo tra le confezioni, una parte già
-  comprata può essere chiesta di nuovo.
+  copre ancora le stesse cose. Se con l'unione le cose si dividono in altro modo tra le confezioni, si chiede
+  di nuovo tutto, anche quello già comprato.
 - Un'anteprima della lista fatta prima di un'unione, o del suo annullamento, non si applica: 409, si ricalcola.
 - Una voce già scritta in una lista della casa con l'alimento di un account cancellato resta leggibile, ma
   non si può mettere in dispensa finché non si ricalcola la lista.
