@@ -755,6 +755,21 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
     expect(within(dialog).getByRole("button", { name: /^Mi va: Carbonara/ })).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("a vote pressed after the deadline leaves the focus on how it was decided, not nowhere", async () => {
+    const { user, week } = open([inVote([option(O1, "Carbonara", { votes: votes("Giulia") }), option(O2, "Risotto", { votes: votes() })])], (w) => ({
+      [`PUT /meals/${MEAL}/options/${O2}/vote`]: () => {
+        w.meals = [recipeMeal({ version: 1, discardedCount: 1, decided: { round: 1, how: "deadline", at: NOW, by: null, tally: { votes: 1, members: 2 }, undoUntil: NOW, decidedVersion: 1 } })];
+        return apiError(409, "VOTE_CLOSED", "Il voto è chiuso: il pasto è già deciso.");
+      },
+    }));
+    const dialog = await press(user, /Da decidere/);
+    within(dialog).getByRole("button", { name: /^Mi va: Risotto/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(await within(dialog).findByRole("heading", { name: "Come è stato deciso" })).toHaveFocus();
+    expect(within(dialog).getByText("Il voto è chiuso: il pasto è già deciso.")).toBeVisible();
+    expect(week.meals[0]!.decided!.how).toBe("deadline");
+  });
+
   it("asks before choosing against the vote and before withdrawing what others voted for", async () => {
     const calls: string[] = [];
     const against = option(O2, "Vellutata", { votes: votes("Giulia", { name: "Bianca", proposer: true }), mine: true, canWithdraw: true });

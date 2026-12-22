@@ -98,12 +98,15 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
   }, [undo]);
 
   // The sheet belongs to one state of the meal: decided or reopened by someone else, it closes.
+  // What had the focus may go with it, as a «Mi va» pressed after the deadline: it moves to the heading.
   const wasUndecided = useRef(undecided);
+  const focusInside = useRef(false);
   useEffect(() => {
     if (wasUndecided.current === undecided) return;
     wasUndecided.current = undecided;
     setPicking(null);
     setPickMessage(null);
+    if (focusInside.current && document.activeElement === document.body) setFocusTarget((t) => t ?? "heading");
   }, [undecided]);
 
   const propose = useMutation({
@@ -261,7 +264,7 @@ export function MealChoice({ meal, writable, today, inline = false, level, onNot
   if (!undecided && !undo && !meal.decided && !meal.discardedCount) return asked;
 
   return (
-    <section className={own.choice} aria-labelledby={headingId}>
+    <section className={own.choice} aria-labelledby={headingId} onFocus={() => (focusInside.current = true)} onBlur={() => (focusInside.current = false)}>
       <Heading id={headingId} ref={heading} tabIndex={-1} className="visually-hidden">
         {undecided ? "Opzioni" : meal.decided ? "Come è stato deciso" : "Alternative"}
       </Heading>

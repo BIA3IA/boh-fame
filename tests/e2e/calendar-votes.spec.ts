@@ -20,8 +20,9 @@ async function person(browser: Browser, baseURL: string | undefined, viewport = 
 
 async function openCalendar(page: Page, house: string) {
   await page.goto("/calendario");
-  await page.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
-  await expect(page.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();
+  const choice = page.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house });
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
 }
 
 async function openNextWeek(page: Page, house: string) {
