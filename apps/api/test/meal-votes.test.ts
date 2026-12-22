@@ -10,7 +10,7 @@ import { type Client, createTestContext } from "./harness.ts";
 /**
  * Step 4b of docs/algoritmi/calendario-proposte.md §14: «Mi va» and the deadline. Who counts, the
  * vote of who proposes, the job that closes once, the write that finds the time already past,
- * ties and no votes, moves, «Annulla», the sweep after a restart, races, export and deletion. The
+ * no votes, moves, «Annulla», the sweep after a restart, races, export and deletion. The
  * pure rules (order, hours in Rome, defaults) are in the domain's vote.test.ts, the access matrix
  * in houses-access.test.ts.
  */
@@ -268,7 +268,7 @@ describe("the deadline (§5.5, A.4)", () => {
     expect((await read(w.anna, w.cal, w.m)).vote).toMatchObject({ closing: true });
   });
 
-  it("a tie, no vote that counts, or nothing left to choose: it stays to be decided, by hand, and says why", async () => {
+  it("no vote that counts, or nothing left to choose: it stays to be decided, by hand, and says why", async () => {
     const w = await house();
     const close = async (m: Meal) => {
       clockAt(EVE, 20, 1);
@@ -280,7 +280,6 @@ describe("the deadline (§5.5, A.4)", () => {
       expect(last).toMatchObject({ kind: "vote_unresolved", author: { name: null, me: false } });
       return last.vote;
     };
-    expect(await close(await undecided(w.bianca, w.cal, ["Ramen", "Sushi"]))).toMatchObject({ reason: "tie" });
     const nobody = await undecided(w.bianca, w.cal, ["Ramen"], { slot: "lunch" });
     await ok(w.bianca.req("PUT", `/meals/${nobody.id}/table/me`, { present: false }));
     expect(await close(nobody)).toMatchObject({ reason: "no_votes" });

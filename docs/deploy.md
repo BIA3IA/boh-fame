@@ -40,6 +40,9 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   frattempo niente si chiude da solo. Un limite: un'opzione votata da altri e ritirata mentre gira 4a sparisce
   dopo 24 ore, invece di restare tra le scartate. Se una scadenza passa mentre gira 4a, al ritorno di 4b il voto
   si chiude con i soli voti dati prima: con 4a non si vota, e chi propone o sceglie lì non lascia un «Mi va».
+- **Limite minimo di ritorno per il calendario, passo 4c (la ruota del pasto)**: almeno la release del passo **4b**
+  (`1be0935`). Legge, annulla, sposta e cancella i pasti decisi dalla ruota, e i giri restano nel database. Nel
+  frattempo una parità alla scadenza non si scioglie da sola: il pasto resta «Decidiamo a mano», anche quando torna 4c.
 - **Limite di ritorno per le unioni del catalogo, passo 9b**: a una versione **prima** del 9b, con unioni già
   fatte («Unioni fatte» in `/operatore/catalogo`), si torna solo con `SEED_ON_START=false`. Quel seed non
   conosce le unioni: rimette all'alimento rimasto i soli allergeni del file e toglie quelli presi

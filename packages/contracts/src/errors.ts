@@ -97,6 +97,8 @@ export const ErrorCode = z.enum([
   "VOTE_CLOSED",
   /** 409: the meal went back to be decided ten times. */
   "ROUND_LIMIT",
+  /** 409: the wheel was spun twenty times for this meal (§6.4). */
+  "WHEEL_LIMIT",
   /** 422: the option's recipe is gone or no longer shared, so it can't be chosen or proposed again. */
   "RECIPE_UNAVAILABLE",
 ]);

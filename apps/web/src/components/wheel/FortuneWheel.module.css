@@ -6,7 +6,7 @@
 }
 
 @media (min-width: 760px) {
-  .wheel {
+  .wheel:not([data-stacked]) {
     grid-template-columns: minmax(280px, 420px) minmax(220px, 1fr);
     align-items: center;
     justify-items: stretch;
@@ -15,7 +15,7 @@
     grid-column: 1 / -1;
   }
   /* No names beside it yet: the wheel stays in the middle. */
-  .wheel[data-empty] {
+  .wheel[data-empty]:not([data-stacked]) {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
   }
@@ -26,6 +26,14 @@
   width: min(100%, 420px);
   aspect-ratio: 1;
   padding-top: 18px;
+}
+
+.wheel[data-stacked] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wheel[data-stacked] .stage {
+  width: min(100%, 320px);
 }
 
 .disc {
