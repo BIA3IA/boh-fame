@@ -121,6 +121,7 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Modifica pane" }));
     const [milkSave, breadSave] = screen.getAllByRole("button", { name: /^Salv/ });
 
+    await user.type(within(milkSave!.closest("form")!).getByLabelText("Nota"), "intero");
     await user.click(milkSave!);
     expect(milkSave).toHaveTextContent("Salvo…");
     expect(milkSave).toHaveAttribute("aria-disabled", "true");
@@ -137,6 +138,7 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
     expect(await within(milkRow).findByRole("alert")).toHaveTextContent("Non siamo riusciti a salvare la riga.");
     // Still open, so nothing typed is lost; nothing at the top of the page.
     expect(within(milkRow).getByRole("button", { name: "Salva" })).toBeInTheDocument();
+    expect(within(milkRow).getByLabelText("Nota")).toHaveValue("intero");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

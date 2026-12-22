@@ -399,6 +399,11 @@
   padding: 0 0 var(--space-4) 40px;
 }
 
+/* In place of the form when the list closed: under the name, like the fields it replaces. */
+.itemClosed {
+  padding: 0 0 var(--space-4) 40px;
+}
+
 .itemEdit > :last-child {
   grid-column: 1 / -1;
 }
@@ -581,7 +586,8 @@ a.selectionTitle {
     padding: var(--space-4);
   }
 
-  .itemEdit {
+  .itemEdit,
+  .itemClosed {
     padding-left: 0;
   }
 

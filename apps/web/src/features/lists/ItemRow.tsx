@@ -44,20 +44,23 @@ export function ItemRow({
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(item.note ?? "");
-  const [department, setDepartment] = useState<Department>(item.department);
-  const [paid, setPaid] = useState(item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
+  // Only what was touched here. The rest is read from the row, and is not sent: someone else may have
+  // written it meanwhile, and saving a price must not take their note away.
+  const [written, setWritten] = useState<{ note?: string; department?: Department; paid?: string }>({});
+  const write = (change: typeof written) => setWritten((now) => ({ ...now, ...change }));
+  const unsaved = Object.keys(written).length > 0;
+  const note = written.note ?? item.note ?? "";
+  const department = written.department ?? item.department;
+  const paid = written.paid ?? (item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
   // Saving and its error belong to this row: on a phone the top of the page is far away.
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // Set by typing, not by comparing with the row: a poll or a rounding of the price is not «something written».
-  const [unsaved, setUnsaved] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   // The form goes when the list closes under it, and with it the focus (it falls on the page): back to the
   // button that opened it. Whoever is somewhere else keeps their place.
   useEffect(() => {
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (locked && editing && lost) moreButton.current?.focus();
+    if (locked && editing && lost) moreButton.current?.focus({ preventScroll: true });
   }, [locked, editing]);
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
@@ -164,7 +167,7 @@ export function ItemRow({
       ) : null}
       {editing && locked ? (
         // The list was closed while this was open, or it is read-only: say why there is nothing to save.
-        <p id={`${id}-edit`} className={f.hint} role="note">
+        <p id={`${id}-edit`} className={`${f.hint} ${styles.itemClosed}`} role="note">
           La stanza non è più aperta: la lista non si può più cambiare.
           {unsaved ? " Quello che avevi scritto qui non è stato salvato." : ""}
         </p>
@@ -175,11 +178,16 @@ export function ItemRow({
           onSubmit={(e) => {
             e.preventDefault();
             if (paidInvalid || saving) return;
+            if (!unsaved) return setEditing(false);
             setSaving(true);
             setSaveError(null);
-            onPatch({ note: note.trim() || null, ...(canEditDepartment ? { department } : {}), paidCents: paid.trim() ? parseEuroToCents(paid) : null })
+            onPatch({
+              ...(written.note !== undefined ? { note: note.trim() || null } : {}),
+              ...(written.department !== undefined && canEditDepartment ? { department } : {}),
+              ...(written.paid !== undefined ? { paidCents: paid.trim() ? parseEuroToCents(paid) : null } : {}),
+            })
               .then(() => {
-                setUnsaved(false);
+                setWritten({});
                 setEditing(false);
               })
               .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
@@ -190,19 +198,13 @@ export function ItemRow({
             <label className={f.label} htmlFor={`${id}-note`}>
               Nota
             </label>
-            <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => {
-                setNote(e.target.value);
-                setUnsaved(true);
-              }} placeholder="es. quella integrale" />
+            <input id={`${id}-note`} className={f.input} value={note} maxLength={500} onChange={(e) => write({ note: e.target.value })} placeholder="es. quella integrale" />
           </div>
           {canEditDepartment ? (
             <Select
               label="Reparto"
               value={department}
-              onChange={(v) => {
-                setDepartment(v as Department);
-                setUnsaved(true);
-              }}
+              onChange={(v) => write({ department: v as Department })}
               options={DEPARTMENT_OPTIONS}
             />
           ) : null}
@@ -210,10 +212,7 @@ export function ItemRow({
             <label className={f.label} htmlFor={`${id}-paid`}>
               Prezzo pagato (facoltativo, €)
             </label>
-            <input id={`${id}-paid`} className={f.input} inputMode="decimal" value={paid} aria-invalid={paidInvalid} onChange={(e) => {
-                setPaid(e.target.value);
-                setUnsaved(true);
-              }} />
+            <input id={`${id}-paid`} className={f.input} inputMode="decimal" value={paid} aria-invalid={paidInvalid} onChange={(e) => write({ paid: e.target.value })} />
             <p className={f.hint}>Resta nella lista: non cambia i prezzi del negozio.</p>
           </div>
           <div className={f.actions}>
@@ -227,6 +226,7 @@ export function ItemRow({
               disabled={saving}
               onClick={() => {
                 setSaveError(null);
+                setWritten({});
                 setEditing(false);
               }}
             >
