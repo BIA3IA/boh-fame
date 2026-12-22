@@ -324,8 +324,8 @@ function ImportPageContent() {
       <RecentImports />
 
       <p className={styles.fineprint}>
-        Importiamo solo dai siti verificati nella pagina <Link to="/fonti">Fonti</Link>. Le foto restano sul sito originale: le mostriamo con un link, senza copiarle. Le ricette
-        che salvi le leggono tutti, con il link all'originale.
+        Le ricette che salvi le leggono tutti, con il nome del sito e il link all'originale. Le foto restano sul sito: le mostriamo con un link, senza copiarle. Da dove
+        leggiamo è scritto in <Link to="/fonti">Fonti</Link>.
       </p>
     </>
   );

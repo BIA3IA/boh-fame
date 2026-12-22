@@ -1,4 +1,4 @@
-import { ATTRIBUTE_LABELS, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
+import { ANY_SITE_SOURCE_KEY, ATTRIBUTE_LABELS, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, DIFFICULTY_LABELS, isPublicVisibility, OCCASION_LABELS, type RecipeDetail } from "@boh/contracts";
 import { D, formatNumberIt, scaleFactor } from "@boh/domain";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Heart, Pencil, Settings2, Tags, Trash2 } from "lucide-react";
@@ -31,6 +31,9 @@ import styles from "./detail.module.css";
 const UNIT_WORD = { servings: ["persona", "persone"], pieces: ["pezzo", "pezzi"], weight: ["g", "g"], unknown: ["", ""] } as const;
 const STEP = { servings: 1, pieces: 1, weight: 50, unknown: 1 } as const;
 
+/** For a link somebody chose, not a source we checked: no endorsement. */
+const UNCHECKED = "noopener noreferrer nofollow ugc";
+
 /** Who wrote it, under the title. `short`: without the link, which the page's «Fonte e crediti» carries. */
 export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boolean }) {
   if (r.attribution.sourceKey === "own") {
@@ -41,8 +44,7 @@ export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boo
         {r.attribution.url && !short ? (
           <>
             {" · "}
-            {/* A link the author chose, not a source we checked: no endorsement. */}
-            <a href={r.attribution.url} target="_blank" rel="noopener noreferrer nofollow ugc">
+            <a href={r.attribution.url} target="_blank" rel={UNCHECKED}>
               pagina di partenza
             </a>
           </>
@@ -59,7 +61,7 @@ export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boo
       {r.attribution.url && !short ? (
         <>
           {" · "}
-          <a href={r.attribution.url} target="_blank" rel="noopener noreferrer">
+          <a href={r.attribution.url} target="_blank" rel={r.attribution.sourceKey === ANY_SITE_SOURCE_KEY ? UNCHECKED : "noopener noreferrer"}>
             {r.attribution.sourceKey === "tiktok" ? "video originale" : "ricetta originale"}
           </a>
         </>
@@ -502,7 +504,7 @@ function Credits({ r }: { r: RecipeDetail }) {
       </p>
       {r.attribution.url ? (
         <p className={styles.creditsLink}>
-          <ButtonAnchor variant="secondary" href={r.attribution.url} target="_blank" rel={r.attribution.sourceKey === "own" ? "noopener noreferrer nofollow ugc" : "noopener noreferrer"}>
+          <ButtonAnchor variant="secondary" href={r.attribution.url} target="_blank" rel={["own", ANY_SITE_SOURCE_KEY].includes(r.attribution.sourceKey) ? UNCHECKED : "noopener noreferrer"}>
             {r.attribution.sourceKey === "tiktok" ? "Guarda il video originale" : r.attribution.sourceKey === "own" ? "Apri la pagina di partenza" : "Apri la ricetta originale"}
           </ButtonAnchor>
         </p>

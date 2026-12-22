@@ -32,6 +32,9 @@ export const SourceLimits = z.object({
 });
 export type SourceLimits = z.infer<typeof SourceLimits>;
 
+/** The registry's entry for every site without one of its own (docs/sources.md#web): its hosts are a rule, not a list. */
+export const ANY_SITE_SOURCE_KEY = "web";
+
 export const RecipeSource = z.object({
   id: Id,
   key: z.string(),

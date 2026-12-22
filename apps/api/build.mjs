@@ -16,6 +16,8 @@ await build({
     seed: new URL("../../packages/db/src/cli/seed.ts", import.meta.url).pathname,
     // Operator commands (spec §22.6): docker compose exec app node dist/ops.js <command>
     ops: new URL("./src/cli/ops.ts", import.meta.url).pathname,
+    // The thread that reads pages of sites nobody checked (src/import/page-apart.ts), next to server.js.
+    "page-worker": new URL("./src/import/page-worker.ts", import.meta.url).pathname,
     // The `transcriber` service (same image, another command: deploy/entrypoint.sh).
     transcriber: new URL("./src/transcriber/main.ts", import.meta.url).pathname,
   },

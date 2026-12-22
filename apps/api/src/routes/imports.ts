@@ -16,6 +16,7 @@ import {
   ImportedRecipesQuery,
   type ImportItem,
   ImportLimits,
+  Limits,
   type ImportSelectionKey,
   type ImportSelectionList,
   ImportsToCheckQuery,
@@ -39,6 +40,7 @@ import { IMPORT_MESSAGES } from "../import/messages.ts";
 import { supersededItems } from "../import/superseded.ts";
 import { parseTargetUrl, SafeFetchError, validateTarget } from "../import/safe-fetch.ts";
 import { normalizeTikTokInput, TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
+import { isWebHost, sourceLabel, sourceLabelSql, webSourceOf } from "../import/web-source.ts";
 import { keyError, keyFailure, lookupKey } from "../ai/keys.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps } from "../http/env.ts";
@@ -59,7 +61,7 @@ type ItemInsert = typeof s.importItems.$inferInsert;
 type SourceRow = typeof s.recipeSources.$inferSelect;
 
 /** Static checks done at request time, so unsupported or unsafe links never reach the worker (AC-10, AC-48). */
-function classifyInput(raw: string, sources: SourceRow[]): { url: string; sourceId: string | null; failure: { code: ErrorCode; message: string } | null } {
+function classifyInput(raw: string, sources: SourceRow[], appOrigin: string): { url: string; sourceId: string | null; failure: { code: ErrorCode; message: string } | null } {
   let url: URL;
   try {
     url = parseTargetUrl(raw);
@@ -68,22 +70,27 @@ function classifyInput(raw: string, sources: SourceRow[]): { url: string; source
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
     return { url: raw, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.invalidUrl } };
-  const source = sourceForHost(sources, url.hostname);
+  // Copied by hand, or from an old page: https is the only way we open it.
+  if (url.protocol === "http:") url.protocol = "https:";
+  const known = sourceForHost(sources, url.hostname);
+  const source = known ?? (isWebHost(url.hostname, sources, appOrigin) ? webSourceOf(sources) : undefined);
   let normalized = normalizePageUrl(url);
-  if (source?.key === TIKTOK_SOURCE_KEY && url.protocol === "https:") {
+  if (source?.key === TIKTOK_SOURCE_KEY) {
     // Only video links (or share short links): every query parameter on TikTok is tracking.
     const tiktok = normalizeTikTokInput(url);
     if (!tiktok) return { url: normalized, sourceId: source.id, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.tiktokNotVideo } };
     normalized = tiktok;
   }
   try {
-    validateTarget(url, source?.allowedHosts ?? [url.hostname.toLowerCase()]);
+    validateTarget(url, known?.allowedHosts ?? [url.hostname]);
   } catch (err) {
-    if (err instanceof SafeFetchError) return { url: normalized, sourceId: source?.id ?? null, failure: { code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unsafeUrl } };
+    if (err instanceof SafeFetchError) return { url: normalized, sourceId: null, failure: { code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unsafeUrl } };
     throw err;
   }
+  // Accents and spaces get longer once encoded: cut to fit, it would be the address of another page.
+  if (normalized.length > Limits.url) return { url: normalized, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.longUrl } };
   if (!source) return { url: normalized, sourceId: null, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.unsupported } };
-  if (!sourceAllowsImport(source)) return { url: normalized, sourceId: source.id, failure: { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source.name) } };
+  if (!sourceAllowsImport(source)) return { url: normalized, sourceId: source.id, failure: { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(sourceLabel(source, normalized)) } };
   return { url: normalized, sourceId: source.id, failure: null };
 }
 
@@ -108,7 +115,7 @@ function countItems(statuses: string[]): ImportCounts {
 /** What every view of an import row reads, with the caller's own bookmark and only recipes the caller can open. */
 const itemColumns = (principalId: string) => ({
   item: s.importItems,
-  sourceName: s.recipeSources.name,
+  sourceName: sourceLabelSql<string | null>(s.importItems.inputUrl),
   sourceLimits: s.recipeSources.limits,
   draftTitle: sql<string | null>`${s.recipeDrafts.recipe}->>'title'`,
   draftVersion: s.recipeDrafts.version,
@@ -341,7 +348,7 @@ export async function draftView(deps: Deps, row: DraftRow, principalId: string):
     version: d.version,
     status: d.status,
     sourceKey: row.source.key,
-    sourceName: row.source.name,
+    sourceName: sourceLabel(row.source, d.canonicalUrl),
     canonicalUrl: d.canonicalUrl,
     author: d.author,
     imageUrl: d.imageUrl,
@@ -548,7 +555,7 @@ export const importRoutes = new Hono<AppEnv>()
     // A single link to a page someone else already made public answers right away, without
     // fetching it (docs/decisions.md, 18/12/2026): the page shows «C'è già: apri la ricetta».
     if (!selection && rawUrls.length === 1) {
-      const only = classifyInput(rawUrls[0]!, await db.select().from(s.recipeSources));
+      const only = classifyInput(rawUrls[0]!, await db.select().from(s.recipeSources), c.get("deps").config.APP_ORIGIN);
       const published = only.failure ? null : await publicRecipeForUrl(db, only.url);
       if (published && !(await ownsRecipe(db, published.recipeId, session.principalId))) throw inCatalog(published);
     }
@@ -560,7 +567,7 @@ export const importRoutes = new Hono<AppEnv>()
       // stay «non è un link», even when repeated.
       const seen = new Set<string>();
       const inputs = rawUrls.map((u) => {
-        const x = classifyInput(u, sources);
+        const x = classifyInput(u, sources, c.get("deps").config.APP_ORIGIN);
         if (x.failure?.code === "VALIDATION_FAILED") return { ...x, repeated: false };
         const repeated = seen.has(x.url);
         seen.add(x.url);
@@ -769,7 +776,7 @@ export const importRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, CommitDraftRequest);
     const source = pre.source;
     if (!(source.permissions as { storePrivateAllowed: boolean }).storePrivateAllowed) {
-      throw new AppError(403, "SOURCE_DISABLED", IMPORT_MESSAGES.disabled(source.name));
+      throw new AppError(403, "SOURCE_DISABLED", IMPORT_MESSAGES.disabled(sourceLabel(source, pre.draft.canonicalUrl)));
     }
 
     let response: CommitDraftResponse | { duplicateOf: DuplicateRecipeDetails };

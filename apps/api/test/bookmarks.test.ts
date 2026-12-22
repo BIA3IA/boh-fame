@@ -16,7 +16,7 @@ import { type Client, createTestContext } from "./harness.ts";
  */
 
 const GZ = "https://ricette.giallozafferano.it";
-const UNKNOWN = "https://www.sito-sconosciuto.it/ricette/torta-salata";
+const UNKNOWN = "https://www.instagram.com/p/torta-salata";
 
 type Route = { status: number; body?: string };
 const web = new Map<string, Route>();
@@ -241,7 +241,7 @@ describe("title and image only, and the bookmark (import.md §3.1 step 5, §3.3)
     expect((await c.req("POST", "/recipe-bookmarks", { importItemId: item.id, title: "  " })).status).toBe(422);
     const saved = await c.req("POST", "/recipe-bookmarks", { importItemId: item.id, title: "Torta salata della zia" });
     expect(saved.status).toBe(201);
-    expect(saved.json).toMatchObject({ url: UNKNOWN, title: "Torta salata della zia", imageUrl: null, siteName: "sito-sconosciuto.it" });
+    expect(saved.json).toMatchObject({ url: UNKNOWN, title: "Torta salata della zia", imageUrl: null, siteName: "instagram.com" });
     expect(fetched).toEqual([]);
   });
 
