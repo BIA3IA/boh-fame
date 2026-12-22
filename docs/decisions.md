@@ -5988,6 +5988,11 @@ aperta vale quello che segue: **deciso su delega della proprietaria, 22/12/2026,
 - **La revisione cucinata e il titolo restano** sul pasto anche se la ricetta sparisce.
 - **«Segna come non cucinato»** non rimette niente in dispensa e non tocca lo storico: lo dice prima e dopo.
 
+- **Un nuovo tentativo dopo «Segna come non cucinato»** non risponde «già fatto»: la conferma di prima vale solo finché il
+  pasto è segnato con quella cottura. Altrimenti è un 409, e premendo ancora si segna di nuovo.
+- **Se la dispensa non si riesce a leggere** non si salva: si riprova, oppure si sceglie «Non scalare niente».
+- **Chi conferma per secondo** ha nello storico la revisione cucinata, anche se intanto la ricetta è cambiata.
+
 **«L'hai cucinato?»** (al maschile, è il piatto; il §9.3 diceva «cucinata»).
 
 - Una domanda per volta, solo per il calendario sullo schermo. «No» segna il pasto come saltato
@@ -6000,7 +6005,7 @@ aperta vale quello che segue: **deciso su delega della proprietaria, 22/12/2026,
 - `PATCH /calendars/:id` con `pantryId`; `null` torna alla predefinita. La usano «Ho cucinato», le proposte e
   «Fai la spesa». Si sceglie in una riga chiusa in fondo alla pagina, che c'è solo se le dispense sono più di una.
 - **Uscire da una casa** (o venirne tolti) stacca la dispensa di quella casa dal calendario personale e scrive
-  `calendars.notice = 'left_house'`, colonna in più rispetto al documento. Finché l'avviso c'è non si usa
+  `calendars.notice = 'pantry_left_house'`, colonna in più rispetto al documento. Finché l'avviso c'è non si usa
   nessuna predefinita: scalare da una dispensa non scelta sarebbe peggio che chiedere.
 
 **La spesa.** Un pasto cucinato conta come già mangiato anche se è di oggi o di domani: la lista non ne chiede più gli

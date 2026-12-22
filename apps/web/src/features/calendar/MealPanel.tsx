@@ -141,6 +141,7 @@ export function MealPanel({
   const text = textDraft?.text ?? savedText;
   const note = drafts.note?.text ?? savedNote;
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
+  const [cookDraft, setCookDraft] = useState(false);
   const [cookSeen, setCookSeen] = useState(false);
   const [action, setAction] = useState<EditAction | null>(null);
   // Half done in a row and not saved: a guest, a day to move to.
@@ -265,8 +266,8 @@ export function MealPanel({
 
   const warnings = warningLines(meal);
   const facts = [
-    // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
     meal.cooked ? (meal.cooked.by ? `cucinato da ${authorLabel(meal.cooked.by)}` : "cucinato") : meal.skipped ? "saltato" : null,
+    // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
     table && table.size > 0 ? `${table.size} a tavola` : null,
     hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
     meal.kind === "free" ? "non entra nella spesa" : null,
@@ -393,6 +394,7 @@ export function MealPanel({
             level={inline ? 5 : 4}
             title={cooked ? "Cucinato" : "Ho cucinato"}
             summary={cooked ? (meal.cooked!.inMyHistory ? "nel tuo storico" : "non nel tuo storico") : meal.skipped ? "saltato" : "com'è andata, dispensa"}
+            unsaved={cookDraft}
             open={open.has("cook")}
             onToggle={() => toggle("cook")}
             toggleRef={cookToggle}
@@ -404,6 +406,7 @@ export function MealPanel({
                 calendar={calendar}
                 onNotice={onNotice}
                 onChanged={onChanged}
+                onDraft={setCookDraft}
                 onDone={() => {
                   const at = document.activeElement;
                   if (at === document.body || cookToggle.current?.closest("div")?.contains(at)) cookToggle.current?.focus({ preventScroll: true });

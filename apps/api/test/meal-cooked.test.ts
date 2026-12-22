@@ -1,4 +1,4 @@
-import type { CalendarDays, CalendarSummary, ConsumptionPreview, CookingRecordResult, Meal, PantryDetail, PantrySummary } from "@boh/contracts";
+import type { CalendarDays, CalendarSummary, ConsumptionPreview, CookingRecordResult, Meal, PantryDetail, PantrySummary, RecipeDetail } from "@boh/contracts";
 import { schema as s } from "@boh/db";
 import { eq, like, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -131,6 +131,31 @@ describe("one cooking, one pantry event (§9.1)", () => {
     expect(await history(w.bianca)).toHaveLength(2);
   });
 
+  it("a confirmation sent again after the meal was taken back is refused, and a new one cooks it", async () => {
+    const w = await home();
+    const sent = body(w);
+    expect((await w.bianca.req("POST", "/cooking-records", sent)).status).toBe(201);
+    expect((await uncook(w.giulia, w.cal.id, w.meal.id)).status).toBe(200);
+    clock = new Date(NOW.getTime() + 60_000);
+    expect(code(await w.bianca.req("POST", "/cooking-records", sent))).toEqual([409, "IDEMPOTENCY_CONFLICT"]);
+    expect((await read(w.bianca, w.cal.id, w.meal.id)).cooked).toBeNull();
+    expect(await gramsIn(w.bianca, w.pantry.id)).toBe(800);
+    await cook(w.giulia, w);
+    // Cooked again by someone else, the first confirmation is still of the time before.
+    expect(code(await w.bianca.req("POST", "/cooking-records", sent))).toEqual([409, "IDEMPOTENCY_CONFLICT"]);
+    expect(await gramsIn(w.bianca, w.pantry.id)).toBe(600);
+  });
+
+  it("whoever comes second with a clock a little behind still has the meal in their history, once", async () => {
+    const w = await home();
+    await cook(w.bianca, w);
+    clock = new Date(NOW.getTime() - 50);
+    await cook(w.giulia, w);
+    expect((await read(w.giulia, w.cal.id, w.meal.id)).cooked).toMatchObject({ inMyHistory: true });
+    expect((await cook(w.giulia, w, {}, 200)).replayed).toBe(true);
+    expect(await history(w.giulia)).toHaveLength(1);
+  });
+
   it("«Non scalare niente» counts as a cooking too: whoever comes next takes nothing", async () => {
     const w = await home();
     const res = await cook(w.bianca, w, { consumption: null });
@@ -216,6 +241,10 @@ describe("what can be marked, and when", () => {
     expect(edited.status, JSON.stringify(edited.json)).toBeLessThan(300);
     expect((await read(w.giulia, w.cal.id, w.meal.id)).title).toBe("Pasta in bianco");
     expect((await read(w.giulia, w.cal.id, later.id)).title).toBe("Pasta al burro");
+    // Who comes second ate that one, whatever version their page sends.
+    const now = (await w.giulia.req("GET", `/recipes/${w.recipe.id}`)).json as RecipeDetail;
+    expect(now.shownVersion.id).not.toBe(w.recipe.shownVersion.id);
+    expect((await cook(w.giulia, w, { recipeVersionId: now.shownVersion.id })).record.title).toBe("Pasta in bianco");
   });
 });
 

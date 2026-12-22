@@ -67,7 +67,7 @@ export function cookingOpenOn(date: string, today: string): boolean {
   return date >= addDays(today, -CALENDAR_LIMITS.cookDaysBack) && date <= addDays(today, CALENDAR_LIMITS.cookDaysAhead);
 }
 
-/** «L'hai cucinata?» and «saltato» (§9.3): the past days of that window; «No» also for today. */
+/** «L'hai cucinato?» and «saltato» (§9.3): the past days of that window; «No» also for today. */
 export function skippingOpenOn(date: string, today: string): boolean {
   return cookingOpenOn(date, today) && date <= today;
 }

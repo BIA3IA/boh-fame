@@ -84,7 +84,7 @@ export const CALENDAR_LIMITS = {
   closeMorningOfHour: 10,
   /** «Giovedì cena è rimasta da decidere» stays on top this many days after the meal (§5.6, §9.3). */
   leftUndecidedDays: 7,
-  /** «Ho cucinato», «Segna come non cucinato» and «L'hai cucinata?»: from this many days ago… (calendario.md §9.1, §9.3) */
+  /** «Ho cucinato», «Segna come non cucinato» and «L'hai cucinato?»: from this many days ago… (calendario.md §9.1, §9.3) */
   cookDaysBack: 7,
   /** …to this many days ahead: who cooks the evening before. */
   cookDaysAhead: 1,
@@ -516,7 +516,7 @@ export const Meal = z.object({
    * `inMyHistory`: the reader has this cooking in their own Storico. Missing from an older server.
    */
   cooked: z.object({ at: Timestamp, by: MemberRef.nullable(), inMyHistory: z.boolean() }).nullable().optional(),
-  /** «No» to «L'hai cucinata?» (§9.3): «saltato». Missing from an older server. */
+  /** «No» to «L'hai cucinato?» (§9.3): «saltato». Missing from an older server. */
   skipped: z.boolean().optional(),
   /** House meals shown in «Mie» are read-only there: they change in the house calendar (§3.1). */
   readOnly: z.boolean(),
@@ -562,7 +562,7 @@ export const CalendarDays = z.object({
   /** This calendar's meals of the last 7 days still to be decided, in any week, the latest first (calendario-proposte.md §5.6). */
   leftUndecided: z.array(z.object({ mealId: Id, date: IsoDate, slot: MealSlot })),
   /**
-   * «Lunedì: carbonara. L'hai cucinata?» (calendario.md §9.3): this calendar's recipe meals of the
+   * «Lunedì: carbonara. L'hai cucinato?» (calendario.md §9.3): this calendar's recipe meals of the
    * last 7 days neither cooked nor skipped, in any week, the latest first. Missing from an older server.
    */
   toConfirm: z.array(z.object({ mealId: Id, date: IsoDate, slot: MealSlot, title: z.string() })).optional(),

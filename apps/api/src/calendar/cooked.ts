@@ -19,7 +19,7 @@ export const mealOperationId = (meal: { id: string; cookCount: number }) => `mea
 
 export function assertCookingOpen(date: string, today: string) {
   if (!cookingOpenOn(date, today)) {
-    throw new AppError(422, "DATE_OUT_OF_RANGE", `«Ho cucinato» si segna da ${CALENDAR_LIMITS.cookDaysBack} giorni dopo il pasto al giorno prima.`);
+    throw new AppError(422, "DATE_OUT_OF_RANGE", `Puoi segnarlo dal giorno prima del pasto fino a ${CALENDAR_LIMITS.cookDaysBack} giorni dopo.`);
   }
 }
 
@@ -46,6 +46,12 @@ export async function recordOfCooking(tx: Tx, principalId: string, meal: MealRow
     .orderBy(desc(s.cookingRecords.cookedAt))
     .limit(1);
   return row ?? null;
+}
+
+/** Whether the cooking confirmed at that time is no longer the one the meal is marked with. A meal that is gone says nothing. */
+export async function takenBack(tx: Tx, mealId: string, confirmedAt: Date): Promise<boolean> {
+  const [meal] = await tx.select({ cookedAt: s.meals.cookedAt }).from(s.meals).where(eq(s.meals.id, mealId));
+  return !!meal && (meal.cookedAt === null || meal.cookedAt > confirmedAt);
 }
 
 export async function markCooked(tx: Tx, principalId: string, meal: MealRow, cooked: { versionId: string; title: string; at: Date }) {

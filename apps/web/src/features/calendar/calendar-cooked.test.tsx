@@ -155,6 +155,84 @@ describe("«Ho cucinato» su un pasto", { timeout: 20_000 }, () => {
     expect(within(edit.content).getByLabelText("Nota")).toBeInTheDocument();
   });
 
+  it("taken back and cooked again: another operation, on what the pantry has now", async () => {
+    const user = userEvent.setup();
+    let left = "200";
+    const sent: { operationId: string; consumption: unknown }[] = [];
+    const view = show({
+      handlers: {
+        "POST /cooking-records/preview": () => json({ pantryId: PANTRY, pantryName: "Cucina", pantryVersion: 1, items: [{ ingredientId: INGREDIENT, name: "spaghetti", required: { value: "200", unit: "g" }, fromPantry: { value: left, unit: "g" }, presenceUnknown: false }] }),
+        // The first one is written, but its answer never comes.
+        "POST /cooking-records": (init) => {
+          sent.push(JSON.parse(String(init?.body)));
+          view.state.meals = [meal({ version: 4, cooked: { at: NOW, by: null, inMyHistory: true } })];
+          left = "100";
+          if (sent.length === 1) throw new TypeError("Failed to fetch");
+          return json(result(), 201);
+        },
+        [`DELETE /meals/${M}/cooked`]: () => {
+          view.state.meals = [meal({ version: 5 })];
+          return json(view.state.meals[0]);
+        },
+      },
+    });
+    const panel = await openMeal(user);
+    const first = await openRow(user, panel, "Ho cucinato");
+    await within(first.content).findByRole("checkbox", { name: /Spaghetti/ });
+    await user.click(within(first.content).getByRole("button", { name: "Segna come cucinato" }));
+    expect(await within(first.content).findByRole("alert")).toHaveTextContent("non lo registriamo due volte");
+    await view.client.invalidateQueries();
+    await user.click(await within(panel).findByRole("button", { name: "Segna come non cucinato" }));
+    await waitFor(() => expect(first.toggle).toHaveAttribute("aria-expanded", "false"));
+    const again = await openRow(user, panel, "Ho cucinato");
+    expect(await within(again.content).findByRole("textbox", { name: /Quanto togli di spaghetti/ })).toHaveValue("100");
+    await user.click(within(again.content).getByRole("button", { name: "Segna come cucinato" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.operationId).not.toBe(sent[0]!.operationId);
+    expect(sent[1]!.consumption).toEqual({ pantryId: PANTRY, adjustments: [{ ingredientId: INGREDIENT, quantity: { value: "100", unit: "g" } }] });
+  });
+
+  it("a confirmation refused because the meal was taken back goes with a new id the next time", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = show({ handlers: { "POST /cooking-records": () => json({ error: { code: "IDEMPOTENCY_CONFLICT", message: "Riprova." } }, 409) } });
+    const panel = await openMeal(user);
+    const { content } = await openRow(user, panel, "Ho cucinato");
+    await within(content).findByRole("checkbox", { name: /Spaghetti/ });
+    const save = within(content).getByRole("button", { name: "Segna come cucinato" });
+    await user.click(save);
+    await within(content).findByRole("alert");
+    await user.click(save);
+    await waitFor(() => expect(bodies(fetchMock, "POST", "/cooking-records")).toHaveLength(2));
+    const [a, b] = bodies(fetchMock, "POST", "/cooking-records");
+    expect(a.operationId).not.toBe(b.operationId);
+  });
+
+  it("does not save while the pantry cannot be read: one tries again, or chooses to take nothing", async () => {
+    const user = userEvent.setup();
+    let broken = true;
+    const { fetchMock } = show({
+      handlers: {
+        "POST /cooking-records/preview": () =>
+          broken
+            ? json({ error: { code: "VALIDATION_FAILED", message: "Non riusciamo a leggere la dispensa." } }, 422)
+            : json({ pantryId: PANTRY, pantryName: "Cucina", pantryVersion: 1, items: [{ ingredientId: INGREDIENT, name: "spaghetti", required: { value: "200", unit: "g" }, fromPantry: { value: "200", unit: "g" }, presenceUnknown: false }] }),
+      },
+    });
+    const panel = await openMeal(user);
+    const { toggle, content } = await openRow(user, panel, "Ho cucinato");
+    const save = await within(content).findByRole("button", { name: "Segna come cucinato" });
+    expect(await within(content).findByRole("alert", {}, LAZY)).toHaveTextContent("Non riusciamo a leggere la dispensa.");
+    expect(save).toBeDisabled();
+    broken = false;
+    await user.click(within(content).getByRole("button", { name: "Ricontrolla la dispensa" }));
+    expect(await within(content).findByRole("checkbox", { name: /Spaghetti/ })).toBeChecked();
+    expect(save).toBeEnabled();
+    expect(bodies(fetchMock, "POST", "/cooking-records")).toHaveLength(0);
+    // What is written and not saved is said on the closed row too.
+    await user.type(within(content).getByLabelText(/Nota privata/), "meno sale");
+    expect(toggle).toHaveAccessibleName(/da salvare/);
+  });
+
   it("«Non scalare niente» saves the history alone", async () => {
     const user = userEvent.setup();
     const { fetchMock } = show({ handlers: { "POST /cooking-records": () => json(result({}, 0), 201) } });

@@ -178,6 +178,7 @@ export function CookedForm({
   saveLabel = "Salva",
   hint,
   inRow = false,
+  onDraft,
   onSaved,
 }: {
   recipeVersionId: string;
@@ -195,6 +196,8 @@ export function CookedForm({
   hint?: string;
   /** Inside a row of a meal: the button is one of the row's, not the page's. */
   inRow?: boolean;
+  /** Whether there is something written and not saved. */
+  onDraft?: (unsaved: boolean) => void;
   /** While what it gives back runs, the form still says «Salvo…». */
   onSaved: (res: CookingRecordResult) => unknown;
 }) {
@@ -205,12 +208,19 @@ export function CookedForm({
   const ids = { note: useId() };
 
   const preview = useQuery({
-    queryKey: ["cook-preview", recipeVersionId, pantryId, JSON.stringify(input), mealId ?? null],
+    queryKey: [...queryKeys.cookPreview, recipeVersionId, pantryId, JSON.stringify(input), mealId ?? null],
     queryFn: ({ signal }) => api<ConsumptionPreview>("/cooking-records/preview", { method: "POST", body: { recipe: input, pantryId, ...(mealId ? { mealId } : {}) }, signal }),
     enabled: pantryId !== null,
     staleTime: Infinity,
   });
   const usePantry = pantryId !== null;
+  // Also while old amounts are read again: what they propose may no longer be there.
+  const checking = preview.isPending || preview.isFetching;
+  const draft = feedback !== null || note.trim() !== "";
+  useEffect(() => {
+    onDraft?.(draft);
+    return () => onDraft?.(false);
+  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ticked off and on again, the amounts written stay; another pantry has its own.
   const rowsOf = useRef<ConsumptionPreview | null>(null);
   useEffect(() => {
@@ -257,9 +267,14 @@ export function CookedForm({
       void qc.invalidateQueries({ queryKey: queryKeys.pantries });
       if (res.pantry) qc.setQueryData(queryKeys.pantry(res.pantry.id), res.pantry);
       void qc.invalidateQueries({ queryKey: queryKeys.search });
-      // What is left to take is another amount now.
-      qc.removeQueries({ queryKey: ["cook-preview"], type: "inactive" });
+      // What is left to take is another amount now, for every form.
+      void qc.invalidateQueries({ queryKey: queryKeys.cookPreview });
       await onSaved(res);
+    },
+    onError: (err) => {
+      // On a meal the server knows the cooking by itself: a new id cannot take twice, while the old
+      // one, of a cooking taken back since, would be refused for ever.
+      if (mealId && err instanceof ApiError && err.code === "IDEMPOTENCY_CONFLICT") finishOperation(scope);
     },
   });
 
@@ -286,12 +301,17 @@ export function CookedForm({
       {pantryField}
 
       {usePantry ? (
-        preview.isPending ? (
+        checking ? (
           <p role="status">Controllo la dispensa…</p>
         ) : preview.isError ? (
-          <p className={f.error} role="alert">
-            {(preview.error as Error).message}
-          </p>
+          <div>
+            <p className={f.error} role="alert">
+              {(preview.error as Error).message}
+            </p>
+            <Button variant="secondary" className="fill-narrow" onClick={() => void preview.refetch()}>
+              Ricontrolla la dispensa
+            </Button>
+          </div>
         ) : items.length === 0 ? (
           <p className={f.hint}>Nessun ingrediente di questa ricetta è nella dispensa.</p>
         ) : (
@@ -342,7 +362,7 @@ export function CookedForm({
           variant={inRow ? "secondary" : "primary"}
           className={inRow ? "fill-narrow" : undefined}
           onClick={() => save.mutate()}
-          disabled={save.isPending || invalid || (usePantry && preview.isPending)}
+          disabled={save.isPending || invalid || (usePantry && (checking || preview.isError))}
         >
           {save.isPending ? "Salvo…" : saveLabel}
         </Button>

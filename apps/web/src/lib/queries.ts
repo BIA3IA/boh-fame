@@ -36,6 +36,7 @@ import { api, ApiError } from "./api.ts";
 
 export const queryKeys = {
   meta: ["meta"] as const,
+  cookPreview: ["cook-preview"] as const,
   me: ["me"] as const,
   pantries: ["pantries"] as const,
   pantry: (id: string) => ["pantries", id] as const,

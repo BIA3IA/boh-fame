@@ -22,7 +22,7 @@ import { evaluateRecipes, recipeVisible } from "../pricing/quote-service.ts";
 import { accountIdOf, requireAccount, requireSession } from "../security/session.ts";
 import { pantryVisible } from "../houses/access.ts";
 import { holdRecipes, inTransaction } from "../transaction.ts";
-import { assertCookable, cookName, markCooked, mealOperationId, recordOfCooking } from "../calendar/cooked.ts";
+import { assertCookable, cookName, markCooked, mealOperationId, recordOfCooking, takenBack } from "../calendar/cooked.ts";
 import { requireCalendarPantry } from "../calendar/pantry.ts";
 import { calendarVisible, loadMeal, lockMeal, requireCalendar } from "./calendars.ts";
 import { applyInventoryEvent, loadPantryDetail } from "./pantries.ts";
@@ -186,10 +186,10 @@ export const cookingRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const body = await jsonBody(c, CookingRecordCreate);
     const { db } = c.get("deps");
-    const now = nowOf(c);
     const payloadHash = createHash("sha256")
       .update(JSON.stringify({ v: body.recipeVersionId, s: body.servings, f: body.feedback, n: body.note, c: body.consumption, ...(body.mealId ? { m: body.mealId } : {}) }))
       .digest("hex");
+    let now = nowOf(c);
     const outcome = await inTransaction(db, async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cook:${session.principalId}:${body.operationId}`}))`);
       const [existing] = await tx
@@ -197,17 +197,25 @@ export const cookingRoutes = new Hono<AppEnv>()
         .from(s.cookingRecords)
         .where(and(eq(s.cookingRecords.ownerPrincipalId, session.principalId), eq(s.cookingRecords.operationId, body.operationId)));
       if (existing) {
+        // Of a cooking taken back since: answering it again would say «Cucinato» of a meal that is not.
+        if (existing.mealId && (await takenBack(tx, existing.mealId, existing.cookedAt))) {
+          throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Intanto il pasto è stato segnato come non cucinato. Riprova per segnarlo di nuovo.");
+        }
         if (existing.payloadHash !== payloadHash) throw new AppError(409, "IDEMPOTENCY_CONFLICT", "Questa conferma è già stata registrata con dati diversi.");
         return { row: existing, replayed: true, meal: null };
       }
       // The calendar first (condivisione.md A.4): every write on its meals waits here.
       const on = body.mealId ? await lockMeal(tx, session.principalId, body.mealId) : null;
+      // Read once it is one's turn, and never before the cooking it adds to: a line older than
+      // `meals.cooked_at` would not count as of this cooking (`recordOfCooking`).
+      now = new Date(Math.max(nowOf(c).getTime(), on?.meal.cookedAt?.getTime() ?? 0));
       if (on) {
         await assertCookable(tx, session.principalId, on.meal, on.calendar, zonedDate(now));
         const mine = await recordOfCooking(tx, session.principalId, on.meal);
         if (mine) return { row: mine, replayed: true, meal: on };
       }
-      const version = await visibleVersion(tx, session.principalId, body.recipeVersionId);
+      let versionId = body.recipeVersionId;
+      let version = await visibleVersion(tx, session.principalId, versionId);
       if (on && version.recipeId !== on.meal.recipeId) {
         throw new AppError(409, "VERSION_CONFLICT", "La ricetta di questo pasto è appena cambiata. Ricarica e riprova.", {
           currentVersion: on.meal.version,
@@ -216,6 +224,11 @@ export const cookingRoutes = new Hono<AppEnv>()
         });
       }
       const already = on !== null && on.meal.cookedAt !== null;
+      // Who comes second ate what was cooked, also if the recipe was edited since.
+      if (already && on.meal.cookedRecipeVersionId) {
+        versionId = on.meal.cookedRecipeVersionId;
+        version = await visibleVersion(tx, session.principalId, versionId);
+      }
       let consumption: StoredConsumption | null = null;
       let eventId: string | null = null;
       if (body.consumption && !already) {
@@ -243,7 +256,7 @@ export const cookingRoutes = new Hono<AppEnv>()
         consumption = { pantryId, pantryName: pantry.name, adjustments: adjustments.map((a) => ({ ...a, name: nameOf.get(a.ingredientId)! })), notSubtracted };
       }
       if (!(await holdRecipes(tx, [version.recipeId])).has(version.recipeId)) throw notFound();
-      if (on && !already) await markCooked(tx, session.principalId, on.meal, { versionId: body.recipeVersionId, title: version.title, at: now });
+      if (on && !already) await markCooked(tx, session.principalId, on.meal, { versionId, title: version.title, at: now });
       const [row] = await tx
         .insert(s.cookingRecords)
         .values({
@@ -251,7 +264,7 @@ export const cookingRoutes = new Hono<AppEnv>()
           operationId: body.operationId,
           payloadHash,
           recipeId: version.recipeId,
-          recipeVersionId: body.recipeVersionId,
+          recipeVersionId: versionId,
           title: version.title,
           servings: body.servings,
           feedback: body.feedback,

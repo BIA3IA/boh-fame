@@ -1,12 +1,13 @@
 import type { CalendarSummary, CookingRecordResult, Meal } from "@boh/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
-import { recipeQuery } from "../../lib/queries.ts";
+import { finishOperation } from "../../lib/operation.ts";
+import { queryKeys, recipeQuery } from "../../lib/queries.ts";
 import { CookedForm } from "../cook/CookedPanel.tsx";
 import { inputFor } from "../cook/input.ts";
 import f from "../forms.module.css";
@@ -16,6 +17,8 @@ import styles from "./calendar.module.css";
 
 /** Not the id of a pantry: ids are UUIDs. */
 const NOWHERE = "";
+
+const scopeOf = (meal: Meal) => `cook:meal:${meal.id}`;
 
 /** What the page says after «Ho cucinato»: whose confirmation counted, and what left the pantry. */
 export function cookedText(res: CookingRecordResult): string {
@@ -40,6 +43,7 @@ export function CookSection({
   onNotice,
   onChanged,
   onDone,
+  onDraft,
 }: {
   meal: Meal;
   calendar: CalendarSummary;
@@ -47,12 +51,24 @@ export function CookSection({
   onChanged: () => Promise<unknown>;
   /** Said and saved: the row closes. */
   onDone: () => void;
+  onDraft: (unsaved: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  // Cooked or taken back, by anyone: the pantry may have changed under the amounts already read.
+  const cookedAt = meal.cooked?.at ?? null;
+  const seen = useRef(cookedAt);
+  useEffect(() => {
+    if (seen.current === cookedAt) return;
+    seen.current = cookedAt;
+    void qc.invalidateQueries({ queryKey: queryKeys.cookPreview });
+  }, [cookedAt, qc]);
   const change = useMutation({
     mutationFn: (what: "uncook" | "unskip") =>
       what === "uncook" ? api(`/meals/${meal.id}/cooked?expectedVersion=${meal.version}`, { method: "DELETE" }) : api(`/meals/${meal.id}/skip`, { method: "DELETE" }),
     onSuccess: async (_res, what) => {
+      // Cooking it again is another cooking, also when the answer to the first never came.
+      if (what === "uncook") finishOperation(scopeOf(meal));
       await onChanged();
       onNotice(
         what === "unskip"
@@ -91,7 +107,7 @@ export function CookSection({
       {recipeId && !cooked?.inMyHistory ? (
         <>
           {cooked ? <p>Vuoi tenerlo anche nel tuo storico? La dispensa non cambia di nuovo.</p> : null}
-          <CookForm meal={meal} recipeId={recipeId} calendar={calendar} onSaved={saved} />
+          <CookForm meal={meal} recipeId={recipeId} calendar={calendar} onSaved={saved} onDraft={onDraft} />
         </>
       ) : null}
       {cooked ? (
@@ -106,7 +122,7 @@ export function CookSection({
   );
 }
 
-function CookForm({ meal, recipeId, calendar, onSaved }: { meal: Meal; recipeId: string; calendar: CalendarSummary; onSaved: (res: CookingRecordResult) => unknown }) {
+function CookForm({ meal, recipeId, calendar, onSaved, onDraft }: { meal: Meal; recipeId: string; calendar: CalendarSummary; onSaved: (res: CookingRecordResult) => unknown; onDraft: (unsaved: boolean) => void }) {
   const recipe = useQuery(recipeQuery(recipeId));
   const pantries = useCalendarPantries(calendar);
   // Until one chooses, it is the calendar's, also when that changes under the open form.
@@ -122,7 +138,7 @@ function CookForm({ meal, recipeId, calendar, onSaved }: { meal: Meal; recipeId:
       recipeVersionId={r.shownVersion.id}
       input={inputFor(r, servings === null ? (r.yield.value ?? "1") : String(servings))}
       servings={servings}
-      scope={`cook:meal:${meal.id}`}
+      scope={scopeOf(meal)}
       mealId={meal.id}
       pantryId={meal.cooked || pantryId === NOWHERE ? null : pantryId}
       pantryField={
@@ -140,6 +156,7 @@ function CookForm({ meal, recipeId, calendar, onSaved }: { meal: Meal; recipeId:
       }
       saveLabel={meal.cooked ? "Aggiungi al tuo storico" : "Segna come cucinato"}
       inRow
+      onDraft={onDraft}
       onSaved={onSaved}
     />
   );

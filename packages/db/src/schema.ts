@@ -1987,7 +1987,7 @@ export const meals = pgTable(
     cookedRecipeVersionId: uuid("cooked_recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
     /** +1 at every «Ho cucinato», never back: it names the pantry event, `meal:<id>:<n>` (A.4). */
     cookCount: integer("cook_count").notNull().default(0),
-    /** «No» to «L'hai cucinata?» (§9.3); never together with `cooked_at`. */
+    /** «No» to «L'hai cucinato?» (§9.3); never together with `cooked_at`. */
     skippedAt: timestamp("skipped_at", { withTimezone: true }),
     version: version(),
     createdAt: createdAt(),
