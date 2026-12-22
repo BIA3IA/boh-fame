@@ -32,7 +32,7 @@ const me = {
   account: { provider: "pocketid", email: null },
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
-const house = { id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 2 };
+const house = { id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 2, mealsToDecide: 0 };
 const today = zonedDate(new Date());
 const monday = mondayOf(today);
 
@@ -102,6 +102,7 @@ function daysFor(calendar: CalendarSummary, url: string, meals: Meal[], unread: 
     writableTo: addDays(today, 180),
     days: daysFrom(from, to).map((date) => ({ date, meals: meals.filter((m) => m.date === date), tableSize: calendar.owner.kind === "house" ? 2 : null })),
     unreadComments: calendar.owner.kind === "house" ? unread : null,
+    leftUndecided: [],
   };
 }
 
@@ -448,9 +449,11 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   });
 
   it("points to another week when the new comments are there", async () => {
-    render({ meals: [], unread: { total: 1, written: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
+    const user = userEvent.setup();
+    render({ meals: [meal({ date: addDays(monday, 7) })], unread: { total: 1, written: 1, first: { mealId: MEAL, date: addDays(monday, 7) } }, list: () => ({ items: [], count: 0, open: true, full: false }) });
     expect(await screen.findByText("1 commento nuovo in un'altra settimana", undefined, LAZY)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Vedi" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    expect(await screen.findByRole("dialog", { name: /^Cena,/ }, LAZY)).toBeInTheDocument();
   });
 
   it("«Vedi» goes to the other week and opens the meal there on its comments", async () => {

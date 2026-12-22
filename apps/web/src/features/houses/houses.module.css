@@ -119,6 +119,10 @@
 .newComments {
   position: relative;
   z-index: 1;
+  /* Up to two, one under the other, on top of the row's own link: each as tall as a finger. */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   justify-self: start;
   color: var(--primary);
   font-size: var(--text-s);

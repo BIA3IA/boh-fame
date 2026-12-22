@@ -1,6 +1,6 @@
 import type { CalendarDays, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
-import { Plus } from "lucide-react";
+import { Plus, Vote } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -9,6 +9,7 @@ import { mealsIn, SLOT_LABEL, visibleSlots } from "./data.ts";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { MealPanel } from "./MealPanel.tsx";
 import styles from "./calendar.module.css";
+import own from "./options.module.css";
 
 /** Where focus goes when a meal just put appears. */
 export const mealCardId = (id: string) => `pasto-${id}`;
@@ -79,8 +80,15 @@ export function DaySection({
   );
 }
 
-/** Only a real photo: without one, or still to be decided, the card is its text. */
+/** Only a real photo: without one the card is its text. A meal the house votes on has the vote's icon there. */
 export function MealImage({ meal }: { meal: Meal }) {
+  if (meal.kind === "undecided" && meal.houseId) {
+    return (
+      <div className={`${styles.dayPhoto} ${own.dayVote}`} aria-hidden="true">
+        <Icon as={Vote} size={40} />
+      </div>
+    );
+  }
   const recipe = meal.recipe?.available ? meal.recipe : null;
   if (!recipe?.imageUrl) return null;
   return (

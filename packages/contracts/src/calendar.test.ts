@@ -17,6 +17,7 @@ import {
   MealTablePut,
   MealUpdate,
   OptionCreate,
+  OptionVotePut,
 } from "./index.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -120,7 +121,19 @@ describe("calendar contracts (calendario.md A.5)", () => {
     expect(MealUpdate.safeParse({ expectedVersion: 0, servings: 3, followTable: false }).success).toBe(true);
   });
 
-  it("reads undecided meals and the lines about them (step 4a)", () => {
+  it("takes the three deadlines and «Mi va» as a value (step 4b)", () => {
+    const option = { kind: "free", text: "Pizza" };
+    for (const closeRule of ["evening_before", "morning_of", "manual"]) {
+      expect(MealUpdate.safeParse({ expectedVersion: 0, closeRule }).success).toBe(true);
+      expect(AlternativeCreate.safeParse({ expectedVersion: 0, option, closeRule }).success).toBe(true);
+    }
+    expect(MealUpdate.safeParse({ expectedVersion: 0, closeRule: "at_noon" }).success).toBe(false);
+    expect(OptionVotePut.parse({ approve: false })).toEqual({ approve: false });
+    // Never a toggle: what is wanted has to be said.
+    expect(OptionVotePut.safeParse({}).success).toBe(false);
+  });
+
+  it("reads undecided meals and the lines about them (steps 4a and 4b)", () => {
     const undecided = {
       id: ID,
       calendarId: ID,
@@ -136,7 +149,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
       createdBy: { name: "Bianca", inHouse: true },
       table: null,
       warning: null,
-      vote: { round: 1, open: true, options: [] },
+      vote: { round: 1, closeRule: "evening_before", closesAt: "2026-12-25T19:00:00.000Z", closing: false, open: true, options: [], awaitingMyVote: false },
       decided: null,
       discardedCount: 0,
       readOnly: false,
@@ -172,7 +185,7 @@ describe("calendar contracts (calendario.md A.5)", () => {
     }
   });
 
-  it("puts a meal to be decided with its first options, and copies only some (step 4a)", () => {
+  it("puts a meal to be decided with its first options, and copies only some (steps 4a and 4b)", () => {
     const base = { kind: "undecided", date: "2026-12-26", slot: "dinner" };
     expect(MealCreate.parse(base)).toEqual({ ...base, servings: null, note: null, options: [] });
     expect(MealCreate.safeParse({ ...base, options: [{ kind: "recipe", recipeId: ID }, { kind: "free", text: " pizza " }] }).success).toBe(true);

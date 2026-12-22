@@ -347,6 +347,10 @@ const CASES: Case[] = [
   { method: "DELETE", route: "/meals/:id/options/:optionId", label: "di un altro: togliere", path: (w, who) => optionPath(w, who, "other"), admin: 204, member: 403 },
   { method: "POST", route: "/meals/:id/options/:optionId/restore", label: "propria", path: async (w, who) => `${await optionPath(w, who, "own", "withdrawn")}/restore`, admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/options/:optionId/restore", label: "ritirata da un altro", path: async (w, who) => `${await optionPath(w, who, "other", "withdrawn")}/restore`, admin: 403, member: 403 },
+  // «Mi va» (step 4b): for oneself, in a house only; a personal meal has no votes, not even for its owner.
+  { method: "PUT", route: "/meals/:id/options/:optionId/vote", path: async (w, who) => `${await optionPath(w, who, "other")}/vote`, body: () => ({ approve: true }), admin: 200, member: 200 },
+  { method: "PUT", route: "/meals/:id/options/:optionId/vote", label: "nel personale", path: async (w, who) => `/meals/${who === "admin" || who === "member" ? await ownMeal(w.c[who]) : w.personalMealId}/options/${ANY_ID}/vote`, body: () => ({ approve: true }), admin: 404, member: 404 },
+  { method: "PATCH", route: "/meals/:id", label: "scadenza", path: async (w) => `/meals/${(await choice(w)).mealId}`, body: () => ({ expectedVersion: 0, closeRule: "manual" }), admin: 200, member: 200 },
   { method: "POST", route: "/meals/:id/alternatives", path: (w) => `${M(w)}/alternatives`, body: () => ({ expectedVersion: 0, option: { kind: "free", text: "sushi" } }), admin: 201, member: 201 },
   { method: "POST", route: "/meals/:id/decision", path: async (w) => `/meals/${(await choice(w)).mealId}/decision`, body: async (w) => ({ optionId: (await choice(w)).member.open, expectedRound: 1 }), admin: 200, member: 200 },
   // Whoever is in the house takes back a choice, also someone else's.

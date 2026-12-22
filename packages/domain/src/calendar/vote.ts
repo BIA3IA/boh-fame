@@ -1,10 +1,13 @@
-import { CALENDAR_LIMITS, type MealKind, type MealOptionStatus } from "@boh/contracts";
+import { CALENDAR_LIMITS, type MealKind, type MealOptionStatus, type MealSlot, type OptionStanding, type VoteCloseRule, type VoteUnresolvedReason } from "@boh/contracts";
+import { zonedHour } from "../cost/time.ts";
+import { addDays } from "./calendar.ts";
 
 /**
- * The rules of a meal still to be decided (docs/algoritmi/calendario-proposte.md §3, §4, §7),
- * step 4a: when one may propose, what counts as the same option twice, what a decision and its
- * «Annulla» do to the options. The API asks these functions under the calendar's lock and writes
- * what they answer. No React, ORM or HTTP here.
+ * The rules of a meal still to be decided (docs/algoritmi/calendario-proposte.md §3–§5, §7),
+ * steps 4a and 4b: when one may propose, what counts as the same option twice, what a decision and
+ * its «Annulla» do to the options, which votes count and who is ahead, when the vote closes by
+ * itself and with what. The API asks these functions under the calendar's lock and writes what
+ * they answer. No React, ORM or HTTP here.
  */
 
 /**
@@ -103,3 +106,86 @@ export function undoRefusal(
   if (meal.version !== meal.decidedVersion) return "changed";
   return null;
 }
+
+export interface BallotOption {
+  id: string;
+  /** The order of proposal: it lines up the rows, it never makes an option win (§5.4). */
+  position: number;
+  /** What the meal was before «Proponi un'alternativa». */
+  wasMeal: boolean;
+  /** Its recipe is still there: otherwise it can't win (§4.5). */
+  selectable: boolean;
+  /** Who pressed «Mi va», counted or not. */
+  voters: readonly string[];
+}
+export interface RankedOption {
+  id: string;
+  /** Only the ones that count. */
+  votes: number;
+  selectable: boolean;
+  standing: OptionStanding;
+}
+
+/**
+ * The options in the order of §5.4: more votes of who is at the table (`seated`), then what was
+ * there, then the order of proposal, only to line them up. Ahead is one option, with at least a
+ * vote; without what was there among them, the ones with the most votes are tied. One that can't be
+ * chosen is never ahead.
+ */
+export function rankOptions(options: readonly BallotOption[], seated: ReadonlySet<string>): RankedOption[] {
+  const rows = options
+    .map((o) => ({ o, votes: new Set(o.voters.filter((v) => seated.has(v))).size }))
+    .sort((a, b) => b.votes - a.votes || Number(b.o.wasMeal) - Number(a.o.wasMeal) || a.o.position - b.o.position);
+  const most = Math.max(0, ...rows.filter((r) => r.o.selectable).map((r) => r.votes));
+  const top = most > 0 ? rows.filter((r) => r.o.selectable && r.votes === most) : [];
+  const ahead = top.length === 1 ? top[0] : top.find((r) => r.o.wasMeal);
+  return rows.map((r) => ({
+    id: r.o.id,
+    votes: r.votes,
+    selectable: r.o.selectable,
+    standing: r === ahead ? "leading" : !ahead && top.includes(r) ? "tied" : "none",
+  }));
+}
+
+export type VoteOutcome = { kind: "winner"; id: string; votes: number } | { kind: "unresolved"; reason: VoteUnresolvedReason };
+
+/** What the deadline does (§5.5): the one ahead wins; a tie, no vote that counts or nothing to choose decide nothing. */
+export function closeOutcome(ranked: readonly RankedOption[]): VoteOutcome {
+  const ahead = ranked.find((r) => r.standing === "leading");
+  if (ahead) return { kind: "winner", id: ahead.id, votes: ahead.votes };
+  if (ranked.some((r) => r.standing === "tied")) return { kind: "unresolved", reason: "tie" };
+  // Voted, but only what can't be chosen any more: «senza voti» would be false.
+  const gone = ranked.length > 0 && (ranked.every((r) => !r.selectable) || ranked.some((r) => r.votes > 0));
+  return { kind: "unresolved", reason: gone ? "unavailable" : "no_votes" };
+}
+
+/** When a rule closes the vote on a meal of that day, in Rome (§5.5); null by hand. */
+export function closingTime(rule: VoteCloseRule, date: string): Date | null {
+  if (rule === "evening_before") return zonedHour(addDays(date, -1), CALENDAR_LIMITS.closeEveningBeforeHour);
+  if (rule === "morning_of") return zonedHour(date, CALENDAR_LIMITS.closeMorningOfHour);
+  return null;
+}
+
+/** «La mattina stessa» at 10 is too late for breakfast. */
+export const closeRuleFits = (rule: VoteCloseRule, slot: MealSlot): boolean => rule !== "morning_of" || slot !== "breakfast";
+
+export type Deadline = { closeRule: VoteCloseRule; closesAt: Date | null };
+const BY_HAND: Deadline = { closeRule: "manual", closesAt: null };
+
+/** A rule on a meal of that day and place, or null when it doesn't fit there or its time is past. */
+export function deadlineFor(rule: VoteCloseRule, meal: { date: string; slot: MealSlot }, now: Date): Deadline | null {
+  if (!closeRuleFits(rule, meal.slot)) return null;
+  const closesAt = closingTime(rule, meal.date);
+  return closesAt && closesAt <= now ? null : { closeRule: rule, closesAt };
+}
+
+/** The deadline nobody chose (§5.5): the evening before, or the morning of the day, or by hand. */
+export const defaultDeadline = (meal: { date: string; slot: MealSlot }, now: Date): Deadline =>
+  deadlineFor("evening_before", meal, now) ?? deadlineFor("morning_of", meal, now) ?? BY_HAND;
+
+/**
+ * The same rule on another day (§5.5): its new time, or by hand when that is past. «La mattina
+ * stessa» moved to a breakfast becomes the deadline a breakfast would have.
+ */
+export const movedDeadline = (rule: VoteCloseRule, meal: { date: string; slot: MealSlot }, now: Date): Deadline =>
+  closeRuleFits(rule, meal.slot) ? (deadlineFor(rule, meal, now) ?? BY_HAND) : defaultDeadline(meal, now);

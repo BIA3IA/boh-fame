@@ -83,9 +83,9 @@ export const suggestionsQuery = (calendarId: string, date: string, slot: MealSlo
     retry: (count, err) => !gone(err) && count < 1,
   });
 
-/** «/calendario?casa=…&settimana=…»: where «Apri in Casa Milano» goes. */
-export function houseCalendarHref(houseId: string, date: string): string {
-  const p = new URLSearchParams({ casa: houseId, settimana: mondayOf(date) });
+/** «/calendario?casa=…&settimana=…»: where «Apri in Casa Milano» goes; with a meal, its panel opens too. */
+export function houseCalendarHref(houseId: string, date: string, mealId?: string): string {
+  const p = new URLSearchParams({ casa: houseId, settimana: mondayOf(date), ...(mealId ? { pasto: mealId } : {}) });
   return `/calendario?${p}`;
 }
 
@@ -132,6 +132,8 @@ const WEEKDAYS_SHORT = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
 const parts = (iso: string) => ({ day: Number(iso.slice(8, 10)), month: Number(iso.slice(5, 7)) - 1, year: Number(iso.slice(0, 4)) });
+/** «mercoledì 23», inside a sentence. */
+export const dayInSentence = (iso: string) => `${weekdayOf(iso)} ${parts(iso).day}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** «Lunedì 21» */
@@ -201,6 +203,9 @@ export function lastCommentLabel(c: NonNullable<Meal["comments"]>): string {
 
 const TIME = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
 
+/** «20:00», in Rome. */
+export const clockTime = (iso: string) => TIME.format(new Date(iso));
+
 /** When a comment was written, as §13.4 says it: «oggi 18:42», «ieri», «lun 21». */
 export function commentTime(iso: string, today: string): string {
   const at = new Date(iso);
@@ -236,6 +241,11 @@ export function systemLine(c: MealComment): string {
   return (c.vote && voteLine(subject, c.vote)) ?? "Aggiornamento del pasto.";
 }
 
+/** «1 voto», «3 voti». */
+export const votesLabel = (n: number) => (n === 1 ? "1 voto" : `${n} voti`);
+/** «3 voti su 3»: for the chosen option, of who was at the table. */
+export const votesOutOf = (votes: number, members: number) => `${votesLabel(votes)} su ${members}`;
+
 /** The lines of a meal to be decided (calendario-proposte.md §9.5). */
 function voteLine(subject: string, v: MealVoteEvent): string {
   switch (v.kind) {
@@ -247,12 +257,13 @@ function voteLine(subject: string, v: MealVoteEvent): string {
       return `${subject} ha proposto: ${v.title}.`;
     case "decided":
       if (v.how === "wheel") return `Ha deciso la ruota: ${v.title}.`;
-      if (v.how === "deadline") return `Deciso alla scadenza: ${v.title}.`;
+      if (v.how === "deadline") return `Deciso alla scadenza: ${v.title}${v.votes !== null && v.tableMembers !== null ? `, ${votesOutOf(v.votes, v.tableMembers)}` : ""}.`;
       if (v.how === "deadline_wheel") return `Pari alla scadenza, ha deciso la ruota: ${v.title}.`;
       return `${subject} ha scelto: ${v.title}.`;
     case "vote_unresolved":
-      return "Scadenza passata senza una scelta: decidete voi.";
+      if (v.reason === "tie") return "Pari alla scadenza: decidete voi.";
+      return v.reason === "no_votes" ? "Scadenza passata senza voti: decidete voi." : "Scadenza passata, ma le opzioni votate non si possono più scegliere: decidete voi.";
     case "decision_undone":
-      return `${subject} ha annullato la scelta: il pasto è di nuovo da decidere.`;
+      return `${subject} ha annullato la scelta: si torna a votare.`;
   }
 }

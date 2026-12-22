@@ -1,4 +1,5 @@
 import type { Database } from "@boh/db";
+import { VOTE_CLOSE_JOB, voteCloseHandler } from "../calendar/deadline.ts";
 import type { Config } from "../config.ts";
 import { importHandlers, type ImportRuntimeOptions } from "../import/runtime.ts";
 import { SourceRateLimiter } from "../import/rate-limit.ts";
@@ -21,8 +22,8 @@ export interface JobRuntimeOptions extends Omit<ImportRuntimeOptions, "config"> 
 
 /**
  * The single in-process worker of the server (spec §22.1): imports, price
- * refreshes, the daily retention cleanup and the re-reading of recipe lines share one queue
- * and one poll loop.
+ * refreshes, the daily retention cleanup, the re-reading of recipe lines and the deadlines of the
+ * meals to be decided share one queue and one poll loop.
  */
 export function createJobRuntime(options: JobRuntimeOptions): JobWorker {
   const { db, config, log } = options;
@@ -50,6 +51,7 @@ export function createJobRuntime(options: JobRuntimeOptions): JobWorker {
       ...importHandlers(options),
       ...createRefreshHandlers({ db, config, providerFor, limiter: new SourceRateLimiter(), now: options.now, log }),
       [RETENTION_JOB]: retentionHandler({ db: db as Database, config, now: options.now, log }),
+      [VOTE_CLOSE_JOB]: voteCloseHandler({ db: db as Database, now: options.now }),
       [RELINK_JOB]: relinkHandler({ db: db as Database, config, now: options.now, log }),
     },
     now: options.now,
