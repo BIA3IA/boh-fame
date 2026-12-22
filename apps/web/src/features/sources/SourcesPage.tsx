@@ -91,8 +91,8 @@ export function SourcesPage() {
             </Card>
           </ul>
           <p className={f.notice}>
-            Non promettiamo i prezzi di tutti i supermercati italiani: mostriamo solo quelli che possiamo verificare, con la data
-            in cui sono stati visti.
+            Non promettiamo i prezzi di tutti i supermercati italiani: mostriamo solo quelli delle fonti attive qui sopra, con la
+            data in cui sono stati visti.
           </p>
         </>
       )}

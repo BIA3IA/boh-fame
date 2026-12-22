@@ -206,5 +206,7 @@ describe("what the site shows", () => {
     expect(products.status).toBe(200);
     expect(products.json.items).toHaveLength(1);
     expect(products.json.items[0].observation).toMatchObject({ price: { amountCents: 135, currency: "EUR" }, sourceType: "provider", observedAtPrecision: "date" });
+    // Every loaded price says it still has to be checked against the shop.
+    expect(products.json.items[0].observation.attribution).toEqual({ providerKey: "ingest", label: "catalogo caricato, da verificare", licence: null, url: null });
   });
 });

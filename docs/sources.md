@@ -3,7 +3,8 @@
 Stato e permessi di ogni fonte di ricette, prezzi e luoghi (spec §8.3, §11.8). Il database
 (`recipe_sources`, `price_providers`) parte da `packages/db/src/seed/registry.ts`; questo file
 tiene le evidenze e le decisioni che giustificano ogni stato. Nessuna fonte esterna è attiva
-per presunzione.
+per presunzione, con una sola eccezione voluta dalla proprietaria: i prezzi caricati in blocco
+([ingest](#ingest--catalogo-caricato)), attivi dal 22/12/2026 mentre le evidenze mancano ancora.
 
 ## Ricette
 

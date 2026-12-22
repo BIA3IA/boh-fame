@@ -2295,7 +2295,7 @@ il sito ha qualche prezzo vero. Come è fatto (`docs/ingest.md`):
   prezzi: vale anche per Open Prices ed Esselunga, che sono in valutazione. Poi si guarda cosa è
   arrivato con `GET /stores` e `ops coverage ingest`, si scrive la provenienza in
   `docs/sources.md#ingest` e solo allora si accende. È la regola di `AGENTS.md`: nessuna fonte di
-  prezzi attiva senza evidenze.
+  prezzi attiva senza evidenze. (Superato il 22/12/2026: «I prezzi caricati si vedono».)
 - **Solo prezzi pieni**: niente offerte né prezzi al kg in questa prima versione. Le offerte hanno
   bisogno di date e condizioni certe per ridurre un totale (spec §12.6); si aggiungono quando
   sappiamo cosa contiene il catalogo.
@@ -5920,5 +5920,6 @@ fonte nella pagina Fonti, e lo dice `docs/sources.md#ingest`, dove restano scrit
 
 - **Lo accende una migrazione** (0036), una volta sola e solo se la fonte era in valutazione: il seed non cambia mai
   lo stato di una fonte che c'è già, così l'interruttore dell'operatore resta l'ultima parola.
+- **Accanto a ogni prezzo caricato** si legge «catalogo caricato, da verificare», anche nella lista della spesa.
 - **Le altre fonti in valutazione restano spente** (Open Prices, Esselunga).
 - **La freschezza non cambia**: dopo 7 giorni un prezzo si vede ancora ma non prova un budget.

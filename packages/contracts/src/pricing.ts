@@ -115,6 +115,13 @@ export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {
     licence: null,
     url: "https://spesaonline.esselunga.it",
   },
+  // Loaded in bulk by a person: we don't know the origin yet, and nobody compared the prices with the shops.
+  ingest: {
+    providerKey: "ingest",
+    label: "catalogo caricato, da verificare",
+    licence: null,
+    url: null,
+  },
 };
 
 export const attributionFor = (providerKey: string | null | undefined): PriceAttribution | null =>
