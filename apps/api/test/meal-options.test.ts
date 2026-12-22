@@ -471,7 +471,7 @@ describe("private notes on one's own meal to be decided", () => {
     // In the house the same steps are news for the others.
     const shared = await undecided(w.bianca, w.cal, [free("Pizza")]);
     await ok(w.bianca.req("POST", `/meals/${shared.id}/comments`, { body: "Io pizza" }), 201);
-    expect((await read(w.giulia, w.cal, shared.id)).comments).toEqual({ count: 1, unread: 3, unreadWritten: 1, open: true });
+    expect((await read(w.giulia, w.cal, shared.id)).comments).toEqual({ count: 1, unread: 3, unreadWritten: 1, open: true, last: { author: { name: "Bianca", me: false, inHouse: true }, body: "Io pizza" } });
   });
 });
 
@@ -482,7 +482,7 @@ describe("privacy, export, cleanup (§11)", () => {
     const seen = await read(w.bianca, w.mine, m.id);
     expect(seen).toMatchObject({ readOnly: true, kind: "undecided", houseName: "Casa Milano", vote: { options: [{ title: recipes[0]!.title }] } });
     // Bianca's own calendar has neither names nor «novità»; what she writes there is for her.
-    expect((await undecided(w.bianca, w.mine, [free("A")])).comments).toEqual({ count: 0, unread: 0, unreadWritten: 0, open: true });
+    expect((await undecided(w.bianca, w.mine, [free("A")])).comments).toEqual({ count: 0, unread: 0, unreadWritten: 0, open: true, last: null });
   });
 
   it("someone else's own calendar is a 404 on every route of the options, also for who shares a house", async () => {

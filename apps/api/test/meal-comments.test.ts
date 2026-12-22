@@ -91,7 +91,7 @@ describe("writing and reading (§7.1, §7.2)", () => {
   it("personal comments are private notes signed Tu", async () => {
     const w = await house();
     const m = await meal(w.bianca, w.biancaCal.id);
-    expect(m.comments).toEqual({ count: 0, unread: 0, unreadWritten: 0, open: true });
+    expect(m.comments).toEqual({ count: 0, unread: 0, unreadWritten: 0, open: true, last: null });
     const created = await write(w.bianca, m.id, "La prossima volta meno pepe");
     expect(created.status).toBe(201);
     expect(created.json).toMatchObject({ author: { name: "Tu", me: true, inHouse: null }, unread: false, canEdit: true, canDelete: true, canRemove: false });
@@ -352,6 +352,51 @@ describe("when the meal changes (§7.4)", () => {
   });
 });
 
+describe("the last comment under a closed thread (calendario-giornaliero.md §6.1)", () => {
+  const last = async (c: Client, calendarId: string, id: string) => mealIn(await week(c, calendarId), id).comments!.last;
+
+  it("is the newest one still readable, never one deleted or taken away, nor a line of the system", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    expect(await last(w.bianca, w.cal.id, m.id)).toBeNull();
+    await write(w.bianca, m.id, "Apro io il vino");
+    const second = (await write(w.giulia, m.id, "Compro io il pesce")).json as MealComment;
+    const third = (await write(w.giulia, m.id, "Anzi, carne")).json as MealComment;
+    expect(await last(w.bianca, w.cal.id, m.id)).toEqual({ author: { name: "Giulia", me: false, inHouse: true }, body: "Anzi, carne" });
+    expect(await last(w.giulia, w.cal.id, m.id)).toEqual({ author: { name: "Giulia", me: true, inHouse: true }, body: "Anzi, carne" });
+    // Giulia deletes one, Bianca (who manages the house) takes the other away: neither text is sent.
+    expect((await w.giulia.req("DELETE", `/meal-comments/${third.id}`)).status).toBe(204);
+    expect(await last(w.bianca, w.cal.id, m.id)).toMatchObject({ body: "Compro io il pesce" });
+    expect((await w.bianca.req("DELETE", `/meal-comments/${second.id}`)).status).toBe(204);
+    expect(await last(w.giulia, w.cal.id, m.id)).toEqual({ author: { name: "Bianca", me: false, inHouse: true }, body: "Apro io il vino" });
+    const now = mealIn(await week(w.bianca, w.cal.id), m.id);
+    const moved = (await w.bianca.req("PATCH", `/meals/${m.id}`, { expectedVersion: now.version, date: day(4) })).json as Meal;
+    expect(moved.comments!.last).toMatchObject({ body: "Apro io il vino" });
+  });
+
+  it("is on one line and cut short, without splitting a letter", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.cal.id);
+    await write(w.giulia, m.id, "Prima riga\n\nseconda   riga");
+    expect((await last(w.bianca, w.cal.id, m.id))!.body).toBe("Prima riga seconda riga");
+    await write(w.giulia, m.id, "x".repeat(80));
+    expect((await last(w.bianca, w.cal.id, m.id))!.body).toBe("x".repeat(80));
+    await write(w.giulia, m.id, "🍝".repeat(81));
+    expect((await last(w.bianca, w.cal.id, m.id))!.body).toBe(`${"🍝".repeat(80)}…`);
+  });
+
+  it("is signed Tu on a personal meal, which nobody else can read", async () => {
+    const w = await house();
+    const m = await meal(w.bianca, w.biancaCal.id);
+    await write(w.bianca, m.id, "Meno pepe");
+    expect(await last(w.bianca, w.biancaCal.id, m.id)).toEqual({ author: { name: "Tu", me: true, inHouse: null }, body: "Meno pepe" });
+    const range = `from=${day(-3)}&to=${day(6)}`;
+    expect((await w.giulia.req("GET", `/calendars/${w.biancaCal.id}/days?${range}`)).status).toBe(404);
+    const stranger = await ctx.account();
+    expect((await stranger.req("GET", `/calendars/${w.cal.id}/days?${range}`)).status).toBe(404);
+  });
+});
+
 describe("«nuovi» (§7.6)", () => {
   it("counts the others' comments on the meal, at the top of the calendar and in the page Casa, until opened", async () => {
     const w = await house();
@@ -361,7 +406,7 @@ describe("«nuovi» (§7.6)", () => {
     await write(w.bianca, m.id, "Grazie");
     expect(mealIn(await week(w.bianca, w.cal.id), m.id) ?? null).toBeNull();
     const b = (await w.bianca.req("GET", `/calendars/${w.cal.id}/days?from=${day(9)}&to=${day(9)}`)).json as CalendarDays;
-    expect(mealIn(b, m.id).comments).toEqual({ count: 3, unread: 2, unreadWritten: 2, open: true });
+    expect(mealIn(b, m.id).comments).toEqual({ count: 3, unread: 2, unreadWritten: 2, open: true, last: { author: { name: "Bianca", me: true, inHouse: true }, body: "Grazie" } });
     // In any week: «Vedi» knows where to go.
     expect((await week(w.bianca, w.cal.id)).unreadComments).toEqual({ total: 2, written: 2, first: { mealId: m.id, date: day(9) } });
     expect(((await w.bianca.req("GET", "/houses")).json.items as HouseSummary[])[0]!.newCalendarComments).toBe(2);
@@ -388,7 +433,7 @@ describe("«nuovi» (§7.6)", () => {
     const before = await week(w.bianca, w.cal.id);
     const lines = mealIn(before, m.id).comments!.unread;
     expect(lines).toBeGreaterThan(0);
-    expect(mealIn(before, m.id).comments).toEqual({ count: 0, unread: lines, unreadWritten: 0, open: true });
+    expect(mealIn(before, m.id).comments).toEqual({ count: 0, unread: lines, unreadWritten: 0, open: true, last: null });
     expect(before.unreadComments).toMatchObject({ total: lines, written: 0 });
     await write(w.giulia, m.id, "Che ne dite?");
     const after = await week(w.bianca, w.cal.id);
