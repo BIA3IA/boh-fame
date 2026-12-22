@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mergePrincipalInto } from "../src/auth/accounts.ts";
 import { IMPORT_JOB_TYPE, processImportItem } from "../src/import/pipeline.ts";
 import { SourceRateLimiter } from "../src/import/rate-limit.ts";
+import { aiProviderFor } from "../src/ai/keys.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
 import { runRetention } from "../src/jobs/retention.ts";
@@ -702,7 +703,7 @@ describe("worker crash and lease expiry (AC-50)", () => {
     expect(claimed!.id).toBe(jobId);
     // Same work the worker would do, then a crash before the job is marked done.
     const fetcher = new SafeFetcher({ userAgent: "t", resolver, transport });
-    await processImportItem({ db: ctx.db, fetcher, limiter: new SourceRateLimiter(), now }, itemId, claimed!.attempts, claimed!.maxAttempts);
+    await processImportItem({ db: ctx.db, fetcher, limiter: new SourceRateLimiter(), now, aiProvider: aiProviderFor(ctx) }, itemId, claimed!.attempts, claimed!.maxAttempts);
     // Simulate the crash window: the item is still "running" from the job's point of view.
     await ctx.db.update(s.importItems).set({ status: "running" }).where(eq(s.importItems.id, itemId));
     advance(61_000);

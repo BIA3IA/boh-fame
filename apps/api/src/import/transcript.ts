@@ -3,6 +3,7 @@ import { schema as s, type Database } from "@boh/db";
 import { cleanTranscript, transcriptPreview } from "@boh/domain";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
+import { keyFailure, lookupKey } from "../ai/keys.ts";
 import type { Config } from "../config.ts";
 import type { Deps } from "../http/env.ts";
 import { notFound } from "../http/errors.ts";
@@ -129,7 +130,7 @@ export function transcriptView(t: StoredTranscription | null): DraftTranscript |
  */
 export async function videoState(
   db: Database,
-  config: Pick<Config, "TRANSCRIBE_ENABLED">,
+  config: Pick<Config, "TRANSCRIBE_ENABLED" | "AI_KEYS_SECRET">,
   row: DraftRow,
   principalId: string,
   now: Date,
@@ -144,9 +145,13 @@ export async function videoState(
   if (row.draft.status !== "ready") return { transcript, videoUpload: null };
   const left = Math.max(0, VideoLimits.perDay - (await uploadsToday(db, principalId, now)));
   const open = canUpload(t);
+  // New videos need the person's own AI key, like the import (docs/algoritmi/chiavi-ai.md §4).
+  const aiKey = await lookupKey(db, config.AI_KEYS_SECRET, principalId);
+  const keyProblem = aiKey.state === "ok" ? null : keyFailure(aiKey.state);
   const videoUpload: DraftVideoUpload = {
-    allowed: open && left > 0,
-    reason: open && left === 0 ? TRANSCRIPT_MESSAGES.perDay : null,
+    allowed: open && !keyProblem && left > 0,
+    reason: !open ? null : keyProblem ? keyProblem.message : left === 0 ? TRANSCRIPT_MESSAGES.perDay : null,
+    needsKey: open && keyProblem !== null && keyProblem.code !== "AI_UNAVAILABLE",
     maxBytes: VideoLimits.maxBytes,
     maxSeconds: VideoLimits.maxSeconds,
     uploadsLeftToday: left,

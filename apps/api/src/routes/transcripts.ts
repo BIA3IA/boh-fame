@@ -4,6 +4,7 @@ import { schema as s } from "@boh/db";
 import { mergeTranscript, parseTranscript } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { keyError, lookupKey } from "../ai/keys.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -75,6 +76,10 @@ export const transcriptRoutes = new Hono<AppEnv>()
     // One public recipe per video: if someone saved it meanwhile, nothing to upload.
     const published = await publicRecipeForUrl(db, row.draft.canonicalUrl);
     if (published && !(await ownsRecipe(db, published.recipeId, session.principalId))) throw inCatalog(published);
+
+    // Part of the TikTok mode (docs/algoritmi/chiavi-ai.md §4): the person's own AI key, or no new video.
+    const aiKey = await lookupKey(db, deps.config.AI_KEYS_SECRET, session.principalId);
+    if (aiKey.state !== "ok") throw keyError(aiKey.state);
 
     const declared = Number(c.req.header("content-length") ?? Number.NaN);
     if (Number.isFinite(declared) && declared > VideoLimits.maxBytes) throw new AppError(413, "VIDEO_TOO_LARGE", TRANSCRIPT_MESSAGES.tooLarge);

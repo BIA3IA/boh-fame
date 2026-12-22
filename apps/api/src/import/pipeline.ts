@@ -1,8 +1,11 @@
 import type { SourceLimits, SourcePermissions } from "@boh/contracts";
 import { schema as s, type Database } from "@boh/db";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import type { CaptionLanguage } from "@boh/domain";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { keyFailure, lookupKey, markRefused } from "../ai/keys.ts";
+import type { AiProvider } from "../ai/provider.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
-import type { CaptionAI } from "./caption-ai.ts";
+import type { Logger } from "../log.ts";
 import { buildDraft, type DraftContent, MICRODATA_ORIGIN, titleOnlyDraft } from "./draft.ts";
 import { extractRecipeFromPage, isHtml, JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
 import { MICRODATA_ADAPTER_VERSION } from "./microdata.ts";
@@ -27,8 +30,11 @@ export interface ImportPipelineDeps {
   now?: () => Date;
   /** Global cap from IMPORT_MAX_BYTES; a source may only be stricter. */
   maxBytes?: number;
-  /** Optional AI reading of video captions; used only where the source allows sendToAIAllowed. */
-  captionAI?: CaptionAI | null;
+  /** Opens the personal AI keys (docs/algoritmi/chiavi-ai.md). Unset: no TikTok imports. */
+  aiKeysSecret?: string;
+  /** Reads video captions, only where the source allows sendToAIAllowed and only with the owner's key. */
+  aiProvider: AiProvider;
+  log?: Logger;
 }
 
 /** What an adapter hands to the shared dedupe + draft step. */
@@ -97,6 +103,14 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     await failItem(db, itemId, { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source?.name ?? "questo sito"), retryable: false });
     return { kind: "fail", error: "SOURCE_DISABLED" };
   }
+  // TikTok needs the person's own AI key (chiavi-ai.md §4). Checked again here, before anything is
+  // opened: it may have been removed or refused while the item was waiting.
+  const aiKey = source.key === TIKTOK_SOURCE_KEY ? await lookupKey(db, deps.aiKeysSecret, item.ownerPrincipalId) : null;
+  if (aiKey && aiKey.state !== "ok") {
+    const f = keyFailure(aiKey.state);
+    await failItem(db, itemId, f);
+    return { kind: "fail", error: f.code };
+  }
   const limits = source.limits as SourceLimits;
   const slot = deps.limiter.take(source.key, limits.rateLimitPerMinute, now.getTime());
   if (!slot.ok) return { kind: "defer", until: new Date(slot.retryAt) };
@@ -128,8 +142,8 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     timeoutMs: limits.timeoutMs,
   };
   const prepared =
-    source.key === TIKTOK_SOURCE_KEY
-      ? await prepareTikTok(deps, source, item.inputUrl, settings, now, temporary, permanent)
+    aiKey
+      ? await prepareTikTok(deps, source, item, aiKey, settings, now, temporary, permanent)
       : await prepareJsonLd(deps, source, item.inputUrl, settings, now, temporary, permanent);
   if ("kind" in prepared) return prepared;
   const { canonicalUrl, externalId, draft } = prepared;
@@ -398,11 +412,21 @@ async function prepareJsonLd(
   };
 }
 
+/** Someone else's public recipe for this page: the import will only link to it. */
+async function publicByOthers(db: Database, canonicalUrl: string, owner: string): Promise<boolean> {
+  const rows = await db
+    .select({ owner: s.recipes.ownerPrincipalId, visibility: s.recipes.visibility })
+    .from(s.recipes)
+    .where(and(eq(s.recipes.canonicalUrl, canonicalUrl), or(eq(s.recipes.ownerPrincipalId, owner), eq(s.recipes.visibility, "public"))));
+  return rows.length > 0 && !rows.some((r) => r.owner === owner);
+}
+
 /** TikTok (docs/sources.md#tiktok): short link → canonical video → oEmbed → caption draft. */
 async function prepareTikTok(
   deps: ImportPipelineDeps,
   source: SourceRow,
-  inputUrl: string,
+  item: { inputUrl: string; ownerPrincipalId: string },
+  aiKey: { key: string; rowId: string; iv: string },
   settings: FetchSettings,
   now: Date,
   temporary: Finish,
@@ -411,7 +435,7 @@ async function prepareTikTok(
   let video;
   let oembed;
   try {
-    video = await resolveTikTokVideo(deps.fetcher, inputUrl, settings);
+    video = await resolveTikTokVideo(deps.fetcher, item.inputUrl, settings);
     oembed = await fetchTikTokOEmbed(deps.fetcher, video, settings);
   } catch (err) {
     if (err instanceof SafeFetchError) {
@@ -436,13 +460,20 @@ async function prepareTikTok(
     }
   }
   const permissions = source.permissions as SourcePermissions;
-  // Content goes to a model only when the deploy has a key AND the registry allows it (spec §17.7).
-  const ai = permissions.sendToAIAllowed ? (deps.captionAI ?? null) : null;
+  // Content goes to a model only where the registry allows it (spec §17.7), with the key of who is
+  // importing, and not when the video is already in the catalogue: nobody would see what they paid for.
+  const useAI = permissions.sendToAIAllowed && !(await publicByOthers(deps.db, video.canonicalUrl, item.ownerPrincipalId));
+  const ai = useAI ? { extract: (caption: string, language: CaptionLanguage | null) => deps.aiProvider.extractCaption(aiKey.key, caption, language) } : null;
   let built;
   try {
     built = await buildTikTokDraft(video, oembed, ai);
   } catch {
     return permanent({ code: "PARSE_ERROR", message: IMPORT_MESSAGES.parse, retryable: false });
+  }
+  if (built.aiFailure) {
+    // The reason only: what the provider answered never reaches a log.
+    deps.log?.warn("caption_ai_failed", { provider: deps.aiProvider.name, reason: built.aiFailure });
+    if (built.aiFailure === "key_refused") await markRefused(deps.db, aiKey);
   }
   return {
     canonicalUrl: video.canonicalUrl,

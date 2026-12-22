@@ -1,6 +1,7 @@
 import type { CaptionRecipeExtraction, ReviewNote } from "@boh/contracts";
-import { type CaptionLanguage, LANGUAGE_NAMES_IT, localizeIngredientLine, parseRecipeCaption } from "@boh/domain";
+import { type CaptionLanguage, checkedIngredientLine, LANGUAGE_NAMES_IT, localizeIngredientLine, numbersInText, parseRecipeCaption, unknownNumber } from "@boh/domain";
 import { z } from "zod";
+import type { AiFailure } from "../ai/provider.ts";
 import type { CaptionAI } from "./caption-ai.ts";
 import { buildDraft, type DraftContent, type DraftOrigin } from "./draft.ts";
 import type { ExtractedRecipe } from "./jsonld.ts";
@@ -231,6 +232,8 @@ export interface TikTokDraft {
   draft: DraftContent;
   author: string;
   extraction: "caption" | "ai";
+  /** Set when the AI was asked and could not help: the draft is the one read by rules. */
+  aiFailure: AiFailure | null;
   video: { url: string; authorName: string | null; authorUrl: string | null; caption: string | null; thumbnailUrl: string | null; extraction: "caption" | "ai" };
   oembed: Pick<OEmbed, "title" | "author_name" | "author_url" | "author_unique_id" | "embed_product_id">;
 }
@@ -255,6 +258,63 @@ export function untranslatedNote(language: CaptionLanguage | string, what: "dida
       what === "didascalia"
         ? `La didascalia è in ${name}: abbiamo letto quantità e unità di misura, ma i nomi degli ingredienti sono rimasti come li ha scritti l'autore. Traducili in italiano, così li riconosciamo nel catalogo e nei costi; anche titolo e passaggi sono da tradurre.`
         : `Il video è in ${name}: le parole sentite sono rimaste in quella lingua. Traduci in italiano i nomi degli ingredienti, così li riconosciamo nel catalogo e nei costi, e controlla i passaggi.`,
+  };
+}
+
+/** What the review says when the AI could not read the caption: what happened, and what to do (chiavi-ai.md §5). */
+const AI_FAILURE_NOTES: Record<AiFailure, string> = {
+  key_refused:
+    "La tua chiave AI è stata rifiutata da Anthropic, quindi questa bozza viene solo dalle nostre regole. Sostituisci la chiave nelle impostazioni e importa di nuovo il video, oppure correggi qui la bozza.",
+  no_credit:
+    "Il credito della tua chiave AI è finito, quindi questa bozza viene solo dalle nostre regole. Ricaricalo nella console di Anthropic e importa di nuovo il video, oppure correggi qui la bozza.",
+  rate_limited:
+    "La tua chiave AI ha ricevuto troppe richieste in poco tempo, quindi questa bozza viene solo dalle nostre regole. Importa di nuovo il video tra qualche minuto, oppure correggi qui la bozza.",
+  unreachable:
+    "L'AI non ha risposto in tempo, quindi questa bozza viene solo dalle nostre regole. Importa di nuovo il video più tardi, oppure correggi qui la bozza.",
+  declined: "L'AI non ha voluto leggere questa didascalia, quindi questa bozza viene solo dalle nostre regole: completala guardando il video.",
+  invalid: "L'AI ha dato una risposta che non possiamo usare, quindi questa bozza viene solo dalle nostre regole: completala guardando il video.",
+};
+
+/**
+ * The numbers check (import.md §5.3): a number the AI wrote must be in the caption. An invented dose
+ * goes and its line stays, invented servings and times go, a passage is only pointed out.
+ */
+function withoutInventedNumbers(
+  ai: CaptionRecipeExtraction,
+  caption: string,
+  language: CaptionLanguage | null,
+  readMinutes: (number | null)[],
+): { checked: CaptionRecipeExtraction; notes: ReviewNote[] } {
+  const known = numbersInText(caption, language);
+  const dropped: string[] = [];
+  const ingredients = ai.ingredients.map((i) => {
+    const c = checkedIngredientLine(i.text, known);
+    if (c.dropped) dropped.push(c.line);
+    return { ...i, text: c.line };
+  });
+  // «1 ora e 20» is 80 minutes: the hours and the minutes have to be there, the sum does not.
+  const hours = Math.floor((ai.totalMinutes ?? 0) / 60);
+  const rest = (ai.totalMinutes ?? 0) % 60;
+  const minutesKnown =
+    ai.totalMinutes === null ||
+    known.has(ai.totalMinutes) ||
+    readMinutes.includes(ai.totalMinutes) ||
+    (hours > 0 && known.has(hours) && (rest === 0 || known.has(rest) || known.has(rest / 60)));
+  const steps = ai.steps.flatMap((step, i) => (unknownNumber(step.text, known) === null ? [] : [i + 1]));
+  const notes: ReviewNote[] = [];
+  if (dropped.length) {
+    notes.push({ field: "ingredients", level: "warning", message: `Questa dose non è nel testo: controllala. L'abbiamo tolta da: ${dropped.join("; ")}.`.slice(0, 500) });
+  }
+  if (steps.length) {
+    notes.push({
+      field: "steps",
+      level: "warning",
+      message: steps.length === 1 ? `Nel passaggio ${steps[0]} c'è un numero che non è nel testo: controllalo.` : `Nei passaggi ${steps.join(", ")} ci sono numeri che non sono nel testo: controllali.`,
+    });
+  }
+  return {
+    checked: { ...ai, ingredients, servings: ai.servings !== null && known.has(ai.servings) ? ai.servings : null, totalMinutes: minutesKnown ? ai.totalMinutes : null },
+    notes,
   };
 }
 
@@ -284,8 +344,8 @@ function fromAI(ai: CaptionRecipeExtraction, language: CaptionLanguage | null): 
 }
 
 /**
- * Builds a normal M2 draft from the oEmbed answer. `ai` is passed only when the
- * deploy has a key AND the source allows sending content to a model.
+ * Builds a normal M2 draft from the oEmbed answer. `ai` is bound to the key of who is
+ * importing, and passed only where the source allows sending content to a model.
  */
 export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: CaptionAI | null): Promise<TikTokDraft> {
   const caption = pickCaption(oembed.title, oembed.html);
@@ -307,20 +367,26 @@ export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: C
     diets: [],
   };
   let extraction: "caption" | "ai" = "caption";
-  let aiNote: ReviewNote | null = null;
+  const aiNotes: ReviewNote[] = [];
+  let aiFailure: AiFailure | null = null;
   const foreign = parsed.language !== null && parsed.language !== "it" ? parsed.language : null;
   if (ai && caption && captionNeedsAI(caption, parsed.ingredientLines.filter((l) => !l.endsWith(":")).length, parsed.language)) {
-    const result = await ai.extract(caption, parsed.language);
-    if (result?.isRecipe && result.ingredients.length > 0) {
-      fields = { ...fromAI(result, parsed.language), keywords: parsed.hashtags, title: result.title ?? parsed.title };
+    const answer = await ai.extract(caption, parsed.language);
+    if (!answer.ok) {
+      aiFailure = answer.reason;
+      aiNotes.push({ field: "ingredients", level: "warning", message: AI_FAILURE_NOTES[answer.reason] });
+    } else if (answer.extraction.isRecipe && answer.extraction.ingredients.length > 0) {
+      const { checked, notes } = withoutInventedNumbers(answer.extraction, caption, parsed.language, [parsed.totalMinutes, parsed.prepMinutes, parsed.cookMinutes]);
+      fields = { ...fromAI(checked, parsed.language), keywords: parsed.hashtags, title: checked.title ?? parsed.title };
       extraction = "ai";
-      aiNote = {
+      aiNotes.push({
         field: "ingredients",
         level: "warning",
         message: foreign
           ? `La didascalia è in ${LANGUAGE_NAMES_IT[foreign]}: un modello AI l'ha tradotta in italiano partendo solo dalla didascalia. Confronta ogni riga con la didascalia originale e con il video prima di salvare.`
           : "Ingredienti e passaggi sono stati riordinati da un modello AI partendo solo dalla didascalia: controllali uno per uno con il video prima di salvare.",
-      };
+      });
+      aiNotes.push(...notes);
     }
   }
 
@@ -338,9 +404,9 @@ export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: C
         : "TikTok non ci ha dato la didascalia di questo video: guarda il video e scrivi tu la ricetta.",
     },
   ];
-  if (aiNote) notes.push(aiNote);
+  notes.push(...aiNotes);
   // Not Italian and nobody translated it: the names stay as written (decision of 20/12/2026).
-  else if (foreign && fields.ingredients.length > 0) notes.push(untranslatedNote(foreign, "didascalia"));
+  if (extraction !== "ai" && foreign && fields.ingredients.length > 0) notes.push(untranslatedNote(foreign, "didascalia"));
   if (!fields.title) notes.push({ field: "title", level: "warning", message: `Il titolo «${fallbackTitle}» è provvisorio: dagli un nome tuo.` });
   // The heuristic said "nel video": say it plainly, on top of the generic "no ingredients" note.
   if (parsed.recipeInVideo && draft.recipe.ingredients.length === 0) {
@@ -352,6 +418,7 @@ export async function buildTikTokDraft(video: TikTokVideo, oembed: OEmbed, ai: C
     draft,
     author,
     extraction,
+    aiFailure,
     video: {
       url: video.canonicalUrl,
       authorName: oembed.author_name?.slice(0, 200) ?? null,

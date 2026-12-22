@@ -69,7 +69,8 @@ La controlla il **server**, prima di ogni richiesta a TikTok e di ogni bozza.
 
 | Situazione | Codice | Cosa si può fare |
 | --- | --- | --- |
-| ospite, nessuna chiave, chiave da riscrivere | `AI_KEY_REQUIRED` | accedere o salvarla |
+| ospite | `ACCOUNT_REQUIRED`, come per ogni import | accedere |
+| nessuna chiave, chiave da riscrivere | `AI_KEY_REQUIRED` | salvarla |
 | chiave rifiutata dal fornitore | `AI_KEY_REFUSED` | sostituirla |
 | server senza `AI_KEYS_SECRET` | `AI_UNAVAILABLE` | niente, per ora: lo si dice e basta |
 

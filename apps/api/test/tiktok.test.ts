@@ -3,7 +3,8 @@ import { schema as s } from "@boh/db";
 import { parseIngredientsText } from "@boh/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { validateCaptionExtraction, type CaptionAI } from "../src/import/caption-ai.ts";
+import type { AiProvider } from "../src/ai/provider.ts";
+import { validateCaptionExtraction } from "../src/import/caption-ai.ts";
 import { createImportWorker } from "../src/import/runtime.ts";
 import type { Resolver, Transport } from "../src/import/safe-fetch.ts";
 import { captionNeedsAI, normalizeTikTokInput, parseTikTokVideoUrl } from "../src/import/tiktok.ts";
@@ -75,13 +76,18 @@ let clock = new Date();
 const now = () => clock;
 const aiCalls: string[] = [];
 let aiAnswer: CaptionRecipeExtraction | null = null;
-const fakeAI: CaptionAI = {
-  extract: async (caption) => {
+const fakeAI: AiProvider = {
+  name: "anthropic",
+  verify: async () => "ok",
+  extractCaption: async (_key, caption) => {
     aiCalls.push(caption);
-    return validateCaptionExtraction(aiAnswer);
+    const extraction = validateCaptionExtraction(aiAnswer);
+    return extraction ? { ok: true, extraction } : { ok: false, reason: "invalid" };
   },
 };
 let worker: JobWorker;
+/** The registry as seeded, before the tests switch the AI permission. */
+let initialSources: { recipeSources: { key: string; permissions: Record<string, boolean> }[] };
 
 async function settle(rounds = 12) {
   for (let i = 0; i < rounds; i++) {
@@ -103,10 +109,11 @@ async function setAIPermission(allowed: boolean) {
 }
 
 beforeAll(async () => {
-  ctx = await createTestContext({ catalog: true });
+  ctx = await createTestContext({ catalog: true, aiKeys: true });
   clock = new Date(Date.now() + 1_000);
-  // The fake AI is wired in like a configured key: the registry permission decides.
-  worker = createImportWorker({ db: ctx.db, config: ctx.config, now, resolver, transport, captionAI: fakeAI });
+  initialSources = (await new Client(ctx.app).req("GET", "/sources")).json;
+  // Every account has a key here (ai-keys.test.ts covers the others): the registry permission decides.
+  worker = createImportWorker({ db: ctx.db, config: ctx.config, now, resolver, transport, aiProvider: fakeAI });
 });
 afterAll(async () => ctx?.dispose());
 beforeEach(async () => {
@@ -147,19 +154,19 @@ describe("TikTok URLs", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("lists TikTok in the source registry: public imports, AI off", async () => {
-    const reg = (await new Client(ctx.app).req("GET", "/sources")).json;
-    await setAIPermission(false);
+  it("lists TikTok in the source registry: public imports, AI on (22/12/2026) and only here", async () => {
+    const reg = initialSources;
     const tiktok = reg.recipeSources.find((x: { key: string }) => x.key === "tiktok");
     expect(tiktok).toMatchObject({ status: "enabled", parserVersion: "tiktok-oembed-1" });
-    expect(tiktok.permissions).toEqual({
+    expect(tiktok?.permissions).toEqual({
       fetchAllowed: true,
       storePrivateAllowed: true,
       publishMetadataAllowed: true,
       publishInstructionsAllowed: true,
       publishImagesAllowed: true,
-      sendToAIAllowed: false,
+      sendToAIAllowed: true,
     });
+    for (const src of reg.recipeSources) if (src.key !== "tiktok") expect(src.permissions.sendToAIAllowed).toBe(false);
   });
 });
 
@@ -367,6 +374,7 @@ describe("optional AI extraction", () => {
     expect(aiCalls).toHaveLength(1);
     const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
     expect(draft.video?.extraction).toBe("caption");
+    expect(draft.notes.map((n) => n.message).join("\n")).toMatch(/risposta che non possiamo usare/);
   });
 
   it("validates model output against the shared contract", () => {

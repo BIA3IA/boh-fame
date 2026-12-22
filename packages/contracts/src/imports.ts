@@ -203,6 +203,8 @@ export const DraftVideoUpload = z.object({
   allowed: z.boolean(),
   /** Why not, in plain Italian. */
   reason: z.string().nullable(),
+  /** The reason is the person's own AI key, missing or refused: Settings is where to go. */
+  needsKey: z.boolean(),
   maxBytes: z.int().positive(),
   maxSeconds: z.int().positive(),
   uploadsLeftToday: z.int().nonnegative(),
