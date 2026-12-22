@@ -8,7 +8,7 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { useIdeasPantry } from "../houses/data.ts";
+import { usePantryInTime } from "../houses/data.ts";
 import { totalTimeLabel } from "../recipes/format.ts";
 import styles from "./TodayPicks.module.css";
 
@@ -139,7 +139,7 @@ export function TodayCarousel({ picks }: { picks: TodayPick[] }) {
 
 /** Today's picks: `picks` is `undefined` while loading or after an error, `[]` when there is nothing to show. */
 export function useTodayPicks() {
-  const { ready, pantry } = useIdeasPantry();
+  const { ready, pantry } = usePantryInTime();
   const today = useQuery({ ...todayQuery(pantry), enabled: ready });
   return { picks: today.data?.picks, error: today.isError ? today.error : null, retry: () => void today.refetch() };
 }
