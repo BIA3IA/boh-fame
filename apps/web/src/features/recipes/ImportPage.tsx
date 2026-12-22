@@ -259,7 +259,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
       ) : null}
 
       {retryable > 0 || c.pending > 0 ? (
-        <div className={f.actions}>
+        <div className="fill-rows">
           {retryable > 0 ? (
             <Button variant="secondary" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>
               {retry.isPending ? "Riprovo…" : `Riprova le non riuscite (${retryable})`}
@@ -309,7 +309,7 @@ function BatchProgress({ batchId }: { batchId: string }) {
       {toCheck.length > 1 ? (
         <Button
           variant="quiet"
-          className={styles.discardAll}
+          className={`${styles.discardAll} fill-narrow`}
           disabled={decideAll.isPending}
           onClick={() => {
             if (window.confirm(`Scartare tutte le ${toCheck.length} ricette ancora da controllare? Per qualche giorno puoi rimetterle.`)) decideAll.mutate({ action: "discard", items: toCheck });
@@ -488,7 +488,7 @@ function BatchForm({ open, onOpenChange, text, onText, onStarted }: { open: bool
           <p id={ids.count} className={tooMany ? f.error : f.hint} aria-live="polite">
             {tooMany ? `${lines.length} righe: al massimo ${max} per volta. Togline ${lines.length - max}.` : lines.length === 1 ? "1 riga" : `${lines.length} righe`}
           </p>
-          <div className={f.actions}>
+          <div className="fill-rows">
             <Button type="submit" variant="secondary" disabled={start.isPending || lines.length === 0 || tooMany}>
               {start.isPending ? "Avvio…" : lines.length === 1 ? "Importa il link" : lines.length ? `Importa tutti (${lines.length})` : "Importa tutti"}
             </Button>
@@ -575,9 +575,9 @@ function RecentImports() {
           Le ultime che hai importato
         </h2>
         {total > items.length ? (
-          <Link to="/ricette?mie=1" className={styles.seeAll}>
+          <ButtonLink variant="secondary" to="/ricette?mie=1">
             Vedi tutte
-          </Link>
+          </ButtonLink>
         ) : null}
       </div>
       <ul className={recipeStyles.grid}>

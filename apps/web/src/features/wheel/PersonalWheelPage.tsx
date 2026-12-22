@@ -147,7 +147,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
               label="La tua ruota"
             />
             <div className={rooms.spinBar}>
-              <Button size="large" variant="accent" className={styles.spinButton} onClick={doSpin} disabled={entries.length < 2 || busy}>
+              <Button size="large" variant="accent" className={`${styles.spinButton} fill-narrow`} onClick={doSpin} disabled={entries.length < 2 || busy}>
                 {turning ? "La ruota gira…" : winner ? "Rigira" : "Gira la ruota"}
               </Button>
               {entries.length < 2 ? <p className={f.hint}>Servono almeno due idee per girare.</p> : null}
@@ -235,15 +235,14 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
             </ul>
           ) : null}
 
-          <div className={styles.actions}>
+          <div className={`${styles.actions} fill-rows`}>
             <Button variant="secondary" onClick={() => fill.mutate()} disabled={full || busy}>
               <Icon as={Sparkles} size={18} />
               {fill.isPending ? "Cerco…" : <Phrase text="Non lo so, riempila tu" />}
             </Button>
             {entries.length > 0 ? (
-              <button
-                type="button"
-                className={rooms.linkButton}
+              <Button
+                variant="quiet"
                 onClick={() => {
                   // The button goes away with the slices: focus to the list's heading.
                   focusAfterRemove.current = { next: null };
@@ -252,7 +251,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
                 disabled={busy}
               >
                 Svuota la ruota
-              </button>
+              </Button>
             ) : null}
           </div>
           <p className={f.hint} aria-live="polite">

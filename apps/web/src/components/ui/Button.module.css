@@ -21,6 +21,11 @@
     color var(--dur-fast) ease;
 }
 
+/* When a long label wraps, the icon keeps its size. */
+.button > svg {
+  flex-shrink: 0;
+}
+
 .button:active:not(:disabled, [aria-disabled="true"]) {
   transform: translateY(1px);
 }
@@ -70,18 +75,16 @@
   background: var(--primary-soft);
 }
 
-/* Words with the room of a button: a way out next to the actions that matter. */
+/* A way out next to the actions that matter: a soft fill and no border, so it still looks like
+   something to press without competing with them. */
 .quiet {
-  background: transparent;
-  color: var(--text-muted);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .quiet:hover:not(:disabled, [aria-disabled="true"]) {
-  color: var(--text);
-  background: var(--primary-soft);
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
 }
 
 .danger {

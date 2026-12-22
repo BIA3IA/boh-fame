@@ -64,17 +64,15 @@
 }
 
 /* «Novità nel calendario» (calendario.md §7.6): above the row's own link, so it takes its own taps. */
-.newComments {
+.toCalendar {
   position: relative;
   z-index: 1;
-  /* Up to two, one under the other, on top of the row's own link: each as tall as a finger. */
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
+  /* Up to two, one under the other and as wide as each other, on top of the row's own link. */
+  display: grid;
+  gap: var(--space-2);
   justify-self: start;
-  color: var(--primary);
+  margin-top: var(--space-2);
   font-size: var(--text-s);
-  font-weight: var(--weight-strong);
 }
 
 .members {

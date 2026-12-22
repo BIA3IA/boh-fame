@@ -10,8 +10,7 @@ import {
   type VoteValue,
 } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -223,10 +222,15 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
   const href = recipeHref(room.id, candidate);
   return (
     <li className={styles.ballot} data-voted={candidate.myVote ? "true" : undefined}>
-      <RecipeTile card={candidate} footer={href ? <Link to={href}>Leggi la ricetta</Link> : null}>
+      <RecipeTile card={candidate}>
         {priceLabel(candidate) ? <p className={styles.tileMeta}>{priceLabel(candidate)}</p> : null}
         {candidate.compatibility.status === "unverified" ? <p className={styles.pickNote}>Da verificare: {candidate.compatibility.notes.join(" ")}</p> : null}
       </RecipeTile>
+      {href ? (
+        <ButtonLink to={href} variant="quiet">
+          Leggi la ricetta
+        </ButtonLink>
+      ) : null}
       <fieldset className={styles.voteGroup} aria-busy={vote.isPending}>
         <legend className="visually-hidden">Il tuo voto per {candidate.title}</legend>
         {VALUES.map((v) => (
@@ -306,7 +310,7 @@ function QuotePrompt({
         {details.deltaCents ? ` (${details.deltaCents > 0 ? "+" : "−"}${euro(Math.abs(details.deltaCents))})` : ""}.{" "}
         {details.requiresNewRound ? "Così non rispetta più il budget della stanza: serve un nuovo round." : "Confermi la scelta con il nuovo prezzo?"}
       </p>
-      <div className={styles.inline}>
+      <div className="fill-rows">
         {details.requiresNewRound ? (
           <Button onClick={onNewRound}>Nuovo round</Button>
         ) : (
@@ -344,12 +348,12 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
   // Until the last ballot nothing is selectable, and a partial ranking only nudges the others.
   if (!allVoted && round.status === "voting")
     return isHost && room.state === "voting" ? (
-      <p className={styles.hostBar}>
-        I risultati arrivano quando hanno votato tutti.{" "}
-        <button type="button" className={styles.linkButton} onClick={onNewRound}>
+      <div className={styles.hostBar}>
+        <p>I risultati arrivano quando hanno votato tutti.</p>
+        <Button variant="secondary" className="fill-narrow" onClick={onNewRound}>
           Nuovo round con altre ricette
-        </button>
-      </p>
+        </Button>
+      </div>
     ) : null;
   return (
     <section className={styles.panel} aria-labelledby="results-title">
@@ -375,7 +379,7 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
               </span>
             </span>
             {isHost && c.result.selectable && room.state === "voting" ? (
-              <Button onClick={() => choose.mutate({ candidateId: c.id, quoteId: c.quoteId })} disabled={choose.isPending}>
+              <Button className="fill-narrow" onClick={() => choose.mutate({ candidateId: c.id, quoteId: c.quoteId })} disabled={choose.isPending}>
                 Scegli questa
               </Button>
             ) : null}
@@ -400,14 +404,16 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
         </p>
       ) : null}
       {isHost && room.state === "voting" ? (
-        <p className={f.hint}>
-          {ranked.some((c) => c.result.selectable)
-            ? "Puoi scegliere un piatto con un accordo unanime o un compromesso (nessun No)."
-            : "Nessun piatto è ancora sceglibile: serve almeno un Sì e nessun No."}{" "}
-          <button type="button" className={styles.linkButton} onClick={onNewRound}>
+        <div className={styles.newRound}>
+          <p className={f.hint}>
+            {ranked.some((c) => c.result.selectable)
+              ? "Puoi scegliere un piatto con un accordo unanime o un compromesso (nessun No)."
+              : "Nessun piatto è ancora sceglibile: serve almeno un Sì e nessun No."}
+          </p>
+          <Button variant="secondary" className="fill-narrow" onClick={onNewRound}>
             Nuovo round con altre ricette
-          </button>
-        </p>
+          </Button>
+        </div>
       ) : null}
     </section>
   );
@@ -425,7 +431,7 @@ function Chosen({ room, onNewRound }: { room: RoomView; onNewRound: () => void }
           {c.title}
         </h2>
         <p className={styles.tileMeta}>{recipeMeta(c)}</p>
-        <div className={styles.inline}>
+        <div className="fill-rows" style={{ "--side-by-side": "17rem" } as CSSProperties}>
           {href ? <ButtonLink to={href}>Apri la ricetta</ButtonLink> : null}
           {room.me.role === "host" && room.state === "chosen" ? (
             <Button variant="secondary" onClick={onNewRound}>

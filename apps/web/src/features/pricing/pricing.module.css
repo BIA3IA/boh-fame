@@ -211,6 +211,10 @@
   font-weight: 600;
 }
 
+.saved p {
+  margin: 0 0 var(--space-2);
+}
+
 .priceForm {
   display: flex;
   flex-direction: column;
@@ -458,25 +462,13 @@
   white-space: nowrap;
 }
 
-.linkButton {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--primary);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.linkButton:hover {
-  text-decoration-color: var(--accent);
-}
-
-.linkButton:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-inner);
+/* «Non è il posto giusto?» and the other places with that name. */
+.otherPlaces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .allStores {

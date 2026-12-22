@@ -126,7 +126,7 @@ export function TodayCarousel({ picks }: { picks: TodayPick[] }) {
           </li>
         ))}
       </ul>
-      <ButtonLink to="/ricette" variant="secondary" className={styles.all}>
+      <ButtonLink to="/ricette" variant="secondary" className={`${styles.all} fill-narrow`}>
         Tutte le ricette
       </ButtonLink>
     </section>

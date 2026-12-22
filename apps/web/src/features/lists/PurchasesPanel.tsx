@@ -1,7 +1,7 @@
 import type { ListPurchasesCreate, ListPurchasesResult, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
 import { fromBase, purchaseProposal, toBase, topUpProposal } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { type CSSProperties, useId, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
@@ -218,7 +218,7 @@ export function PurchasesPanel({
         </p>
       ) : null}
 
-      <div className={f.actions}>
+      <div className="fill-rows" style={{ "--side-by-side": "18.5rem" } as CSSProperties}>
         {/* aria-disabled while sending: the button keeps focus. */}
         <Button onClick={submit} disabled={!online || !pantryId || chosen.length === 0 || invalid.length > 0} aria-disabled={add.isPending || undefined}>
           {add.isPending ? "Aggiungo…" : chosen.length === 1 ? "Aggiungi 1 acquisto" : `Aggiungi ${chosen.length} acquisti`}

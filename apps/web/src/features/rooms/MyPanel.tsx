@@ -1,6 +1,6 @@
 import { isPublicVisibility, type RecipeList, type RoomView } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
@@ -40,6 +40,7 @@ function MyConstraints({ room }: { room: RoomView }) {
         {/* aria-disabled, not disabled: once saved the button keeps focus instead of dropping it. */}
         <Button
           variant="secondary"
+          className="fill-narrow"
           aria-disabled={!dirty || save.isPending || undefined}
           onClick={() => {
             if (dirty && !save.isPending) save.mutate(draft);
@@ -94,9 +95,9 @@ function SharePantry({ room }: { room: RoomView }) {
               </li>
             ))}
           </ul>
-          <button type="button" className={styles.linkButton} onClick={() => save.mutate({ pantryId: null, lotIds: [] })} disabled={save.isPending}>
+          <Button variant="quiet" onClick={() => save.mutate({ pantryId: null, lotIds: [] })} disabled={save.isPending}>
             Smetti di condividere
-          </button>
+          </Button>
         </div>
       ) : null}
       {list.length > 1 ? (
@@ -135,7 +136,7 @@ function SharePantry({ room }: { room: RoomView }) {
               ))}
             </ul>
             <div className={styles.inline}>
-              <Button variant="secondary" disabled={picked.size === 0 || save.isPending} onClick={() => save.mutate({ pantryId, lotIds: [...picked] }, { onSuccess: () => setPicked(new Set()) })}>
+              <Button variant="secondary" className="fill-narrow" disabled={picked.size === 0 || save.isPending} onClick={() => save.mutate({ pantryId, lotIds: [...picked] }, { onSuccess: () => setPicked(new Set()) })}>
                 Condividi {picked.size || ""} {picked.size === 1 ? "ingrediente" : "ingredienti"}
               </Button>
             </div>
@@ -186,11 +187,11 @@ function ShareRecipes({ room }: { room: RoomView }) {
       {mine.length > 0 ? (
         <ul className={styles.plainList}>
           {mine.map((r) => (
-            <li key={r.recipeVersionId} className={styles.rowBetween}>
+            <li key={r.recipeVersionId} className={styles.rowBetween} style={{ "--side-by-side": "19rem" } as CSSProperties}>
               <span>{r.title}</span>
-              <button type="button" className={styles.linkButton} onClick={() => unshare.mutate(r.recipeVersionId!)} disabled={unshare.isPending}>
+              <Button variant="quiet" className="fill-narrow" onClick={() => unshare.mutate(r.recipeVersionId!)} disabled={unshare.isPending}>
                 Non condividere più
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

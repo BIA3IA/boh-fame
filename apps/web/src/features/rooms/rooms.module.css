@@ -97,24 +97,6 @@
   margin: 0;
 }
 
-.linkButton {
-  justify-self: start;
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.linkButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .iconButton {
   flex: none;
   display: inline-grid;
@@ -134,13 +116,7 @@
 }
 
 .back {
-  margin: 0 0 var(--space-1);
-}
-
-.back a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
+  margin: 0 0 var(--space-4);
 }
 
 /* ------------------------------------------------------------------ */
@@ -497,6 +473,10 @@
   gap: var(--space-2);
 }
 
+.tags + button {
+  margin-top: var(--space-2);
+}
+
 .tag {
   display: inline-flex;
   align-items: center;
@@ -577,6 +557,23 @@
   border-left: 4px solid var(--primary);
 }
 
+/* What happened and the way on: side by side when they fit. */
+.finishedBanner,
+.hostBar,
+.newRound {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.finishedBanner p,
+.hostBar p,
+.newRound p {
+  margin: 0;
+}
+
 .syncWarning {
   border-left-color: var(--warning);
 }
@@ -655,12 +652,6 @@
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
-}
-
-.inviteRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 .inviteInput {
@@ -825,11 +816,6 @@
   margin: 0;
   color: var(--text-muted);
   font-size: 0.875rem;
-}
-
-.tileFooter {
-  grid-column: 2;
-  font-size: 0.9375rem;
 }
 
 /* Candidate picker */
@@ -1305,7 +1291,7 @@
 }
 
 .spinButton {
-  min-width: 220px;
+  --button-min: 220px;
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -1360,6 +1346,8 @@
 
 .myPick {
   display: grid;
+  /* The search field may shrink below its natural width: at 320 px it widened the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-m);
