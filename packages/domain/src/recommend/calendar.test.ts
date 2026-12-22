@@ -197,7 +197,7 @@ describe("pantry expiries relative to meal day (§4.2, consigli §5.5, §8)", ()
     // Meal on Monday 21 (= today): spinach expires tomorrow -> factor 1.8 and expiry speaks before Natale!
     const mon = planCalendarSuggestions([spinach], { day: "2026-12-21", today: "2026-12-21", slot: "dinner", ownerId: OWNER, table: [], expiring });
     expect(mon.picks[0]!.weight).toBeCloseTo(3 * 1.8, 5);
-    expect(mon.picks[0]!.reason).toEqual({ kind: "expiry", text: "Usa spinaci, in scadenza domani" });
+    expect(mon.picks[0]!.reason).toEqual({ kind: "expiry", text: "Usa spinaci, da finire entro domani" });
 
     // Meal on Thursday 24: spinach expired on 22 -> no boost, Natale speaks instead.
     const thu = planCalendarSuggestions([spinach], { day: "2026-12-24", today: "2026-12-21", slot: "dinner", ownerId: OWNER, table: [], expiring });

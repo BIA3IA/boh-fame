@@ -1,7 +1,7 @@
 import type { CalendarSuggestionReason, MealSlot, Occasion } from "@boh/contracts";
-import { daysBetween } from "../calendar/calendar.ts";
 import type { CompatibilityStatus } from "../rooms/constraints.ts";
 import { type SurpriseCandidate } from "./draw.ts";
+import { bestExpiry, EXPIRY_WEIGHTS, expiryFactor, expiryIndex, expiryPhrase, type PantryExpiry } from "./expiry.ts";
 import { tasteReason, tasteStrength } from "./explain.ts";
 import { isWorkday, mealFactor, occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS, type Meal, type MealCandidate } from "./factors.ts";
 import { gate, readyOnly, type Readiness } from "./gate.ts";
@@ -24,12 +24,10 @@ export const CALENDAR_SUGGESTIONS_COUNT = 3;
 export const CALENDAR_WEIGHTS = {
   minWeight: 0.01,
   maxWeight: 25,
-  /** Confirmed expiry 0–1 days from the meal's day (consigli §5.5). */
-  expiryUrgentSignal: 1,
-  /** Confirmed expiry 2–3 days from the meal's day (consigli §5.5). */
-  expirySoonSignal: 0.6,
-  /** Factor = 1 + expiryBoost × signal → up to ×1.8. */
-  expiryBoost: 0.8,
+  /** The same signal as everywhere else (`expiry.ts`), from the meal's day. */
+  expiryUrgentSignal: EXPIRY_WEIGHTS.urgentSignal,
+  expirySoonSignal: EXPIRY_WEIGHTS.soonSignal,
+  expiryBoost: EXPIRY_WEIGHTS.boost,
 } as const;
 
 const SLOT_TO_MEAL: Readonly<Record<MealSlot, Meal>> = {
@@ -49,17 +47,7 @@ export function calendarSlotSeed(ownerId: string, day: string, slot: MealSlot, s
   return `plan:${ownerId}:${day}:${slot}:${step}`;
 }
 
-export interface PantryExpiry {
-  ingredientId: string;
-  name: string;
-  /** Confirmed expiry date YYYY-MM-DD (never an estimated shelf life: consigli §5.5, decision 7). */
-  expiresOn: string;
-  /**
-   * The ingredient of the lot itself, when `ingredientId` is a family it also counts as («latte»
-   * for «latte intero»): «Riempi i giorni vuoti» lets a lot push one meal only. Default: `ingredientId`.
-   */
-  lotIngredientId?: string;
-}
+export { expirySignalOn, type PantryExpiry } from "./expiry.ts";
 
 export interface CalendarCandidate extends SurpriseCandidate, Readiness, MealCandidate {
   occasions: readonly Occasion[];
@@ -74,7 +62,7 @@ export interface CalendarCandidate extends SurpriseCandidate, Readiness, MealCan
 export interface CalendarSuggestionOptions {
   /** The day of the meal, YYYY-MM-DD in Rome. */
   day: string;
-  /** Today in Rome, for phrasing «oggi»/«domani» when `day === today`; defaults to `day`. */
+  /** Today in Rome, for phrasing «oggi»/«domani»; defaults to `day`. */
   today?: string;
   slot: MealSlot;
   /** Calendar owner id (principalId for personal, houseId for house), for the stable seed. */
@@ -120,45 +108,6 @@ export interface CalendarSuggestionsPlan<T> {
    * true every next draw changes by at least one recipe.
    */
   hasMore: boolean;
-}
-
-/**
- * Signal for a pantry lot expiring on `expiresOn` relative to the meal's `day` (calendario §4.2,
- * consigli §5.5): 1 for 0–1 days, 0.6 for 2–3 days, 0 if already expired before `day` or > 3 days away.
- */
-export function expirySignalOn(day: string, expiresOn: string): { signal: number; daysUntil: number } {
-  const daysUntil = daysBetween(day, expiresOn);
-  if (daysUntil < 0 || daysUntil > 3) return { signal: 0, daysUntil };
-  return {
-    signal: daysUntil <= 1 ? CALENDAR_WEIGHTS.expiryUrgentSignal : CALENDAR_WEIGHTS.expirySoonSignal,
-    daysUntil,
-  };
-}
-
-function expiryPhrase(name: string, daysUntil: number, isToday: boolean): string {
-  if (daysUntil === 0) return isToday ? `Usa ${name}, in scadenza oggi` : `Usa ${name}, in scadenza quel giorno`;
-  if (daysUntil === 1) return isToday ? `Usa ${name}, in scadenza domani` : `Usa ${name}, in scadenza il giorno dopo`;
-  return `Usa ${name}, in scadenza tra ${daysUntil} giorni`;
-}
-
-function bestExpiry(
-  ingredientIds: readonly string[] | undefined,
-  expiringByIngredient: ReadonlyMap<string, { name: string; signal: number; daysUntil: number }>,
-): { name: string; signal: number; daysUntil: number } | null {
-  if (!ingredientIds?.length || expiringByIngredient.size === 0) return null;
-  let best: { name: string; signal: number; daysUntil: number } | null = null;
-  for (const id of ingredientIds) {
-    const hit = expiringByIngredient.get(id);
-    if (!hit) continue;
-    if (
-      !best ||
-      hit.signal > best.signal ||
-      (hit.signal === best.signal && (hit.daysUntil < best.daysUntil || (hit.daysUntil === best.daysUntil && hit.name.localeCompare(best.name, "it") < 0)))
-    ) {
-      best = hit;
-    }
-  }
-  return best;
 }
 
 /** Group taste reason (consigli §8): never names a person; speaks only when everyone with data likes it. */
@@ -243,20 +192,11 @@ export function scoreForPlace<T extends CalendarCandidate>(candidates: readonly 
   const queued = groups.queued;
 
   // Index pantry expiries relative to `day` (calendario §4.2: never relative to today).
-  const expiringByIngredient = new Map<string, { name: string; signal: number; daysUntil: number }>();
-  for (const lot of options.expiring ?? []) {
-    const { signal, daysUntil } = expirySignalOn(day, lot.expiresOn);
-    if (signal <= 0) continue;
-    const prev = expiringByIngredient.get(lot.ingredientId);
-    if (!prev || signal > prev.signal || (signal === prev.signal && daysUntil < prev.daysUntil)) {
-      expiringByIngredient.set(lot.ingredientId, { name: lot.name, signal, daysUntil });
-    }
-  }
+  const toUseSoon = expiryIndex(options.expiring, day);
 
   const { month } = parseDay(day);
   const activeOccasions = occasionsOn(day);
   const mealCtx = { meal: slotToMeal(slot), day };
-  const isToday = day === today;
   const queuedIds = new Set(queued.map((c) => c.id));
 
   const scored = new Map<string, { weight: number; reason: CalendarSuggestionReason | null }>();
@@ -267,10 +207,8 @@ export function scoreForPlace<T extends CalendarCandidate>(candidates: readonly 
     let weight = personal;
     const reasons: Array<{ strength: number; reason: CalendarSuggestionReason }> = [];
 
-    const expiry = bestExpiry(c.requiredIngredientIds, expiringByIngredient);
-    if (expiry) {
-      weight *= 1 + CALENDAR_WEIGHTS.expiryBoost * expiry.signal;
-    }
+    const expiry = bestExpiry(c, toUseSoon);
+    weight *= expiryFactor(expiry);
 
     const feast = activeOccasions.find((o) => c.occasions.includes(o.occasion));
     if (feast) {
@@ -301,7 +239,7 @@ export function scoreForPlace<T extends CalendarCandidate>(candidates: readonly 
     // (occasion -> taste -> meal -> season), then variety (strength 1) when nothing else spoke.
     let reason: CalendarSuggestionReason | null = null;
     if (expiry) {
-      reason = { kind: "expiry", text: expiryPhrase(expiry.name, expiry.daysUntil, isToday) };
+      reason = { kind: "expiry", text: expiryPhrase(expiry, today) };
     } else {
       let best: { strength: number; reason: CalendarSuggestionReason } | null = null;
       for (const r of reasons) if (!best || r.strength > best.strength) best = r;

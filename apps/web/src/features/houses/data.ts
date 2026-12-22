@@ -102,7 +102,7 @@ export function useScope(): { scope: Scope; houses: HouseSummary[]; setScope: (h
 }
 
 /** A pantry one can use, with the house's name when it is a house's: stocks of different houses never add up (§3.3). */
-export type PantryChoice = { id: string; name: string; label: string; houseId: string | null; houseName: string | null };
+export type PantryChoice = { id: string; name: string; label: string; houseId: string | null; houseName: string | null; version: number };
 
 /**
  * Every pantry the person sees: their own, then those of their houses. Quotes,
@@ -131,8 +131,8 @@ export function useAllPantries(): {
   const list = account ? (houses.data?.items ?? []) : [];
   const housePantries = useQueries({ queries: list.map((h) => housePantriesQuery(h.id)) });
   const items: PantryChoice[] = [
-    ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null, houseName: null })),
-    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${houseLabel(h.name)})`, houseId: h.id, houseName: h.name }))),
+    ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null, houseName: null, version: p.version })),
+    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${houseLabel(h.name)})`, houseId: h.id, houseName: h.name, version: p.version }))),
   ];
   const ready = !mine.isPending && !me.isPending && (!account || (!houses.isPending && housePantries.every((q) => !q.isPending)));
   // A house one has just left answers 404: it is not a failure, it has nothing to show.
@@ -157,6 +157,18 @@ export function usePantryOptions(owner: Ownership): { value: string; label: stri
   return all.items
     .filter((p) => (owner.kind === "house" ? p.houseId === owner.houseId : true))
     .map((p) => ({ value: p.id, label: owner.kind === "house" ? p.name : p.label }));
+}
+
+/**
+ * The pantry the ideas (home, wheel) look at for food to use soon (docs/algoritmi/frigo.md §8.1):
+ * the one in use, else the only one there is. With several and none chosen, none: a recipe must
+ * not ask for the food of another home. `version` says when what it holds changed.
+ */
+export function useIdeasPantry(): { ready: boolean; pantry: { id: string; version: number } | null } {
+  const [preferred] = usePreference("pantryId");
+  const { ready, items } = useAllPantries();
+  const pantry = items.find((p) => p.id === preferred) ?? (items.length === 1 ? items[0]! : null);
+  return { ready, pantry: pantry && { id: pantry.id, version: pantry.version } };
 }
 
 const timeFmt = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });

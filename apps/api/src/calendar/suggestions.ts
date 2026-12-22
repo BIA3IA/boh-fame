@@ -1,5 +1,5 @@
 import type { CalendarSettings, CalendarSuggestionsResponse, MealSlot, Occasion } from "@boh/contracts";
-import { effectiveIngredients, recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
+import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import {
   addDays,
   isEmptyConstraints,
@@ -14,10 +14,10 @@ import {
   type PantryExpiry,
   type RoomConstraintSet,
 } from "@boh/domain";
-import { and, asc, between, eq, inArray, isNotNull, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, between, eq, inArray, isNotNull, isNull, or, type SQL } from "drizzle-orm";
 import { compatibilityData, dietaryConstraintsOf } from "../dietary/service.ts";
 import { AppError, notFound } from "../http/errors.ts";
-import { loadTable } from "../recommend/load.ts";
+import { loadExpiring, loadTable } from "../recommend/load.ts";
 import { baseColumns, loadExtras, toSummary, type BaseRow } from "../routes/recipes.ts";
 import { seasonalProduce } from "../routes/recommendations.ts";
 import { eatenRecipeId } from "./leftovers.ts";
@@ -63,59 +63,8 @@ export async function loadPantryExpiries(
   to: string,
   versionIds: string[],
 ): Promise<{ expiring: PantryExpiry[]; requiredByVersion: Map<string, string[]> }> {
-  const requiredByVersion = new Map<string, string[]>();
   const pantryId = (await calendarPantry(db, principalId, calendar))?.id;
-  if (!pantryId || versionIds.length === 0) return { expiring: [], requiredByVersion };
-
-  const eff = effectiveIngredients(principalId);
-  const lots = await db
-    .select({ ingredientId: eff.id, name: eff.canonicalName, expiresOn: s.pantryLots.expiresOn })
-    .from(s.pantryLots)
-    .innerJoin(eff, eq(eff.sourceId, s.pantryLots.ingredientId))
-    .where(
-      and(
-        eq(s.pantryLots.pantryId, pantryId),
-        ne(s.pantryLots.quantityState, "absent"),
-        isNotNull(s.pantryLots.expiresOn),
-        between(s.pantryLots.expiresOn, from, addDays(to, 3)),
-      ),
-    );
-  if (lots.length === 0) return { expiring: [], requiredByVersion };
-
-  // Include accepted parent family ids so e.g. expiring «latte intero» matches a recipe using «latte».
-  const lotIds = [...new Set(lots.map((l) => l.ingredientId))];
-  const parents = await db
-    .select({ id: s.ingredients.id, parentId: s.ingredients.parentId, accepted: s.ingredients.acceptedByParent })
-    .from(s.ingredients)
-    .where(and(inArray(s.ingredients.id, lotIds), isNotNull(s.ingredients.parentId)));
-  const parentOf = new Map<string, string>();
-  for (const p of parents) if (p.accepted && p.parentId) parentOf.set(p.id, p.parentId);
-
-  const expiring: PantryExpiry[] = [];
-  for (const l of lots) {
-    if (!l.expiresOn) continue;
-    expiring.push({ ingredientId: l.ingredientId, name: l.name, expiresOn: l.expiresOn });
-    const parentId = parentOf.get(l.ingredientId);
-    if (parentId) expiring.push({ ingredientId: parentId, lotIngredientId: l.ingredientId, name: l.name, expiresOn: l.expiresOn });
-  }
-
-  const lines = await db
-    .select({ versionId: s.recipeIngredients.recipeVersionId, ingredientId: eff.id })
-    .from(s.recipeIngredients)
-    .innerJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
-    .where(
-      and(
-        inArray(s.recipeIngredients.recipeVersionId, versionIds),
-        eq(s.recipeIngredients.optional, false),
-        isNull(s.recipeIngredients.alternativeGroup),
-      ),
-    );
-  for (const line of lines) {
-    const list = requiredByVersion.get(line.versionId) ?? [];
-    list.push(line.ingredientId);
-    requiredByVersion.set(line.versionId, list);
-  }
-  return { expiring, requiredByVersion };
+  return loadExpiring(db, principalId, pantryId ?? null, from, to, versionIds);
 }
 
 /** The ready recipes this calendar may hold: public and one's own, or public and shared with the house. */

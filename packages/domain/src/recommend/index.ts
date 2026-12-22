@@ -14,6 +14,7 @@
  *   (what was just cooked comes out only when the rest can't fill the page).
  * - taste.ts: a person's taste profile and its weights.
  * - factors.ts: the time of year (feasts, season) and of the day (the meal, §5.4).
+ * - expiry.ts: the food of the pantry to use soon (§5.5).
  * - group.ts: «non dispiace a nessuno», the veto, the queue and «mai provata» of a group (§6, §7).
  * - explain.ts: the sentence that says why.
  * - draw.ts: the seeded weighted draw, variety by category, the untried quota, endless rounds.
@@ -41,6 +42,7 @@ export {
   type MealContext,
   type SeasonVerdict,
 } from "./factors.ts";
+export { bestExpiry, EXPIRY_WEIGHTS, expiryFactor, expiryIndex, expiryPhrase, type ExpiryHit, type ExpiryIndex, type UsesIngredients } from "./expiry.ts";
 export { surpriseReason, tasteReason, tasteStrength } from "./explain.ts";
 export { nextRanked, seededDraw, takeEndless, UNTRIED_SHARE, untriedQuota, type ProposalHistory, type RoundResult, type SurpriseCandidate, type UntriedQuota } from "./draw.ts";
 export { pickSurprise, surpriseWeightAt } from "./surprise.ts";
