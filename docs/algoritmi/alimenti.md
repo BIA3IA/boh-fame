@@ -238,7 +238,8 @@ Due alimenti che sono la stessa cosa («pomodorino» e «pomodoro ciliegino»):
      finisce in una lista da rivedere. Succede per esempio con due conversioni dello stesso
      cucchiaio (le chiavi uniche di `unit_conversions`, `product_matches` e `avoided_ingredients`
      non lasciano due righe uguali).
-   - Gli allergeni si **uniscono**: nel dubbio, se ne tengono di più.
+   - Gli allergeni si **uniscono**: nel dubbio, se ne tengono di più. Se quelli di chi resta non sono mai
+     stati verificati, quelli noti dell'altro diventano «può contenere».
 5. **Scriverlo** nel registro (`audit`): chi, quando, e l'id di ogni riga spostata con il suo
    valore di prima. Così annullare un'unione rimette davvero tutto com'era.
 6. **Niente catene e niente cerchi.**
@@ -247,9 +248,15 @@ Due alimenti che sono la stessa cosa («pomodorino» e «pomodoro ciliegino»):
    - Quando si unisce A in B, gli alimenti che rimandavano ad A passano a B, e il registro lo
      scrive.
    - Il seed controlla che non esistano cerchi.
+7. **Annullare non sovrascrive.** Ogni riga spostata torna all'alimento di prima con il contenuto
+   che ha adesso. Quella che nel frattempo è stata eliminata, spostata altrove o mescolata con cose
+   nuove resta dov'è, e l'annullamento lo dice prima e dopo (`docs/decisions.md`, «Catalogo, passo 9b»).
+   Le righe di ricetta scritte durante l'unione vanno all'alimento che nominano; se non si capisce quale,
+   restano senza alimento e da verificare. Il loro testo non cambia mai.
 
 Chi può unire (decisione 2): i doppioni **pubblici** li unisce solo l'operatrice; ognuno può
-unire i **propri alimenti privati**, con le stesse regole.
+unire i **propri alimenti privati**, con le stesse regole. Per ora la seconda metà non c'è: l'app
+non ha ancora una pagina con i propri alimenti privati, da cui partire.
 
 ## 4. Nomi: sinonimi e plurali
 
@@ -762,7 +769,7 @@ sa già ignorare un alimento privato e seguire un rimando.
 | 7 | Nello stesso rilascio: catalogo da 126 a circa 400 alimenti, famiglie, plurali, conversioni (uova comprese), sinonimi corretti (4.3), e il seed che cancella i sinonimi `seed` tolti dal file (3.5). Si toglie la chiave unica vecchia di `unit_conversions`, senza taglia, rimasta al passo 1 per il ritorno indietro (`docs/decisions.md`, «Catalogo, passo 1»). Se i campi vegetariano e vegano (7.6) non ci sono ancora, le carni e i pesci nuovi entrano anche nella mappa della dieta (passo 3). Fatto: 461 alimenti, 148 conversioni (`docs/decisions.md`, «Catalogo, passo 7») | seed, migrazione |
 | 8 | Il job che rilegge le righe (6.8). Prima un giro di prova che conta soltanto. Fatto: migrazione `catalog-relink`, `CATALOG_RELINK=count` come giro di prova (`docs/decisions.md`, «Catalogo, passo 8») | job |
 | 9a | Coda dell'operatrice: nomi non riconosciuti (esempi solo da ricette pubbliche), sinonimi proposti (≥ 2 persone, da approvare o scartare), alimenti nuovi in attesa (approva o tieni privato), correzioni sulle ricette pubbliche altrui, righe curate «da rivedere», più i ganci lato utente (sinonimi privati, proposte alimento, correzioni personali) e `/operatore/catalogo`. Fatto (`docs/decisions.md`, «Catalogo, passo 9a») | API, web, migrazione |
-| 9b | Ricerca dei doppioni e unione/annulla unione (§3.6). Quando un alimento proposto viene unito a uno pubblico, lotti e scorte passano all'alimento pubblico: altrimenti se ne vanno con l'account di chi l'ha proposto (`apps/api/src/principals.ts`). Da fare | API, web |
+| 9b | Ricerca dei doppioni e unione/annulla unione (§3.6). Quando un alimento proposto viene unito a uno pubblico, lotti, scorte e cose condivise nelle stanze passano all'alimento pubblico: altrimenti se ne vanno con l'account di chi l'ha proposto (`apps/api/src/principals.ts`). Fatto, senza migrazione; i propri alimenti privati li unisce solo l'operatrice, dalle API, finché non c'è una pagina che li elenca (`docs/decisions.md`, «Catalogo, passo 9b») | API, web |
 
 Le tabelle dei prodotti (`products`, `product_matches`) non cambiano. Più avanti un prodotto
 potrà avere il suo reparto (7.3).

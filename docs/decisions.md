@@ -4584,6 +4584,213 @@ azione una riga esce dalla coda, e con gli offset se ne salterebbero.
 ordine di id, poi si rilegge lo stato. Accettare una correzione approva anche i doppioni, e con
 l'ordine opposto due accettazioni insieme si bloccavano a vicenda. Ora la seconda riceve 409.
 
+## Catalogo, passo 9b: doppioni, unione, annulla unione (22/12/2026, issue #38)
+
+`docs/algoritmi/alimenti.md` §3.6. Codice: `packages/domain/src/matching/duplicates.ts` (le coppie e
+i rifiuti, puro), `apps/api/src/catalog/merge.ts` e `duplicates.ts`,
+`apps/api/src/routes/operator-merges.ts`, `apps/web/src/features/operator/Duplicates.tsx`. **Nessuna
+migrazione**: le colonne c'erano dal passo 1. Dove il progetto lasciava aperto, **deciso su delega
+della proprietaria, 22/12/2026, si può cambiare**.
+
+**Quali coppie.** Due alimenti con un nome in comune (nome, plurale o sinonimo pubblico approvato),
+oppure con nomi quasi uguali secondo la stessa misura dell'abbinatore. Prima i nomi in comune. Non
+compaiono: due alimenti del seed (li distingue il file, che qualcuno ha riletto), due proposte (se ne
+approva una, poi si unisce l'altra), padre e figlio di una famiglia con nomi soltanto simili, e le
+coppie segnate **«Non sono doppioni»**. Quella scelta sta in `ingredients.attributes.distinctFrom`,
+non nel registro, si annulla dalla stessa pagina e si legge attraverso le unioni.
+
+**Che cosa si può unire.** Resta sempre un alimento pubblico approvato. Se ne va un alimento pubblico,
+una proposta in coda o un alimento privato dell'operatrice; quelli che gli altri tengono privati
+rispondono 404, come se non ci fossero. Si rifiuta (422 `MERGE_REFUSED`, con il motivo): lo stesso
+alimento, un alimento che resta e non è pubblico, l'unione verso un alimento che sta sotto nella stessa
+famiglia (nel verso opposto si può), dimensioni diverse senza una conversione tra le due. Dimensione
+sconosciuta: un avviso, non un rifiuto, perché sconosciuto non vuol dire diverso.
+
+**I propri alimenti privati.** §3.6 lascia a ognuno l'unione dei suoi. Oggi l'app non ha una pagina
+che li elenchi né una da cui proporli, quindi non c'è dove mettere il pulsante: la regola resta, il
+pezzo utente si fa con quella pagina.
+
+**Che cosa si sposta**: sinonimi, conversioni, abbinamenti ai prodotti e alle ricerche dei negozi, lotti,
+cose da tenere sempre, cose condivise nelle stanze, cibi evitati, figli della famiglia, alimenti già
+uniti a quello che se ne va. Cambia solo la colonna dell'alimento. Quello che chi resta ha già resta
+sull'alimento unito e l'anteprima lo elenca, con i due valori quando sono conversioni diverse. Il nome
+di chi se ne va diventa un sinonimo di chi resta: pubblico se era pubblico, privato di chi l'aveva
+proposto se era una proposta, così la coda non pubblica un nome scritto da una persona.
+**L'unione non riscrive** righe di ricetta, revisioni, preventivi, correzioni e movimenti di dispensa: chi
+legge segue il rimando. L'elenco dei lettori è stato ricontrollato; seguivano già tutti il
+rimando tranne il ricalcolo delle liste (che perdeva la spunta) e i bisogni scritti per gli ospiti del
+calendario, corretti qui.
+
+**Allergeni.** La regola: per una persona allergica mai un falso «compatibile». Chi resta prende anche
+quelli di chi se ne va. Se i suoi non erano mai stati verificati restano da verificare, e quelli noti
+dell'altro (certi compresi) diventano **«può contenere»**, che esclude la ricetta. Se invece non sono
+mai stati verificati quelli di chi se ne va, l'anteprima lo dice e mostra quelli che varranno. Se chi
+resta guadagna un allergene, smette di essere accettato al posto del padre nella famiglia.
+Il seed riscrive gli allergeni dal file e rimette quelli delle unioni **nella stessa transazione**: chi
+legge nel mezzo, o un seed che si ferma a metà, non vede mai i soli allergeni del file. Quelli del file
+restano anche a parte, in `ingredients.attributes.fileAllergens`, per l'annullamento.
+
+**L'anteprima è l'operazione vera**, eseguita in una transazione e poi disfatta: quello che mostra è
+quello che succede, non un conto a parte che può restare indietro. La conferma porta l'impronta
+dell'esito che era sullo schermo: se nel frattempo l'esito è cambiato risponde 409 e non fa niente. Vale
+per l'unione e per l'annullamento.
+
+**Che cosa l'operatrice non vede.** Che qualcuno evita quell'alimento: «una persona», su una proposta,
+direbbe qualcosa di chi l'ha scritta. L'anteprima dice solo che i cibi evitati seguono l'unione.
+
+**Annullare.** La riga di registro dell'unione (`catalog.ingredient.merge`) contiene l'id di ogni riga
+spostata e il valore di prima: qui il registro è davvero la fonte, come chiede §3.6. Si annulla per id
+dell'unione, anche due volte con la stessa risposta. Ogni riga si rilegge prima di toccarla:
+
+| Nel frattempo la riga… | L'annullamento |
+| --- | --- |
+| è com'era | la rimette |
+| è stata modificata (quantità, scadenza…) | la rimette **con le modifiche**, e le conta |
+| è stata eliminata, spostata su un altro alimento, o il suo posto è occupato | la lascia, e lo dice |
+| è un lotto a cui si è aggiunta una spesa fatta dopo | lo lascia a chi è rimasto: non si sa più quanta parte è di chi, e lo dice |
+| è un cibo evitato, in una lista risalvata con l'alimento rimasto | li evita tutti e due |
+| è un cibo evitato, tolto dalla lista | resta tolto |
+| era su tutti e due gli alimenti (cibi evitati, cose da tenere sempre) e risalvandola ne è rimasta una | chi ha ancora quella riottiene l'altra, con la sua soglia |
+| è una confezione aperta da un lotto spostato | torna con il suo lotto (`pantry.lot.split` nel registro), o resta con lui |
+
+Chi ha cominciato a evitare l'alimento rimasto **durante** l'unione, dopo li evita tutti e due: quando l'ha
+scelto valeva per entrambi. Può toglierne uno.
+
+**Le righe di ricetta scritte o collegate durante l'unione** (**decisa su delega, 22/12/2026, si può
+cambiare**). Possono nominare solo chi è rimasto, chiunque dei due si intendesse: lasciarle lì darebbe un
+falso «compatibile» a chi è allergico a qualcosa dell'altro. L'unione scrive nel registro gli id delle righe che
+c'erano; l'annullamento guarda le altre, di tutte le revisioni, anche quelle collegate dal job del passo 8, da
+«da rivedere» o da una correzione accettata. Cambia **solo l'abbinamento**: mai il testo, nessuna revisione
+nuova. Per ogni riga vale la prima regola che risponde:
+
+| La riga | Dopo l'annullamento |
+| --- | --- |
+| ha un nome o un sinonimo di chi torna, e non di chi è rimasto | è di chi torna |
+| era già nella ricetta prima dell'unione, su uno solo dei due | resta di quello |
+| ha un nome di chi è rimasto, e non di chi torna | è di chi è rimasto |
+| ha un nome di tutti e due | **senza alimento** |
+| non ha un nome di nessuno dei due | di quello che ci legge l'abbinatore; se non è uno dei due, **senza alimento** |
+
+«Senza alimento» si legge **«da verificare»** per chi ha un'allergia, mai «compatibile», e la ricetta non ha quel
+prezzo finché qualcuno sceglie. Vale anche se chi torna oggi non ha allergeni in più: potrebbero
+arrivare dopo, e c'è chi quell'alimento lo evita.
+I nomi si leggono come li legge la ricetta: i sinonimi privati valgono solo per chi li ha, e la proposta di
+una persona riprende solo le sue ricette private (in una pubblica la riga resta senza alimento, §3.4).
+I sinonimi privati imparati da una scelta fatta durante l'unione seguono la stessa regola: passano a chi
+torna, restano, o si cancellano; altrimenti la ricetta dopo ripeterebbe l'errore. L'anteprima dice
+quante righe passano e quante restano senza alimento; il registro ne tiene gli id.
+Chi salva una ricetta, il job e chi sistema una riga condividono il lock sui nomi del catalogo: non si
+aspettano tra loro, ma un annullamento non ne trova mai una a metà.
+
+«Dopo» è l'orologio letto con la dispensa bloccata, non l'inizio della transazione: una spesa cominciata
+prima dell'unione e finita dopo conta come fatta dopo.
+
+Un allergene arrivato con l'unione se ne va solo se non lo porta anche un'altra unione in vigore e se il
+file non lo dichiara per quell'alimento. Chi torna riprende gli allergeni di tutto quello che è unito a
+lui. Poi si ricontrollano i figli dei due: chi ha un allergene che il padre non ha più smette di essere
+accettato al suo posto.
+Unioni una sopra l'altra si annullano dall'ultima: le altre dicono quale viene prima (409).
+
+**Account cancellato.** Dopo l'unione lotti, scorte e cose condivise sono dell'alimento pubblico:
+la cancellazione di chi l'aveva proposto (`apps/api/src/principals.ts`) non li tocca più. La sua proposta
+invece sparisce, quindi quell'unione non si può più annullare (410) ed esce da «Unioni fatte». Il
+registro conserva gli id, non i nomi, di chi evitava quell'alimento.
+
+**Due operazioni insieme.** Ordine fisso: il lock sui nomi del catalogo (lo stesso del 9a), le dispense
+interessate in ordine di id, i due alimenti in ordine di id, poi le righe. Chi scrive in dispensa, nelle
+scorte, nei cibi evitati e nelle stanze blocca l'alimento con `FOR KEY SHARE` e lo rilegge: una
+riga scritta mentre si unisce va all'alimento giusto. Se Postgres interrompe per un deadlock si
+riprova fino a tre volte, poi 409. La stessa unione chiesta due volte risponde 200 senza rifarla.
+
+**«Ricarica».** Quando un'azione della coda riceve 409 perché la voce è già stata sistemata (o 410), sotto
+l'errore c'è «Ricarica», che rilegge tutto il catalogo dell'operatrice. Sugli altri errori non c'è.
+
+**Se il deploy torna indietro** la versione precedente regge i dati: legge già stato e rimando. Il suo
+seed, però, rimette a chi resta i soli allergeni del file, e una ricetta può sembrare «compatibile»
+senza esserlo: a una versione prima di questa si torna **solo con `SEED_ON_START=false`**
+(`docs/deploy.md`). Lì il ricalcolo delle liste e gli ospiti del calendario non seguono le unioni.
+
+**Cercare le coppie** non confronta più ogni nome con tutti gli altri: due indici (nomi interi per
+lunghezza e lettere, parole che si somigliano) danno i soli confronti utili, con le stesse coppie di
+prima. Con 1000 alimenti fuori dal seed circa 90 ms invece di oltre 6 secondi. Il risultato resta in
+memoria finché non cambia un nome o un alimento.
+
+**Le liste della spesa** (incrocio con #120, `packages/domain/src/lists/merged.ts`). Una riga tiene gli id dei
+fabbisogni com'erano (`ing:<alimento e figli accettati>:<dimensione>`), e un'unione li cambia, anche a chi resta
+se prende dei figli. A ogni ricalcolo, prima del confronto, le righe si **leggono** con gli id di oggi:
+chiave, fabbisogni, alimento, nome, quanto copriva la dispensa e la risposta «Basta così». Il fabbisogno si
+riconosce dall'alimento (il padre degli altri id), non dall'elenco intero. Su una riga comprata non si scrive
+niente di tutto questo, così l'annullamento ritrova le parole di prima.
+
+Se la lista ha **tutti e due** gli alimenti:
+
+| Le due righe | Al ricalcolo |
+| --- | --- |
+| comprate tutte e due | restano tutte e due e contano tutte e due; quello che manca sta su una sola |
+| comprata una | resta quella, con «da integrare» per quello che manca; l'altra se ne va |
+| nessuna comprata | una riga sola, per tutto |
+
+Se sono state contate da giorni diversi e la differenza decide tra «basta» e «manca», la riga dice «controlla».
+«Basta così» detto su una riga resta detto dopo l'unione, per quella parte; con due righe vale per la somma.
+Se si risponde durante l'unione, la risposta riguarda tutti e due gli alimenti (`checked_for.of`): dopo
+l'annullamento non vale per uno solo, e la domanda torna.
+
+Dopo la seconda review, sempre **deciso su delega della proprietaria, 22/12/2026, si può cambiare**:
+
+- **I due alimenti si misurano in modo diverso** (uno a millilitri, l'altro a grammi). Il fabbisogno è nella
+  misura di chi resta: le quantità della riga comprata (quanto serviva, quanto è entrato in dispensa, quanto
+  copriva, «Basta così») si convertono con le conversioni del catalogo, solo per il confronto. Se una
+  conversione non c'è, la riga dice «controlla», mai «non più necessario». Lo dice anche la riga comprata con una
+  confezione sola per due cose, ma solo se le due cose restano insieme, cioè in un fabbisogno solo. Se si
+  separano, non si sa quanto era per ciascuna: si richiede tutto, e la riga comprata resta «non più necessario».
+  Una differenza fino a 0,001, o a un centomillesimo di quello che serve se è di più, è arrotondamento e non roba
+  da comprare: le quantità hanno sei decimali, e la conversione moltiplica quello che manca (un terzo di un pezzo
+  da 3 kg fa 999,999 g).
+- **L'alimento privato di un altro**, in una ricetta condivisa con la casa, per chi non lo vede è solo una riga
+  di ricetta (`line:<id>`). Se viene unito a un alimento pubblico, quella riga si legge come l'alimento pubblico.
+  Se resta privato, resta una riga, e il suo nome non compare in nessuna risposta.
+- **L'account di chi l'aveva proposto non c'è più**: l'alimento e il rimando se ne sono andati con lui, e la
+  riga si ritrova dal registro dell'operatrice (`catalog.ingredient.merge`), che ha già i due id. Non si
+  conserva nessun dato personale in più. Quello che era stato comprato conta come per ogni altro alimento.
+- **Un'anteprima non si applica** (409, si ricalcola) anche se l'alimento unito era coperto dalla dispensa, o
+  stava solo su una riga già scritta e non tra i fabbisogni nuovi. Vale anche dove l'anteprima non c'è, tra il
+  calcolo e la scrittura: «Fai la spesa» su una lista aperta e una ricetta aggiunta alla lista della stanza. Si
+  riprova, e i conti si rifanno.
+- **La lista della stanza** segue le stesse regole quando si aggiunge una ricetta. Due righe con la stessa
+  chiave di contenuto nascono solo accanto alla riga di una ricetta che non c'è più, che resta da sola: le liste
+  di stanza non hanno righe così, quindi copiarle non può urtare l'indice unico.
+
+**Cancellare l'account** mentre si unisce: `erasePerson` aspetta un tempo a caso tra un tentativo e l'altro
+(issue #127, solo questo pezzo).
+
+**Limiti noti.**
+- Le conversioni che il seed aggiunge a chi resta mentre l'unione è in vigore restano lì dopo
+  l'annullamento. I sinonimi si sistemano al seed successivo.
+- Un sinonimo **pubblico** che l'operatrice dà a chi è rimasto durante l'unione resta suo dopo l'annullamento,
+  con le righe che hanno quel nome: è una scelta scritta da una persona. Se era un nome dell'altro, lo corregge lei.
+- Una pagina di modifica aperta prima dell'annullamento e salvata dopo manda ancora l'alimento scelto allora, e
+  vale come una scelta nuova.
+- Chi, durante l'unione, scrive tra le esigenze di un ospite del calendario di evitare l'alimento rimasto dopo
+  l'annullamento evita solo quello: quelle esigenze non hanno una data per riga.
+- Un allergene che il file aggiunge a un alimento già unito resta a chi è fuori dal seed anche dopo
+  l'annullamento: uno in più, mai uno in meno.
+- Una dispensa copiata durante l'unione tiene l'alimento rimasto.
+- Nelle liste: quello che si compra **durante** l'unione, su una riga nata allora per tutti e due, dopo
+  l'annullamento conta solo per chi è rimasto, e la parte dell'altro si chiede di nuovo.
+- Una riga già comprata con **una confezione per più cose** («datterino, basilico») si ritrova se la confezione
+  copre ancora le stesse cose. Se con l'unione le cose si dividono in altro modo tra le confezioni, si chiede
+  di nuovo tutto, anche quello già comprato.
+- Un'anteprima della lista fatta prima di un'unione, o del suo annullamento, non si applica: 409, si ricalcola.
+- Una voce già scritta in una lista della casa con l'alimento di un account cancellato resta leggibile, ma
+  non si può mettere in dispensa finché non si ricalcola la lista.
+- Una riga **non comprata** che se ne va perché l'altra copre anche lei perde la sua nota e il prezzo scritto a
+  mano. L'annullamento la rifà da capo, senza.
+- Con tutte e due le righe comprate, dopo l'annullamento la **seconda** può richiedere «Basta così» anche se la
+  risposta era già stata data durante l'unione: valeva per la somma, non per lei sola.
+- Quello che si compra durante l'unione, dopo l'annullamento può tornare da comprare in altri due casi: chi non
+  vede l'alimento privato l'ha comprato con il nome pubblico; oppure la misura della riga si converte solo
+  con le conversioni dell'altro alimento.
+
 ## Calendario, passo 3: a tavola, ospiti e «Non ci sono» (20/12/2026, issue #29)
 
 Il passo 3 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `meal_absences` e

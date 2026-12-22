@@ -9,12 +9,13 @@ import { IngredientPicker } from "./IngredientPicker.tsx";
 const PASTA = { id: "11111111-1111-4111-8111-111111111111", name: "pasta" };
 const PANE = { id: "22222222-2222-4222-8222-222222222222", name: "pane" };
 
-function Harness({ onPick }: { onPick: (v: IngredientRef | null) => void }) {
+function Harness({ onPick, exclude }: { onPick: (v: IngredientRef | null) => void; exclude?: IngredientRef }) {
   const [value, setValue] = useState<IngredientRef | null>(null);
   return (
     <IngredientPicker
       label="Cerca un ingrediente"
       value={value}
+      {...(exclude ? { exclude } : {})}
       onChange={(v) => {
         onPick(v);
         setValue(v);
@@ -24,7 +25,7 @@ function Harness({ onPick }: { onPick: (v: IngredientRef | null) => void }) {
 }
 
 /** Each query is answered by `answers[q]`: a list, or a deferred to hold it. */
-function renderPicker(answers: Record<string, IngredientRef[] | ReturnType<typeof deferred<Response>>>) {
+function renderPicker(answers: Record<string, IngredientRef[] | ReturnType<typeof deferred<Response>>>, exclude?: IngredientRef) {
   stubApi({
     "GET /ingredients/suggest": (_init, url) => {
       const q = new URL(url, "http://x").searchParams.get("q") ?? "";
@@ -33,7 +34,7 @@ function renderPicker(answers: Record<string, IngredientRef[] | ReturnType<typeo
     },
   });
   const onPick = vi.fn();
-  renderUi(<Harness onPick={onPick} />);
+  renderUi(<Harness onPick={onPick} {...(exclude ? { exclude } : {})} />);
   return { onPick, input: screen.getByRole("combobox", { name: "Cerca un ingrediente" }) };
 }
 
@@ -77,6 +78,18 @@ describe("IngredientPicker", () => {
     expect(screen.queryByText(/Non conosciamo/)).toBeNull();
     await act(async () => held.resolve(json({ items: [] })));
     expect(await screen.findByText(/Non conosciamo «zzz»/)).toBeInTheDocument();
+  });
+
+  it("never proposes the excluded food, and doesn't call it unknown", async () => {
+    const user = userEvent.setup();
+    const { onPick, input } = renderPicker({ pa: [PASTA, PANE], pas: [PASTA] }, PASTA);
+    await user.type(input, "pa");
+    expect(await screen.findByRole("option", { name: "pane" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "pasta" })).toBeNull();
+    await user.type(input, "s");
+    expect(await screen.findByText(/Con «pas» troviamo solo «pasta», che hai già scelto/)).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(onPick).not.toHaveBeenCalledWith(PASTA);
   });
 
   it("ArrowDown before the suggestions arrive still leaves the first one active", async () => {

@@ -1,13 +1,14 @@
-import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { Allergen } from "@boh/contracts";
+import { eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { alias, QueryBuilder, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database, Tx } from "./client.ts";
 import * as s from "./schema.ts";
 
 /**
  * How every reader sees a catalogue ingredient (docs/algoritmi/alimenti.md §3.4, §3.6, §10 step 2).
- * Nothing writes merged, private or pending ingredients yet (step 9): these readers ship one
- * release earlier, so a rollback from that release still hides private ingredients and follows
- * redirects (docs/decisions.md, «Catalogo, passo 2»).
+ * These readers shipped before anything wrote private, pending (step 9a) or merged ingredients
+ * (step 9b), so a rollback still hides the private ones and follows the redirects
+ * (docs/decisions.md, «Catalogo, passo 2»).
  *
  * - **Redirect**: a merged ingredient reads as the one it was merged into. One hop, as §3.6 forbids
  *   chains; a target that is itself merged (a chain, or a cycle) reads as no ingredient at all.
@@ -88,6 +89,61 @@ export async function loadEffectiveIngredients(db: Db, ids: Iterable<string>, pr
   const rows = await db.select().from(eff).where(inArray(eff.sourceId, unique));
   for (const { sourceId, sourceName: _name, sourceOwnerId: _owner, ...ingredient } of rows) out.set(sourceId, ingredient);
   return out;
+}
+
+/**
+ * `loadEffectiveIngredients` for who is about to write a row on the ingredients they read as: the
+ * rows of the ingredients are held (FOR KEY SHARE, what the foreign key takes anyway) before
+ * reading them, so a merge can't slip in between and leave the new row on the food that went. It
+ * matters for a private one: the row would go with its proposer's account (alimenti.md §3.6).
+ * Take it after the lock on the pantry or the room, as a merge does.
+ */
+export async function holdEffectiveIngredients(tx: Tx, ids: Iterable<string>, principalId: string | null): Promise<Map<string, EffectiveIngredient>> {
+  const unique = [...new Set(ids)];
+  let held = new Set<string>();
+  for (;;) {
+    const eff = await loadEffectiveIngredients(tx, unique, principalId);
+    const wanted = [...new Set([...eff].flatMap(([id, e]) => [id, e.id]))].sort();
+    if (wanted.every((id) => held.has(id))) return eff;
+    await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(inArray(s.ingredients.id, wanted)).orderBy(s.ingredients.id).for("key share");
+    held = new Set([...held, ...wanted]);
+  }
+}
+
+/** Serialize the writes to the public catalogue: the seed, approvals, synonyms, merges and their undo. */
+export async function lockVocabulary(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(913809)`);
+}
+
+/**
+ * For who links a recipe line to a food: they don't wait for each other, only for a merge, its undo
+ * and whoever else writes the catalogue, and the other way round. So a line is never on a food that
+ * a merge or an undo changed after it was read (alimenti.md §3.6). Take it before reading the foods
+ * and before locking any line.
+ */
+export async function holdVocabulary(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(913809)`);
+}
+
+/** The audit action of an undone merge. */
+export const UNMERGE_ACTION = "catalog.ingredient.unmerge";
+
+/**
+ * What the seed's file says of a food's allergens, kept in `ingredients.attributes` beside the ones in
+ * force, which also have those of the foods merged into it (alimenti.md §3.6): undoing a merge never
+ * takes away one the file declares. Null: not a food of the file.
+ */
+export function fileAllergensOf(food: { attributes: unknown }): { allergens: Allergen[]; mayContain: Allergen[] } | null {
+  const file = (food.attributes as { fileAllergens?: { allergens: Allergen[] | null; mayContain: Allergen[] } } | null)?.fileAllergens;
+  return file ? { allergens: file.allergens ?? [], mayContain: file.mayContain } : null;
+}
+
+/** Merged ids among `ids` → where they went: for ids kept in JSON, which no join can follow. */
+export async function loadRedirects(db: Db, ids: Iterable<string>): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const rows = await db.select({ id: source.id, into: target.id }).from(source).innerJoin(target, eq(target.id, source.mergedIntoId)).where(sql`${inArray(source.id, unique)} and ${ne(target.status, "merged")}`);
+  return new Map(rows.map((r) => [r.id, r.into]));
 }
 
 /** Catalogue keys → the public approved ingredient each reads as (seed, basics, ingestion). */

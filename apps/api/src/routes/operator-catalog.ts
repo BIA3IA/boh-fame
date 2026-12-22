@@ -23,6 +23,8 @@ import {
   schema as s,
   type Database,
   type Tx,
+  holdVocabulary,
+  lockVocabulary,
 } from "@boh/db";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -385,11 +387,6 @@ async function wouldCycleParent(tx: Tx, ingredientId: string, parentId: string):
     cursor = row?.parentId ?? null;
   }
   return false;
-}
-
-/** Serialize public vocabulary writes, including concurrent approvals and alias additions. */
-async function lockVocabulary(tx: Tx) {
-  await tx.execute(sql`select pg_advisory_xact_lock(913809)`);
 }
 
 async function checkPublicNames(tx: Tx, names: string[], excludeId: string, code: "ALIAS_EXISTS" | "INGREDIENT_EXISTS") {
@@ -780,6 +777,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     const deps = c.get("deps");
     const at = now(deps);
     const result = await deps.db.transaction(async (tx) => {
+      await holdVocabulary(tx);
       // One lock order for every decision: the line, then all its corrections by id. Accepting also
       // settles the duplicates, so locking the correction first would deadlock two accepts on one line.
       const [found] = await tx
@@ -909,6 +907,7 @@ export const operatorCatalogRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, LineReviewDecision);
     const { db } = c.get("deps");
     const result = await db.transaction(async (tx) => {
+      await holdVocabulary(tx);
       const t = s.recipeIngredients;
       const [line] = await tx
         .select({

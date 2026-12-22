@@ -1,6 +1,7 @@
 import type { ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
+import { type FoodsNow, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
 
 export interface ExistingItem {
   id: string;
@@ -19,6 +20,10 @@ export interface ExistingItem {
    * really bought, null when nobody said how much.
    */
   entered?: readonly PantryEntry[];
+  /** The row as it is written, when `readRows` gave it the ids of today. */
+  stored?: ExistingItem;
+  /** Its food was merged into the one it reads as. */
+  merged?: boolean;
 }
 
 /** What a bought row was needed for when nobody could tell whether it was enough. */
@@ -28,6 +33,8 @@ export interface NeedToCheck {
   gaps?: readonly PantryGap[];
   /** Some of it had no amount. */
   hasUnknownPart: boolean;
+  /** The needs it is about, when they are not the row's own: two foods merged into one (`readRows`). */
+  of?: readonly string[];
 }
 
 export interface PantryEntry {
@@ -43,8 +50,8 @@ export type RecalculationOp =
   | { op: "keep_checked"; itemId: string; item: ProposedItem; topUp: Quantity | null; check: Check | null }
   /** Bought row that did its job, nothing left to buy for it: an old top-up goes. */
   | { op: "settle"; itemId: string }
-  /** Bought row whose missing part can't be known: everything stays, and the row says to check. */
-  | { op: "to_check"; itemId: string; check: Check }
+  /** Bought row whose missing part can't be known: everything stays, and the row says to check. Null: the answer is on another row of the same need. */
+  | { op: "to_check"; itemId: string; check: Check | null }
   /** Checked row no longer needed: kept in "già acquistato, non più necessario". */
   | { op: "not_needed"; itemId: string }
   /** Unchecked row no longer needed. */
@@ -100,10 +107,19 @@ export interface RecalculationOptions {
   withPast?: ReadonlyMap<string, Need>;
   /** Applied with no preview («Fai la spesa» on an open list): rows only past meals needed stay. */
   unseen?: boolean;
+  /** The catalogue now: rows written before a merge of two foods, or its undo, are read through it. */
+  foods?: FoodsNow;
 }
 
 /** «tuorlo, albume»: a row of two needs is covered when both are. */
 const isCovered = (name: string, covered: ReadonlySet<string>): boolean => covered.has(name) || name.split(", ").every((n) => covered.has(n));
+
+/**
+ * Up to this, in grams, millilitres or pieces, a difference is what rounding a converted amount
+ * leaves. Quantities keep six decimals, and a conversion multiplies what they lost: a third of a
+ * piece of 3 kg is 999.999 g. So it grows with the need.
+ */
+const roundingOf = (need: D): D => D.max("0.001", need.times("0.00001"));
 
 const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) => a.includes(x));
 
@@ -117,18 +133,23 @@ const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) 
  * (`all`), since they ate it. When one can't tell which of the two they ate, and it decides
  * whether anything is missing, or when a quantity is not known, the answer is "unknown": never a
  * number too small, and not zero.
+ *
+ * `rows`: more than one after two foods were merged, each with its own purchase. `sameMeals`: they
+ * were counted for the same ones; otherwise the need with the meals gone by may be too big, and the
+ * same holds: "unknown" when it decides.
  */
-function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "required" | "missing"> | undefined): Quantity | null | "unknown" {
+function stillToBuy(rows: readonly ExistingItem[], p: ProposedItem, all: Pick<ProposedItem, "required" | "missing"> | undefined, sameMeals: boolean): Quantity | null | "unknown" {
   // «q.b.» asks for no amount: see `checkFor`.
   if (p.required === null && p.missing === null) return null;
-  const entered = e.entered ?? [];
-  const outside = entered.length ? entered.flatMap((x) => (x.here ? [] : [x.quantity])) : [amount(e.content)];
+  const entered = rows.flatMap((e) => e.entered ?? []);
+  const outside = rows.flatMap((e) => (e.entered?.length ? e.entered.flatMap((x) => (x.here ? [] : [x.quantity])) : [amount(e.content)]));
   // Never in a pantry, and this one holds some without saying how much: as if it held none.
   const ofPantry = (i: Pick<ProposedItem, "required" | "missing">) => i.missing ?? (entered.length ? null : i.required);
   const now = ofPantry(p);
   if (!now) return "unknown";
   const { dimension, value: missing } = toBase(now);
-  const result = (left: D) => (left.gt(0) ? fromBase({ dimension, value: left }) : null);
+  const rounding = roundingOf(toBase((all ?? p).required ?? now).value);
+  const result = (left: D) => (left.gt(rounding) ? fromBase({ dimension, value: left }) : null);
   if (outside.length === 0) return result(missing);
   let bought = new D(0);
   for (const q of outside) {
@@ -140,7 +161,7 @@ function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "r
   if (!withPast || toBase(withPast).dimension !== dimension) return "unknown";
   const most = toBase(withPast).value.minus(bought);
   const least = missing.minus(bought);
-  if (outside.length < entered.length && most.gt(0) && least.lte(0)) return "unknown";
+  if ((entered.some((x) => x.here) || !sameMeals) && most.gt(rounding) && least.lte(rounding)) return "unknown";
   // Never more than what the pantry lacks for the meals to come.
   return result(D.min(missing, most));
 }
@@ -151,17 +172,39 @@ function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "r
  * the one with the meals gone by, which only grows with new meals: looked at once, it is said again
  * only when there is more to cook, or less in the pantry.
  */
-function checkFor(e: ExistingItem, p: ProposedItem, unknown: boolean, all: Pick<ProposedItem, "required" | "hasUnknownPart">): Check | null {
+function checkFor(rows: readonly ExistingItem[], p: ProposedItem, unknown: boolean, all: Pick<ProposedItem, "required" | "hasUnknownPart">): Check | null {
+  const e = rows[0]!;
   // In this pantry, the meals gone by are already taken away.
-  const allHere = !!e.entered?.length && e.entered.every((x) => x.here);
+  const allHere = rows.every((r) => !!r.entered?.length && r.entered.every((x) => x.here));
   const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
   // Salt and oil: with no amount to compare, all one can tell is that the pantry has none left.
   const gone = allHere && noAmount && !!p.gaps?.some((g) => g.holds === "nothing");
-  if (!unknown && !gone && !(noAmount && !e.content!.hasUnknownPart)) return null;
+  if (!unknown && !gone && !(noAmount && !rows.some((r) => r.content!.hasUnknownPart))) return null;
   const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart };
   // An answer is about what there was when it was given: until then, the row keeps up.
-  if (e.checkedFor && !e.toCheck && !more(e.checkedFor, now)) return { ...e.checkedFor, open: false };
-  return { ...now, open: true };
+  const answer = answerOf(rows);
+  if (answer && !more(answer, now)) {
+    // Kept as it was written, in the words it was given: a merge undone finds it again.
+    const own = (e.stored ?? e).checkedFor;
+    return own ? { ...own, open: false } : null;
+  }
+  return { ...now, ...(e.stored && e.stored.content!.key !== e.content!.key ? { of: p.requirementIds } : {}), open: true };
+}
+
+/**
+ * What somebody already looked at, null when nobody did or a question is still open. Of rows that
+ * became one need, each answer is about its own part: together they are about the sum, and a row
+ * with nothing to ask was enough for what it was bought for. An answer about all of them (`of`) is
+ * the answer.
+ */
+function answerOf(rows: readonly ExistingItem[]): NeedToCheck | null {
+  if (rows.some((r) => r.toCheck)) return null;
+  const whole = rows.find((r) => r.checkedFor?.of)?.checkedFor;
+  if (whole) return whole;
+  if (rows.length === 1) return rows[0]!.checkedFor ?? null;
+  if (rows.every((r) => !r.checkedFor) || rows.some((r) => !r.checkedFor && r.topUp)) return null;
+  const each = rows.map((r): NeedToCheck => r.checkedFor ?? r.content!);
+  return { required: together(each.map((x) => x.required)), gaps: readGaps(each.flatMap((x) => x.gaps ?? [])), hasUnknownPart: each.some((x) => x.hasUnknownPart) };
 }
 
 function more(before: NeedToCheck, now: NeedToCheck): boolean {
@@ -181,7 +224,7 @@ function bigger(before: Quantity | null, now: Quantity | null): boolean {
   if (!now) return false;
   if (!before) return true;
   const [a, b] = [toBase(before), toBase(now)];
-  return a.dimension !== b.dimension || b.value.gt(a.value);
+  return a.dimension !== b.dimension || b.value.minus(a.value).gt(roundingOf(b.value));
 }
 
 /**
@@ -189,12 +232,18 @@ function bigger(before: Quantity | null, now: Quantity | null): boolean {
  * bought products are never erased, a grown need shows the top-up, a row no
  * longer needed but already bought is kept apart. Pure: the same inputs give
  * the same plan, so preview and apply agree.
+ *
+ * Two foods merged into one (alimenti.md §3.6) can leave two rows for one need. Those already
+ * bought both stay, and both count; one still to buy goes, its amount is in the other. What is
+ * missing is said on one of them only.
  */
-export function planRecalculation(existing: readonly ExistingItem[], proposed: readonly ProposedItem[], options: RecalculationOptions = {}): RecalculationPlan {
-  const { frozen = new Set<string>(), covered = [], withPast, unseen = false } = options;
+export function planRecalculation(written: readonly ExistingItem[], proposed: readonly ProposedItem[], options: RecalculationOptions = {}): RecalculationPlan {
+  const { frozen = new Set<string>(), covered = [], withPast, unseen = false, foods = NO_MERGES } = options;
+  const existing = readRows(written, [...proposed, ...[...(withPast?.values() ?? [])].flatMap((n) => n.items)], foods);
   const ops: RecalculationOp[] = [];
   const changes: RecalculationChange[] = [];
-  const byKey = new Map<string, ExistingItem>();
+  const rows: ExistingItem[] = [];
+  const byKey = new Map<string, ExistingItem[]>();
   let manualKept = 0;
   for (const e of existing) {
     // Manual rows are notes; restock rows came from the pantry when the list was made
@@ -203,7 +252,8 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
       if (e.origin === "manual") manualKept++;
       continue;
     }
-    byKey.set(e.content.key, e);
+    rows.push(e);
+    byKey.set(e.content.key, [...(byKey.get(e.content.key) ?? []), e]);
   }
   const future: Need = { items: proposed, covered };
   const needOf = (e: ExistingItem): Need => withPast?.get(e.content!.countedFrom ?? "") ?? future;
@@ -212,13 +262,24 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
 
   const matched = new Set<string>();
   const proposedKeys = new Set(proposed.map((p) => p.key));
+  /** The rows of a need, the one to write on first: bought, then of the food that went, whose words tell what was said before from what is said now. */
+  const rowsWith = (key: string): ExistingItem[] => {
+    const all = byKey.get(key) ?? [];
+    if (all.length < 2) return all;
+    // Those of a recipe that is gone are not in what was computed: they stay on their own.
+    const live = all.filter((e) => !frozen.has(e.id));
+    // Still to buy, the other way round: the row of the food that stayed is already the right one.
+    const rank = (e: ExistingItem) => (e.checked ? 0 : 2) + ((e.merged ?? false) === e.checked ? 0 : 1);
+    return (live.length ? live : all.slice(0, 1)).sort((a, b) => rank(a) - rank(b));
+  };
   /**
    * The row a need is for. One bought for two needs («tuorlo, albume») of which only one is left,
    * because a meal went by, is still that row: a second one would buy it twice.
    */
-  const rowFor = (p: ProposedItem): ExistingItem | undefined =>
-    byKey.get(p.key) ??
-    [...byKey.values()].find(
+  const rowsFor = (p: ProposedItem): ExistingItem[] => {
+    const same = rowsWith(p.key);
+    if (same.length) return same;
+    const wider = rows.find(
       (e) =>
         e.checked &&
         !matched.has(e.id) &&
@@ -226,20 +287,34 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
         needOf(e).items.some((i) => i.key === e.content!.key) &&
         includesAll(e.content!.requirementIds, p.requirementIds),
     );
+    return wider ? [wider] : [];
+  };
 
   for (const p of proposed) {
-    const e = rowFor(p);
+    const [e, ...others] = rowsFor(p);
     if (!e) {
       ops.push({ op: "add", item: p });
       changes.push({ kind: "add", itemId: null, name: p.name, before: null, after: amount(p) });
       continue;
     }
-    matched.add(e.id);
+    for (const r of [e, ...others]) matched.add(r.id);
+    // Before the row that takes its place, which may take its key too.
+    for (const r of others) if (!r.checked) {
+      ops.push({ op: "remove", itemId: r.id });
+      changes.push({ kind: "remove", itemId: r.id, name: r.content!.name, before: amount(r.content), after: null });
+    }
     if (e.checked) {
-      const all = ownIn(needOf(e), e);
-      const topUp = stillToBuy(e, p, all);
-      const check = checkFor(e, p, topUp === "unknown", all ?? p);
-      if (topUp === "unknown") ops.push({ op: "to_check", itemId: e.id, check: check! });
+      const bought = [e, ...others.filter((r) => r.checked)];
+      const first = bought.reduce((a, b) => ((b.content!.countedFrom ?? "") < (a.content!.countedFrom ?? "") ? b : a));
+      const all = ownIn(needOf(first), e);
+      const topUp = stillToBuy(bought, p, all, bought.every((r) => needOf(r) === needOf(first)));
+      const check = checkFor(bought, p, topUp === "unknown", all ?? p);
+      for (const r of bought.slice(1)) {
+        // What is missing is on the first row; when nobody knows, the amount already written stays.
+        if (r.topUp ? topUp !== "unknown" : r.toCheck || r.state === "not_needed") ops.push({ op: "settle", itemId: r.id });
+        changes.push({ kind: "unchanged_checked", itemId: r.id, name: r.content!.name, before: amount(r.content), after: amount(r.content) });
+      }
+      if (topUp === "unknown") ops.push({ op: "to_check", itemId: e.id, check });
       else ops.push({ op: "keep_checked", itemId: e.id, item: p, topUp, check });
       if (check?.open && (topUp === "unknown" || topUp === null)) changes.push({ kind: "to_check", itemId: e.id, name: p.name, before: amount(e.content), after: null });
       else if (topUp === "unknown") changes.push({ kind: "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
@@ -251,14 +326,15 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
     if (e.state !== "needed" || !sameContent(e.content!, p)) {
       ops.push({ op: "update", itemId: e.id, item: p });
       changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(p) });
-    } else if (!sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
-      // The same to buy, for other meals: from now on the row counts from today. Nothing to say.
+    } else if ((e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+      // The same to buy, for other meals: from now on the row counts from today. Or of a food that
+      // has another name now. Nothing to say.
       ops.push({ op: "update", itemId: e.id, item: p });
     }
   }
 
   const coveredNow = new Set(covered);
-  for (const e of byKey.values()) {
+  for (const e of rows) {
     if (matched.has(e.id) || frozen.has(e.id)) continue;
     const { name } = e.content!;
     const need = needOf(e);
