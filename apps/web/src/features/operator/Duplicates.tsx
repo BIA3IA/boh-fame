@@ -1,0 +1,470 @@
+import {
+  ALLERGEN_LABELS,
+  OPERATOR_QUEUE_PAGE,
+  type Allergen,
+  type ConversionConflict,
+  type DuplicatePair,
+  type IngredientRef,
+  type MergeCountKind,
+  type MergeCounts,
+  type MergeItem,
+  type MergeOutcome,
+  type OperatorDuplicateDecision,
+  type OperatorMergeRequest,
+  type OperatorMergeResponse,
+  type OperatorUnmergeResponse,
+  type UnmergeOutcome,
+} from "@boh/contracts";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
+import { Button } from "../../components/ui/Button.tsx";
+import { Badge } from "../../components/ui/Page.tsx";
+import { ErrorState, Loading } from "../../components/ui/Status.tsx";
+import { api } from "../../lib/api.ts";
+import { mergePreviewQuery, operatorDuplicatesQuery, operatorMergesQuery, queryKeys, unmergePreviewQuery } from "../../lib/queries.ts";
+import f from "../forms.module.css";
+import styles from "./OperatorCatalog.module.css";
+import { RowError } from "./RowError.tsx";
+
+type OnFeedback = (text: string) => void;
+
+const COUNT_LABELS: Record<MergeCountKind, [one: string, many: string]> = {
+  aliases: ["sinonimo", "sinonimi"],
+  conversions: ["conversione", "conversioni"],
+  products: ["abbinamento a un prodotto", "abbinamenti ai prodotti"],
+  lots: ["scorta in dispensa", "scorte in dispensa"],
+  staples: ["cosa da tenere sempre", "cose da tenere sempre"],
+  roomItems: ["cosa condivisa in una stanza", "cose condivise nelle stanze"],
+  avoided: ["persona che non lo mangia", "persone che non lo mangiano"],
+  children: ["alimento della sua famiglia", "alimenti della sua famiglia"],
+  redirects: ["alimento già unito", "alimenti già uniti"],
+};
+const list = new Intl.ListFormat("it", { type: "conjunction" });
+const day = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
+
+/** «2 sinonimi, 1 conversione e 3 scorte in dispensa»; null when there is nothing. */
+function countsText(counts: MergeCounts): string | null {
+  const parts = (Object.keys(COUNT_LABELS) as MergeCountKind[]).filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${COUNT_LABELS[k][counts[k] === 1 ? 0 : 1]}`);
+  return parts.length ? list.format(parts) : null;
+}
+
+const allergensText = (certain: readonly Allergen[], maybe: readonly Allergen[]): string | null => {
+  const names = (a: readonly Allergen[]) => list.format(a.map((x) => ALLERGEN_LABELS[x].toLowerCase()));
+  return [certain.length ? names(certain) : null, maybe.length ? `può contenere ${names(maybe)}` : null].filter(Boolean).join("; ") || null;
+};
+
+const unitName = (u: string) => (u === "piece" ? "pezzo" : u);
+const amount = (v: string, unit: string) => `${v.replace(".", ",")} ${unit === "piece" ? "pz" : unit}`;
+const SIZE_LABELS: Record<string, string> = { small: "piccolo", medium: "medio", large: "grande" };
+const conflictText = (c: ConversionConflict) => `1 ${unitName(c.from)}${c.size ? ` (${SIZE_LABELS[c.size] ?? c.size})` : ""}: vale ${amount(c.kept, c.to)}, non ${amount(c.left, c.to)}`;
+
+/** One fact of a preview; nothing when there is nothing to say. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  if (children === null || children === false) return null;
+  return (
+    <div className={styles.fact}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** After a merge or its undo every page may name another food: nothing in the cache is kept. */
+const useRefreshAll = () => {
+  const qc = useQueryClient();
+  return () => void qc.invalidateQueries();
+};
+
+function MergeFacts({ outcome }: { outcome: MergeOutcome }) {
+  const source = `«${outcome.source.name}»`;
+  const target = `«${outcome.target.name}»`;
+  return (
+    <>
+      <p className={styles.noticeText}>
+        Resta {target}: chi cerca {source} trova quello. Le ricette e i preventivi già salvati non si riscrivono.
+      </p>
+      <dl className={styles.facts}>
+        <Fact label={`Passano a ${target}`}>{countsText(outcome.moved) ?? "Niente: nessuno lo usa ancora."}</Fact>
+        <Fact label="Restano da parte">
+          {countsText(outcome.left) ? (
+            <>
+              {countsText(outcome.left)}: {target} li ha già, e valgono i suoi.
+              {outcome.conversionConflicts.map((c) => (
+                <span key={conflictText(c)} className={styles.factLine}>
+                  {conflictText(c)}
+                </span>
+              ))}
+            </>
+          ) : null}
+        </Fact>
+        <Fact label="Righe di ricetta">
+          {outcome.recipeLines > 0 ? `${outcome.recipeLines} ${outcome.recipeLines === 1 ? "riga non cambia e si legge" : "righe non cambiano e si leggono"} come ${target}.` : null}
+        </Fact>
+        <Fact label={`Allergeni che ${target} prende`}>{allergensText(outcome.addedAllergens, outcome.addedMayContain)}</Fact>
+        <Fact label="Da controllare">
+          {outcome.warnings.length > 0
+            ? outcome.warnings.map((w) => (
+                <span key={w} className={styles.factLine}>
+                  {w === "dimension_unknown"
+                    ? "Di uno dei due non sappiamo se si misura a peso, a volume o a pezzi: guarda che siano la stessa cosa."
+                    : `Gli allergeni di ${target} non sono mai stati verificati, e restano da controllare.`}
+                </span>
+              ))
+            : null}
+        </Fact>
+      </dl>
+    </>
+  );
+}
+
+/** The preview of one merge and the button that does it. `onSwap`: keep the other one instead. */
+function MergePanel({ source, target, onFeedback, onClose, onSwap }: {
+  source: IngredientRef;
+  target: IngredientRef;
+  onFeedback: OnFeedback;
+  onClose: () => void;
+  onSwap?: (() => void) | undefined;
+}) {
+  const refresh = useRefreshAll();
+  const preview = useQuery(mergePreviewQuery(source.id, target.id));
+  const merge = useMutation({
+    mutationFn: () => api<OperatorMergeResponse>("/operator/catalog/merges", { method: "POST", body: { sourceId: source.id, targetId: target.id } satisfies OperatorMergeRequest }),
+    onSuccess: () => {
+      onClose();
+      onFeedback(`«${source.name}» unito a «${target.name}». Puoi annullare da «Unioni fatte».`);
+      refresh();
+    },
+  });
+  const reload = () => {
+    merge.reset();
+    void preview.refetch();
+  };
+  return (
+    <div className={styles.inlineForm} role="group" aria-label={`Unisci «${source.name}» a «${target.name}»`}>
+      {preview.isPending ? (
+        <Loading label="Guardo che cosa cambierebbe…" />
+      ) : preview.isError ? (
+        <RowError error={preview.error} onReload={reload} />
+      ) : preview.data.allowed ? (
+        <MergeFacts outcome={preview.data.outcome} />
+      ) : (
+        <p className={f.error} role="alert">
+          {preview.data.message}
+        </p>
+      )}
+      <RowError error={merge.error} onReload={reload} />
+      <div className={f.actions}>
+        {preview.data?.allowed ? (
+          <Button disabled={merge.isPending || preview.isFetching} onClick={() => merge.mutate()}>
+            {merge.isPending ? "Unisco…" : `Unisci a «${target.name}»`}
+          </Button>
+        ) : null}
+        {onSwap ? (
+          <Button variant="secondary" disabled={merge.isPending} onClick={onSwap}>
+            Tieni invece «{source.name}»
+          </Button>
+        ) : null}
+        <Button variant="secondary" disabled={merge.isPending} onClick={onClose}>
+          Annulla
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A food to merge into one chosen here: a proposal of the queue. */
+export function MergeInto({ source, onFeedback, onClose }: { source: IngredientRef; onFeedback: OnFeedback; onClose: () => void }) {
+  const [target, setTarget] = useState<IngredientRef | null>(null);
+  return (
+    <>
+      <div className={styles.narrowField}>
+        <IngredientPicker label={`Alimento da tenere al posto di «${source.name}»`} value={target} onChange={setTarget} />
+      </div>
+      {target ? (
+        <MergePanel key={target.id} source={source} target={target} onFeedback={onFeedback} onClose={onClose} />
+      ) : (
+        <div className={f.actions}>
+          <Button variant="secondary" onClick={onClose}>
+            Annulla
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Two foods the pairs don't show. */
+function ManualMerge({ onFeedback, onClose }: { onFeedback: OnFeedback; onClose: () => void }) {
+  const [source, setSource] = useState<IngredientRef | null>(null);
+  return (
+    <div className={styles.manual}>
+      <div className={styles.narrowField}>
+        <IngredientPicker label="Alimento da togliere" value={source} onChange={setSource} />
+      </div>
+      {source ? (
+        <MergeInto key={source.id} source={source} onFeedback={onFeedback} onClose={onClose} />
+      ) : (
+        <div className={f.actions}>
+          <Button variant="secondary" onClick={onClose}>
+            Annulla
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function useDuplicateDecision(a: IngredientRef, b: IngredientRef, onDone: () => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (decision: OperatorDuplicateDecision["decision"]) =>
+      api("/operator/catalog/duplicates", { method: "PUT", body: { aId: a.id, bId: b.id, decision } satisfies OperatorDuplicateDecision }),
+    onSuccess: () => {
+      onDone();
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorDuplicates });
+    },
+  });
+}
+
+function PairRow({ pair, onFeedback }: { pair: DuplicatePair; onFeedback: OnFeedback }) {
+  const [open, setOpen] = useState(false);
+  const [swapped, setSwapped] = useState(false);
+  const { source, target } = swapped ? { source: pair.target, target: pair.source } : pair;
+  const names = `«${pair.source.name}» e «${pair.target.name}»`;
+  const tellApart = useDuplicateDecision(pair.source, pair.target, () => onFeedback(`${names} segnati come alimenti diversi.`));
+  const why =
+    pair.reason === "close_name"
+      ? pair.names[0] === pair.source.name && pair.names[1] === pair.target.name
+        ? "Nomi quasi uguali"
+        : `Nomi quasi uguali: «${pair.names[0]}» e «${pair.names[1]}»`
+      : `Un nome in comune: «${pair.names[1]}»`;
+  return (
+    <li className={styles.item}>
+      <div className={styles.itemHead}>
+        <div>
+          <p className={styles.itemTitle}>{names}</p>
+          <p className={styles.itemMeta}>
+            {why}
+            {pair.source.kind === "proposal" ? ` · «${pair.source.name}» è una proposta in attesa` : null}
+          </p>
+        </div>
+        {!open ? (
+          <div className={f.actions}>
+            <Button variant="secondary" disabled={tellApart.isPending} onClick={() => setOpen(true)} aria-label={`Unisci ${names}`}>
+              Unisci…
+            </Button>
+            <Button variant="secondary" disabled={tellApart.isPending} onClick={() => tellApart.mutate("distinct")} aria-label={`${names} non sono doppioni`}>
+              {tellApart.isPending ? "Salvo…" : "Non sono doppioni"}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      <RowError error={tellApart.error} onReload={tellApart.reset} />
+      {open ? (
+        <MergePanel
+          key={source.id}
+          source={source}
+          target={target}
+          onFeedback={onFeedback}
+          onClose={() => {
+            setOpen(false);
+            setSwapped(false);
+          }}
+          // Only a public food can stay.
+          onSwap={pair.source.kind === "public" ? () => setSwapped((s) => !s) : undefined}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+function DistinctRow({ a, b, onFeedback }: { a: IngredientRef; b: IngredientRef; onFeedback: OnFeedback }) {
+  const names = `«${a.name}» e «${b.name}»`;
+  const restore = useDuplicateDecision(a, b, () => onFeedback(`${names} possono tornare tra i doppioni.`));
+  return (
+    <li className={styles.item}>
+      <div className={styles.itemHead}>
+        <p className={styles.itemTitle}>{names}</p>
+        <Button variant="secondary" disabled={restore.isPending} onClick={() => restore.mutate("restore")} aria-label={`Annulla: ${names} possono essere doppioni`}>
+          {restore.isPending ? "Salvo…" : "Annulla"}
+        </Button>
+      </div>
+      <RowError error={restore.error} onReload={restore.reset} />
+    </li>
+  );
+}
+
+function UnmergeFacts({ outcome }: { outcome: UnmergeOutcome }) {
+  const source = `«${outcome.source.name}»`;
+  return (
+    <dl className={styles.facts}>
+      <Fact label={`Tornano a ${source}`}>{countsText(outcome.restored) ?? "Niente da spostare: torna solo l'alimento."}</Fact>
+      <Fact label="Cambiate nel frattempo">
+        {outcome.edited > 0 ? `${outcome.edited} ${outcome.edited === 1 ? "riga torna" : "righe tornano"} con le modifiche fatte dopo l'unione.` : null}
+      </Fact>
+      <Fact label="Non tornano">
+        {countsText(outcome.left) ? `${countsText(outcome.left)}: nel frattempo eliminati, spostati o mescolati con cose nuove. Restano come sono ora.` : null}
+      </Fact>
+      <Fact label={`Allergeni che «${outcome.target.name}» perde`}>{allergensText(outcome.removedAllergens, outcome.removedMayContain)}</Fact>
+    </dl>
+  );
+}
+
+function UnmergePanel({ item, onFeedback, onClose }: { item: MergeItem; onFeedback: OnFeedback; onClose: () => void }) {
+  const refresh = useRefreshAll();
+  const preview = useQuery(unmergePreviewQuery(item.id));
+  const undo = useMutation({
+    mutationFn: () => api<OperatorUnmergeResponse>(`/operator/catalog/merges/${item.id}/undo`, { method: "POST" }),
+    onSuccess: ({ outcome }) => {
+      onClose();
+      const left = countsText(outcome.left);
+      onFeedback(`«${item.source.name}» e «${item.target.name}» sono di nuovo due alimenti.${left ? ` Non sono tornati: ${left}.` : ""}`);
+      refresh();
+    },
+  });
+  const reload = () => {
+    undo.reset();
+    void preview.refetch();
+  };
+  return (
+    <div className={styles.inlineForm} role="group" aria-label={`Annulla l'unione di «${item.source.name}»`}>
+      {preview.isPending ? (
+        <Loading label="Guardo che cosa tornerebbe…" />
+      ) : preview.isError ? (
+        <RowError error={preview.error} onReload={reload} />
+      ) : (
+        <UnmergeFacts outcome={preview.data.outcome} />
+      )}
+      <RowError error={undo.error} onReload={reload} />
+      <div className={f.actions}>
+        {preview.isSuccess ? (
+          <Button disabled={undo.isPending || preview.isFetching} onClick={() => undo.mutate()}>
+            {undo.isPending ? "Annullo…" : "Annulla l'unione"}
+          </Button>
+        ) : null}
+        <Button variant="secondary" disabled={undo.isPending} onClick={onClose}>
+          Chiudi
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function MergeRow({ item, onFeedback }: { item: MergeItem; onFeedback: OnFeedback }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className={styles.item}>
+      <div className={styles.itemHead}>
+        <div>
+          <p className={styles.itemTitle}>
+            «{item.source.name}» unito a «{item.target.name}»
+          </p>
+          <p className={styles.itemMeta}>
+            {day.format(new Date(item.mergedAt))}
+            {item.blockedBy ? ` · Per annullarla, annulla prima l'unione di «${item.blockedBy.name}».` : null}
+          </p>
+        </div>
+        {!open && !item.blockedBy ? (
+          <Button variant="secondary" onClick={() => setOpen(true)} aria-label={`Annulla l'unione di «${item.source.name}» a «${item.target.name}»…`}>
+            Annulla unione…
+          </Button>
+        ) : null}
+      </div>
+      {open ? <UnmergePanel item={item} onFeedback={onFeedback} onClose={() => setOpen(false)} /> : null}
+    </li>
+  );
+}
+
+function More({ shown, total, what, loading, onMore }: { shown: number; total: number; what: string; loading: boolean; onMore: () => void }) {
+  if (shown >= total) return null;
+  return (
+    <div className={styles.more}>
+      <p className={styles.itemMeta}>
+        Ne vedi <span className="num">{shown}</span> su <span className="num">{total}</span>.
+      </p>
+      <Button variant="secondary" disabled={loading} onClick={onMore} aria-label={`Mostra altri ${what}`}>
+        {loading ? "Carico…" : "Mostra altri"}
+      </Button>
+    </div>
+  );
+}
+
+/** Duplicates of the catalogue (docs/algoritmi/alimenti.md §3.6): the pairs, the merge, the undo. */
+export function DuplicatesSection({ onFeedback }: { onFeedback: OnFeedback }) {
+  const [limits, setLimits] = useState({ pairs: OPERATOR_QUEUE_PAGE, distinct: OPERATOR_QUEUE_PAGE });
+  const [mergesLimit, setMergesLimit] = useState(OPERATOR_QUEUE_PAGE);
+  const [manual, setManual] = useState(false);
+  const duplicates = useQuery({ ...operatorDuplicatesQuery(limits), placeholderData: keepPreviousData });
+  const merges = useQuery({ ...operatorMergesQuery(mergesLimit), placeholderData: keepPreviousData });
+  const pairs = duplicates.data?.pairs;
+  const distinct = duplicates.data?.distinct;
+  return (
+    <section id="doppioni" className={styles.section} aria-labelledby="sec-doppioni">
+      <div className={styles.sectionHeader}>
+        <h2 id="sec-doppioni" className={styles.sectionTitle}>
+          Doppioni
+        </h2>
+        {pairs ? (
+          <Badge tone={pairs.total > 0 ? "warning" : "muted"}>
+            <span className="num">{pairs.total}</span>
+          </Badge>
+        ) : null}
+      </div>
+      <p className={styles.sectionLead}>
+        Alimenti con un nome in comune o nomi quasi uguali. Prima di unirli vedi che cosa si sposta, e un&apos;unione si può annullare.
+      </p>
+      {duplicates.isPending ? (
+        <Loading label="Cerco i doppioni…" />
+      ) : duplicates.isError ? (
+        <ErrorState error={duplicates.error} onRetry={() => void duplicates.refetch()} />
+      ) : pairs!.items.length === 0 ? (
+        <p className={styles.sectionEmpty}>Nessuna coppia sospetta.</p>
+      ) : (
+        <ul className={styles.rows}>
+          {pairs!.items.map((p) => (
+            <PairRow key={`${p.source.id}:${p.target.id}`} pair={p} onFeedback={onFeedback} />
+          ))}
+        </ul>
+      )}
+      {pairs ? (
+        <More shown={pairs.items.length} total={pairs.total} what="doppioni" loading={duplicates.isPlaceholderData} onMore={() => setLimits((l) => ({ ...l, pairs: l.pairs + OPERATOR_QUEUE_PAGE }))} />
+      ) : null}
+
+      {manual ? (
+        <ManualMerge onFeedback={onFeedback} onClose={() => setManual(false)} />
+      ) : (
+        <div className={styles.manual}>
+          <Button variant="secondary" onClick={() => setManual(true)}>
+            Unisci altri due alimenti
+          </Button>
+        </div>
+      )}
+
+      {distinct && distinct.total > 0 ? (
+        <div className={styles.dismissed}>
+          <h3 className={styles.dismissedTitle}>Segnati come diversi</h3>
+          <ul className={styles.rows}>
+            {distinct.items.map((d) => (
+              <DistinctRow key={`${d.a.id}:${d.b.id}`} a={d.a} b={d.b} onFeedback={onFeedback} />
+            ))}
+          </ul>
+          <More shown={distinct.items.length} total={distinct.total} what="alimenti segnati come diversi" loading={duplicates.isPlaceholderData} onMore={() => setLimits((l) => ({ ...l, distinct: l.distinct + OPERATOR_QUEUE_PAGE }))} />
+        </div>
+      ) : null}
+
+      {merges.isError ? <ErrorState error={merges.error} onRetry={() => void merges.refetch()} /> : null}
+      {merges.data && merges.data.total > 0 ? (
+        <div className={styles.dismissed}>
+          <h3 className={styles.dismissedTitle}>Unioni fatte</h3>
+          <ul className={styles.rows}>
+            {merges.data.items.map((m) => (
+              <MergeRow key={m.id} item={m} onFeedback={onFeedback} />
+            ))}
+          </ul>
+          <More shown={merges.data.items.length} total={merges.data.total} what="alimenti uniti" loading={merges.isPlaceholderData} onMore={() => setMergesLimit((l) => l + OPERATOR_QUEUE_PAGE)} />
+        </div>
+      ) : null}
+    </section>
+  );
+}

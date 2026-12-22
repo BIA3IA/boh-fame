@@ -3,8 +3,16 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsPage } from "../settings/SettingsPage.tsx";
-import { apiError, json, renderUi, stubApi } from "../../test-utils.tsx";
+import { apiError, json, renderUi, stubApi, type Handler } from "../../test-utils.tsx";
 import { OperatorCatalogPage } from "./OperatorCatalogPage.tsx";
+
+/** The queue's own tests: no duplicates and no merges. */
+const stubQueue = (handlers: Record<string, Handler>) =>
+  stubApi({
+    "GET /operator/catalog/duplicates": () => json({ pairs: { total: 0, items: [] }, distinct: { total: 0, items: [] } }),
+    "GET /operator/catalog/merges": () => json({ total: 0, items: [] }),
+    ...handlers,
+  });
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -102,7 +110,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("OperatorCatalogPage (step 9a)", () => {
   it("blocks normal accounts and guests without calling GET /operator/catalog/queue", async () => {
     for (const kind of ["account", "guest"] as const) {
-      const fetchMock = stubApi({
+      const fetchMock = stubQueue({
         "GET /me": () => json(meOf(kind)),
       });
       const { unmount } = renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
@@ -114,7 +122,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
   });
 
   it("shows empty state when all 5 sections are empty", async () => {
-    stubApi({
+    stubQueue({
       "GET /me": () => json(meOf("operator")),
       "GET /operator/catalog/queue": () => json(emptyQueue()),
     });
@@ -128,7 +136,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
     const sent: Array<{ method: string; path: string; body: unknown }> = [];
     let currentQueue = fullQueue();
 
-    stubApi({
+    stubQueue({
       "GET /me": () => json(meOf("operator")),
       "GET /operator/catalog/queue": () => json(currentQueue),
       "POST /operator/catalog/aliases": (init) => {
@@ -196,7 +204,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
     const sent: unknown[] = [];
     const proposal = fullQueue().aliasProposals.items[0]!;
     let dismissed = false;
-    stubApi({
+    stubQueue({
       "GET /me": () => json(meOf("operator")),
       "GET /operator/catalog/queue": () =>
         json({
@@ -246,7 +254,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
       curatedReviews: { ...full.curatedReviews.items[0]!, lineId: ID(3000 + n) },
     });
     const rows = Array.from({ length: 30 }, (_, n) => make(n));
-    stubApi({
+    stubQueue({
       "GET /me": () => json(meOf("operator")),
       "GET /operator/catalog/queue": (_init, url) => {
         const params = new URL(url!, "http://localhost").searchParams;
@@ -269,7 +277,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
 
   it("shows an error alert when an operator action fails", async () => {
     const user = userEvent.setup();
-    stubApi({
+    stubQueue({
       "GET /me": () => json(meOf("operator")),
       "GET /operator/catalog/queue": () => json(fullQueue()),
       [`PUT /operator/catalog/corrections/${ID(40)}`]: () => apiError(409, "VERSION_CONFLICT", "Questa proposta è già stata gestita."),
@@ -278,6 +286,26 @@ describe("OperatorCatalogPage (step 9a)", () => {
     const corrSection = (await screen.findByRole("heading", { name: "Correzioni sulle ricette pubbliche" })).closest("section")!;
     await user.click(within(corrSection).getByRole("button", { name: "Respingi" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Questa proposta è già stata gestita.");
+    expect(screen.queryByRole("button", { name: "Ricarica" })).not.toBeInTheDocument();
+  });
+
+  it("«Ricarica» when someone else settled the row: the queue is read again", async () => {
+    const user = userEvent.setup();
+    let settled = false;
+    stubQueue({
+      "GET /me": () => json(meOf("operator")),
+      "GET /operator/catalog/queue": () => json(settled ? emptyQueue() : fullQueue()),
+      [`PUT /operator/catalog/corrections/${ID(40)}`]: () => {
+        settled = true;
+        return json({ error: { code: "VERSION_CONFLICT", message: "Qualcuno l'ha già sistemata: ricarica.", fieldErrors: {}, retryable: true, requestId: "r" } }, 409);
+      },
+    });
+    renderUi(<OperatorCatalogPage />, { path: "/operatore/catalogo" });
+    const corrSection = (await screen.findByRole("heading", { name: "Correzioni sulle ricette pubbliche" })).closest("section")!;
+    await user.click(within(corrSection).getByRole("button", { name: "Respingi" }));
+    expect(await within(corrSection).findByRole("alert")).toHaveTextContent("già sistemata");
+    await user.click(within(corrSection).getByRole("button", { name: "Ricarica" }));
+    expect(await screen.findByText("La coda è vuota")).toBeInTheDocument();
   });
 });
 

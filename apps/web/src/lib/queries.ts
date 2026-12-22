@@ -12,6 +12,10 @@ import type {
   IngredientSuggestResponse,
   Me,
   OperatorCatalogQueue,
+  OperatorDuplicates,
+  OperatorMerges,
+  OperatorUnmergeResponse,
+  MergePreview,
   OperatorQueueSection,
   PantryDetail,
   PantryOutlook,
@@ -64,7 +68,11 @@ export const queryKeys = {
   cookingRecords: ["cooking-records"] as const,
   progress: (versionId: string) => ["cooking-progress", versionId] as const,
   dietary: ["me", "dietary"] as const,
+  /** Every catalogue page of the operator: one decision can change the queue, the pairs and the merges. */
+  operatorCatalog: ["operator", "catalog"] as const,
   operatorCatalogQueue: ["operator", "catalog", "queue"] as const,
+  operatorDuplicates: ["operator", "catalog", "duplicates"] as const,
+  operatorMerges: ["operator", "catalog", "merges"] as const,
 };
 
 export const metaQuery = queryOptions({
@@ -297,3 +305,38 @@ export const operatorCatalogQueueQuery = (limits: Partial<Record<OperatorQueueSe
     retry: (count, err) => !(err instanceof ApiError && (err.status === 401 || err.status === 403)) && count < 1,
   });
 };
+
+const isDenied = (err: unknown) => err instanceof ApiError && (err.status === 401 || err.status === 403);
+
+/** The suspicious pairs, and those told apart (docs/algoritmi/alimenti.md §3.6). */
+export const operatorDuplicatesQuery = (limits: { pairs: number; distinct: number }) =>
+  queryOptions({
+    queryKey: [...queryKeys.operatorDuplicates, limits] as const,
+    queryFn: ({ signal }) => api<OperatorDuplicates>(`/operator/catalog/duplicates?pairs=${limits.pairs}&distinct=${limits.distinct}`, { signal }),
+    retry: (count, err) => !isDenied(err) && count < 1,
+  });
+
+/** The merges in force, latest first. */
+export const operatorMergesQuery = (limit: number) =>
+  queryOptions({
+    queryKey: [...queryKeys.operatorMerges, limit] as const,
+    queryFn: ({ signal }) => api<OperatorMerges>(`/operator/catalog/merges?limit=${limit}`, { signal }),
+    retry: (count, err) => !isDenied(err) && count < 1,
+  });
+
+/** What a merge would do, computed by the server on the rows of now: never from the cache. */
+export const mergePreviewQuery = (sourceId: string, targetId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.operatorCatalog, "merge-preview", sourceId, targetId] as const,
+    queryFn: ({ signal }) => api<MergePreview>(`/operator/catalog/merges/preview?sourceId=${sourceId}&targetId=${targetId}`, { signal }),
+    retry: false,
+    gcTime: 0,
+  });
+
+export const unmergePreviewQuery = (mergeId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.operatorCatalog, "unmerge-preview", mergeId] as const,
+    queryFn: ({ signal }) => api<OperatorUnmergeResponse>(`/operator/catalog/merges/${mergeId}/undo`, { signal }),
+    retry: false,
+    gcTime: 0,
+  });

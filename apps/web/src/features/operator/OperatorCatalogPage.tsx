@@ -35,6 +35,8 @@ import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { meQuery, operatorCatalogQueueQuery, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
+import { DuplicatesSection, MergeInto } from "./Duplicates.tsx";
+import { RowError } from "./RowError.tsx";
 import styles from "./OperatorCatalog.module.css";
 
 const ALIAS_KIND_OPTIONS: SelectOption[] = AliasKind.options.map((value) => ({ value, label: ALIAS_KIND_LABELS[value] }));
@@ -56,7 +58,8 @@ type OnFeedback = (text: string, undo?: Pair) => void;
 type Limits = Partial<Record<OperatorQueueSection, number>>;
 
 /**
- * Operator catalogue queue (docs/algoritmi/alimenti.md §3.4, §6.8, §10 step 9a).
+ * Operator catalogue queue (docs/algoritmi/alimenti.md §3.4, §6.8, §10 step 9a), and under it the
+ * duplicates (§3.6, step 9b), which load on their own.
  * Accessible only when `me.kind === "operator"`: anyone else sees an access-denied
  * screen and the operator API is never called.
  */
@@ -90,7 +93,7 @@ export function OperatorCatalogPage() {
     <div className={styles.page}>
       <PageHeader
         title="Coda del catalogo"
-        lead="Nomi non riconosciuti nelle ricette pubbliche, sinonimi proposti da più persone, alimenti in attesa, correzioni e righe curate da rivedere."
+        lead="Nomi non riconosciuti nelle ricette pubbliche, sinonimi proposti da più persone, alimenti in attesa, correzioni, righe curate da rivedere e alimenti doppi."
       />
       {feedback ? (
         <div className={styles.notice} role="status" aria-live="polite">
@@ -115,6 +118,7 @@ export function OperatorCatalogPage() {
           onMore={(section) => setLimits((l) => ({ ...l, [section]: (l[section] ?? OPERATOR_QUEUE_PAGE) + OPERATOR_QUEUE_PAGE }))}
         />
       )}
+      <DuplicatesSection onFeedback={onFeedback} />
     </div>
   );
 }
@@ -167,6 +171,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
     { id: "alimenti", label: "Alimenti in attesa", count: counts.pendingIngredients },
     { id: "correzioni", label: "Correzioni", count: counts.corrections },
     { id: "curate", label: "Righe curate da rivedere", count: counts.curatedReviews },
+    { id: "doppioni", label: "Doppioni", count: null },
   ];
 
   return (
@@ -177,7 +182,7 @@ function QueueContent({ data, onFeedback, loadingMore, onMore }: {
             <li key={sec.id}>
               <a href={`#${sec.id}`} className={styles.summaryLink}>
                 <span>{sec.label}</span>
-                <span className={`${styles.summaryCount} num`}>{sec.count}</span>
+                {sec.count !== null ? <span className={`${styles.summaryCount} num`}>{sec.count}</span> : null}
               </a>
             </li>
           ))}
@@ -330,11 +335,11 @@ function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onF
     onSuccess: () => {
       setOpen(false);
       onFeedback(`Sinonimo «${item.normalizedName}» aggiunto a «${target!.name}».`);
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "ALIAS_EXISTS") {
-        void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+        void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
       }
     },
   });
@@ -390,11 +395,7 @@ function UnrecognizedRow({ item, onFeedback }: { item: UnrecognizedNameItem; onF
               className={styles.kindSelect}
             />
           </div>
-          {addAlias.isError ? (
-            <p className={f.error} role="alert">
-              {(addAlias.error as Error).message}
-            </p>
-          ) : null}
+          <RowError error={addAlias.error} onReload={addAlias.reset} />
           <div className={f.actions}>
             <Button type="submit" disabled={!target || addAlias.isPending}>
               {addAlias.isPending ? "Salvo…" : "Salva sinonimo pubblico"}
@@ -427,7 +428,7 @@ function useAliasDecision(pair: Pair, onDone: () => void) {
       }),
     onSuccess: () => {
       onDone();
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
   });
 }
@@ -439,11 +440,7 @@ function RestoreAlias({ pair, onFeedback }: { pair: Pair; onFeedback: OnFeedback
       <Button variant="secondary" disabled={restore.isPending} onClick={() => restore.mutate("restore")} aria-label={`Annulla lo scarto di «${pair.aliasNormalized}»`}>
         {restore.isPending ? "Salvo…" : "Annulla"}
       </Button>
-      {restore.isError ? (
-        <p className={f.error} role="alert">
-          {(restore.error as Error).message}
-        </p>
-      ) : null}
+      <RowError error={restore.error} onReload={restore.reset} />
     </>
   );
 }
@@ -474,18 +471,17 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
       }),
     onSuccess: () => {
       onFeedback(`Sinonimo «${item.aliasNormalized}» promosso per «${item.ingredient.name}».`);
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "ALIAS_EXISTS") {
-        void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+        void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
       }
     },
   });
 
   const dismiss = useAliasDecision(item, () => onFeedback(`Sinonimo «${item.aliasNormalized}» scartato per «${item.ingredient.name}».`, item));
   const busy = promote.isPending || dismiss.isPending;
-  const error = (dismiss.error ?? promote.error) as Error | null;
 
   return (
     <li className={styles.item}>
@@ -515,11 +511,13 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
           </Button>
         </div>
       </div>
-      {error ? (
-        <p className={f.error} role="alert">
-          {error.message}
-        </p>
-      ) : null}
+      <RowError
+        error={dismiss.error ?? promote.error}
+        onReload={() => {
+          dismiss.reset();
+          promote.reset();
+        }}
+      />
     </li>
   );
 }
@@ -527,6 +525,7 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
 function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientItem; onFeedback: OnFeedback }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [name, setName] = useState(item.name);
   const [pluralName, setPluralName] = useState(item.pluralName ?? "");
   const [baseDimension, setBaseDimension] = useState<string>(item.baseDimension ?? "");
@@ -544,7 +543,7 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
     onSuccess: () => {
       setEditing(false);
       onFeedback(`Alimento «${name.trim() || item.name}» approvato nel catalogo pubblico.`);
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
   });
 
@@ -552,7 +551,7 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
     mutationFn: () => api(`/operator/catalog/ingredients/${item.id}/reject`, { method: "POST", body: {} }),
     onSuccess: () => {
       onFeedback(`Alimento «${item.name}» rimasto privato: non entra nel catalogo pubblico.`);
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
   });
 
@@ -569,10 +568,13 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
           <p className={styles.itemTitle}>{item.name}</p>
           <p className={styles.itemMeta}>{metaParts.length > 0 ? metaParts.join(" · ") : "Nessun dettaglio aggiuntivo indicato."}</p>
         </div>
-        {!editing ? (
+        {!editing && !merging ? (
           <div className={f.actions}>
             <Button variant="secondary" disabled={reject.isPending} onClick={() => setEditing(true)}>
               Approva…
+            </Button>
+            <Button variant="secondary" disabled={reject.isPending} onClick={() => setMerging(true)} aria-label={`Unisci «${item.name}» a un altro alimento`}>
+              È un doppione…
             </Button>
             <Button variant="secondary" disabled={reject.isPending} onClick={() => reject.mutate()}>
               {reject.isPending ? "Salvo…" : "Tieni privato"}
@@ -581,11 +583,9 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
         ) : null}
       </div>
 
-      {reject.isError ? (
-        <p className={f.error} role="alert">
-          {(reject.error as Error).message}
-        </p>
-      ) : null}
+      <RowError error={reject.error} onReload={reject.reset} />
+
+      {merging ? <MergeInto source={{ id: item.id, name: item.name }} onFeedback={onFeedback} onClose={() => setMerging(false)} /> : null}
 
       {editing ? (
         <form
@@ -627,11 +627,7 @@ function PendingIngredientRow({ item, onFeedback }: { item: PendingIngredientIte
             Ho verificato gli allergeni di questo alimento
           </label>
           {allergensReviewed ? <AllergenChips legend="Allergeni certi" value={allergens} onChange={setAllergens} /> : null}
-          {approve.isError ? (
-            <p className={f.error} role="alert">
-              {(approve.error as Error).message}
-            </p>
-          ) : null}
+          <RowError error={approve.error} onReload={approve.reset} />
           <div className={f.actions}>
             <Button type="submit" disabled={name.trim().length < 2 || approve.isPending}>
               {approve.isPending ? "Pubblico…" : "Pubblica nel catalogo"}
@@ -663,7 +659,7 @@ function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onF
           ? `Correzione accettata: «${item.rawText}» ora punta a «${item.proposedIngredient.name}».`
           : `Proposta di correzione per «${item.rawText}» respinta.`,
       );
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
   });
 
@@ -691,11 +687,7 @@ function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onF
           </Button>
         </div>
       </div>
-      {decide.isError ? (
-        <p className={f.error} role="alert">
-          {(decide.error as Error).message}
-        </p>
-      ) : null}
+      <RowError error={decide.error} onReload={decide.reset} />
     </li>
   );
 }
@@ -711,7 +703,7 @@ function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFee
           ? `Riga «${item.rawText}» confermata su «${picked}».`
           : `Riga «${item.rawText}» lasciata non riconosciuta.`,
       );
-      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalogQueue });
+      void qc.invalidateQueries({ queryKey: queryKeys.operatorCatalog });
     },
   });
 
@@ -745,11 +737,7 @@ function CuratedReviewRow({ item, onFeedback }: { item: CuratedReviewItem; onFee
           {item.current ? `Tieni ${item.current.name}` : "Lasciala non riconosciuta"}
         </Button>
       </div>
-      {settle.isError ? (
-        <p className={f.error} role="alert">
-          {(settle.error as Error).message}
-        </p>
-      ) : null}
+      <RowError error={settle.error} onReload={settle.reset} />
     </li>
   );
 }
