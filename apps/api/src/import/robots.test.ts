@@ -38,7 +38,8 @@ describe("robots.txt", () => {
   });
 
   it("compares accents and encoded letters as the same", () => {
-    const text = "User-agent: *\nDisallow: /caffè\nDisallow: /pur%c3%a8";
+    const text = "User-agent: *\nDisallow: /caffè\nDisallow: /pur%c3%a8\nDisallow: /%7Eanna";
+    expect(allows(text, "/~anna")).toBe(false);
     expect(allows(text, "/caffè/freddo")).toBe(false);
     expect(allows(text, "/caff%c3%a8")).toBe(false);
     expect(allows(text, "/purè")).toBe(false);
@@ -63,6 +64,28 @@ describe("robots.txt", () => {
     expect(text.slice(0, 512 * 1024).endsWith("\nDisallow: /")).toBe(true);
     expect(await may("/privato/x")).toBe(false);
     expect(await may("/torta")).toBe(true);
+  });
+
+  it("does not take a wait we cut short for a site without rules", async () => {
+    const transport: Transport = async ({ signal }) => {
+      await new Promise((resolve, reject) => {
+        setTimeout(resolve, 100);
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+      return {
+        status: 200,
+        headers: { "content-type": "text/plain" },
+        body: (async function* () {
+          yield Buffer.from("User-agent: *\nDisallow: /");
+        })(),
+        dispose: () => {},
+      };
+    };
+    const fetcher = new SafeFetcher({ userAgent: "test", resolver: async () => [{ address: "93.184.215.14", family: 4 }], transport });
+    const cache = new RobotsCache();
+    const may = (timeoutMs?: number) => cache.allows(fetcher, new URL("https://cucina.example.it/torta"), () => true, 0, timeoutMs);
+    await expect(may(20)).rejects.toMatchObject({ reason: "timeout" });
+    expect(await may()).toBe(false);
   });
 
   it("a rule full of wildcards takes no time", () => {

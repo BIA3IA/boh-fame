@@ -6,6 +6,7 @@ import type { ErrorCode } from "@boh/contracts";
  */
 export const IMPORT_MESSAGES = {
   invalidUrl: "Questo non sembra un indirizzo web: copia il link dalla barra del browser.",
+  longUrl: "Questo indirizzo è troppo lungo: prova a togliere quello che viene dopo il punto interrogativo.",
   unsafeUrl: "Possiamo aprire solo indirizzi pubblici che iniziano con https://.",
   unsupported: "Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta.",
   disabled: (source: string) => `Le importazioni da ${source} sono sospese. Puoi inserire la ricetta a mano.`,

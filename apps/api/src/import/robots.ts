@@ -1,4 +1,4 @@
-import type { SafeFetcher } from "./safe-fetch.ts";
+import { type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
 
 /**
  * robots.txt for the sites not in the registry (docs/algoritmi/import.md §3.4): nobody read their
@@ -25,7 +25,10 @@ export interface RobotsRule {
 
 /** Rules may be written with accents or encoded, in either case: all compared as a URL writes them. */
 const encoded = (path: string) =>
-  path.replace(/[^\x21-\x7e]+/g, encodeURIComponent).replace(/%[0-9a-f]{2}/gi, (x) => x.toUpperCase());
+  path.replace(/[^\x21-\x7e]+/g, encodeURIComponent).replace(/%[0-9a-f]{2}/gi, (x) => {
+    const char = String.fromCharCode(Number.parseInt(x.slice(1), 16));
+    return /[\w.~-]/.test(char) ? char : x.toUpperCase();
+  });
 
 /** The rules that apply to us, in the order of the file. */
 export function robotsRules(text: string): RobotsRule[] {
@@ -116,7 +119,9 @@ export class RobotsCache {
       // Of a file too long only the beginning is read: its last line may be half a rule.
       const text = Buffer.byteLength(res.body) < MAX_BYTES ? res.body : res.body.slice(0, res.body.lastIndexOf("\n") + 1);
       return res.status === 200 ? robotsRules(text) : res.status < 500 ? [] : null;
-    } catch {
+    } catch (err) {
+      // We cut the wait short, for the time left to this import: it says nothing about the site, nor for the next one.
+      if (timeoutMs < MAX_MS && err instanceof SafeFetchError && err.reason === "timeout") throw err;
       // No answer, or an error page in its place: the page itself will say whether the site is there.
       return null;
     }

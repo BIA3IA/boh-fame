@@ -88,7 +88,7 @@ function classifyInput(raw: string, sources: SourceRow[], appOrigin: string): { 
     throw err;
   }
   // Accents and spaces get longer once encoded: cut to fit, it would be the address of another page.
-  if (normalized.length > Limits.url) return { url: normalized, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.invalidUrl } };
+  if (normalized.length > Limits.url) return { url: normalized, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.longUrl } };
   if (!source) return { url: normalized, sourceId: null, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.unsupported } };
   if (!sourceAllowsImport(source)) return { url: normalized, sourceId: source.id, failure: { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(sourceLabel(source, normalized)) } };
   return { url: normalized, sourceId: source.id, failure: null };
