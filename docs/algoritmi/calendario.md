@@ -187,7 +187,7 @@ gli stessi pasti dell'esempio di `spesa.md` §3.5, così la spesa del §8 torna 
 
 1. **A mano dal calendario.** «Aggiungi» su un posto apre la ricerca delle ricette, con in cima
    «Voce libera» e «Avanzi di…». Si sceglie, si correggono le persone, fatto.
-2. **Dalla pagina di una ricetta.** «Metti in calendario»: quale calendario («Mie», «Casa Milano»),
+2. **Dalla pagina di una ricetta.** «In calendario» apre «Metti in calendario»: quale calendario («Mie», «Casa Milano»),
    il giorno (`DateField`), il posto, le persone. Per una ricetta privata in un calendario di casa
    vale la condivisione del §3.4.
 3. **«Proposte per questo posto».** Su un posto vuoto, o con «Cambia» su una voce, il motore
