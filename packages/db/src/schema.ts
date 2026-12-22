@@ -1987,8 +1987,20 @@ export const meals = pgTable(
     cookedRecipeVersionId: uuid("cooked_recipe_version_id").references(() => recipeVersions.id, { onDelete: "set null" }),
     /** +1 at every «Ho cucinato», never back: it names the pantry event, `meal:<id>:<n>` (A.4). */
     cookCount: integer("cook_count").notNull().default(0),
+    /**
+     * The people «Ho cucinato» was for, leftovers included, fixed when it was said: leftovers written on a
+     * meal already cooked don't make it cook more (§5). Read only while `cooked_at` is there; null when the
+     * version of before marked it, and then it is the sum of now.
+     */
+    cookedServings: integer("cooked_servings"),
     /** «No» to «L'hai cucinato?» (§9.3); never together with `cooked_at`. */
     skippedAt: timestamp("skipped_at", { withTimezone: true }),
+    /**
+     * The meal some leftovers come from (§5), in the same calendar. Read only on `kind = 'leftovers'`: the
+     * version of before can turn one into a recipe and leave it behind, so there is no CHECK. Null once the
+     * origin is deleted for good. DEFERRABLE INITIALLY DEFERRED in the database, like those above.
+     */
+    leftoversOfMealId: uuid("leftovers_of_meal_id").references((): AnyPgColumn => meals.id, { onDelete: "set null" }),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -2013,6 +2025,8 @@ export const meals = pgTable(
     index("meals_cooked_by_idx").on(t.cookedByPrincipalId),
     index("meals_cooked_version_idx").on(t.cookedRecipeVersionId),
     check("meals_cooked_or_skipped", sql`num_nonnulls(${t.cookedAt}, ${t.skippedAt}) <= 1`),
+    index("meals_leftovers_of_idx").on(t.leftoversOfMealId),
+    check("meals_cooked_servings_range", sql`${t.cookedServings} is null or ${t.cookedServings} >= 1`),
     check("meals_cook_count_range", sql`${t.cookCount} >= 0`),
     check("meals_cooked_not_undecided", sql`${t.cookedAt} is null or ${t.kind}::text <> 'undecided'`),
   ],

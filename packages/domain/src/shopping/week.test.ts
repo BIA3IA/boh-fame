@@ -194,6 +194,22 @@ describe("chooseMeals: what goes in (calendario.md §8.1)", () => {
   });
 });
 
+describe("leftovers in the shopping (calendario.md §5)", () => {
+  const left = { ...monday, id: "left", kind: "leftovers", title: "Avanzi di Carbonara", recipe: null };
+  it("are not «Non nella spesa» while their meal is bought for them too, and are once it isn't", () => {
+    const linked = { ...left, cookedWith: monday.id };
+    expect(freeEntriesOf([monday, linked])).toEqual([]);
+    expect(freeEntriesOf([monday, left]).map((e) => e.id)).toEqual(["left"]);
+    expect(isToBuy(linked)).toBe(false);
+  });
+  it("are, when their meal is of another day of shopping or its recipe can't be read, unless the list has it", () => {
+    const linked = { ...left, cookedWith: monday.id };
+    expect(freeEntriesOf([linked]).map((e) => e.id)).toEqual(["left"]);
+    expect(freeEntriesOf([{ ...monday, recipe: null, unavailable: "gone" as const }, linked]).map((e) => e.id).sort()).toEqual(["left", monday.id].sort());
+    expect(freeEntriesOf([linked], new Set([monday.id]))).toEqual([]);
+  });
+});
+
 type Input = { recipeVersionId: string; targetYield: { kind: "servings"; value: string } | null };
 const listed = (m: ShoppingMeal): ListedRecipe<Input> => ({
   title: m.recipe!.title,

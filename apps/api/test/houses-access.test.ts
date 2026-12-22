@@ -190,6 +190,17 @@ const todaysMeal = async (w: World) => {
   }
   return todays.get(w)!;
 };
+/** Leftovers of today, from a dish of yesterday, one per house (§5). */
+const leftoversOf = new WeakMap<object, string>();
+const todaysLeftovers = async (w: World) => {
+  if (!leftoversOf.has(w)) {
+    const origin = await w.c.admin.req("POST", `${C(w)}/meals`, { kind: "recipe", date: addDays(tomorrow(), -2), slot: "dinner", recipeId });
+    const res = await w.c.admin.req("POST", `${C(w)}/meals`, { kind: "leftovers", date: addDays(tomorrow(), -1), slot: "lunch", leftoversOfMealId: (origin.json as Meal).id, servings: 2 });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    leftoversOf.set(w, (res.json as Meal).id);
+  }
+  return leftoversOf.get(w)!;
+};
 const M = (w: World) => `/meals/${w.mealId}`;
 const ANY_ID = "00000000-0000-4000-8000-00000000abcd";
 const canAct = (who: Who) => who === "admin" || who === "member";
@@ -325,6 +336,7 @@ const CASES: Case[] = [
   // «Ho cucinato» and «Saltato» are of the whole house (calendario.md §9): whoever is in marks and unmarks.
   { method: "POST", route: "/meals/:id/skip", path: async (w) => `/meals/${await todaysMeal(w)}/skip`, admin: 200, member: 200 },
   { method: "DELETE", route: "/meals/:id/skip", path: (w) => `${M(w)}/skip`, admin: 200, member: 200 },
+  { method: "POST", route: "/meals/:id/eaten", path: async (w) => `/meals/${await todaysLeftovers(w)}/eaten`, admin: 200, member: 200 },
   { method: "DELETE", route: "/meals/:id/cooked", path: (w) => `${M(w)}/cooked?expectedVersion=0`, admin: 200, member: 200 },
   {
     method: "POST",

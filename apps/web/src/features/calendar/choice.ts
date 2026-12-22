@@ -71,7 +71,11 @@ export function deleteLines(meal: Meal): string[] {
   if (open > 0) lines.push(`C'è ${meal.houseId ? "un voto aperto" : "una scelta aperta"} con ${optionsLabel(open)}: sparisce con il pasto.`);
   if (meal.discardedCount > 0) lines.push("Le opzioni scartate spariscono con il pasto.");
   if (comments > 0) lines.push(comments === 1 ? "C'è 1 commento: sparisce con il pasto." : `Ci sono ${comments} commenti: spariscono con il pasto.`);
-  if (lines.length) lines.push(open === 0 && !meal.discardedCount ? "Con «Annulla» tornano anche loro." : "Con «Annulla» torna tutto.");
+  const left = [...new Set((meal.leftovers ?? []).map((l) => weekdayOf(l.date)))];
+  const others = lines.length > 0;
+  if (left.length) lines.push(`Gli avanzi di ${new Intl.ListFormat("it").format(left)} restano senza pasto d'origine, e la spesa non li conta più.`);
+  if (left.length && !others) lines.push("Con «Annulla» tornano collegati.");
+  else if (lines.length) lines.push(open === 0 && !meal.discardedCount ? "Con «Annulla» tornano anche loro." : "Con «Annulla» torna tutto.");
   return lines;
 }
 

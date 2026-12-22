@@ -4,7 +4,9 @@ import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { deadlineShort, isTied, optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
+import { cap } from "../../lib/text.ts";
 import { houseLabel } from "../houses/data.ts";
+import { cookForText, originSign } from "./leftovers-text.ts";
 import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
 import styles from "./week.module.css";
@@ -99,11 +101,18 @@ function Facts({ meal: m, preview }: { meal: Meal; preview: boolean }) {
     );
   }
   if (m.kind === "free") return <span>Non nella spesa</span>;
-  return m.servings !== null ? <span className="num">{portionsLabel(m.servings)}</span> : null;
+  const cookFor = cookForText(m);
+  return (
+    <>
+      {m.servings !== null ? <span className="num">{portionsLabel(m.servings)}</span> : null}
+      {/* Once cooked it is in the panel: here it says how much to cook. */}
+      {cookFor && !m.cooked ? <span className="num">{cap(cookFor)}</span> : null}
+    </>
+  );
 }
 
-/** «Cucinato», «Saltato»: who did is in the panel. */
-const cookedLabel = (m: Meal) => (m.cooked ? "Cucinato" : m.skipped ? "Saltato" : null);
+/** «Cucinato», «Saltato», «Mangiati»: who did is in the panel. */
+const cookedLabel = (m: Meal) => (m.cooked ? (m.kind === "leftovers" ? "Mangiati" : "Cucinato") : m.skipped ? "Saltato" : null);
 
 function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
   const absent = absentLabel(m.table);
@@ -114,6 +123,7 @@ function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
       {cookedLabel(m) ? <span>{cookedLabel(m)}</span> : null}
       {m.recipe && !m.recipe.available ? <span className={styles.warn}>{unavailableLabel(m)}</span> : null}
       {warning ? <span className={styles.warn}>{warning}</span> : null}
+      {originSign(m) ? <span className={styles.warn}>{originSign(m)}</span> : null}
       {absent ? <span className={styles.warn}>{absent}</span> : null}
       {m.readOnly && ownHere ? <span>Hai anche un pasto tuo</span> : null}
       {inListsLabel(m) ? <span>In lista</span> : null}
@@ -142,7 +152,8 @@ function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
 function mealLabel(m: Meal, ownHere = false): string {
   const parts = [m.kind === "undecided" ? "Da decidere" : m.title];
   if (m.readOnly && m.houseName) parts.push(`pasto di ${houseLabel(m.houseName)}`);
-  if (m.kind === "recipe" && m.servings !== null) parts.push(portionsLabel(m.servings));
+  if ((m.kind === "recipe" || m.kind === "leftovers") && m.servings !== null) parts.push(portionsLabel(m.servings));
+  if (cookForText(m) && !m.cooked) parts.push(cookForText(m)!);
   if (m.kind === "free") parts.push("non nella spesa");
   if (cookedLabel(m)) parts.push(cookedLabel(m)!.toLowerCase());
   if (inListsLabel(m)) parts.push(inListsLabel(m)!.replace("In lista", "in lista"));
@@ -159,6 +170,7 @@ function mealLabel(m: Meal, ownHere = false): string {
   if (absent) parts.push(absent.startsWith("Non ") ? absent.toLowerCase() : absent);
   const warning = warningSign(m);
   if (warning) parts.push(warning.toLowerCase());
+  if (originSign(m)) parts.push(originSign(m)!.toLowerCase());
   if (m.readOnly && ownHere) parts.push("hai anche un pasto tuo");
   if (m.note) parts.push("ha una nota");
   if (m.comments && m.comments.count > 0) parts.push(commentsLabel(m.comments.count));

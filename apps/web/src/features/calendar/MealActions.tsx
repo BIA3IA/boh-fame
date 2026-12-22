@@ -11,12 +11,14 @@ import { CopyOptions } from "./CopyOptions.tsx";
 import { dayLong, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
 import { useDraft } from "./draft.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
+import { LinkForm } from "./Leftovers.tsx";
+import { leftoversLost } from "./leftovers-text.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
 
 /** The one whose form takes the place of the actions. */
-export type EditAction = "recipe" | "alternative" | "move" | "copy" | "delete";
+export type EditAction = "recipe" | "alternative" | "link" | "free" | "move" | "copy" | "delete";
 
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
 
@@ -89,6 +91,15 @@ export function MealActions({
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
+  const toFree = useMutation({
+    mutationFn: () => patch({ kind: "free" }),
+    onSuccess: () => {
+      onAction(null);
+      onNotice({ tone: "success", text: "Ora è una voce libera." });
+    },
+    onError: (err) => onNotice(noticeOf(err)),
+    onSettled: onChanged,
+  });
   const remove = useMutation({
     mutationFn: () => api(`/meals/${meal.id}?expectedVersion=${meal.version}`, { method: "DELETE" }),
     onSuccess: () => onDeleted(meal),
@@ -152,6 +163,20 @@ export function MealActions({
             </div>
           </>
         ) : null}
+        {action === "link" ? <LinkForm meal={meal} onNotice={onNotice} onLinked={() => onAction(null)} onCancel={() => onAction(null)} onChanged={onChanged} onDraft={onDraft} /> : null}
+        {action === "free" ? (
+          <>
+            <p className={styles.readOnlyLine}>Restano il titolo e la nota. Non hanno più porzioni né pasto d'origine.</p>
+            <div className={`${styles.actionRow} fill-rows`}>
+              <Button variant="secondary" onClick={() => toFree.mutate()} disabled={toFree.isPending}>
+                Trasforma
+              </Button>
+              <Button variant="secondary" onClick={() => onAction(null)}>
+                Lascia stare
+              </Button>
+            </div>
+          </>
+        ) : null}
         {action === "alternative" ? <div ref={pickerRef} /> : null}
         {action === "move" || action === "copy" ? (
           <MoveForm
@@ -195,6 +220,12 @@ export function MealActions({
   return (
     <div className={styles.actions}>
       {alternative ? <div className={styles.actionWide}>{opener("alternative", alternative)}</div> : null}
+      {meal.kind === "leftovers" && !cooked ? (
+        <>
+          <div className={styles.actionWide}>{opener("link", "Collega a un altro pasto")}</div>
+          <div className={styles.actionWide}>{opener("free", "Trasforma in voce libera")}</div>
+        </>
+      ) : null}
       {pairs.map((b, i) => (
         <div key={i} className={i === pairs.length - 1 && pairs.length % 2 === 1 ? styles.actionWide : undefined}>
           {b}
@@ -222,6 +253,8 @@ export function MealActions({
 const TITLE: Record<EditAction, string> = {
   recipe: "Cambia ricetta",
   alternative: "Proponi un'alternativa",
+  link: "Collega a un altro pasto",
+  free: "Trasforma in voce libera",
   move: "Sposta",
   copy: "Copia",
   delete: "Eliminare questo pasto?",
@@ -279,12 +312,13 @@ function MoveForm({
       const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
       // Copied there: until another day is chosen, nothing is half done.
       setStart({ date, slot });
-      if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}.` });
+      if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}${meal.leftovers?.length ? ", senza gli avanzi" : ""}.` });
       onMoved();
       // Who is at the table is a fact of the day: on another day everyone is back, and the guests
       // come along with a question (§4.4).
       const table = date !== meal.date ? meal.table : null;
-      const lost = deadlineLost(meal, saved) ? ` ${DEADLINE_LOST}` : "";
+      const left = leftoversLost(meal, saved) ? " I suoi avanzi restano dov'erano, e la spesa non li conta più." : "";
+      const lost = (deadlineLost(meal, saved) ? ` ${DEADLINE_LOST}` : "") + left;
       if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.${lost}` });
       const back = (table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`) + lost;
       const guests = table.guests;
