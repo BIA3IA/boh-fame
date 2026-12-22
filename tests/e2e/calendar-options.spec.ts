@@ -1,6 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openRow } from "./meal.ts";
 
 /**
  * The meal to be decided, step 4a of docs/algoritmi/calendario-proposte.md §14 (no votes yet).
@@ -27,7 +28,7 @@ const mondayDinner = (page: Page): Locator =>
     .filter({ has: page.getByRole("rowheader", { name: "Cena" }) })
     .getByRole("cell")
     .first();
-const dinnerPanel = (page: Page) => page.getByRole("complementary", { name: /^Cena, lunedì/ });
+const dinnerPanel = (page: Page) => page.getByRole("dialog", { name: /^Cena, lunedì/ });
 
 async function openNextWeek(page: Page, house: string) {
   await page.goto("/calendario");
@@ -60,7 +61,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   // Anna puts Monday's dinner.
   await openNextWeek(anna, house);
   await mondayDinner(anna).getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("complementary", { name: /^Aggiungi a cena/ });
+  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
@@ -70,6 +71,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await openNextWeek(bruno, house);
   await mondayDinner(bruno).getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
   panel = dinnerPanel(bruno);
+  await openRow(panel, "Modifica");
   await panel.getByRole("button", { name: "Proponi un'alternativa" }).click();
   const sheet = panel.getByRole("region", { name: "Proponi un'alternativa" });
   await sheet.getByLabel("Voce libera").fill("Pizza fuori");
@@ -112,6 +114,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await annaPanel.getByText("Opzioni scartate (2)").click();
   await annaPanel.getByRole("button", { name: "Riproponi: Sushi" }).click();
   await expect(annaPanel.getByRole("list", { name: "Opzioni (2)" })).toContainText("Sushi");
+  await openRow(annaPanel, "Commenti");
   await expect(annaPanel.getByRole("list", { name: "Commenti" })).toContainText("Bruno ha scelto: Pizza fuori.");
 
   await anna.context().close();
@@ -127,8 +130,11 @@ test.describe("telefono", () => {
     await page.getByRole("button", { name: "Settimana dopo" }).click();
     await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
     const width = await watchPageWidth(page);
-    await page.getByRole("button", { name: /^Aggiungi cena, lunedì/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Metti un pasto da decidere" }).click();
+    await page.getByRole("button", { name: /^Aggiungi a lunedì/ }).click();
+    const form = page.getByRole("dialog", { name: /^Aggiungi a lunedì/ });
+    await expect(form.getByRole("radio", { name: "Pranzo" })).toBeChecked();
+    await form.getByRole("radio", { name: "Cena" }).check();
+    await form.getByRole("button", { name: "Metti un pasto da decidere" }).click();
     const panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
     const picker = panel.getByRole("region", { name: "Aggiungi un'opzione" });
     for (const text of ["Zuppa di ceci", "Un'insalata con dentro tutto quello che resta nel frigo di domenica"]) {
@@ -152,6 +158,7 @@ test.describe("telefono", () => {
 
     await panel.getByRole("button", { name: "Scegli questa: Spaghetti alla carbonara" }).click();
     await expect(panel.getByText("Scelto tra le tue opzioni.")).toBeVisible();
+    await openRow(panel, "Modifica");
     await expect(panel.getByRole("button", { name: "Aggiungi un'alternativa" })).toBeVisible();
     const { scrollWidth, screenWidth } = await width.widest();
     expect(scrollWidth).toBeLessThanOrEqual(screenWidth);

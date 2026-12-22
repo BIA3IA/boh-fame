@@ -5135,7 +5135,7 @@ Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `
 ## Interfaccia: le azioni della ricetta e lo storico (22/12/2026)
 
 Deciso su delega della proprietaria, 22/12/2026: ha visto il disegno e non ha obiettato. Si può
-cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impaginazione».
+cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impaginazione» e «Controlli che tornano».
 
 **Ricetta.** Prima: due domande sempre aperte e quattro pulsanti larghi uno sotto l'altro.
 
@@ -5173,3 +5173,112 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
   scheda: «Rifalla» porta dritto in cucina, senza passare dalla pagina della ricetta.
 - «Modifica la nota» con la nota già aperta riporta solo il fuoco nel campo: la bozza resta.
 - Dopo «Togli» il fuoco va alla riga che ne prende il posto, o al titolo della pagina se era l'ultima.
+
+## Calendario: scheda, testata e settimana (22/12/2026, issue #29)
+
+La proprietaria ha guardato il calendario online e ha chiesto tre cose:
+
+> però questa ui è molto brutta... vedi come sono tutti i cambi, e poi tutto dovrebbe essere
+> chiudibile nella sua card, e poi i pulsanti settimana giorno pure sono brutti
+
+> anche qui, "gestisci la casa" lì non ha minimamente senso in quella posizione
+
+> anche la griglia della settimana è difficile da guardare
+
+Il disegno è in `docs/design.md` («Impaginazione» e «Controlli che tornano») e in
+[`algoritmi/calendario-giornaliero.md`](algoritmi/calendario-giornaliero.md) §3.3, §4.4 e §4.5. Con la
+scheda arriva anche il passo D: il filo dei commenti dentro la scheda del giorno. Nessuna migrazione.
+
+Chiesto da lei: righe richiudibili nella scheda, un selettore solo per Settimana | Giorno, interruttori al
+posto di frasi e pulsanti per le presenze, «Gestisci la casa» fuori dalla fila dei selettori, una settimana
+in cui si vedono i piatti.
+
+Le scelte di dettaglio, **decise da noi, si possono cambiare**:
+
+- **«Gestisci la casa» sparisce da Dispensa e Liste**: lì non c'è una frase sulla casa a cui attaccarlo, e
+  «Casa» è già nel menu. Nel calendario chiude la frase sotto il titolo.
+- **«Porzioni», non «persone», per un pasto già in calendario**: accanto a «2 a tavola», «5 persone»
+  sembrava contare qualcun altro. Il pannello per aggiungere una ricetta dice ancora «Persone».
+- **Porzioni e testi si salvano da soli, ognuno col suo «Salva»**, che c'è solo quando serve; prima un
+  «Salva» unico era sempre in fondo alla scheda. Gli interruttori valgono subito.
+- **L'ultimo commento nel riassunto** viaggia con il pasto (`Meal.comments.last`, facoltativo), tagliato a
+  80 caratteri e solo per chi può leggere il filo; la pagina non chiede i commenti di ogni pasto. Il filo
+  si apre sui dieci più recenti e sui nuovi, con «Mostra tutti i commenti (N)».
+- **I giorni passati non hanno il «+» nella settimana**, come nel mockup. Si possono ancora riempire entro
+  la finestra di scrittura dalla vista Giorno; una settimana tutta passata lo dice.
+- **In settimana niente segnaposto per le foto che mancano**, nel giorno sì: lì la scheda è una sola per
+  volta, qui sarebbero venti disegni.
+- **Il bordo tratteggiato** ora vuol dire solo «Da decidere». Un pasto di casa in «Mie» si riconosce
+  dall'icona e dal nome della casa.
+- **«In lista»** sulla tessera non dice più quale lista: il nome intero è nel pannello e nel nome
+  accessibile.
+- **«Mostra colazione, merenda e dolce»** vale per tutta la settimana anche sul telefono, dove prima si
+  apriva un giorno alla volta, e diventa «Nascondi …». Sotto, se nella settimana ci sono giorni passati,
+  una riga dice che lì si aggiunge aprendo il giorno.
+
+Dopo una revisione indipendente, lo stesso giorno:
+
+- **Spegnere «Come chi è a tavola» con un numero non salvato salva quel numero**: spegnere vuol dire «le
+  scelgo io», e il numero scelto è lì. Accenderlo, invece, lo butta via.
+- **«Vedi» verso un altro giorno o un'altra settimana** passa dall'indirizzo: `&pasto=<id>`, più
+  `&commenti=1` per aprire la riga dei commenti. Resta nella vista in cui si è (Giorno o Settimana), e la
+  pagina toglie i due segni appena ha aperto il pasto.
+- **L'ultimo commento non entra nelle risposte conservate** per le richieste ripetute
+  (`idempotency_records`, 24 ore): è testo di un'altra persona, e deve sparire quando lei lo elimina.
+  Quelle risposte (ospite, opzione, opzione riportata, alternativa) non hanno `comments.last`.
+- **«Opzioni», non «proposte»**, per un pasto da decidere: è la parola di
+  [`algoritmi/calendario-proposte.md`](algoritmi/calendario-proposte.md). «Proposte per questo posto»
+  resta per le ricette scelte dal motore.
+- **La frase sotto «Boh, calendario» in «Mie»** torna a dire che lo vedi solo tu e, se hai una casa, dove
+  si cambiano i pasti di casa.
+
+Secondo giro, lo stesso giorno, guardando le schermate della prima versione: la griglia e il giorno su
+desktop non andavano ancora. Scelte **prese su delega della proprietaria (22/12/2026), si possono
+cambiare**; dove contraddicono i punti sopra, valgono queste:
+
+- **Su desktop il pannello è un cassetto sopra la pagina**, a destra, largo 400 px: velo leggero, si
+  chiude con Esc, «Chiudi» o un clic fuori, e il fuoco torna alla tessera. Prima stringeva la griglia
+  fino a spezzare i titoli; ora la griglia è la stessa, aperto o chiuso. Il prezzo: per passare da un
+  pasto all'altro prima si chiude.
+- **Tessere**: titolo di tre righe al massimo, poi i puntini, senza trattini; il titolo intero è nel nome
+  accessibile e nel cassetto. Foto bassa e uguale per tutte. «nota» e «2 commenti» scritti, non solo
+  un'icona.
+- **Un posto vuoto della griglia è un «+» tenue senza fondo**: il riquadro c'è solo con il puntatore o il
+  fuoco. Sotto un pasto non c'è più un secondo «+»: «Aggiungi un altro pasto» sta nel suo pannello.
+- **Telefono, settimana: un solo «Aggiungi» per giorno**, accanto al nome. Il posto si sceglie in cima al
+  modulo, con tutti e cinque i posti (tranne quelli pieni) e già scelto il primo vuoto tra quelli che la
+  settimana mostra. Per questo lì non serve più «Mostra colazione, merenda e dolce». Un giorno vuoto è una
+  riga sola.
+- **Giorno: una colonna sola a ogni larghezza**, nell'ordine della giornata. Da 600 px la foto sta a
+  sinistra (fino a 320 per 240 px circa) e tutto il resto, righe comprese, a destra. Sul telefono la foto
+  grande resta.
+- **Senza foto niente segnaposto, neanche nel giorno**: la scheda è il suo testo.
+- **Testata**: due mesi si scrivono corti («28 dic 2026 – 3 gen 2027»), così la data sta su una riga; «Fai
+  la spesa» su desktop è sulla riga di Settimana | Giorno; sul telefono la frase sotto il titolo è una riga
+  e il ritorno a questa settimana dice «Oggi», accanto alle frecce. Il nome lungo di una casa finisce con i
+  puntini dentro il suo pulsante, anche in Dispensa e Liste.
+
+Terzo giro, lo stesso giorno, unendo `main` con le tendine comuni (#131); sempre su delega:
+
+- **Chiudere il pannello non perde le parole scritte.** Commento, modifica di un proprio commento, nota e
+  voce libera restano per pasto finché la pagina del calendario è aperta, comunque la si chiuda; riaprendo,
+  la riga dice «da salvare». Niente finestra di conferma: chiederebbe a ogni clic fuori una cosa che si può
+  semplicemente non perdere. Niente nel browser: uscendo dalla pagina o dall'account le bozze spariscono.
+- **Ospite, spostamento, porzioni e il modulo «Aggiungi» no**: si rifanno in un attimo.
+- **«Opzioni scartate» usa `Disclosure`.** Le righe di un pasto restano `MealRow`; il perché è in
+  `docs/design.md`.
+- **«Mostra colazione, merenda e dolce» ha il colore di ciò che si preme e una freccia**: grigio sembrava
+  una frase, e la proprietaria se n'era già lamentata.
+- **In «Mie» il piatto viene prima della casa**: il nome della casa sta sotto, su una riga, con i puntini;
+  intero è nel nome accessibile.
+- **«0 a tavola» non si scrive accanto alle porzioni**: lo dice già la riga «A tavola», «nessuno».
+- **La riga «Commenti» aperta non ripete l'ultimo commento**, che è subito sotto.
+- **Una bozza ricorda da che parole è partita.** Tornata a quelle, non è più una bozza e il campo segue il
+  pasto; si salvano solo i campi cambiati davvero. Se intanto la nota o la voce libera è cambiata, una riga
+  accanto al campo dice com'è adesso: salvare la sostituisce, ma sapendolo. Le porzioni no: quelle di adesso
+  sono già scritte in testa al pannello.
+- **Una risposta che arriva tardi non tocca il pannello di un altro pasto**: non lo chiude, non gli prende il
+  fuoco e non ci scrive dentro. L'esito si legge sulla pagina, a pannello chiuso.
+- **Cambiare settimana, giorno o vista chiude il pannello**, anche con «indietro» del browser.
+- **Lo scorrimento dietro al pannello si ferma con una regola di `base.css`** (`data-scroll-lock` su `html`),
+  non con `usePreventScroll` di React Aria: su iOS quello aggiunge uno `<style>` che la CSP rifiuta.

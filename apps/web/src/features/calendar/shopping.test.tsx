@@ -182,7 +182,7 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
       [CREATE]: () => json(list(), 201),
       [`GET /shopping-lists/${LIST}`]: () => json(list()),
     });
-    expect((await screen.findAllByText("In lista: Spesa di lunedì", undefined, LAZY)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole("button", { name: /in lista: Spesa di lunedì/ }, LAZY)).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Fai la spesa" }));
     const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
     expect(await within(dialog).findByText("2 pasti, 1 voce non nella spesa, 1 pasto già in un'altra lista")).toBeInTheDocument();

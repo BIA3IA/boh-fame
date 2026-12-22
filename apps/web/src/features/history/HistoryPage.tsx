@@ -189,6 +189,7 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
       ) : null}
       <div className={styles.verdict}>
         <Segmented
+          fill="words"
           label={`Com'è andata: ${record.title}`}
           value={record.feedback}
           onChange={(feedback) => patch.mutate({ feedback })}

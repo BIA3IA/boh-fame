@@ -13,10 +13,18 @@
   box-shadow: var(--shadow-m);
 }
 
+/* What takes the focus stops above this bar too, not only above the one of the site (base.css). */
+@media (max-width: 1023.98px) {
+  html:has(.bar) {
+    scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-3) + 3rem + var(--space-3));
+  }
+}
+
+/* Wide screens: on the line of the views. */
 @media (min-width: 1024px) {
   .bar {
     position: static;
-    justify-content: flex-end;
+    flex: none;
   }
 
   .bar > button {

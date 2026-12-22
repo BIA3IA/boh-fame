@@ -1,19 +1,51 @@
-/* A few options in one bordered frame: one control, not a row of pills. As wide as its place,
-   each segment as wide as its words. */
 .segmented {
-  display: flex;
-  min-width: 0;
+  display: inline-flex;
+  max-width: 100%;
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
 }
 
+.segmented[data-fill] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+/* Each as wide as its words need: a tick and «Non rifarei» don't fit in a third of a phone. */
+.segmented[data-fill="words"] {
+  display: flex;
+}
+
+.segmented[data-fill="words"] :is(.option, .segment) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Columns of the same width, three to a row; two when that would leave one alone below. */
+.segmented[data-wrap] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.segmented[data-wrap]:has(> :nth-child(2):last-child, > :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.segmented[data-wrap]:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* «Colazione» in a third of a 320 px phone. */
+.segmented[data-wrap] .segment {
+  padding-inline: var(--space-1);
+}
+
 .option {
   position: relative;
   display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 .option input {
@@ -28,14 +60,13 @@
 }
 
 .segment {
-  flex: 1 1 auto;
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-width: 0;
   min-height: var(--tap);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-4);
   border: 0;
   border-radius: var(--radius-inner);
   background: none;
@@ -45,11 +76,14 @@
   font-weight: var(--weight-strong);
   line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
   cursor: pointer;
   transition:
     background-color var(--dur-fast) ease,
     color var(--dur-fast) ease;
+}
+
+.segmented[data-fill] .segment {
+  padding-inline: var(--space-2);
 }
 
 .segment > svg {
@@ -88,7 +122,7 @@
 
 /* Three answers and a tick on one line of a 320 px phone. */
 @media (max-width: 380px) {
-  .segment {
+  .segmented[data-fill="words"] .segment {
     padding-inline: var(--space-1);
     font-size: 0.875rem;
   }

@@ -1,6 +1,7 @@
 import type { HistoricalOption, Meal, OptionHistory } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { authorLabel } from "../houses/data.ts";
 import { commentTime } from "./data.ts";
 import { decidedLabel, optionHistoryQuery, optionUnavailable } from "./choice.ts";
@@ -48,8 +49,7 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
     );
   };
   return (
-    <details className={own.discarded} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Opzioni scartate ({meal.discardedCount})</summary>
+    <Disclosure title={`Opzioni scartate (${meal.discardedCount})`} open={open} onOpenChange={setOpen} className={own.discarded}>
       {history.data ? (
         <ul className={own.list} aria-label="Opzioni scartate">
           {history.data.currentWithdrawn.length ? <li className={own.historyRound}><ul className={own.list}>{history.data.currentWithdrawn.map(row)}</ul></li> : null}
@@ -65,6 +65,6 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
       ) : open ? (
         <p role="status">Un attimo…</p>
       ) : null}
-    </details>
+    </Disclosure>
   );
 }

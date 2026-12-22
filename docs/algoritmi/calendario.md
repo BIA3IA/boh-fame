@@ -109,7 +109,7 @@ Ogni giorno ha cinque posti, nell'ordine: **colazione, pranzo, merenda, cena, do
 la proprietaria.
 
 - **Pranzo e cena si vedono sempre.** Colazione, merenda e dolce si vedono quando hanno qualcosa;
-  per aggiungerne uno c'è «Altri posti» nel giorno. Nelle impostazioni del calendario si possono
+  per aggiungerne uno c'è «Mostra colazione, merenda e dolce», una volta per la settimana. Nelle impostazioni del calendario si possono
   fissare («Mostra sempre: colazione»). Sette giorni per cinque posti su un telefono sono
   trentacinque righe: quasi tutte vuote.
 - **Il dolce è un posto a sé**, dopo la cena, non legato a un pasto: la torta della domenica è il
@@ -465,7 +465,8 @@ pagina aperta (§10). Per accorgersi di quello che è successo mentre eri altrov
 - **Sul pasto**: un'icona con il numero dei commenti e, se ce ne sono di nuovi per te, «2 nuovi».
 - **In cima al calendario di casa**: «3 commenti nuovi questa settimana», con «Vedi» che porta al
   primo pasto con commenti nuovi. Se i nuovi sono in un'altra settimana: «1 commento nuovo in
-  un'altra settimana», e «Vedi» porta lì. Se tra i nuovi ci sono righe del sistema si
+  un'altra settimana» (in vista Giorno: «in un altro giorno»), e «Vedi» porta lì, nella stessa vista,
+  sui commenti di quel pasto. Se tra i nuovi ci sono righe del sistema si
   dice «3 novità» (anche sul pasto: «2 novità»), perché il numero dei commenti conta solo quelli
   scritti. Letti i commenti, la riga dice «Hai letto tutte le novità» e resta fino al cambio di
   settimana, così i giorni sotto non saltano.
@@ -733,6 +734,13 @@ mangiate nei prossimi giorni». Indirizzo `/calendario`, e `/calendario?casa=<id
 barra in basso del telefono non cambia: le sue quattro mete le ha scelte la proprietaria, e il
 calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la prima cosa da proporle.
 
+> **Dal 22/12/2026** l'aspetto della settimana, della testata e del pannello è quello di
+> `docs/design.md` («La barra del calendario», «La settimana», «Controlli che tornano») e di
+> [`calendario-giornaliero.md`](calendario-giornaliero.md) §3.3 e §4.4, su richiesta della proprietaria
+> (`decisions.md`, «Calendario: scheda, testata e settimana»). In §13.2, §13.3 e §13.4 restano validi il
+> comportamento e i contenuti; dove descrivono righe, «Aggiungi», «Altri posti», badge e pulsanti
+> dell'«A tavola» o la posizione dei selettori, vale il nuovo aspetto.
+
 ### 13.2 Telefono (390 px)
 
 - **In alto**: il titolo «Boh, calendario», il selettore «Mie · Casa Milano», la settimana («21–27
@@ -746,11 +754,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   servono: «Cucinata», «Avanzi della carbonara di lunedì», «Non nella spesa», «Giulia non c'è»,
   l'icona dei commenti con il numero e «2 nuovi» (pillola melanzana). Un posto vuoto è una riga
   «Aggiungi» in testo melanzana. Pranzo e cena sempre; gli altri posti con «Altri posti».
+  (Dal 22/12/2026: i posti vuoti non si vedono, e ogni giorno ha un solo «Aggiungi» accanto al titolo.)
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
   persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
   sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
   cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
-- **Toccando «Aggiungi»**: un foglio con la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
+- **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
   (zucca), e accanto «Riempi i giorni vuoti» a contorno.
@@ -760,11 +769,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per posto, pranzo e
   cena sempre, gli altri in una riga «Altri posti» che si apre. Ogni cella mostra le sue voci, con gli
   stessi segni del telefono, più compatti.
-- **Selezionando una voce** si apre un pannello a destra (400 px, non modale), con lo stesso
-  contenuto del foglio del telefono e i commenti. La griglia si stringe, non va sotto il pannello.
+- **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
+  stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
+  «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
 - **Trascinare** una voce in un'altra cella la sposta; su una voce la scambia (con la conferma
   «Scambiare carbonara e gricia?»). «Sposta» resta nel pannello per tastiera e lettori di schermo.
-- **In alto a destra** «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
+- **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
 
 ### 13.4 I commenti
 

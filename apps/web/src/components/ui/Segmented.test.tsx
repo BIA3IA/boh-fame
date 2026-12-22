@@ -56,6 +56,17 @@ describe("Segmented", () => {
     expect(onChange).toHaveBeenLastCalledWith("never");
   });
 
+  it("larga quanto il suo spazio, a colonne uguali o a parole, e su più righe", () => {
+    const { rerender } = render(<Segmented label="Vista" value="again" onChange={vi.fn()} options={options} fill />);
+    const row = () => screen.getByRole("group", { name: "Vista" });
+    expect(row()).toHaveAttribute("data-fill", "");
+    rerender(<Segmented label="Vista" value="again" onChange={vi.fn()} options={options} fill="words" />);
+    expect(row()).toHaveAttribute("data-fill", "words");
+    rerender(<Segmented label="Vista" value="again" onChange={vi.fn()} options={options} wrap />);
+    expect(row()).not.toHaveAttribute("data-fill");
+    expect(row()).toHaveAttribute("data-wrap", "true");
+  });
+
   it("senza «togli» ripremere quella scelta non fa niente", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

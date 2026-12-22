@@ -10,6 +10,9 @@ import styles from "./Segmented.module.css";
  * the segments inside, the chosen one filled. A field of a form passes `name` and gets radios,
  * with the arrow keys that come with them; anything else is buttons (`aria-pressed`). Pressing
  * the chosen one does nothing, unless `onClear` says it is taken back: then it has a tick too.
+ * `fill`: as wide as its place, segments of the same width, or with `"words"` each as wide as its
+ * words need. `wrap`: more of them than a phone has room for go on more rows, in columns of the
+ * same width.
  */
 export function Segmented<T extends string>({
   label,
@@ -17,6 +20,8 @@ export function Segmented<T extends string>({
   value,
   onChange,
   name,
+  fill = false,
+  wrap = false,
   onClear,
   pending = false,
 }: {
@@ -25,12 +30,14 @@ export function Segmented<T extends string>({
   value: T | null;
   onChange: (value: T) => void;
   name?: string;
+  fill?: boolean | "words";
+  wrap?: boolean;
   onClear?: () => void;
   /** Being saved: aria-disabled, not disabled, so the button keeps the focus. */
   pending?: boolean;
 }) {
   return (
-    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label}>
+    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label} data-fill={fill === true ? "" : fill || undefined} data-wrap={wrap || undefined}>
       {options.map((o) => {
         const chosen = o.value === value;
         return name ? (
@@ -93,7 +100,7 @@ export function Choice({
       <span className={f.label} aria-hidden="true">
         {label}
       </span>
-      <Segmented label={label} name={name} value={value} onChange={onChange} options={options} />
+      <Segmented fill="words" label={label} name={name} value={value} onChange={onChange} options={options} />
     </div>
   );
 }
