@@ -126,6 +126,8 @@ function GuidedForm({ owner, calendar }: { owner: Ownership; calendar: CalendarS
     set(v);
   };
   const numbered = validDays && needsNumbers(meals.map((m) => m.date));
+  // The pantry in use is known only then: before, «Da ricomprare» would appear a moment later.
+  if (!places.ready) return <Loading />;
 
   return (
     <form
