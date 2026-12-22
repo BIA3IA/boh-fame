@@ -45,7 +45,7 @@ export function DiscardedOptions({ meal, today, canRepropose, busy, onRepropose 
       {!o.selectable ? (
         <span>{optionUnavailable(o)}</span>
       ) : canRepropose ? (
-        <Button variant="secondary" aria-label={`Riproponi: ${o.title}`} disabled={busy} onClick={() => onRepropose(o)}>
+        <Button variant="secondary" className={own.repropose} aria-label={`Riproponi: ${o.title}`} disabled={busy} onClick={() => onRepropose(o)}>
           Riproponi
         </Button>
       ) : null}

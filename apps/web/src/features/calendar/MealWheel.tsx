@@ -99,7 +99,7 @@ export function MealWheel({ meal, show, asked, full, spinning, message, undoing,
         ) : meal.houseId ? (
           <p className={f.hint}>Decide la ruota: il risultato vale per tutta la casa.</p>
         ) : null}
-        <div className={own.wheelActions}>
+        <div className={`${own.wheelActions} fill-rows`}>
           {winner || (!asked && turning) || (draw === null && slices.length === 0) ? null : (
             <Button aria-disabled={!canSpin || undefined} onClick={() => (canSpin ? onSpin(scope) : undefined)}>
               {turning ? "La ruota gira…" : "Gira"}

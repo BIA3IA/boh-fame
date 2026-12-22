@@ -428,7 +428,7 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
       ) : null}
 
       {undecided ? picker : asked}
-      <div className={styles.actionRow}>
+      <div className={`${styles.actionRow} fill-rows`}>
         {writable && undecided && main ? (
           <Button variant={inline ? "secondary" : "primary"} onClick={() => choose.mutate(main)} disabled={busy}>
             Scegli {main.title}
