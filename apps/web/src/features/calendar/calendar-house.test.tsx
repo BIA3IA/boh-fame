@@ -129,9 +129,12 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}`));
-    // One sentence, and the house is managed from a button under it, not from the row of the choice.
+    // One sentence, and the house is managed from a button at the end of the page, after the days.
     await screen.findByText(/Lo cambiate tutti\./);
-    expect(screen.getByRole("link", { name: "Gestisci la casa" })).toHaveAttribute("href", `/casa/${HOUSE}`);
+    const manage = await screen.findByRole("link", { name: "Gestisci la casa" });
+    expect(manage).toHaveAttribute("href", `/casa/${HOUSE}`);
+    const firstMeal = await screen.findByRole("button", { name: /^Carbonara/ });
+    expect(firstMeal.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByText("Messo da Anna.")).toBeInTheDocument();
@@ -547,7 +550,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     );
     expect(screen.getByRole("button", { name: /^Carbonara/ })).toHaveTextContent("Giulia non c'è");
     await openRow(user, panel, "Modifica");
-    await user.click(within(panel).getByRole("button", { name: "Sposta" }));
+    await user.click(within(panel).getByRole("button", { name: "Sposta in un altro giorno" }));
     const dayField = within(panel).getAllByRole("spinbutton")[0]!;
     await user.click(dayField);
     // One day back, or on the 1st to the end of the same month: always in the write window.

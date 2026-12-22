@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import f from "../forms.module.css";
+import { houseLabel } from "../houses/data.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
@@ -103,7 +104,7 @@ export function OptionPicker({
         </span>
       );
     }
-    const label = r.needsShare && house ? `Condividi con ${house.name} e proponi` : verb;
+    const label = r.needsShare && house ? `Condividi con ${houseLabel(house.name)} e proponi` : verb;
     return (
       <Button variant="secondary" aria-label={`${label}: ${r.title}`} disabled={busy || blocked !== null} onClick={() => onPick({ option: { kind: "recipe", recipeId: r.id }, title: r.title, share: r.needsShare }, () => (lastAdded.current = row))}>
         {label}
@@ -170,7 +171,7 @@ export function OptionPicker({
                   {r.tag ? <span className={styles.resultTag}>{r.tag}</span> : null}
                 </span>
                 {action("found", r)}
-                {r.needsShare && house ? <p className={f.hint}>È una tua ricetta privata: chi è in {house.name} potrà aprirla, non modificarla.</p> : null}
+                {r.needsShare && house ? <p className={f.hint}>È una tua ricetta privata: chi è in {houseLabel(house.name)} potrà aprirla, non modificarla.</p> : null}
               </li>
             ))}
           </ul>

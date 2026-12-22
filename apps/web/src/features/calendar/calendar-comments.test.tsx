@@ -69,6 +69,9 @@ const meal = (over: Partial<Meal> = {}): Meal => ({
   ...over,
 });
 
+/** The «…» of a comment: its actions are behind it, closed until it is pressed. */
+const menu = (list: HTMLElement, who: string | RegExp = /^Azioni sul/) => within(list).getByRole("button", { name: who });
+
 const comment = (id: string, over: Partial<MealComment> = {}): MealComment => ({
   id,
   mealId: MEAL,
@@ -149,6 +152,10 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await openRow(user, await screen.findByRole("dialog"), "Commenti");
     const list = await screen.findByRole("list", { name: "Commenti" });
     expect(within(list).getByText("Tu", { exact: true })).toBeInTheDocument();
+    // One's own note: «Modifica» and «Elimina» behind the «…», never «Togli».
+    expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
+    await user.click(menu(list, /^Azioni sul tuo commento, /));
+    expect(within(list).getByRole("button", { name: "Modifica" })).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
     expect(screen.queryByText("Nuovi da qui")).toBeNull();
     // «A tavola» isn't in the panel of a personal meal: no hint sends there.
@@ -207,7 +214,11 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(bodyOf(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)[0]!)).toEqual({ lastCommentId: C2 });
     expect(within(list).getAllByRole("listitem")[0]).toHaveAttribute("data-fresh", "true");
     // Who manages may take away someone else's; nobody else's text is editable.
-    expect(within(list).getAllByRole("button", { name: "Togli" })).toHaveLength(2);
+    const dots = within(list).getAllByRole("button", { name: /^Azioni sul commento di Giulia, / });
+    expect(dots).toHaveLength(2);
+    expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
+    await user.click(dots[0]!);
+    expect(within(list).getByRole("button", { name: "Togli" })).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
   });
 
@@ -247,7 +258,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     expect(within(list).queryByRole("link")).toBeNull();
     expect(field).toHaveValue("");
-    expect(within(list).getByRole("button", { name: "Modifica" })).toBeInTheDocument();
+    expect(menu(list, /^Azioni sul commento di Bianca, /)).toHaveAttribute("aria-expanded", "false");
   });
 
   it("deletes one's own with «Annulla» in its place, and edits with «modificato»", async () => {
@@ -280,13 +291,14 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const panel = await screen.findByRole("dialog");
     await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
+    await user.click(menu(list, /^Azioni sul commento di Bianca, /));
     await user.click(within(list).getByRole("button", { name: "Elimina" }));
     expect(await within(list).findByText("Hai eliminato il tuo commento.")).toBeInTheDocument();
     // It keeps its place, first: nothing below moves.
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Hai eliminato il tuo commento.");
     await user.click(within(list).getByRole("button", { name: "Annulla" }));
     await waitFor(() => expect(callsTo(fetchMock, "POST", `/meal-comments/${C1}/restore`)).toHaveLength(1));
-    expect(await within(list).findByRole("button", { name: "Modifica" })).toBeInTheDocument();
+    await user.click(await within(list).findByRole("button", { name: /^Azioni sul commento di Bianca, / }));
 
     await user.click(within(list).getByRole("button", { name: "Modifica" }));
     const edit = within(list).getByLabelText("Modifica il commento");
@@ -295,6 +307,46 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await user.click(within(list).getByRole("button", { name: "Salva" }));
     await waitFor(() => expect(bodyOf(callsTo(fetchMock, "PATCH", `/meal-comments/${C1}`)[0]!)).toEqual({ expectedVersion: 0, body: "Compro io il pesce e il pane" }));
     expect(await within(list).findByText(/modificato/)).toBeInTheDocument();
+  });
+
+  it("opens the actions of a comment behind its «…»: closed at first, Escape or a second tap close it, the focus stays sane", async () => {
+    const user = userEvent.setup();
+    const own = comment(C1, { author: { name: "Bianca", me: true, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    render({
+      meals: [meal({ comments: { count: 2, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
+      list: () => ({ items: [own, comment(C2, { unread: false, canRemove: false })], count: 2, open: true, full: false }),
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
+    const list = await within(panel).findByRole("list", { name: "Commenti" });
+    // Closed: no row of buttons under the text. Someone else's comment has no «…» when nothing is his to do.
+    expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
+    expect(within(list).queryByRole("button", { name: /^Azioni sul commento di Giulia/ })).toBeNull();
+    const dots = menu(list, /^Azioni sul commento di Bianca, /);
+    expect(dots).toHaveAttribute("aria-expanded", "false");
+    await user.click(dots);
+    expect(dots).toHaveAttribute("aria-expanded", "true");
+    expect(within(list).getByRole("button", { name: "Modifica" })).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Elimina" })).toBeInTheDocument();
+    // A second tap closes it.
+    await user.click(dots);
+    expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
+    // Escape closes it, and only it: the panel stays, and the focus goes back to the «…».
+    await user.click(dots);
+    within(list).getByRole("button", { name: "Modifica" }).focus();
+    await user.keyboard("{Escape}");
+    expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(dots).toHaveFocus();
+    // Edit: the field has the focus; «Lascia stare» gives it back to the «…».
+    await user.click(dots);
+    await user.click(within(list).getByRole("button", { name: "Modifica" }));
+    expect(within(list).getByLabelText("Modifica il commento")).toHaveFocus();
+    expect(within(list).queryByRole("button", { name: /^Azioni sul commento di Bianca/ })).toBeNull();
+    await user.click(within(list).getByRole("button", { name: "Lascia stare" }));
+    expect(menu(list, /^Azioni sul commento di Bianca, /)).toHaveFocus();
   });
 
   it("asks before taking away someone else's comment, and shows «Commento tolto da…»", async () => {
@@ -315,6 +367,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const panel = await screen.findByRole("dialog");
     await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
+    await user.click(menu(list, /^Azioni sul commento di Giulia, /));
     await user.click(within(list).getByRole("button", { name: "Togli" }));
     expect(within(list).getByText(/Togliere il commento di Giulia\?/)).toBeInTheDocument();
     expect(callsTo(fetchMock, "DELETE", `/meal-comments/${C2}`)).toHaveLength(0);
@@ -505,6 +558,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await user.click(toggle);
     await user.clear(field);
     expect(toggle).toHaveAccessibleName("Commenti (1)");
+    await user.click(menu(content, /^Azioni sul commento di Bianca, /));
     await user.click(within(content).getByRole("button", { name: "Modifica" }));
     expect(toggle).toHaveAccessibleName("Commenti (1)");
     await user.type(within(content).getByLabelText("Modifica il commento"), " e il pecorino");
@@ -570,6 +624,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     render({ ...quiet, meals: [meal({ comments: { count: 13, unread: 0, unreadWritten: 0, open: true } })], list: () => ({ items: many, count: 13, open: true, full: false }) });
     const { content } = await openRow(user, await openMeal(user), "Commenti");
     await user.click(await within(content).findByRole("button", { name: "Mostra tutti i commenti (13)" }));
+    await user.click(menu(content, /^Azioni sul commento di Bianca, /));
     await user.click(within(content).getByRole("button", { name: "Modifica" }));
     await user.type(within(content).getByLabelText("Modifica il commento"), " bis");
     await escape(user);

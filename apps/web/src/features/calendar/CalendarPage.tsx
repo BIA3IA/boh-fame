@@ -13,7 +13,7 @@ import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { cap } from "../../lib/text.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
-import { houseKeys, housesQuery, useScope } from "../houses/data.ts";
+import { houseKeys, houseLabel, housesQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, useWideScreen, visibleSlots, weekLabel } from "./data.ts";
 import { DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
@@ -173,7 +173,7 @@ function CalendarContent() {
         title="Boh, calendario"
         lead={
           house ? (
-            wide ? `Il calendario di ${house.name}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."
+            wide ? `Il calendario di ${houseLabel(house.name)}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."
           ) : wide ? (
             `Cosa mangi nei prossimi giorni: lo vedi solo tu${houses.length > 0 ? ", e i pasti di casa si cambiano nel calendario della casa" : ""}.`
           ) : (
@@ -181,14 +181,7 @@ function CalendarContent() {
             "I tuoi pasti: li vedi solo tu."
           )
         }
-      >
-        {house ? (
-          // A command on the house sits next to the words about the house, not at the end of the selectors.
-          <ButtonLink variant="secondary" to={`/casa/${house.id}`} className={`${styles.manageHouse} fill-narrow`}>
-            Gestisci la casa
-          </ButtonLink>
-        ) : null}
-      </PageHeader>
+      />
       {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" mine="Il mio" /> : null}
       {left ? (
         <p className={styles.notice} role="status">
@@ -207,6 +200,14 @@ function CalendarContent() {
       ) : (
         <ErrorState error={new ApiError(404, "NOT_FOUND", "Non troviamo il tuo calendario. Ricarica la pagina.")} />
       )}
+      {house && calendar ? (
+        // At the end, after the days: a command on the house is not what one comes here to do.
+        <div className={styles.manageFoot}>
+          <ButtonLink variant="secondary" to={`/casa/${house.id}`} className={`${styles.manageHouse} fill-narrow`}>
+            Gestisci la casa
+          </ButtonLink>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -587,7 +588,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 {canAddHere ? (
                   <p>
                     Premi {daily ? "«Aggiungi»" : wide ? "il «+» di un giorno" : "«Aggiungi» accanto a un giorno"}: una ricetta con le sue persone, o una voce libera come «pizza fuori».
-                    {house ? ` Chi è in ${house.name} lo vede subito.` : ""}
+                    {house ? ` Chi è in ${houseLabel(house.name)} lo vede subito.` : ""}
                   </p>
                 ) : sunday >= data.writableFrom && sunday < today && !daily ? (
                   <p>È una settimana passata: per aggiungere un pasto che avete fatto, apri il suo giorno.</p>

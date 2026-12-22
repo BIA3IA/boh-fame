@@ -164,7 +164,7 @@ export function PutInCalendarPanel({
       }
     },
     onError: (err) => {
-      const shared = sharedNow.current && selectedHouse ? ` La ricetta ora è condivisa con ${selectedHouse.houseName}.` : "";
+      const shared = sharedNow.current && selectedHouse ? ` La ricetta ora è condivisa con ${houseLabel(selectedHouse.houseName)}.` : "";
       const n = noticeOf(err);
       setNotice({ ...n, text: n.text + shared });
     },
@@ -244,7 +244,7 @@ export function PutInCalendarPanel({
           </div>
           {needsShare && selectedHouse ? (
             <p className={f.hint}>
-              È una tua ricetta privata: per metterla nel calendario di {selectedHouse.houseName} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
+              È una tua ricetta privata: per metterla nel calendario di {houseLabel(selectedHouse.houseName)} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
               condivisione si toglie da «Gestisci».
             </p>
           ) : null}
@@ -253,7 +253,7 @@ export function PutInCalendarPanel({
               {put.isPending
                 ? "Metto…"
                 : needsShare && selectedHouse
-                  ? `Condividi con ${selectedHouse.houseName} e metti in calendario`
+                  ? `Condividi con ${houseLabel(selectedHouse.houseName)} e metti in calendario`
                   : "Metti in calendario"}
             </Button>
             <Button type="button" variant="secondary" onClick={onClose} disabled={put.isPending}>
@@ -272,7 +272,7 @@ export function PutInCalendarDone({ result }: { result: PutInCalendarResult }) {
     <div className={`${styles.notice} ${styles.noticeWithAction}`} role="status">
       <p>
         Messa in calendario ({SLOT_IN_SENTENCE[result.slot]} di {dayLong(result.date)}
-        {result.houseName ? `, ${result.houseName}` : ""}).
+        {result.houseName ? `, ${houseLabel(result.houseName)}` : ""}).
       </p>
       <ButtonLink variant="secondary" to={result.href}>
         Apri il calendario

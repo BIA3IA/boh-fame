@@ -94,9 +94,13 @@
   font-size: var(--text-s);
 }
 
-/* «Gestisci la casa», under the sentence about the house. */
+/* «Gestisci la casa», after the days: small, and as wide as the column on a phone. */
+.manageFoot {
+  display: flex;
+  margin-top: var(--space-6);
+}
+
 .manageHouse {
-  margin-top: var(--space-2);
   font-size: var(--text-s);
 }
 
@@ -451,25 +455,23 @@ textarea.textarea {
   --side-by-side: 20rem;
 }
 
-/* What one can do to a meal: soft buttons in a grid, the one that deletes outlined in red. */
+/* What one can do to a meal: soft buttons, two to a row even at 320 px, short words that fit on
+   one line. The alternative, an odd one out and «Elimina» take the whole row. */
 .actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
+.actionWide {
+  grid-column: 1 / -1;
+}
+
 .action {
   width: 100%;
-}
-
-/* The one that is open shows it with a border, whatever its colour. */
-.action[aria-expanded="true"] {
-  border-color: var(--primary);
-}
-
-.actionDanger[aria-expanded="true"] {
-  border-color: var(--danger);
+  padding-inline: var(--space-2);
+  font-size: var(--text-s);
 }
 
 .order {
@@ -478,9 +480,36 @@ textarea.textarea {
   gap: var(--space-2);
 }
 
-.actionForm {
+/* The form of the one pressed, where the buttons were. */
+.actionPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-soft);
+}
+
+.actionPanel > p {
+  margin: 0;
+}
+
+.actionTitle {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.actionTitle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* On a phone the fields of a form are as wide as the column, all of the same width. */
+@media (max-width: 599.98px) {
+  .moveForm .dateField.dateField,
+  .moveForm .slotField.slotField {
+    max-width: none;
+  }
 }
 
 .actionRow {
@@ -604,9 +633,43 @@ textarea.textarea {
   gap: var(--space-1);
 }
 
+.commentHeadRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .commentHead {
   margin: 0;
+  min-width: 0;
   font-size: var(--text-s);
+}
+
+/* The «…» of a comment, at the right of the author line: the finger's size, the line stays slim. */
+.commentMore {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin: -12px -6px -12px 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.commentMore:hover,
+.commentMore[aria-expanded="true"] {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.commentMore:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
 }
 
 .commentAuthor {
@@ -635,7 +698,7 @@ textarea.textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
 }
 
 .commentConfirm {
@@ -844,9 +907,10 @@ textarea.textarea {
   }
 }
 
-.hiddenSlots {
+.hiddenSlots.hiddenSlots {
   align-self: flex-start;
   text-align: left;
+  color: var(--text-muted);
 }
 
 .pastHint {

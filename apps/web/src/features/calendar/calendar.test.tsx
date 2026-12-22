@@ -585,12 +585,12 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")], {}, "account", `/calendario?vista=giorno&data=${monday}`);
     const { toggle, content } = await openRow(user, await screen.findByRole("article", { name: "Carbonara" }, LAZY), "Modifica");
-    await user.click(within(content).getByRole("button", { name: "Sposta" }));
+    await user.click(within(content).getByRole("button", { name: "Sposta in un altro giorno" }));
     expect(toggle).toHaveAccessibleName("Modifica, nota, piatto, giorno");
     await user.click(within(content).getAllByRole("spinbutton")[0]!);
     await user.keyboard("{ArrowDown}");
     expect(toggle).toHaveAccessibleName("Modifica, da salvare");
-    await user.click(within(content).getByRole("button", { name: "Sposta" }));
+    await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
     expect(toggle).toHaveAccessibleName("Modifica, nota, piatto, giorno");
   });
 
@@ -620,13 +620,18 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     const card = await screen.findByRole("article", { name: "Carbonara" }, LAZY);
     const { content } = await openRow(user, card, "Modifica");
     await user.click(within(content).getByRole("button", { name: "Copia in un altro giorno" }));
+    // The form takes the place of the buttons, under its own title: one at a time.
     expect(within(content).getByRole("button", { name: "Copia qui" })).toBeInTheDocument();
-    await user.click(within(content).getByRole("button", { name: "Sposta" }));
+    expect(within(content).getByRole("group", { name: "Copia" })).toBeInTheDocument();
+    expect(within(content).queryByRole("button", { name: "Sposta in un altro giorno" })).toBeNull();
+    await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
     expect(within(content).queryByRole("button", { name: "Copia qui" })).toBeNull();
+    expect(within(content).getByRole("button", { name: "Copia in un altro giorno" })).toHaveFocus();
+    await user.click(within(content).getByRole("button", { name: "Sposta in un altro giorno" }));
     expect(within(content).getByRole("button", { name: "Sposta qui" })).toBeDisabled();
-    await user.click(within(content).getByRole("button", { name: "Sposta" }));
+    await user.click(within(content).getByRole("button", { name: "Lascia stare" }));
     expect(within(content).queryByRole("button", { name: "Sposta qui" })).toBeNull();
-    expect(within(content).getByRole("button", { name: "Sposta" })).toHaveFocus();
+    expect(within(content).getByRole("button", { name: "Sposta in un altro giorno" })).toHaveFocus();
   });
 });
 
@@ -663,10 +668,11 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })]);
     const panel = await openTile(u, /^Gricia/);
     const { content } = await openRow(u, panel, "Modifica");
-    await u.click(within(content).getByRole("button", { name: "Sposta" }));
-    // Nothing chosen yet: «Sposta qui» is off, and after «Pasto» there is only the hidden <select> of React Aria.
+    await u.click(within(content).getByRole("button", { name: "Sposta in un altro giorno" }));
+    // Nothing chosen yet: «Sposta qui» is off, so «Lascia stare» is the last that can be reached, and after it
+    // there is only the hidden <select> of React Aria.
     expect(within(content).getByRole("button", { name: "Sposta qui" })).toBeDisabled();
-    const last = within(content).getByRole("button", { name: /Pasto/ });
+    const last = within(content).getByRole("button", { name: "Lascia stare" });
     act(() => last.focus());
     await u.tab();
     const first = within(panel).getByRole("button", { name: "Chiudi" });
@@ -808,7 +814,7 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     renderCalendar([free(A, "pizza")]);
     const panel = await openTile(u, /^pizza/);
     const { content } = await openRow(u, panel, "Modifica");
-    await u.click(within(content).getByRole("button", { name: "Sposta" }));
+    await u.click(within(content).getByRole("button", { name: "Sposta in un altro giorno" }));
     await u.click(within(content).getByRole("button", { name: /Pasto/ }));
     await screen.findByRole("listbox");
     await u.keyboard("{Escape}");

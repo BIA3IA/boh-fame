@@ -649,6 +649,9 @@ describe("a spin whose answer gets lost", () => {
     expect(await screen.findByText(/già stata girata e annullata, e il pasto è stato deciso in un altro modo/)).toBeInTheDocument();
     // The wheel has nothing left to say: its sheet is gone.
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /^La ruota per / })).not.toBeInTheDocument());
+    // The button that was pressed went with the sheet: the focus is on the heading of the choice, not lost on the page.
+    await waitFor(() => expect(document.activeElement?.tagName).toMatch(/^H[1-6]$/));
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
   });
 });
 

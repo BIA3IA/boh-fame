@@ -248,6 +248,8 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
         else {
           // Someone decided the meal otherwise after taking the spin back: the wheel has nothing left to say.
           setWheelOpen(false);
+          // What was pressed (the wheel's own button) goes with the sheet: the heading takes the focus.
+          setFocusTarget("heading");
           onNotice({ tone: "error", text: "La ruota è già stata girata e annullata, e il pasto è stato deciso in un altro modo: ecco com'è adesso." });
         }
       }
