@@ -24,6 +24,12 @@ function ListsPageContent() {
       <PageHeader title="Boh, lista della spesa" lead="Quello che manca, in confezioni vere, raggruppato per reparto." />
       <ScopePicker scope={scope} houses={houses} onChange={setScope} label="Di chi sono le liste" mine="Le mie" />
       <ConnectionBanner />
+      {/* The one main action of the page (§3.6): the rest is the lists themselves. */}
+      <div className={styles.mainAction}>
+        <ButtonLink to={house ? `/liste/nuova?casa=${house.id}` : "/liste/nuova"} variant="accent" size="large" className="fill-narrow">
+          Fai una lista
+        </ButtonLink>
+      </div>
       {!ready || lists.isPending ? (
         <Loading />
       ) : lists.isError ? (
@@ -31,20 +37,15 @@ function ListsPageContent() {
       ) : lists.data.length === 0 && house ? (
         <Empty title={`${houseLabel(house.name)} non ha ancora liste`} art="list">
           <p>
-            Apri una ricetta, premi «In lista» e scegli «{houseLabel(house.name)}»: chi è in casa la vede, la spunta e la cambia. Oppure apri una delle tue liste e
-            premi «Porta in casa».
+            «Fai una lista» mette insieme quello che manca: chi è in casa la vede, la spunta e la cambia. Anche da una ricetta: premi «In lista» e scegli «{houseLabel(house.name)}».
           </p>
-          <div className={styles.emptyActions}>
-            <ButtonLink to="/scegli">Trova una ricetta</ButtonLink>
-          </div>
         </Empty>
       ) : lists.data.length === 0 ? (
         <Empty title="Nessuna lista per ora" art="list">
-          <p>Apri una ricetta e premi «In lista»: calcoliamo cosa manca rispetto alla tua dispensa, nel negozio che hai scelto.</p>
+          <p>«Fai una lista» mette insieme quello che manca dal calendario e dalla dispensa, o quello che scrivi tu. Anche da una ricetta: premi «In lista».</p>
           <div className={styles.emptyActions}>
-            <ButtonLink to="/scegli">Trova una ricetta</ButtonLink>
-            <ButtonLink to="/ricette" variant="secondary">
-              Sfoglia il catalogo
+            <ButtonLink to="/scegli" variant="secondary">
+              Trova una ricetta
             </ButtonLink>
           </div>
         </Empty>

@@ -195,10 +195,24 @@
     grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
   }
 
-  .sideCol {
-    position: sticky;
-    top: calc(var(--header-h) + var(--space-4));
-  }
+}
+
+/* Everything that is not the shopping itself, in closed rows (§3.6): open, they hold their forms
+   flat, without a second card inside the row. */
+.sideCol {
+  min-width: 0;
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+}
+
+.sideCol .addForm,
+.sideCol .recipes {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .department {
@@ -882,4 +896,8 @@ a.selectionTitle {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.mainAction {
+  margin-bottom: var(--space-5);
 }

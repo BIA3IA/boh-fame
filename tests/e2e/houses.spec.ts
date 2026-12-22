@@ -111,6 +111,7 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(anna).toHaveURL(LIST_URL);
   const listUrl = anna.url();
   await expect(anna.getByText(`Lista di ${house}`, { exact: false })).toBeVisible();
+  await anna.locator("summary", { hasText: "Aggiungi a mano" }).click();
   await anna.getByLabel("Aggiungi a mano").fill("Tovaglioli");
   await anna.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(anna.getByRole("checkbox", { name: /^Tovaglioli/ })).toBeVisible();
