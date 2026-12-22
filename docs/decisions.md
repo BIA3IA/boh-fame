@@ -2002,6 +2002,9 @@ negozi intendo»: vale per tutte le catene, non solo Esselunga.
   dove il sito mostra i prezzi solo a chi è registrato, non li abbiamo nemmeno chiesti); chi fa
   il campione di 20 prodotti e contro cosa; quali catene dopo Esselunga (proposta: Aldi, poi
   Penny e Lidl).
+- **Aggiornamento del 23/12/2026**: la proprietaria ha scelto di nuovo i siti; Aldi non le interessa,
+  Lidl ed Eurospin coprono troppo poco. Vedi «I prezzi letti dai siti delle catene solo a chi ha un
+  account».
 - **Schema**: `provider_product_mappings.external_code` (migrazione `0009`, solo una colonna
   nuova che può restare vuota: la versione precedente funziona ancora con il database
   migrato). Serve perché Esselunga si legge per codice suo, non per barcode.
@@ -6326,3 +6329,43 @@ altro valore raggiunge tutto:
   grandi nasconderebbero una crescita.
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
+## I prezzi letti dai siti delle catene solo a chi ha un account (23/12/2026, issue #28)
+
+Il 22/12/2026 la proprietaria, richiesta di nuovo su come avere i prezzi, ha scelto «dai siti» e non gli scontrini.
+Riapre le catene, che lo stesso giorno erano state messe da parte a favore dei caricamenti. Quello che ha accettato
+e quello che resta vietato sono in «Prezzi delle catene dalle API dei loro siti (18/12/2026)» e valgono ancora. I
+prezzi caricati (`ingest`) restano come sono.
+
+Il 23/12/2026: «esselunga, eurospin, carrefour, md, lidl, coop… un po' di negozi che trovi, prova tu, tanto li
+prendiamo solo per uso personale»; e poi «aldi non mi interessa in realtà».
+
+**Uso personale vuol dire: solo a chi ha un account.** Una fonte con `accountOnly: true` nel registro
+(`packages/db/src/seed/registry.ts`) si vede solo con un account. Lo controlla l'API, in un punto solo
+(`apps/api/src/pricing/visibility.ts`), per negozi, prodotti, prezzi, stime, ricerca e liste. Per chi non ha un
+account il negozio non c'è: 404 se lo chiede, nessun costo «0». La pagina Fonti, pubblica, nomina la fonte ma non i
+suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.*
+
+- **Oggi nessuna fonte ha `accountOnly`**: chi accende la prossima catena lo mette nel registro. Per `ingest`,
+  `open-prices`, i prezzi propri e la demo non cambia niente.
+- **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
+  i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). Una stanza che ne aveva già uno continua
+  come se non avesse un negozio. *Deciso su delega della
+  proprietaria, 23/12/2026, si può cambiare.*
+- **Una stima già fatta resta di chi l'ha chiesta**, come prima: contiene i prezzi di quel momento.
+
+**Lidl e le offerte Eurospin: misurate, non fatte.** La regola era: sotto 15 alimenti con un prezzo, niente adapter.
+Sui 461 alimenti del catalogo, con il riconoscimento dei nomi di oggi, Lidl ne dà 3 ed Eurospin 2; trattando come note le marche delle catene, 5 e 8. I
+numeri sono in `docs/sources.md`. Nessuna fonte nuova è accesa e nessuna variabile di produzione cambia.
+
+**Il negozio già scelto in «Costo».** Se un solo negozio ha dei prezzi e la persona non ne ha mai scelto uno, «Costo» usa
+quello, lo dice sotto il campo e lascia cambiare. Con due o più non indovina. Chi sceglie «nessuno» in «Costo» o nei
+filtri di «Boh, scegli tu» resta senza. La scelta automatica non si salva: quando arriva un secondo negozio con dei
+prezzi sparisce da sola. *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
+
+- **Manca un pezzo**: «Non usare un negozio», nella pagina dei negozi, cancella la scelta invece di salvare «nessuno», quindi
+  dopo «Costo» può riproporre l'unico negozio. Quella pagina la sta rifacendo un altro lavoro: basta salvare `""` al
+  posto di `null`.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Ma la versione di prima non conosce `accountOnly`: se una fonte
+così è accesa, prima di tornare indietro va spenta (`pnpm ops provider-status <chiave> disabled`).

@@ -314,17 +314,23 @@ letto esclude gli agenti di Anthropic (quello di Aldi li ammette esplicitamente)
 | Catena | Dati leggibili senza login | Prezzi di quale contesto | EAN | Ostacoli | Rischio legale | Rischio operativo | Esito |
 |---|---|---|---|---|---|---|---|
 | **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Adapter fatto, spento**: gate non superabile così com'è |
-| **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Prossima candidata** |
+| **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Non fatta**: alla proprietaria non interessa (23/12/2026) |
 | **Penny** | Sì, API JSON pulita, prezzo PENNYCard e validità | Nazionale (nessun parametro negozio) | No | Solo i prodotti del volantino | Medio: divieto di riprodurre senza autorizzazione scritta, salvo uso personale | Basso | Fattibile, solo offerte |
-| **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | Fattibile con limiti |
+| **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | **Misurata il 23/12/2026, non fatta**: 3 alimenti con prezzo |
 | **Coop (EasyCoop)** | Sì, GraphQL con prezzi; area scelta con l'intestazione `Store` | Per sito/dark store online | Sì (JSON-LD) | Copre solo Emilia-Romagna e Veneto | Basso | Basso-medio | Fattibile, ma fuori dalle zone della proprietaria |
 | **Coop (coopshop.it, Lombardia)** | Catalogo ed EAN sì, prezzi no | Per cooperativa e magazzino (dedotto) | Sì | Prezzi solo con negozio di sessione, non impostabile da anonimi; condizioni non leggibili (errore 500) | Medio | Medio | Non fattibile oggi |
-| **Eurospin** | Sì, JSON del catalogo | Negozio nazionale `100023` per gli anonimi | No | Prezzi solo dei prodotti in offerta; gli altri richiedono login | Medio: divieto di copiare salvo uso personale | Medio | Solo offerte |
+| **Eurospin** | Sì, JSON del catalogo | Negozio nazionale `100023` per gli anonimi | No | Prezzi solo dei prodotti in offerta; gli altri richiedono login | Medio: divieto di copiare salvo uso personale | Medio | Solo offerte. **Misurata il 23/12/2026, non fatta**: 2 alimenti con prezzo |
 | **Conad** | Volantini per negozio (metadati JSON, articoli in PDF) | Per negozio (`anacanId`) | Sì (scheda, senza prezzo) | Prezzi della spesa online dietro reCAPTCHA; volantini in PDF/ShopFully | Basso-medio: nessuna clausola trovata | Medio-alto | Non fattibile per la spesa; volantini solo con parsing PDF |
 | **Carrefour** | Non verificato | Non verificato | Non verificato | Cloudflare blocca anche `robots.txt` (403, `cf-mitigated: challenge`) | Medio (condizioni non leggibili) | Alto | **Non fattibile** |
 | **Pam** | Contenuti sì, prezzi no | Volantini per negozio (immagini) | Non verificato | Pam a casa risponde 403 (Azure Front Door) già a `robots.txt`; prezzi solo a utenti registrati | Basso | Alto | **Non fattibile** |
 
-**Raccomandazione.** Esselunga è l'unica con l'assortimento intero leggibile, ma i suoi prezzi
+**Aggiornamento del 23/12/2026.** La proprietaria ha scelto di prendere i prezzi dai siti
+(`docs/decisions.md`, «I prezzi letti dai siti delle catene solo a chi ha un account»), ma Aldi non
+le interessa. Abbiamo misurato Lidl e le offerte Eurospin prima di scrivere gli adapter: danno un
+prezzo a troppo pochi alimenti, e gli adapter non ci sono. I numeri sono sotto, nelle due sezioni.
+La raccomandazione qui sotto è quella del 18/12/2026, superata per Aldi, Lidl ed Eurospin.
+
+**Raccomandazione (18/12/2026).** Esselunga è l'unica con l'assortimento intero leggibile, ma i suoi prezzi
 anonimi sono di un negozio che non sappiamo quale sia: va bene come «prezzo online indicativo»,
 non come prezzo del negozio vicino. Per «i negozi vicini alla posizione» la candidata migliore
 è **Aldi**: negozio sceglibile in modo ripetibile, prezzi visibili sul sito a chiunque (quindi
@@ -411,6 +417,19 @@ Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
 - **Condizioni**: nessuna clausola su accesso automatico o riuso nelle pagine lette
   (`/c/informazioni-legali/s10018358`, `/c/informazioni-legali/s10019370`, termini Lidl Plus).
 - **Protezioni**: WAF Myra (`server: myracloud`), nessuna sfida.
+- **Misura del 23/12/2026** (5 richieste, tutte 200, nessuna sfida; `robots.txt` riletto e uguale,
+  condizioni non rilette):
+  - `GET /q/api/search?category=Cibo+e+bevande&assortment=IT&locale=it_IT&version=v2.0.0&fetchsize=60&offset=N`
+    dà tutto il cibo in 3 richieste: **155 articoli, 130 con un prezzo**. Un solo `regionPriceId`:
+    il prezzo è nazionale, non di un negozio. Gli articoli Lidl Plus non avevano un prezzo pubblico.
+  - Con il riconoscimento dei nomi che usiamo già, **3 alimenti del nostro catalogo** hanno un prezzo
+    e una confezione leggibile (carota, clementina, cosce di pollo); 7 con quelli al chilo, al pezzo o
+    senza confezione scritta. Trattando come note le marche di Lidl diventano 5 e 9. Letti a mano uno
+    per uno, al massimo circa 17.
+  - 86 articoli non c'entrano con le ricette (piante, cibo per animali, snack); 30 hanno parole in più
+    che cambiano il prodotto («Salmone affumicato», «Cipolle caramellate»).
+  - **Esito: sotto la soglia di 15 alimenti, adapter non fatto.** Il confronto della §11.8 non è stato
+    fatto, perché non c'è niente da accendere.
 
 #### Eurospin (www.eurospin.com/it-it)
 
@@ -430,6 +449,20 @@ Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
   scritto della scrivente società; per utilizzo personale è tuttavia consentito immagazzinarli
   nel proprio computer o di stamparne estratti.»
 - Nessun EAN nei dati; prezzo «Family» (carta) mostrato accanto al pieno.
+- **Misura del 23/12/2026** (4 richieste, tutte 200, nessuna sfida; `robots.txt` riletto e uguale,
+  condizioni non rilette):
+  - lo stesso JSON con `?by_typeOffer=offerta&page=N&size=100` dà tutte le offerte in 2 richieste:
+    **139 prodotti**, negozio nazionale `100023`, con `visiblePrice`, `visibleOriginalPrice` e
+    `promotionEndDate` (manca la data d'inizio). Nessun prezzo «Family» tra le offerte viste.
+  - **2 alimenti** con un prezzo sicuro (burro, farina di castagne). Trattando come note le marche di
+    Eurospin diventano **8**: anche besciamella, passata di pomodoro, prosciutto cotto, riso arborio,
+    riso carnaroli, spinaci. Il tonno resta fuori: il prezzo al chilo è sul peso sgocciolato e non torna
+    con la confezione. Letti a mano uno per uno, al massimo circa 25.
+  - 47 offerte hanno parole in più («di Gragnano», «di grano tenero», «in tubo»): riconoscerle vuol dire
+    allargare il vocabolario per tutte le fonti. Le offerte cambiano ogni settimana (quasi tutte
+    finivano il 24/12/2026): adattarlo ai nomi di questa settimana darebbe un numero troppo bello.
+  - **Esito: sotto la soglia di 15 alimenti, adapter non fatto.** Se un giorno il vocabolario si
+    allarga, questa è la catena da rimisurare per prima.
 
 #### Penny (www.penny.it)
 
@@ -448,6 +481,10 @@ Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
 - Nessun EAN (`sku` «11-109389»). Nessuna sfida (Friendly Captcha solo sui moduli).
 
 #### Aldi (www.aldi.it)
+
+**23/12/2026: non fatta.** La proprietaria: «aldi non mi interessa in realtà». Il 22 e 23/12/2026
+`www.aldi.it` rispondeva 403 al nostro User-Agent, anche per `robots.txt`. Quello che segue è la
+valutazione del 18/12/2026.
 
 - **Accesso**: API commerce pubblica senza autenticazione,
   `https://asl.api.aldi.it/commerce/v3/product-search?currency=EUR&serviceType=walk-in&categoryKey=…&servicePoint=H371`
