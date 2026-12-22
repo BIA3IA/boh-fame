@@ -115,12 +115,26 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
   deve essere nella didascalia, in cifre o a parole (italiano, inglese, romeno). Se non c'è, la riga
   resta senza quantità e la revisione dice «Questa dose non è nel testo: controllala»; persone e
   tempi si tolgono, e la revisione dice anche questo. Le somme contano («un litro e mezzo» è 1,5,
-  «un paio» è 2) e le ore valgono solo se sono dette come ore: «mezz'ora» è 30 minuti, «3 uova» non
-  sono 180.
+  «un paio» è 2) e le ore valgono solo se sono dette come ore: «mezz'ora» è 30 minuti, «1,5 ore»
+  sono 90, «2 ore e ½» 150, «3 uova» non sono 180.
 - **La chiave si rilegge subito prima di usarla**: tolta mentre TikTok rispondeva, non si usa più e
   il link si ferma come senza chiave.
+- **Una risposta si paga una volta sola.** Subito prima di chiamare l'AI il lavoro in coda si segna
+  `aiAsked` (solo quello: né chiave né testo), e solo il tentativo che ha in mano il lavoro può
+  farlo. Da lì in poi nessun altro tentativo la chiama di nuovo:
+  - se la bozza non si salva, si riprova sul posto con la risposta già in memoria (fino a tre volte
+    se due transazioni si sono incrociate, poi un altro giro dopo mezzo secondo);
+  - se non va lo stesso, o se il server si ferma mentre l'AI risponde, il link finisce non riuscito,
+    senza «Riprova», e il messaggio dice com'è andata: l'AI è già stata interrogata, non l'abbiamo
+    chiesto di nuovo, per riprovare si incolla di nuovo il link. La risposta persa resta pagata.
+- **I testi si puliscono prima dell'AI**: il carattere zero e le mezze emoji (anche quelle che
+  verrebbero dai nostri tagli) non si possono salvare, quindi si tolgono da quello che dice TikTok, e
+  di nuovo da tutta la bozza prima di scriverla.
 - **Il tempo**: tutte le richieste a TikTok insieme hanno 25 secondi e l'AI 30, così finiscono prima
-  dei 60 del turno del lavoro in coda e nessuna lettura si paga due volte.
+  dei 60 del turno del lavoro in coda. Allo spegnimento il server aspetta il lavoro in corso, quindi
+  fino a circa 55 secondi: quanto gliene lascia chi lo ferma (`stop_grace_period`) si decide nella
+  configurazione della macchina, non in questo repo. Se sono meno, vale la regola qui sopra: non si
+  paga due volte, ma quel link va incollato di nuovo.
 - «Importa di nuovo il video» crea un'altra bozza: la nota dice di scartare quella vecchia.
 
 ## 6. Fuori da questo passo

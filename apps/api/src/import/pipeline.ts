@@ -5,7 +5,8 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { keyFailure, lookupKey, markRefused } from "../ai/keys.ts";
 import type { AiProvider } from "../ai/provider.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
-import type { Logger } from "../log.ts";
+import { errorFields, type Logger } from "../log.ts";
+import { inTransaction } from "../transaction.ts";
 import { buildDraft, type DraftContent, MICRODATA_ORIGIN, titleOnlyDraft } from "./draft.ts";
 import { extractRecipeFromPage, isHtml, JSONLD_ADAPTER_VERSION, normalizePageUrl } from "./jsonld.ts";
 import { MICRODATA_ADAPTER_VERSION } from "./microdata.ts";
@@ -13,6 +14,7 @@ import { PAGE_META_ADAPTER_VERSION, readPageMeta } from "./page-meta.ts";
 import { IMPORT_MESSAGES, type ItemFailure } from "./messages.ts";
 import type { SourceRateLimiter } from "./rate-limit.ts";
 import { normalizeHost, type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
+import { storable } from "./text.ts";
 import { buildTikTokDraft, fetchTikTokOEmbed, resolveTikTokVideo, TIKTOK_ADAPTER_VERSION, TIKTOK_SOURCE_KEY, TikTokError, withDeadline } from "./tiktok.ts";
 
 /**
@@ -51,7 +53,33 @@ interface PreparedDraft {
    * and image for «Salva come segnalibro», and the item ends TITLE_ONLY instead of ready.
    */
   titleOnly?: boolean;
+  /** The person's AI was asked: from here on nothing may start the import over (chiavi-ai.md §5). */
+  aiAsked?: boolean;
 }
+
+/** On the import's job once the AI has been asked: with it, no other attempt asks again. */
+const AI_ASKED = "aiAsked";
+const AI_ASKED_FAILURE: ItemFailure = { code: "INTERNAL", message: IMPORT_MESSAGES.aiAsked, retryable: false };
+
+async function aiAlreadyAsked(db: Database, jobId: string | null): Promise<boolean> {
+  if (!jobId) return false;
+  const [job] = await db.select({ payload: s.jobs.payload }).from(s.jobs).where(eq(s.jobs.id, jobId));
+  return (job?.payload as Record<string, unknown> | undefined)?.[AI_ASKED] === true;
+}
+
+/** Written before asking, by the attempt that holds the job. False: another one has it now, and this one must not ask. */
+async function markAIAsked(db: Database, jobId: string | null, attempt: number): Promise<boolean> {
+  if (!jobId) return false;
+  const rows = await db
+    .update(s.jobs)
+    .set({ payload: sql`${s.jobs.payload} || ${JSON.stringify({ [AI_ASKED]: true })}::jsonb` })
+    .where(and(eq(s.jobs.id, jobId), eq(s.jobs.status, "running"), eq(s.jobs.attempts, attempt), sql`not ${s.jobs.payload} ? ${AI_ASKED}`))
+    .returning({ id: s.jobs.id });
+  return rows.length > 0;
+}
+
+/** The AI was not asked, so nothing was paid: `cause` is the database error, or nothing when the job is no longer ours. */
+class NotAsked extends Error {}
 
 type SourceRow = typeof s.recipeSources.$inferSelect;
 
@@ -103,6 +131,11 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     await failItem(db, itemId, { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source?.name ?? "questo sito"), retryable: false });
     return { kind: "fail", error: "SOURCE_DISABLED" };
   }
+  // An attempt before this one asked the AI and ended without a draft (a crash, the database away).
+  if (source.key === TIKTOK_SOURCE_KEY && (await aiAlreadyAsked(db, item.jobId))) {
+    await failItem(db, itemId, AI_ASKED_FAILURE);
+    return { kind: "fail", error: AI_ASKED_FAILURE.code };
+  }
   // TikTok needs the person's own AI key (chiavi-ai.md §4). Checked again here, before anything is
   // opened: it may have been removed or refused while the item was waiting.
   const aiKey = source.key === TIKTOK_SOURCE_KEY ? await lookupKey(db, deps.aiKeysSecret, item.ownerPrincipalId) : null;
@@ -141,11 +174,13 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
     maxBytes: Math.min(limits.maxResponseBytes, deps.maxBytes ?? Number.POSITIVE_INFINITY),
     timeoutMs: limits.timeoutMs,
   };
-  const prepared =
+  const read =
     aiKey
-      ? await prepareTikTok(deps, source, item, aiKey, settings, now, temporary, permanent)
+      ? await prepareTikTok(deps, source, item, aiKey, attempt, settings, now, temporary, permanent)
       : await prepareJsonLd(deps, source, item.inputUrl, settings, now, temporary, permanent);
-  if ("kind" in prepared) return prepared;
+  if ("kind" in read) return read;
+  // Again here: our own cuts can split an emoji, and pages and the AI's answer are text from outside too.
+  const prepared = storable(read);
   const { canonicalUrl, externalId, draft } = prepared;
 
   // 4–5. Dedupe in the owner's scope (AC-08), then against the public catalog, then draft + item state, in one
@@ -154,7 +189,7 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   // an account, and the draft must belong to that account (not to the deleted
   // guest, which would be a foreign-key error and a wasted attempt).
   // The unique item id makes the insert idempotent (AC-50).
-  await db.transaction(async (tx) => {
+  const saveDraft = async (tx: Tx) => {
     const [locked] = await tx
       .select({ status: s.importItems.status, ownerPrincipalId: s.importItems.ownerPrincipalId })
       .from(s.importItems)
@@ -224,7 +259,22 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
       .update(s.importItems)
       .set({ status: "ready", draftId: draftId ?? null, recipeId: existing?.id ?? null, errorCode: null, errorMessage: null, retryable: false, updatedAt: sql`now()` })
       .where(eq(s.importItems.id, itemId));
-  });
+  };
+  if (!prepared.aiAsked) {
+    await inTransaction(db, saveDraft);
+    return { kind: "done" };
+  }
+  // The answer is paid and only here in memory: a failure is tried again on the spot (short, the
+  // job's turn is running out), never by starting the import over.
+  try {
+    await inTransaction(db, saveDraft).catch(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await inTransaction(db, saveDraft);
+    });
+  } catch (err) {
+    deps.log?.error("paid_draft_not_saved", { itemId, ...errorFields(err) });
+    return permanent(AI_ASKED_FAILURE);
+  }
   return { kind: "done" };
 }
 
@@ -428,8 +478,9 @@ const TIKTOK_DEADLINE_MS = 25_000;
 async function prepareTikTok(
   deps: ImportPipelineDeps,
   source: SourceRow,
-  item: { inputUrl: string; ownerPrincipalId: string },
+  item: { inputUrl: string; ownerPrincipalId: string; jobId: string | null },
   aiKey: { key: string; rowId: string; iv: string },
+  attempt: number,
   settings: FetchSettings,
   now: Date,
   temporary: Finish,
@@ -473,19 +524,33 @@ async function prepareTikTok(
     if (current.state !== "ok") return permanent(keyFailure(current.state));
     aiKey = current;
   }
-  const ai = useAI ? { extract: (caption: string, language: CaptionLanguage | null) => deps.aiProvider.extractCaption(aiKey.key, caption, language) } : null;
+  let aiAsked = false;
+  const extract = async (caption: string, language: CaptionLanguage | null) => {
+    aiAsked = await markAIAsked(deps.db, item.jobId, attempt).catch((cause: unknown) => {
+      throw new NotAsked("mark_failed", { cause });
+    });
+    if (!aiAsked) throw new NotAsked("job_lost");
+    return deps.aiProvider.extractCaption(aiKey.key, caption, language);
+  };
   let built;
   try {
-    built = await buildTikTokDraft(video, oembed, ai);
-  } catch {
+    built = await buildTikTokDraft(video, oembed, useAI ? { extract } : null);
+  } catch (err) {
+    if (err instanceof NotAsked) {
+      if (err.cause) throw err.cause;
+      // The attempt that took the job over writes the outcome.
+      return { kind: "done" };
+    }
     return permanent({ code: "PARSE_ERROR", message: IMPORT_MESSAGES.parse, retryable: false });
   }
   if (built.aiFailure) {
     // The reason only: what the provider answered never reaches a log.
     deps.log?.warn("caption_ai_failed", { provider: deps.aiProvider.name, reason: built.aiFailure });
-    if (built.aiFailure === "key_refused") await markRefused(deps.db, aiKey);
+    // Not worth losing the draft: the next import finds out again.
+    if (built.aiFailure === "key_refused") await markRefused(deps.db, aiKey).catch((err: unknown) => deps.log?.error("ai_key_mark_failed", errorFields(err)));
   }
   return {
+    aiAsked,
     canonicalUrl: video.canonicalUrl,
     externalId: video.videoId,
     draft: built.draft,
@@ -514,7 +579,9 @@ export function importJobHandler(deps: ImportPipelineDeps): JobHandler {
     run: (job: JobRow, attempt: number) => processImportItem(deps, (job.payload as { itemId: string }).itemId, attempt, job.maxAttempts),
     async onExhausted(job: JobRow) {
       // Lease lost on the last attempt (crash) or an unexpected error: record it on the item.
-      await failItem(deps.db, (job.payload as { itemId: string }).itemId, { code: "FETCH_TIMEOUT", message: IMPORT_MESSAGES.internal, retryable: true });
+      // Read again: the row this worker took may be from before the AI was asked.
+      const asked = await aiAlreadyAsked(deps.db, job.id);
+      await failItem(deps.db, (job.payload as { itemId: string }).itemId, asked ? AI_ASKED_FAILURE : { code: "FETCH_TIMEOUT", message: IMPORT_MESSAGES.internal, retryable: true });
     },
   };
 }

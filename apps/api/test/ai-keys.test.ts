@@ -1,7 +1,7 @@
 import type { AiKeyStatus, ImportBatch, RecipeDraft, RecipeInput } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, eq, sql } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookupKey, markRefused, removeKey, saveKey } from "../src/ai/keys.ts";
 import type { AiFailure, AiProvider, KeyCheck } from "../src/ai/provider.ts";
 import { createApp } from "../src/app.ts";
@@ -31,12 +31,16 @@ const newVideo = () => `${VIDEO}${String(++videos).padStart(2, "0")}`;
 
 const fetched: string[] = [];
 let duringFetch: (() => Promise<unknown>) | null = null;
+/** What TikTok says of the video, on top of the usual. `raw`: written in the JSON as it is, escapes included. */
+let oembed: { title?: string; html?: string; author_name?: string; raw?: string } = {};
 const resolver: Resolver = async () => [{ address: "93.184.215.14", family: 4 }];
 const transport: Transport = async ({ url }) => {
   fetched.push(url.href);
   await duringFetch?.();
   const tiktok = url.hostname === "www.tiktok.com";
-  const body = tiktok ? JSON.stringify({ type: "video", title: CAPTION, author_name: "Cuoca Finta", author_unique_id: "cuoca.finta" }) : "";
+  const { raw, ...more } = oembed;
+  const json = JSON.stringify({ type: "video", title: CAPTION, author_name: "Cuoca Finta", author_unique_id: "cuoca.finta", ...more });
+  const body = tiktok ? (raw ? json.replace("SPORCO", raw) : json) : "";
   return {
     status: tiktok ? 200 : 404,
     headers: { "content-type": "application/json; charset=utf-8" },
@@ -103,6 +107,7 @@ beforeEach(() => {
   failure = null;
   duringAI = null;
   duringFetch = null;
+  oembed = {};
   clock += 61_000; // past TikTok's per-minute limit
 });
 
@@ -556,5 +561,142 @@ describe("deleting and saving at the same time", () => {
 
   it("does not save for an account that is gone", async () => {
     expect(await saveKey(ctx.db, TEST_AI_KEYS_SECRET, "00000000-0000-4000-8000-000000000000", "anthropic", newKey(), new Date())).toBe(false);
+  });
+});
+
+describe("an answer is paid once", () => {
+  const ASKED = expect.stringMatching(/già chiesto all'AI.*incolla di nuovo il link/);
+  const importItem = async (c: Client) => {
+    const res = await start(c, [newVideo()]);
+    expect(res.status).toBe(202);
+    const batchId = res.json.id as string;
+    return { batchId, item: async () => (await batchOf(c, batchId)).items[0]! };
+  };
+  /** Everything the queue would ever do for it, retries included. */
+  const runOut = async () => {
+    for (let i = 0; i < 6; i++) {
+      await worker.drain();
+      clock += 16 * 60_000;
+    }
+  };
+  /** A database that refuses the next `times` drafts with this error; the sequence survives the rollbacks. */
+  const refuseDrafts = async (times: number, code: string) => {
+    await ctx.db.execute(sql`create sequence refused_drafts`);
+    await ctx.db.execute(
+      sql.raw(`create function refuse_draft() returns trigger language plpgsql as $$ begin
+        if nextval('refused_drafts') <= ${times} then raise exception 'synthetic' using errcode = '${code}'; end if;
+        return new; end $$`),
+    );
+    await ctx.db.execute(sql`create trigger refuse_draft before insert on recipe_drafts for each row execute function refuse_draft()`);
+  };
+  afterEach(async () => {
+    await ctx.db.execute(sql`drop trigger if exists refuse_draft on recipe_drafts`);
+    await ctx.db.execute(sql`drop function if exists refuse_draft()`);
+    await ctx.db.execute(sql`drop sequence if exists refused_drafts`);
+  });
+
+  it.each<[string, typeof oembed]>([
+    ["half an emoji in the title", { title: `SPORCO ${CAPTION}`, raw: "\\ud83c" }],
+    ["a zero character in the title", { title: `SPORCO ${CAPTION}`, raw: "\\u0000" }],
+    [
+      "half an emoji as an entity in the embed",
+      { title: "", html: `<blockquote><section>${CAPTION.replaceAll("\n", "<br>")} &#xD83C; buona</section></blockquote>` },
+    ],
+    ["an emoji our own cut splits in the author's name", { author_name: `${"a".repeat(199)}🍋` }],
+  ])("with %s", async (_what, answer) => {
+    const { c, key } = await withKey();
+    oembed = answer;
+    const { item } = await importItem(c);
+    await runOut();
+    expect(usedKeys).toEqual([key]);
+    expect(await item()).toMatchObject({ status: "ready", errorCode: null });
+    const draft = await draftOf(c, (await item()).draftId);
+    expect((draft.recipe as RecipeInput).title).toBe("Pasta all'aglio");
+  });
+
+  it("when the draft cannot be saved: says so, and «Riprova» is not offered", async () => {
+    await refuseDrafts(1_000, "P0001");
+    const { c, key } = await withKey();
+    const { batchId, item } = await importItem(c);
+    await runOut();
+    expect(usedKeys).toEqual([key]);
+    expect(await item()).toMatchObject({ status: "failed", errorCode: "INTERNAL", message: ASKED, retryable: false });
+    await c.req("POST", `/recipe-imports/${batchId}/retry`, {});
+    await runOut();
+    expect(usedKeys).toEqual([key]);
+  });
+
+  it.each([
+    ["a deadlock", 2, "40P01"],
+    ["two transactions that cross", 2, "40001"],
+    ["a passing error", 1, "57P01"],
+  ])("when the draft is saved at last, after %s", async (_what, times, code) => {
+    await refuseDrafts(times, code);
+    const { c, key } = await withKey();
+    const { item } = await importItem(c);
+    await worker.drain();
+    expect(usedKeys).toEqual([key]);
+    expect((await item()).status).toBe("ready");
+  });
+
+  it("when the server stops while the AI answers", async () => {
+    const { c, key, id } = await withKey();
+    const { item } = await importItem(c);
+    // The process dies mid-call: nothing after the question runs, not even the outcome.
+    let die = () => {};
+    const dead = new Promise<void>((resolve) => (die = resolve));
+    duringAI = () => (die(), new Promise(() => {}));
+    void worker.execute((await worker.claim())!);
+    await dead;
+    duringAI = null;
+    fetched.length = 0;
+    clock += 61_000;
+    await runOut();
+    expect(usedKeys).toEqual([key]);
+    expect(fetched).toEqual([]);
+    expect(await item()).toMatchObject({ status: "failed", message: ASKED, retryable: false });
+    expect(await ctx.db.select().from(s.recipeDrafts).where(eq(s.recipeDrafts.ownerPrincipalId, id))).toEqual([]);
+  });
+
+  it("when it stops on the last attempt", async () => {
+    const { c, key } = await withKey();
+    const { item } = await importItem(c);
+    await ctx.db.update(s.jobs).set({ attempts: 2 }).where(and(eq(s.jobs.type, IMPORT_JOB_TYPE), eq(s.jobs.status, "queued")));
+    let die = () => {};
+    const dead = new Promise<void>((resolve) => (die = resolve));
+    duringAI = () => (die(), new Promise(() => {}));
+    void worker.execute((await worker.claim())!);
+    await dead;
+    duringAI = null;
+    clock += 61_000;
+    await runOut();
+    expect(usedKeys).toEqual([key]);
+    expect(await item()).toMatchObject({ status: "failed", message: ASKED, retryable: false });
+  });
+
+  it("and not by an attempt that lost the job while TikTok answered: who took it over asks", async () => {
+    const { c, key } = await withKey();
+    const { item } = await importItem(c);
+    const slow = (await worker.claim())!;
+    duringFetch = async () => {
+      duringFetch = null;
+      clock += 61_000;
+      await worker.drain();
+    };
+    await worker.execute(slow);
+    expect(usedKeys).toEqual([key]);
+    expect((await item()).status).toBe("ready");
+  });
+
+  it("but an attempt that never asked is tried again as always", async () => {
+    const { c, key } = await withKey();
+    const { item } = await importItem(c);
+    duringFetch = async () => {
+      duringFetch = null;
+      throw new Error("synthetic");
+    };
+    await runOut();
+    expect(usedKeys).toEqual([key]);
+    expect((await item()).status).toBe("ready");
   });
 });

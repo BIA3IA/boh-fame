@@ -380,10 +380,12 @@ describe("optional AI extraction", () => {
   it.each<[string, string, number | null, number | null]>([
     ["Torta di mele, farina e burro a sentimento: pronta in mezz'ora", "keeps half an hour", 30, 30],
     ["Lazy roast with potatoes and butter, forget it for 1.5 hours", "keeps an hour and a half", 90, 90],
+    ["Arrosto con patate e burro, dimenticatelo nel forno per 1,5 ore", "keeps an hour and a half with a comma", 90, 90],
+    ["Arrosto con patate e burro, dimenticatelo nel forno per 1,5 ore", "removes the five hours after the comma", 300, null],
     ["Frittata con 3 uova, patate e cipolle, come la faceva la nonna", "removes the hours read from the eggs", 180, null],
   ])("%s: %s", async (caption, _what, minutes, kept) => {
     await setAIPermission(true);
-    const video = `https://www.tiktok.com/@cuoca.finta/video/73000000000000003${String(minutes)}`;
+    const video = `https://www.tiktok.com/@cuoca.finta/video/73000000000000003${String(minutes)}${caption.length}`;
     oembed(video, caption);
     aiAnswer = { ...aiResult, totalMinutes: minutes, servings: 7 };
     const c = await signedIn();

@@ -2,6 +2,7 @@ import { CaptionRecipeExtraction } from "@boh/contracts";
 import type { CaptionLanguage } from "@boh/domain";
 import { z } from "zod";
 import type { CaptionAnswer } from "../ai/provider.ts";
+import { storable } from "./text.ts";
 
 /**
  * What an AI is asked when it reads a video caption (spec §17.7 rules apply), whoever the provider
@@ -49,7 +50,7 @@ const MAX_CAPTION_CHARS = 4_000;
 /** The user turn: the language hint (ours, outside the tags), then the caption as data. */
 export function captionPrompt(caption: string, language: CaptionLanguage | null): string {
   // A caption cannot close the tag early and write outside it.
-  const safe = caption.slice(0, MAX_CAPTION_CHARS).replace(/<\/?caption\b[^>]*>/giu, " ");
+  const safe = storable(caption.slice(0, MAX_CAPTION_CHARS)).replace(/<\/?caption\b[^>]*>/giu, " ");
   const hint = language ? `${LANGUAGE_HINT[language]}\n` : "";
   return `${hint}<caption>\n${safe}\n</caption>`;
 }

@@ -6,6 +6,7 @@ import type { CaptionAI } from "./caption-ai.ts";
 import { buildDraft, type DraftContent, type DraftOrigin } from "./draft.ts";
 import type { ExtractedRecipe } from "./jsonld.ts";
 import { normalizeHost, type SafeFetcher } from "./safe-fetch.ts";
+import { storable } from "./text.ts";
 
 /**
  * TikTok source (docs/sources.md#tiktok). Only the public oEmbed endpoint is
@@ -137,7 +138,8 @@ export async function fetchTikTokOEmbed(fetcher: SafeFetcher, video: TikTokVideo
   } catch {
     throw new TikTokError("bad_answer");
   }
-  const parsed = OEmbed.safeParse(json);
+  // Clean before anything reads it, the AI included: a text we could not save would be paid for nothing.
+  const parsed = OEmbed.safeParse(storable(json));
   if (!parsed.success) throw new TikTokError("bad_answer");
   return parsed.data;
 }
@@ -197,11 +199,14 @@ export function captionFromEmbedHtml(html: string | undefined): string | null {
     if (text.startsWith("♬")) return " ";
     return inner;
   });
-  const text = decodeEntities(
-    body
-      .replace(/<br\s*\/?>/giu, "\n")
-      .replace(/<\/(?:p|div|li)>/giu, "\n")
-      .replace(/<[^>]*>/g, ""),
+  // Cleaned once decoded: «&#xD83C;» alone is half an emoji, with its other half it is one.
+  const text = storable(
+    decodeEntities(
+      body
+        .replace(/<br\s*\/?>/giu, "\n")
+        .replace(/<\/(?:p|div|li)>/giu, "\n")
+        .replace(/<[^>]*>/g, ""),
+    ),
   )
     .split("\n")
     .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
