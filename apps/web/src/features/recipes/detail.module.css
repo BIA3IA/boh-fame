@@ -461,6 +461,11 @@
   min-width: 0;
 }
 
+/* «Leggilo sulla ricetta originale»: as wide as its words, not as the column. */
+.stepsCol > a {
+  align-self: flex-start;
+}
+
 .scaler {
   display: flex;
   flex-direction: column;

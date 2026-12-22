@@ -11,7 +11,6 @@ import {
 } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -223,7 +222,7 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
   const href = recipeHref(room.id, candidate);
   return (
     <li className={styles.ballot} data-voted={candidate.myVote ? "true" : undefined}>
-      <RecipeTile card={candidate} footer={href ? <Link to={href}>Leggi la ricetta</Link> : null}>
+      <RecipeTile card={candidate} footer={href ? <ButtonLink to={href} variant="quiet">Leggi la ricetta</ButtonLink> : null}>
         {priceLabel(candidate) ? <p className={styles.tileMeta}>{priceLabel(candidate)}</p> : null}
         {candidate.compatibility.status === "unverified" ? <p className={styles.pickNote}>Da verificare: {candidate.compatibility.notes.join(" ")}</p> : null}
       </RecipeTile>
@@ -344,12 +343,12 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
   // Until the last ballot nothing is selectable, and a partial ranking only nudges the others.
   if (!allVoted && round.status === "voting")
     return isHost && room.state === "voting" ? (
-      <p className={styles.hostBar}>
-        I risultati arrivano quando hanno votato tutti.{" "}
-        <button type="button" className={styles.linkButton} onClick={onNewRound}>
+      <div className={styles.hostBar}>
+        <p>I risultati arrivano quando hanno votato tutti.</p>
+        <Button variant="secondary" onClick={onNewRound}>
           Nuovo round con altre ricette
-        </button>
-      </p>
+        </Button>
+      </div>
     ) : null;
   return (
     <section className={styles.panel} aria-labelledby="results-title">
@@ -400,14 +399,16 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
         </p>
       ) : null}
       {isHost && room.state === "voting" ? (
-        <p className={f.hint}>
-          {ranked.some((c) => c.result.selectable)
-            ? "Puoi scegliere un piatto con un accordo unanime o un compromesso (nessun No)."
-            : "Nessun piatto è ancora sceglibile: serve almeno un Sì e nessun No."}{" "}
-          <button type="button" className={styles.linkButton} onClick={onNewRound}>
+        <div className={styles.newRound}>
+          <p className={f.hint}>
+            {ranked.some((c) => c.result.selectable)
+              ? "Puoi scegliere un piatto con un accordo unanime o un compromesso (nessun No)."
+              : "Nessun piatto è ancora sceglibile: serve almeno un Sì e nessun No."}
+          </p>
+          <Button variant="secondary" onClick={onNewRound}>
             Nuovo round con altre ricette
-          </button>
-        </p>
+          </Button>
+        </div>
       ) : null}
     </section>
   );

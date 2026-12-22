@@ -21,6 +21,11 @@
     color var(--dur-fast) ease;
 }
 
+/* When a long label wraps, the icon keeps its size. */
+.button > svg {
+  flex-shrink: 0;
+}
+
 .button:active:not(:disabled, [aria-disabled="true"]) {
   transform: translateY(1px);
 }

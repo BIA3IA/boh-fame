@@ -54,9 +54,9 @@ function MyPick({ room }: { room: RoomView }) {
           <Button variant="secondary" onClick={() => setEditing(true)}>
             Cambia
           </Button>
-          <button type="button" className={styles.linkButton} onClick={() => remove.mutate(undefined)} disabled={remove.isPending}>
+          <Button variant="quiet" onClick={() => remove.mutate(undefined)} disabled={remove.isPending}>
             Toglilo dalla ruota
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -121,9 +121,11 @@ function MyPick({ room }: { room: RoomView }) {
       )}
       {put.error || remove.error ? <p className={f.error}>{((put.error ?? remove.error) as Error).message}</p> : null}
       {mine ? (
-        <button type="button" className={styles.linkButton} onClick={() => setEditing(false)}>
-          Lascia «{mine.title}»
-        </button>
+        <div>
+          <Button variant="quiet" onClick={() => setEditing(false)}>
+            Lascia «{mine.title}»
+          </Button>
+        </div>
       ) : null}
     </div>
   );

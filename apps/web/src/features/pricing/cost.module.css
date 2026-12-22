@@ -292,6 +292,7 @@
 }
 
 .fixPrice {
+  place-self: start;
   margin-top: var(--space-2);
 }
 

@@ -2,7 +2,7 @@ import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, typ
 import { seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -243,7 +243,9 @@ export function RoomListPage() {
   return (
     <article className={ls.detail}>
       <p className={styles.back}>
-        <Link to={`/gruppi/${roomId}`}>{room.data ? `Torna a «${roomTitle(room.data)}»` : "Torna alla stanza"}</Link>
+        <ButtonLink to={`/gruppi/${roomId}`} variant="secondary">
+          {room.data ? `Torna a «${roomTitle(room.data)}»` : "Torna alla stanza"}
+        </ButtonLink>
       </p>
       <PageHeader
         title="La spesa di tutti"

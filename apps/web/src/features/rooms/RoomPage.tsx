@@ -2,7 +2,7 @@ import type { InviteRotated, RoomMember, RoomView } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -152,12 +152,12 @@ function InvitePanel({ room }: { room: RoomView }) {
               </>
             ) : (
               <>
-                <button type="button" className={styles.linkButton} onClick={() => rotate.mutate()} disabled={rotate.isPending}>
+                <Button variant="quiet" onClick={() => rotate.mutate()} disabled={rotate.isPending}>
                   Crea un link nuovo
-                </button>
-                <button type="button" className={styles.linkButton} onClick={askRevoke}>
+                </Button>
+                <Button variant="quiet" onClick={askRevoke}>
                   Disattiva l'invito
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -250,9 +250,9 @@ function Leave({ room }: { room: RoomView }) {
           </div>
         </div>
       ) : (
-        <button type="button" className={styles.linkButton} onClick={ask}>
+        <Button variant="secondary" onClick={ask}>
           {isHost ? "Chiudi la stanza" : "Esci dalla stanza"}
-        </button>
+        </Button>
       )}
       {leave.error ? (
         <p className={f.error} role="alert">
@@ -327,10 +327,12 @@ export function RoomPage() {
         </p>
       ) : null}
       {finished ? (
-        <p className={styles.finishedBanner} role="note">
-          {r.state === "closed" ? "La stanza è chiusa" : "La stanza è scaduta"}: puoi rileggere com'è andata, ma non si può più cambiare niente.{" "}
-          <Link to="/gruppi">Aprine una nuova</Link>
-        </p>
+        <div className={styles.finishedBanner} role="note">
+          <p>{r.state === "closed" ? "La stanza è chiusa" : "La stanza è scaduta"}: puoi rileggere com'è andata, ma non si può più cambiare niente.</p>
+          <ButtonLink to="/gruppi" variant="secondary">
+            Aprine una nuova
+          </ButtonLink>
+        </div>
       ) : null}
 
       <div className={styles.roomGrid}>

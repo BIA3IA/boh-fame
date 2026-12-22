@@ -16,8 +16,7 @@ describe("fogli di stile condivisi", () => {
           .filter(([, selector, body]) => /text-decoration(-line)?:[^;]*underline/.test(body!) && !/:hover|:focus/.test(selector!))
           .map(([, selector]) => `${path}: ${selector!.trim()}`),
       );
-    // features/rooms waits for its own change (#135): the exception goes away with it.
-    expect(atRest.filter((x) => !x.startsWith("features/rooms/"))).toEqual([]);
+    expect(atRest).toEqual([]);
   });
 
   it("il `flex` di .field non ha specificità: ogni modulo può cambiarlo in qualunque ordine si carichi", () => {

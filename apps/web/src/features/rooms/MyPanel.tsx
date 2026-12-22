@@ -93,9 +93,9 @@ function SharePantry({ room }: { room: RoomView }) {
               </li>
             ))}
           </ul>
-          <button type="button" className={styles.linkButton} onClick={() => save.mutate({ pantryId: null, lotIds: [] })} disabled={save.isPending}>
+          <Button variant="quiet" onClick={() => save.mutate({ pantryId: null, lotIds: [] })} disabled={save.isPending}>
             Smetti di condividere
-          </button>
+          </Button>
         </div>
       ) : null}
       {list.length > 1 ? (
@@ -187,9 +187,9 @@ function ShareRecipes({ room }: { room: RoomView }) {
           {mine.map((r) => (
             <li key={r.recipeVersionId} className={styles.rowBetween}>
               <span>{r.title}</span>
-              <button type="button" className={styles.linkButton} onClick={() => unshare.mutate(r.recipeVersionId!)} disabled={unshare.isPending}>
+              <Button variant="quiet" onClick={() => unshare.mutate(r.recipeVersionId!)} disabled={unshare.isPending}>
                 Non condividere più
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
