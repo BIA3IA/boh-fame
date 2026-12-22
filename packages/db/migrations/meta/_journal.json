@@ -281,6 +281,13 @@
       "when": 1797973307346,
       "tag": "0039_calendar-rules",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797978740385,
+      "tag": "0040_barcodes",
+      "breakpoints": true
     }
   ]
 }

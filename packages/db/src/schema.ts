@@ -838,12 +838,17 @@ export const pantryLots = pgTable(
     /** One package, in the lot's unit, for «L'ho aperto» on multipacks (frigo.md §6.2, A.1). */
     packageQuantity: qty("package_quantity"),
     note: text("note"),
+    /** The barcode it came in with, in its single form (docs/algoritmi/codice-a-barre.md §8). */
+    gtin: text("gtin"),
+    /** What its label declares, `{ contains, mayContain }` (codice-a-barre.md §4.1). Null: nobody said, which is not «senza». */
+    declaredAllergens: jsonb("declared_allergens"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("pantry_lots_pantry_idx").on(t.pantryId, t.ingredientId),
+    check("pantry_lots_gtin", sql`${t.gtin} is null or ${t.gtin} ~ '^([0-9]{8}|[0-9]{13,14})$'`),
     check("pantry_lots_qty_nonneg", sql`${t.quantity} is null or ${t.quantity} >= 0`),
     check(
       "pantry_lots_known_qty",
@@ -980,6 +985,8 @@ export const products = pgTable(
   },
   (t) => [
     index("products_owner_idx").on(t.ownerPrincipalId),
+    // A barcode finds its products (docs/algoritmi/codice-a-barre.md §3.2).
+    index("products_gtin_idx").on(t.gtin).where(sql`${t.gtin} is not null`),
     uniqueIndex("products_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
     check("products_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
     check("products_usable_pos", sql`${t.usableQuantity} > 0`),
@@ -1230,6 +1237,8 @@ export const shoppingItems = pgTable(
     /** `NeedToCheck`: for how much it was said last, so that it is not said again for the same. */
     checkedFor: jsonb("checked_for"),
     paidCents: integer("paid_cents"),
+    /** The product really taken, by its barcode (spec §15.2). Personal lists only. */
+    purchasedGtin: text("purchased_gtin"),
     /**
      * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, A.1): the row went
      * into a pantry once, with this event, by this person. Like a tick, it never moves `version`.
@@ -2340,3 +2349,84 @@ export const mealGuests = pgTable(
     check("meal_guests_name_len", sql`${t.name} is null or char_length(${t.name}) between 1 and 40`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Barcodes (docs/algoritmi/codice-a-barre.md). `gtin` is always the single form `parseBarcode` gives.
+// ---------------------------------------------------------------------------
+
+export const barcodeOutcome = pgEnum("barcode_outcome", ["found", "not_found"]);
+
+/**
+ * What Open Food Facts said about a code, «non ce l'ho» included. Kept apart from our own data
+ * (ODbL): no other table points here, it is read by code only, and never says who asked.
+ */
+export const offProducts = pgTable(
+  "off_products",
+  {
+    gtin: text("gtin").primaryKey(),
+    outcome: barcodeOutcome("outcome").notNull(),
+    name: text("name"),
+    brand: text("brand"),
+    quantityLabel: text("quantity_label"),
+    /** Null when their quantity can't be read for sure: never guessed from the label. */
+    netQuantity: qty("net_quantity"),
+    netUnit: unit("net_unit"),
+    /** Their tags as they are: an empty list means nobody wrote any, never «senza». */
+    categories: text("categories").array().notNull().default(sql`'{}'::text[]`),
+    allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
+    traces: text("traces").array().notNull().default(sql`'{}'::text[]`),
+    lang: text("lang"),
+    sourceModifiedAt: timestamp("source_modified_at", { withTimezone: true }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check("off_products_gtin", sql`${t.gtin} ~ '^([0-9]{8}|[0-9]{13,14})$'`),
+    check("off_products_name", sql`(${t.outcome} = 'found') = (${t.name} is not null)`),
+    check("off_products_net", sql`(${t.netQuantity} is null) = (${t.netUnit} is null) and (${t.netQuantity} is null or ${t.netQuantity} > 0)`),
+  ],
+);
+
+/**
+ * Which food a barcode is. Private: what one person chose, with the names they typed for a code
+ * nobody knew; nobody else ever reads it. Public: the link an operator reviewed. It never touches
+ * `product_matches`, so it never changes a quote.
+ */
+export const barcodeFoods = pgTable(
+  "barcode_foods",
+  {
+    id: id(),
+    scope: scope("scope").notNull(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    gtin: text("gtin").notNull(),
+    /** Only for the codes a chain prints itself: they mean nothing in another one. */
+    retailerId: uuid("retailer_id").references(() => retailers.id, { onDelete: "cascade" }),
+    /** Null only for «Non è un alimento». */
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id, { onDelete: "cascade" }),
+    isFood: boolean("is_food").notNull(),
+    name: text("name"),
+    brand: text("brand"),
+    quantity: qty("quantity"),
+    unit: unit("unit"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("barcode_foods_uq").on(t.ownerPrincipalId, t.gtin, t.retailerId).nullsNotDistinct(),
+    index("barcode_foods_gtin_idx").on(t.gtin),
+    index("barcode_foods_ingredient_idx").on(t.ingredientId),
+    check("barcode_foods_private_owner", sql`(${t.scope} = 'public') = (${t.ownerPrincipalId} is null)`),
+    check("barcode_foods_gtin", sql`${t.gtin} ~ '^([0-9]{8}|[0-9]{13,14})$'`),
+    check("barcode_foods_food", sql`${t.isFood} = (${t.ingredientId} is not null)`),
+    check("barcode_foods_qty", sql`(${t.quantity} is null) = (${t.unit} is null) and (${t.quantity} is null or ${t.quantity} > 0)`),
+    check("barcode_foods_name_len", sql`${t.name} is null or char_length(${t.name}) between 1 and 160`),
+    check("barcode_foods_brand_len", sql`${t.brand} is null or char_length(${t.brand}) between 1 and 80`),
+  ],
+);
+
+/** An Open Food Facts category that is one food of ours, from a reviewed file (codice-a-barre.md §4, step 3). */
+export const offCategoryIngredients = pgTable("off_category_ingredients", {
+  category: text("category").primaryKey(),
+  ingredientId: uuid("ingredient_id")
+    .notNull()
+    .references(() => ingredients.id, { onDelete: "cascade" }),
+});

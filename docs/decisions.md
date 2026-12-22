@@ -6326,3 +6326,59 @@ altro valore raggiunge tutto:
   grandi nasconderebbero una crescita.
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
+## Codice a barre, passi 2–4: dal codice al prodotto e all'alimento (22/12/2026, issue #42)
+
+I passi 2, 3 e 4 di `docs/algoritmi/codice-a-barre.md` §H: tabelle (migrazione 0040), `POST /barcode-lookups`,
+`PUT /barcode-foods` e la lettura da Open Food Facts, **spenta**. Solo API: nessuna pagina la usa ancora.
+Quello che segue è **deciso su delega della proprietaria, 22/12/2026, si può cambiare**.
+
+**Diverso dal progetto.**
+
+- **`PUT /barcode-foods` ha il codice nel corpo**, non nell'indirizzo: gli indirizzi finiscono nel log delle
+  richieste accanto alla sessione, i corpi no.
+- **`kind` è vuoto per un numero sbagliato**: non è di nessun tipo.
+- **`allergensAttribution`** in più: gli allergeni possono essere di Open Food Facts anche quando il prodotto è di una
+  catena, e vanno attribuiti a chi li ha scritti.
+- **Il giorno, non l'ora**, in `off_products.checked_at`: con l'ora, la copia direbbe quando qualcuno ha scansionato.
+- **Dieci richieste negli ultimi 60 secondi**, invece del secchiello di gettoni, che ne lascerebbe partire quasi venti
+  in un minuto. In fila stanno in quattro; chi arriva dopo riceve subito `source_unavailable`.
+- **Il nome propone già l'alimento** (§4, passo 4): l'abbinatore dei prodotti ora c'è (`docs/algoritmi/prodotti.md`). Il
+  passo 3 (categorie) è scritto ma la sua tabella è vuota fino al passo 7 dei lavori.
+- **Un «product_type» diverso** (un detersivo) vale come «non ce l'hanno». Una risposta con un altro codice è un
+  errore, mai mostrata.
+
+**Scelte dove il progetto taceva.**
+
+- Un abbinamento pubblico, anche rivisto, si **conferma** sempre la prima volta: solo la tua scelta su quel codice no.
+  Un prodotto tuo già abbinato a un alimento lo propone come «scelta tua», ma la conferma serve lo stesso.
+- Se prodotti diversi con lo stesso codice portano a **alimenti diversi**, non si propone nessuno dei due.
+- L'**avviso allergeni** ferma anche una scelta vecchia tua, fatta prima di conoscere l'etichetta. L'alimento fermato
+  resta il primo tra i candidati, perché si può usare per una volta. Le **tracce** non fermano niente. Un alimento con gli
+  allergeni non ancora rivisti non si può confrontare: niente avviso, ma l'etichetta si vede.
+- Una riga tua **senza nome** ricorda solo l'alimento: il prodotto si cerca come sempre.
+- Il **codice stampato dal negozio** (inizia con 2) vale per la catena del negozio scelto. Senza una catena la scelta
+  non si può ricordare e la richiesta è rifiutata, con il perché.
+- I **prezzi solo in offerta** non si mostrano, come nella ricerca dei prodotti.
+- Un alimento altrui o inesistente risponde 404; un id **scritto male nel corpo** risponde 422, come in tutte le altre
+  richieste del sito.
+- I codici ricordati sono in «Scarica i tuoi dati» e spariscono con l'account.
+- Nei file delle associazioni delle catene un **codice con l'ultima cifra sbagliata** ferma il seed.
+
+**La coda dell'operatrice**: `GET /operator/catalog/barcode-proposals` elenca i codici che due persone o più hanno
+collegato allo stesso alimento pubblico, con il numero di persone e mai chi né i nomi scritti; `…/approve` lo propone a
+tutti. Approvare due volte è come una.
+
+**Non fatto, apposta.**
+
+- Pagina dell'operatrice per questa coda, e «Scarta» una proposta.
+- Pulizia delle copie vecchie in `off_products`: non hanno dati di persone, e una copia vecchia serve quando loro non
+  rispondono.
+- Il server di prova di Open Food Facts chiede un accesso (pubblico, scritto nella loro documentazione) che non
+  mandiamo: nessuno lo usa ancora, i test hanno risposte scritte a mano.
+- La pausa dopo gli errori è in memoria: un riavvio la dimentica. L'app è un solo processo.
+- Un tetto ai codici che una persona può ricordare: le scritture hanno già il limite al minuto.
+- `product_matches` non cambia mai da qui: scegliere un alimento per un codice non cambia nessun preventivo.
+
+**Ritorno alla versione precedente.** La migrazione 0040 aggiunge soltanto: tre tabelle, un indice e colonne che possono
+restare vuote. La versione di prima ci gira sopra senza vederle.

@@ -38,6 +38,7 @@ export * from "./places/chains.ts";
 export * from "./transcript.ts";
 export * from "./number-check.ts";
 export * from "./barcode/gtin.ts";
+export * from "./barcode/product.ts";
 export * from "./pantry/restock.ts";
 export * from "./pantry/expiry.ts";
 // Not exported on purpose: pantry/estimate.ts. Its simulation (`pnpm --filter @boh/domain sim:frigo`)

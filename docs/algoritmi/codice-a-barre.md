@@ -632,7 +632,7 @@ export const BarcodeLookup = z.object({
   })),
 });
 
-// PUT  /barcode-foods/:gtin  { ingredientId | isFood: false, name?, brand?, quantity?, salesContextId? }
+// PUT  /barcode-foods  { code, format?, ingredientId | isFood: false, name?, brand?, quantity?, salesContextId? }
 //        → il tuo codice (§4, §5). Non accetta una scelta segnata con avviso allergeni.
 // POST /pantries/:id/lots  + gtin?, productId?, declaredAllergens?   → contratto esistente, campi in più
 // POST /shopping-lists/:id/scan-matches { gtin, ingredientId? }      → righe candidate, non cambia niente
@@ -734,10 +734,11 @@ già nei file rivisti.
 Ogni passo è una PR con i suoi test.
 
 1. `parseBarcode` e i suoi test (dominio puro). **Fatto** (19/12/2026, PR #86).
-2. Schema del §C, registro con `open-food-facts` in `evaluating`, contratti del §D.
+2. Schema del §C, registro con `open-food-facts` in `evaluating`, contratti del §D. **Fatto** (22/12/2026).
 3. `POST /barcode-lookups` con i passi 1 e 2 (solo dati nostri e delle fonti dei prezzi), codici tuoi
-   (`PUT /barcode-foods`).
-4. Adapter Open Food Facts con cache e limiti, spento; voce in `docs/sources.md`.
+   (`PUT /barcode-foods`). **Fatto** (22/12/2026), solo API.
+4. Adapter Open Food Facts con cache e limiti, spento; voce in `docs/sources.md`. **Fatto** (22/12/2026),
+   spento. Differenze dal progetto in `docs/decisions.md`, «Codice a barre, passi 2–4».
 5. Lettore nel browser e campo a mano in dispensa (lotto con codice e allergeni). CSP e
    Permissions-Policy.
    **Fatta la parte del browser** (20/12/2026, prima dei passi 2–4): lettore, campo a mano,
