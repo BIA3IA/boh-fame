@@ -341,14 +341,33 @@ export const ItemPatch = z.object({
 });
 export type ItemPatch = z.input<typeof ItemPatch>;
 
+/** How much a row asked for, as the page showed it; `quantityText` for a manual row. */
+export const ItemSeen = z.object({
+  required: Quantity.nullable(),
+  missing: Quantity.nullable(),
+  hasUnknownPart: z.boolean(),
+  quantityText: z.string().nullable(),
+});
+export type ItemSeen = z.infer<typeof ItemSeen>;
+
+/** `details` of the 409 of a tick put on another amount: what the row asks for now. */
+export const ItemSeenConflict = z.object({ now: ItemSeen });
+export type ItemSeenConflict = z.infer<typeof ItemSeenConflict>;
+
 /**
  * PUT .../check: the desired state, never a blind toggle (spec §15.2, AC-32).
  * Online, the last tick wins. A tick replayed from the offline queue carries
  * the tick counter seen before the first offline change: if someone else
  * ticked meanwhile, the server keeps their state and answers 409 CHECK_CONFLICT
  * (docs/algoritmi/condivisione.md §10.3, A.6).
+ *
+ * A tick also says how much the page asked for (`seen`): if the row asks for another amount now,
+ * it answers 409 VERSION_CONFLICT with an `ItemSeenConflict`, and nothing is ticked. Not
+ * retryable: only a person can say whether what they bought is enough. Taking a tick away needs
+ * none, since it only makes the list ask again. Missing (a page of before): the tick counts for
+ * the row as it is. An older server ignores it.
  */
-export const ItemCheck = z.object({ checked: z.boolean(), expectedCheckVersion: z.int().nonnegative().optional() });
+export const ItemCheck = z.object({ checked: z.boolean(), expectedCheckVersion: z.int().nonnegative().optional(), seen: ItemSeen.optional() });
 export type ItemCheck = z.infer<typeof ItemCheck>;
 
 /**

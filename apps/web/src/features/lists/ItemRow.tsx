@@ -1,6 +1,6 @@
 import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
 import { Ellipsis } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
@@ -23,6 +23,8 @@ export function ItemRow({
   onDelete,
   busy,
   canEditDepartment = true,
+  locked = false,
+  notice = null,
 }: {
   item: ShoppingItem;
   checked: boolean;
@@ -35,6 +37,10 @@ export function ItemRow({
   busy: boolean;
   /** Shared room lists: only the host changes the structure (spec §15.4). */
   canEditDepartment?: boolean;
+  /** The list is closed: ticks included. */
+  locked?: boolean;
+  /** What happened to this row's tick (`RowNotice`), under its text. */
+  notice?: ReactNode;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -60,7 +66,9 @@ export function ItemRow({
           type="checkbox"
           className={styles.checkbox}
           checked={checked}
-          onChange={(e) => onCheck(e.target.checked)}
+          // Not `disabled`: that would drop the focus of whoever is on it when the room closes.
+          aria-disabled={locked || undefined}
+          onChange={(e) => (locked ? undefined : onCheck(e.target.checked))}
           aria-describedby={`${id}-detail`}
         />
         <label htmlFor={`${id}-check`} className={styles.itemLabel}>
@@ -121,6 +129,7 @@ export function ItemRow({
           </button>
         </div>
       </div>
+      {notice}
       {item.toCheck && !notNeeded ? (
         <div className={styles.toCheck}>
           <span>Controlla se basta per tutti i pasti.</span>

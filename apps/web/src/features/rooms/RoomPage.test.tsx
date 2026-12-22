@@ -1,4 +1,4 @@
-import type { RoomView, RoundCandidate } from "@boh/contracts";
+import type { RoomView, RoundCandidate, ShoppingItem } from "@boh/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -189,5 +189,85 @@ describe("room: my panel and leaving", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("button", { name: "Esci dalla stanza" }, LAZY));
     await user.click(screen.getByRole("button", { name: "Sì, esci" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Non siamo riusciti a farti uscire.");
+  });
+});
+
+describe("room list", { timeout: 20_000 }, () => {
+  it("a tick on an amount that changed meanwhile is not saved: it says before and now, and the list is read again (issue #130)", async () => {
+    const user = userEvent.setup();
+    const amount = (value: string) => ({ required: { value, unit: "g" as const }, missing: { value, unit: "g" as const }, hasUnknownPart: false, quantityText: null });
+    const row = (value: string, over: Partial<ShoppingItem> = {}): ShoppingItem => ({
+      id: CANDIDATE,
+      origin: "recipe",
+      content: { key: "k", requirementIds: ["k"], ingredientId: null, name: "spaghetti", department: "dispensa", required: amount(value).required, missing: amount(value).missing, hasUnknownPart: false, product: null, uncertainty: null, recipes: [] },
+      restock: null,
+      name: "spaghetti",
+      quantityText: null,
+      department: "dispensa",
+      note: null,
+      checked: false,
+      checkedAt: null,
+      checkVersion: 0,
+      checkedBy: null,
+      addedBy: null,
+      state: "needed",
+      topUp: null,
+      paidCents: null,
+      addedToPantry: null,
+      version: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...over,
+    });
+    let item = row("200");
+    const bodies: unknown[] = [];
+    const list = () => ({
+      id: ROUND,
+      name: "Spesa della stanza",
+      owner: { kind: "room", roomId: ROOM },
+      canDelete: false,
+      status: "active",
+      recipeTitles: [],
+      recipes: [],
+      itemCount: 1,
+      checkedCount: 0,
+      version: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+      selections: [],
+      items: [item],
+      context: { salesContextId: null, storeName: null, pantryId: null, pantryName: null, quoteId: null, computedAt: NOW, dataMode: null, storeUsable: true },
+      notice: null,
+      coveredByPantry: [],
+      totals: { knownCents: null, undeterminedRows: 1, complete: false },
+    });
+    stubApi({
+      "GET /meta": () => json(meta),
+      "GET /me": () => apiError(401, "SESSION_REQUIRED"),
+      "GET /pantries": () => apiError(401, "SESSION_REQUIRED"),
+      [`GET /rooms/${ROOM}`]: () => json(room),
+      [`GET /rooms/${ROOM}/list`]: () => json(list()),
+      [`PUT /rooms/${ROOM}/list/items/${CANDIDATE}/check`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        if (bodies.length === 1) {
+          item = row("800", { version: 1 });
+          return json({ error: { code: "VERSION_CONFLICT", message: "…", fieldErrors: {}, retryable: false, requestId: "r", currentVersion: 1, details: { now: amount("800") } } }, 409);
+        }
+        item = row("800", { version: 1, checked: true, checkedAt: NOW, checkVersion: 1 });
+        return json(item);
+      },
+    });
+    renderRoutes(routes, `/gruppi/${ROOM}/lista`);
+    const box = () => screen.getByRole("checkbox", { name: /^Spaghetti/ });
+    await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
+    await user.click(box());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Era 200\s?g, adesso sono 800\s?g: spunta non salvata\./);
+    await waitFor(() => expect(box()).not.toBeChecked());
+    await waitFor(() => expect(screen.getByText(/^servono 800/)).toBeInTheDocument());
+    await user.click(box());
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies).toEqual([{ checked: true, seen: amount("200") }, { checked: true, seen: amount("800") }]);
+    await waitFor(() => expect(box()).toBeChecked());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

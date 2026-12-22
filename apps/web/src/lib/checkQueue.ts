@@ -1,4 +1,4 @@
-import type { ItemCheck } from "@boh/contracts";
+import type { ItemCheck, ItemSeen } from "@boh/contracts";
 
 /**
  * The ticks of a shopping list not yet saved (docs/algoritmi/condivisione.md
@@ -11,21 +11,24 @@ import type { ItemCheck } from "@boh/contracts";
  * carries `expectedCheckVersion`: if somebody else touched that tick in the
  * meantime the server keeps theirs and answers 409 CHECK_CONFLICT, which the
  * page shows instead of retrying.
+ *
+ * A tick, and not one taken away, always carries the amount on screen when it was put (`seen`): it
+ * may leave much later, and must not count for another amount. Missing in a queue of a page before.
  */
-export type QueuedCheck = { checked: boolean; base: number; offline: boolean };
+export type QueuedCheck = { checked: boolean; base: number; offline: boolean; seen?: ItemSeen };
 export type CheckQueue = Readonly<Record<string, QueuedCheck>>;
 
 export const EMPTY_QUEUE: CheckQueue = {};
 
-/** A new wanted state for a row. `seen` is the row's tick counter on screen now. */
-export function queueCheck(q: CheckQueue, itemId: string, checked: boolean, seen: number, offline: boolean): CheckQueue {
+/** A new wanted state for a row. `counter` is the row's tick counter on screen now, `seen` how much it asks for. */
+export function queueCheck(q: CheckQueue, itemId: string, checked: boolean, counter: number, offline: boolean, seen?: ItemSeen): CheckQueue {
   const prev = q[itemId];
-  return { ...q, [itemId]: { checked, base: prev ? prev.base : seen, offline: (prev?.offline ?? false) || offline } };
+  return { ...q, [itemId]: { checked, base: prev ? prev.base : counter, offline: (prev?.offline ?? false) || offline, ...(checked && seen ? { seen } : {}) } };
 }
 
 /** What the PUT …/check carries for this entry. */
 export function checkBody(entry: QueuedCheck): ItemCheck {
-  return entry.offline ? { checked: entry.checked, expectedCheckVersion: entry.base } : { checked: entry.checked };
+  return { checked: entry.checked, ...(entry.offline ? { expectedCheckVersion: entry.base } : {}), ...(entry.seen ? { seen: entry.seen } : {}) };
 }
 
 /**
