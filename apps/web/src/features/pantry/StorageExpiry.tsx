@@ -10,7 +10,9 @@ import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { qtyLabel } from "../pricing/format.ts";
+import { useDraft } from "./drafts.ts";
 import styles from "./pantry.module.css";
+import { showPantry } from "./pantryCache.ts";
 
 export const STORAGE_LABEL: Record<LotStorage, string> = {
   fridge: "Frigo",
@@ -112,9 +114,8 @@ export function OpenLotPanel({
   onDone: (message: string) => void;
 }) {
   const qc = useQueryClient();
-  const [storage, setStorage] = useState<LotStorage | null>(lot.storage);
-  const [expiresOn, setExpiresOn] = useState("");
-  const [expirySource, setExpirySource] = useState<LotExpirySource | null>(null);
+  const { value: draft, set } = useDraft(lot.id, "open_lot", () => ({ storage: lot.storage, expiresOn: "", expirySource: null as LotExpirySource | null }));
+  const { storage, expiresOn, expirySource } = draft;
   const [failed, setFailed] = useState<string | null>(null);
 
   const suggestion = useQuery({
@@ -146,10 +147,9 @@ export function OpenLotPanel({
           ...(expiresOn ? { expiresOn, expirySource: expirySource ?? "user" } : {}),
         },
       }),
-    onSuccess: (data) => {
-      qc.setQueryData(queryKeys.pantry(pantryId), data);
+    onSuccess: async (data) => {
+      await showPantry(qc, pantryId, data);
       void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       onDone(
         willSplit
           ? `Hai aperto una confezione di ${lot.ingredient.name}; il resto rimane chiuso.`
@@ -177,13 +177,12 @@ export function OpenLotPanel({
       {willSplit && lot.packageQuantity ? (
         <p className={f.hint}>Apre una confezione da {qtyLabel(lot.packageQuantity)}; il resto rimane chiuso.</p>
       ) : null}
-      <StorageToggle value={storage} onChange={(next) => {
-        setStorage(next);
-        if (expirySource === "suggested") {
-          setExpiresOn("");
-          setExpirySource(null);
-        }
-      }} pending={openLot.isPending} legend="Dove lo metti da aperto?" />
+      <StorageToggle
+        value={storage}
+        onChange={(next) => set({ storage: next, ...(expirySource === "suggested" ? { expiresOn: "", expirySource: null } : {}) })}
+        pending={openLot.isPending}
+        legend="Dove lo metti da aperto?"
+      />
       <div className={styles.expiryFieldWrap}>
         <DateField
           label={
@@ -192,19 +191,13 @@ export function OpenLotPanel({
             </>
           }
           value={expiresOn}
-          onChange={(v) => {
-            setExpiresOn(v);
-            setExpirySource(v ? "user" : null);
-          }}
+          onChange={(v) => set({ expiresOn: v, expirySource: v ? "user" : null })}
           clearable
         />
         <ExpirySuggestionHint
           suggestedExpiresOn={proposed}
           currentValue={expiresOn}
-          onAccept={(d) => {
-            setExpiresOn(d);
-            setExpirySource("suggested");
-          }}
+          onAccept={(d) => set({ expiresOn: d, expirySource: "suggested" })}
         />
       </div>
       <div className={f.actions}>
@@ -241,7 +234,8 @@ export function StillGoodPanel({
 }) {
   const qc = useQueryClient();
   const today = zonedDate(new Date());
-  const [expiresOn, setExpiresOn] = useState("");
+  const { value: draft, set } = useDraft(lot.id, "still_good", () => ({ expiresOn: "" }));
+  const { expiresOn } = draft;
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -251,10 +245,9 @@ export function StillGoodPanel({
         method: "POST",
         body: { expectedVersion: lot.version, expiresOn },
       }),
-    onSuccess: (data) => {
-      qc.setQueryData(queryKeys.pantry(pantryId), data);
+    onSuccess: async (data) => {
+      await showPantry(qc, pantryId, data);
       void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       onDone(`${cap(lot.ingredient.name)} confermato ancora buono fino al ${formatIsoDate(expiresOn)}.`);
     },
     onError: (err) => {
@@ -278,7 +271,7 @@ export function StillGoodPanel({
       }}
     >
       <div className={styles.expiryFieldWrap}>
-        <DateField label="Fino a quando è ancora buono?" value={expiresOn} onChange={setExpiresOn} min={today} invalid={tried && (!expiresOn || expiresOn < today)} />
+        <DateField label="Fino a quando è ancora buono?" value={expiresOn} onChange={(v) => set({ expiresOn: v })} min={today} invalid={tried && (!expiresOn || expiresOn < today)} />
       </div>
       {tried && (!expiresOn || expiresOn < today) ? <p className={f.error}>Indica oggi o una data futura.</p> : null}
       <div className={f.actions}>

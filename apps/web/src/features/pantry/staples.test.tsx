@@ -219,4 +219,33 @@ describe("«Da tenere sempre» (frigo.md §5.1)", { timeout: 20_000 }, () => {
     await waitFor(() => expect(calls(fetchMock, "DELETE", `/pantries/${PANTRY}/staples/${MILK}`)).toHaveLength(1));
     await act(async () => {});
   });
+
+  it("with a threshold open above, the focus does not land in it", async () => {
+    const user = userEvent.setup();
+    let staples = OUTLOOK.staples;
+    renderPantry({
+      [`GET /pantries/${PANTRY}/outlook`]: () => json({ ...OUTLOOK, staples }),
+      [`DELETE /pantries/${PANTRY}/staples/${OIL}`]: () => {
+        staples = staples.filter((s) => s.ingredient.id !== OIL);
+        return new Response(null, { status: 204 });
+      },
+      "GET /ingredients/suggest": () => json({ items: [{ id: SALT, name: "sale", dimension: "mass" }] }),
+      [`PUT /pantries/${PANTRY}/staples/${SALT}`]: () => {
+        staples = [...staples, staple(SALT, "sale")];
+        return json({ ...OUTLOOK, staples });
+      },
+    });
+    const section = await openFold("Le basi: ne hai 1 su 3");
+    await user.click(within(section).getByRole("button", { name: "Soglia: latte intero" }));
+    await user.click(within(section).getByRole("button", { name: "Soglia: olio" }));
+    await user.click(within(section).getByRole("button", { name: "Non tenere sempre: olio" }));
+    await waitFor(() => expect(within(section).getByRole("button", { name: "Soglia: riso" })).toHaveFocus());
+
+    const field = () => within(section).getByRole("combobox", { name: /Cosa non deve mancare/ });
+    await user.type(field(), "sale");
+    await user.click(await screen.findByRole("option", { name: "sale" }));
+    await user.click(within(section).getAllByRole("button", { name: "Tieni sempre sale" })[0]!);
+    await within(section).findByRole("button", { name: "Soglia: sale" });
+    await waitFor(() => expect(field()).toHaveFocus());
+  });
 });

@@ -204,12 +204,6 @@
   font-size: 0.9375rem;
 }
 
-/* Whole when it fits; a long one («buttato … da Bruno») still wraps inside. */
-.piece {
-  display: inline-block;
-  max-width: 100%;
-}
-
 /* The words say it; the colour makes it quick to find. */
 .due {
   font-weight: 650;

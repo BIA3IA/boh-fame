@@ -7,10 +7,12 @@ import { IngredientPicker } from "../../components/ingredients/IngredientPicker.
 import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Pieces } from "../../components/ui/Pieces.tsx";
 import { Select } from "../../components/ui/Select.tsx";
+import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { basicsQuery, pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
-import { cap, DOT } from "../../lib/text.ts";
+import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
 import { lastEventLabel } from "./lotEvents.ts";
@@ -149,16 +151,16 @@ function StapleRow({ pantryId, staple, inPantry, onRemoved }: { pantryId: string
       <div className={styles.lotMain}>
         <span className={styles.lotText}>
           <span className={styles.lotName}>{cap(name)}</span>
-          <span className={styles.lotMeta}>
-            {inPantry ? "ce l'hai" : "non ce l'hai"}
-            {DOT}
-            {staple.threshold ? `avvisami sotto ${qtyLabel(staple.threshold)}` : "avvisami quando finisce"}
-          </span>
+          <Pieces
+            className={styles.lotMeta}
+            parts={[inPantry ? "ce l'hai" : "non ce l'hai", staple.threshold ? `avvisami sotto ${qtyLabel(staple.threshold)}` : "avvisami quando finisce"]}
+          />
         </span>
         <Button
           ref={pencil}
           variant="secondary"
           className={styles.iconButton}
+          data-focus="threshold"
           aria-expanded={editing}
           aria-label={`Soglia: ${name}`}
           title="Soglia"
@@ -186,16 +188,22 @@ function StapleRow({ pantryId, staple, inPantry, onRemoved }: { pantryId: string
   );
 }
 
+/** The field that adds a staple, not the ones in the thresholds above it. */
+const ADD_INPUT = "[data-staple-add] input";
+
 /**
  * «Le basi» (frigo.md §5.1): you choose what must never be missing. The catalogue's basics are
  * only proposals, off until you tap them (spec §10.3). In a house these are the house's: anyone
- * in it changes them (§8.3). `children`: what else is about the basics.
+ * in it changes them (§8.3). `children`: what else is about the basics; it needs no outlook, so
+ * it is there even when that does not load.
  */
-export function StaplesFold({ pantry, outlook, children }: { pantry: PantryDetail; outlook: PantryOutlook; children?: ReactNode }) {
+export function StaplesFold({ pantry, outlook, error, onRetry, children }: { pantry: PantryDetail; outlook: PantryOutlook | undefined; error: unknown; onRetry: () => void; children?: ReactNode }) {
   const qc = useQueryClient();
   const basics = useQuery(basicsQuery);
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
+  const staples = outlook?.staples ?? [];
+  const total = staples.length;
   const inside = useRef<HTMLDivElement>(null);
   // The row or the proposal just tapped goes away: the focus goes to the one that takes its place.
   const refocus = useRef<{ list: string; index: number } | null>(null);
@@ -204,12 +212,11 @@ export function StaplesFold({ pantry, outlook, children }: { pantry: PantryDetai
     refocus.current = null;
     if (!at || (document.activeElement && document.activeElement !== document.body)) return;
     const left = inside.current?.querySelectorAll<HTMLElement>(at.list);
-    (left?.[Math.min(at.index, left.length - 1)] ?? inside.current?.querySelector<HTMLElement>("input"))?.focus();
-  }, [outlook.staples.length]);
-  const marked = new Set(outlook.staples.map((s) => s.ingredient.id));
+    (left?.[Math.min(at.index, left.length - 1)] ?? inside.current?.querySelector<HTMLElement>(ADD_INPUT))?.focus();
+  }, [total]);
+  const marked = new Set(staples.map((s) => s.ingredient.id));
   const have = new Set(pantry.lots.filter((l) => l.quantityState !== "absent").map((l) => l.ingredient.id));
-  const missing = outlook.staples.filter((s) => !have.has(s.ingredient.id)).map((s) => s.ingredient.name);
-  const total = outlook.staples.length;
+  const missing = staples.filter((s) => !have.has(s.ingredient.id)).map((s) => s.ingredient.name);
   const mark = useMutation({
     mutationFn: (ingredientId: string) => api<PantryOutlook>(`/pantries/${pantry.id}/staples/${ingredientId}`, { method: "PUT", body: {} }),
     onSuccess: (data) => {
@@ -220,6 +227,30 @@ export function StaplesFold({ pantry, outlook, children }: { pantry: PantryDetai
   });
   const proposals = (basics.data?.items ?? []).filter((b) => !marked.has(b.id));
   const purpose = `Quello che non deve mai mancare${pantry.owner.kind === "house" ? ` in ${pantry.owner.houseName}` : ""}: quando finisce te lo mettiamo tra le cose da ricomprare.`;
+  if (!outlook) {
+    return (
+      <Disclosure title="Le basi" hint={error ? "Non siamo riusciti a caricare quelle da tenere sempre" : purpose}>
+        <div ref={inside} className={styles.staples}>
+          {error ? (
+            <>
+              <p className={f.hint}>Non sappiamo dirti quali cose tieni sempre e cosa c'è da ricomprare. Il resto della dispensa funziona.</p>
+              <ErrorState
+                error={error}
+                onRetry={() => {
+                  // The button goes away while it tries again: the focus waits on the fold's title.
+                  inside.current?.closest("details")?.querySelector("summary")?.focus();
+                  onRetry();
+                }}
+              />
+            </>
+          ) : (
+            <p className={f.hint}>Carichiamo quelle da tenere sempre…</p>
+          )}
+          {children}
+        </div>
+      </Disclosure>
+    );
+  }
   return (
     <Disclosure
       title={total > 0 ? `Le basi: ne hai ${total - missing.length} su ${total}` : "Le basi"}
@@ -229,14 +260,14 @@ export function StaplesFold({ pantry, outlook, children }: { pantry: PantryDetai
         {total > 0 ? <p className={f.hint}>{purpose}</p> : null}
         {total > 0 ? (
           <ul className={styles.lots}>
-            {outlook.staples.map((s, i) => (
+            {staples.map((s, i) => (
               <StapleRow
                 key={s.ingredient.id}
                 pantryId={pantry.id}
                 staple={s}
                 inPantry={have.has(s.ingredient.id)}
                 onRemoved={() => {
-                  refocus.current = { list: "[data-staple] button", index: i };
+                  refocus.current = { list: "[data-focus=threshold]", index: i };
                 }}
               />
             ))}
@@ -244,11 +275,12 @@ export function StaplesFold({ pantry, outlook, children }: { pantry: PantryDetai
         ) : null}
         <form
           className={styles.stapleAdd}
+          data-staple-add=""
           aria-label="Aggiungi una cosa da tenere sempre"
           onSubmit={(e) => {
             e.preventDefault();
             if (!ingredient || mark.isPending) return;
-            refocus.current = { list: "input", index: 0 };
+            refocus.current = { list: ADD_INPUT, index: 0 };
             mark.mutate(ingredient.id);
           }}
         >

@@ -2,20 +2,23 @@ import type { ExpirySuggestionsResponse, LotExpirySource, LotStorage, PantryDeta
 import { classifyExpiry, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, use, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Pieces } from "../../components/ui/Pieces.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { cap, DOT, keepDots } from "../../lib/text.ts";
+import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { parseAmount, qtyLabel } from "../pricing/format.ts";
+import { DraftsContext, useDraft } from "./drafts.ts";
 import { type Gone, DiscardPanel, FinishedButton } from "./LotActions.tsx";
 import { type Mode, ModeToggle, QuantityFields } from "./LotFields.tsx";
 import { lastEventLabel } from "./lotEvents.ts";
 import styles from "./pantry.module.css";
+import { showPantry } from "./pantryCache.ts";
 import { ExpirySuggestionHint, expiryDaysLabel, formatIsoDate, openedLabel, OpenLotPanel, STORAGE_LABEL, StillGoodPanel, StorageToggle } from "./StorageExpiry.tsx";
 
 /** What the pencil can do to a food that is there. */
@@ -29,16 +32,21 @@ const VIEW_LABEL: Record<View, string> = {
 };
 
 /** How much, in words when nobody said: never a zero (spec §10.2). */
-function Amount({ lot }: { lot: PantryLot }) {
-  if (lot.quantity) return <span className={styles.lotQty}>{qtyLabel(lot.quantity)}</span>;
-  return <span className={styles.lotMeta}>{lot.quantityState === "check_expiry" ? "da verificare" : "c'è, non so quanto"}</span>;
+function Amount({ id, lot }: { id: string; lot: PantryLot }) {
+  if (lot.quantity)
+    return (
+      <span id={id} className={styles.lotQty}>
+        {qtyLabel(lot.quantity)}
+      </span>
+    );
+  return <span id={id} className={styles.lotMeta}>{lot.quantityState === "check_expiry" ? "da verificare" : "c'è, non so quanto"}</span>;
 }
 
 /** The muted line: the date first when it presses, then where it is and the rest that is known. */
-function Meta({ lot, staple }: { lot: PantryLot; staple: boolean }) {
+function Meta({ id, lot, staple, unsaved }: { id: string; lot: PantryLot; staple: boolean; unsaved: boolean }) {
   const parts: ReactNode[] = [];
   if (lot.quantityState === "absent") {
-    parts.push(lot.lastEvent ? keepDots(lastEventLabel(lot.lastEvent)) : "Finito");
+    parts.push(...(lot.lastEvent ? lastEventLabel(lot.lastEvent).split(" · ") : ["Finito"]));
   } else {
     const { status, daysLeft } = classifyExpiry(lot.expiresOn, zonedDate(new Date()));
     const presses = status === "expired" || status === "expiring";
@@ -53,23 +61,11 @@ function Meta({ lot, staple }: { lot: PantryLot; staple: boolean }) {
     if (lot.openedOn) parts.push(openedLabel(lot.openedOn).toLowerCase());
     if (lot.expiresOn && !presses) parts.push(`scade il ${formatIsoDate(lot.expiresOn)}`);
     if (staple) parts.push("da tenere sempre");
-    if (lot.lastEvent) parts.push(keepDots(lastEventLabel(lot.lastEvent)));
+    if (lot.lastEvent) parts.push(...lastEventLabel(lot.lastEvent).split(" · "));
   }
+  if (unsaved) parts.push("modifica da salvare");
   if (parts.length === 0) return null;
-  return (
-    <span className={styles.lotMeta}>
-      {parts.map((part, i) => (
-        // A short piece stays whole («aperto il 18 dic»): the line breaks after a dot.
-        <Fragment key={i}>
-          <span className={styles.piece}>
-            {part}
-            {i < parts.length - 1 ? DOT.trimEnd() : null}
-          </span>
-          {i < parts.length - 1 ? " " : null}
-        </Fragment>
-      ))}
-    </span>
-  );
+  return <Pieces id={id} className={styles.lotMeta} parts={parts} />;
 }
 
 /**
@@ -81,30 +77,42 @@ export function LotRow({
   pantryId,
   lot,
   staple = false,
+  twin = false,
   open,
   message,
+  problem,
   onToggle,
   onClose,
   onGone,
   onDone,
+  onFail,
   onRemoved,
 }: {
   pantryId: string;
   lot: PantryLot;
   staple?: boolean;
+  /** The pantry has this food more than once: the buttons say which one. */
+  twin?: boolean;
   open: boolean;
   /** What the last action on this food did, when the row is still there to say it. */
   message: string | null;
+  /** What went wrong with it; the page says it aloud, and keeps it if the row goes away. */
+  problem: string | null;
+  /** Opens or closes; what was typed is kept. */
   onToggle: () => void;
+  /** «Annulla» in a form: what was typed is dropped. */
   onClose: () => void;
   /** Finished, or thrown away whole. */
   onGone: (gone: Gone) => void;
   /** Changed and still there. */
   onDone: (message: string | null) => void;
+  onFail: (message: string | null, lost?: boolean) => void;
   onRemoved: () => void;
 }) {
   const panelId = useId();
-  const [failed, setFailed] = useState<string | null>(null);
+  const ids = { amount: useId(), meta: useId() };
+  const describedBy = twin ? `${ids.amount} ${ids.meta}` : undefined;
+  const unsaved = use(DraftsContext).has(lot.id) && !open;
   const name = lot.ingredient.name;
   return (
     <li className={styles.lot} data-lot={lot.id} data-open={open || undefined}>
@@ -112,11 +120,11 @@ export function LotRow({
         <span className={styles.lotText}>
           <span className={styles.lotHead}>
             <span className={styles.lotName}>{cap(name)}</span>
-            {lot.quantityState === "absent" ? null : <Amount lot={lot} />}
+            {lot.quantityState === "absent" ? null : <Amount id={ids.amount} lot={lot} />}
           </span>
-          <Meta lot={lot} staple={staple} />
+          <Meta id={ids.meta} lot={lot} staple={staple} unsaved={unsaved} />
         </span>
-        {lot.quantityState === "absent" ? null : <FinishedButton pantryId={pantryId} lot={lot} onDone={onGone} onFail={setFailed} />}
+        {lot.quantityState === "absent" ? null : <FinishedButton pantryId={pantryId} lot={lot} describedBy={describedBy} onDone={onGone} onFail={onFail} />}
         <Button
           variant="secondary"
           className={styles.iconButton}
@@ -125,30 +133,47 @@ export function LotRow({
           aria-controls={open ? panelId : undefined}
           onClick={onToggle}
           aria-label={`Correggi ${name}`}
+          aria-describedby={describedBy}
           title="Correggi"
         >
           <Icon as={Pencil} size={18} />
         </Button>
       </div>
-      {failed ? (
-        <p className={f.error} role="alert">
-          {failed}
-        </p>
-      ) : message ? (
-        // Said aloud by the page's own status line.
-        <p className={f.hint}>{message}</p>
-      ) : null}
-      {open ? <LotPanel id={panelId} pantryId={pantryId} lot={lot} onClose={onClose} onGone={onGone} onDone={onDone} onRemoved={onRemoved} /> : null}
+      {/* Both are said aloud by the page's own lines. */}
+      {problem ? <p className={f.error}>{problem}</p> : message ? <p className={f.hint}>{message}</p> : null}
+      {open ? <LotPanel id={panelId} pantryId={pantryId} lot={lot} onEscape={onToggle} onClose={onClose} onGone={onGone} onDone={onDone} onLost={(m) => onFail(m, true)} onRemoved={onRemoved} /> : null}
     </li>
   );
 }
 
 /** Under the row: what happened to this food, one thing at a time. A finished one can only be corrected. */
-function LotPanel({ id, pantryId, lot, onClose, onGone, onDone, onRemoved }: { id: string; pantryId: string; lot: PantryLot; onClose: () => void; onGone: (gone: Gone) => void; onDone: (message: string | null) => void; onRemoved: () => void }) {
+function LotPanel({
+  id,
+  pantryId,
+  lot,
+  onEscape,
+  onClose,
+  onGone,
+  onDone,
+  onLost,
+  onRemoved,
+}: {
+  id: string;
+  pantryId: string;
+  lot: PantryLot;
+  onEscape: () => void;
+  onClose: () => void;
+  onGone: (gone: Gone) => void;
+  onDone: (message: string | null) => void;
+  onLost: (message: string) => void;
+  onRemoved: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const expired = classifyExpiry(lot.expiresOn, zonedDate(new Date())).status === "expired";
   const views: View[] = lot.quantityState === "absent" ? ["fix"] : [...(expired ? (["still_good"] as const) : []), "fix", ...(lot.openedOn ? [] : (["open_lot"] as const)), "discard"];
-  const [chosen, setChosen] = useState<View>(views[0]!);
+  // Back to the form left half-written, if there is one.
+  const forms = use(DraftsContext).get(lot.id);
+  const [chosen, setChosen] = useState<View>(() => views.find((v) => forms?.has(v)) ?? views[0]!);
   // A refresh can take a choice away (someone opened it meanwhile).
   const view = views.includes(chosen) ? chosen : "fix";
   useEffect(() => {
@@ -157,7 +182,7 @@ function LotPanel({ id, pantryId, lot, onClose, onGone, onDone, onRemoved }: { i
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // Not the Escape that closes a list or a calendar opened from here.
     if (e.key !== "Escape" || e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
-    onClose();
+    onEscape();
   };
   const panel = { pantryId, lot, onClose, onDone };
   return (
@@ -174,7 +199,7 @@ function LotPanel({ id, pantryId, lot, onClose, onGone, onDone, onRemoved }: { i
       ) : null}
       {view === "still_good" ? <StillGoodPanel {...panel} /> : null}
       {view === "open_lot" ? <OpenLotPanel {...panel} /> : null}
-      {view === "discard" ? <DiscardPanel {...panel} onGone={onGone} /> : null}
+      {view === "discard" ? <DiscardPanel {...panel} onGone={onGone} onLost={onLost} /> : null}
       {view === "fix" ? <FixPanel pantryId={pantryId} lot={lot} onClose={onClose} onSaved={onDone} onRemoved={onRemoved} /> : null}
     </div>
   );
@@ -191,26 +216,23 @@ function FixPanel({ pantryId, lot, onClose, onSaved, onRemoved }: { pantryId: st
   // A finished lot brought back usually comes back with a number.
   const modeOf = (l: PantryLot): Mode => (l.quantityState === "known" || l.quantityState === "absent" ? "known" : "present_unknown");
   const amountOf = (l: PantryLot) => (l.quantity ? l.quantity.value.replace(".", ",") : "");
-  const [mode, setMode] = useState<Mode>(modeOf(lot));
-  const [amount, setAmount] = useState(amountOf(lot));
-  const [unit, setUnit] = useState<Unit>(lot.quantity?.unit ?? "g");
-  const [storage, setStorage] = useState<LotStorage | null>(lot.storage);
-  const [expiresOn, setExpiresOn] = useState(lot.expiresOn ?? "");
-  const [expirySource, setExpirySource] = useState<LotExpirySource | null>(lot.expirySource);
-  const [baseVersion, setBaseVersion] = useState(lot.version);
+  const { value: draft, set, restart } = useDraft(lot.id, "fix", () => ({
+    mode: modeOf(lot),
+    amount: amountOf(lot),
+    unit: (lot.quantity?.unit ?? "g") as Unit,
+    storage: lot.storage as LotStorage | null,
+    expiresOn: lot.expiresOn ?? "",
+    expirySource: lot.expirySource as LotExpirySource | null,
+    baseVersion: lot.version,
+  }));
+  const { mode, amount, unit, storage, expiresOn, expirySource, baseVersion } = draft;
   const [reloadAfterConflict, setReloadAfterConflict] = useState(false);
   // The reload after a conflict brought a newer version: the form starts again from it.
   useEffect(() => {
     if (!reloadAfterConflict || lot.version === baseVersion) return;
     setReloadAfterConflict(false);
-    setMode(modeOf(lot));
-    setAmount(amountOf(lot));
-    setUnit(lot.quantity?.unit ?? "g");
-    setStorage(lot.storage);
-    setExpiresOn(lot.expiresOn ?? "");
-    setExpirySource(lot.expirySource);
-    setBaseVersion(lot.version);
-  }, [reloadAfterConflict, lot, baseVersion]);
+    restart();
+  }, [reloadAfterConflict, lot, baseVersion, restart]);
   const radioName = useId();
   const value = parseAmount(amount);
   const gone = lot.quantityState === "absent";
@@ -252,10 +274,9 @@ function FixPanel({ pantryId, lot, onClose, onSaved, onRemoved }: { pantryId: st
           note: lot.note,
         },
       }),
-    onSuccess: (data) => {
-      qc.setQueryData(queryKeys.pantry(pantryId), data);
+    onSuccess: async (data) => {
+      await showPantry(qc, pantryId, data);
       void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       onSaved(gone ? `${cap(lot.ingredient.name)}: di nuovo in dispensa.` : null);
     },
     onError: (err) => {
@@ -267,11 +288,12 @@ function FixPanel({ pantryId, lot, onClose, onSaved, onRemoved }: { pantryId: st
   });
   const remove = useMutation({
     mutationFn: () => api<void>(`/pantries/${pantryId}/lots/${lot.id}?expectedVersion=${lot.version}`, { method: "DELETE" }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      // Out of the list at once, so its panel and its row go away together.
+      await showPantry(qc, pantryId, (p) => ({ ...p, lots: p.lots.filter((l) => l.id !== lot.id) }));
       onRemoved();
       void qc.invalidateQueries({ queryKey: queryKeys.pantry(pantryId) });
       void qc.invalidateQueries({ queryKey: queryKeys.pantryOutlook(pantryId) });
-      void qc.invalidateQueries({ queryKey: queryKeys.quotes });
     },
   });
 
@@ -286,17 +308,14 @@ function FixPanel({ pantryId, lot, onClose, onSaved, onRemoved }: { pantryId: st
       }}
     >
       {gone ? <p className={f.hint}>Ce n'è ancora? Scrivi quanto ne hai e salva: torna in dispensa.</p> : null}
-      <ModeToggle mode={mode} setMode={setMode} name={radioName} />
-      {mode === "known" ? <QuantityFields amount={amount} setAmount={setAmount} unit={unit} setUnit={setUnit} invalid={!value} /> : null}
+      <ModeToggle mode={mode} setMode={(m) => set({ mode: m })} name={radioName} />
+      {mode === "known" ? <QuantityFields amount={amount} setAmount={(v) => set({ amount: v })} unit={unit} setUnit={(u) => set({ unit: u })} invalid={!value} /> : null}
       <StorageToggle
         value={storage}
         onChange={(next) => {
-          setStorage(next);
           // A date accepted here was proposed for the other place: back to the lot's own.
-          if (expirySource === "suggested" && expiresOn !== (lot.expiresOn ?? "")) {
-            setExpiresOn(lot.expiresOn ?? "");
-            setExpirySource(lot.expirySource);
-          }
+          const proposed = expirySource === "suggested" && expiresOn !== (lot.expiresOn ?? "");
+          set({ storage: next, ...(proposed ? { expiresOn: lot.expiresOn ?? "", expirySource: lot.expirySource } : {}) });
         }}
         pending={save.isPending}
       />
@@ -304,20 +323,14 @@ function FixPanel({ pantryId, lot, onClose, onSaved, onRemoved }: { pantryId: st
         <DateField
           label="Scadenza"
           value={expiresOn}
-          onChange={(v) => {
-            setExpiresOn(v);
-            setExpirySource(v ? "user" : null);
-          }}
+          onChange={(v) => set({ expiresOn: v, expirySource: v ? "user" : null })}
           clearable
         />
         {!expiresOn && !proposedOnMove ? <p className={f.hint}>Non segnata: non sappiamo quando scade.</p> : null}
         <ExpirySuggestionHint
           suggestedExpiresOn={proposedOnMove}
           currentValue={expiresOn}
-          onAccept={(d) => {
-            setExpiresOn(d);
-            setExpirySource("suggested");
-          }}
+          onAccept={(d) => set({ expiresOn: d, expirySource: "suggested" })}
         />
       </div>
       <div className={f.actions}>

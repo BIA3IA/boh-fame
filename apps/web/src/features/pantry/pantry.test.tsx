@@ -203,11 +203,11 @@ describe("pantry focus", { timeout: 20_000 }, () => {
     };
     await removeLot("riso");
     await waitFor(() => expect(screen.queryByText("riso")).toBeNull());
-    // The next row: zucchero, its first button.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finito: zucchero" })).toHaveFocus());
+    // The next row, on its pencil: a second Enter must not finish another food.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Correggi zucchero" })).toHaveFocus());
 
     await removeLot("zucchero");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Finito: farina" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Correggi farina" })).toHaveFocus());
 
     await removeLot("farina");
     const heading = await screen.findByRole("heading", { name: /In dispensa/ });

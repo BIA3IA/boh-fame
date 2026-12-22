@@ -156,7 +156,8 @@ describe("«Finito» and «Buttato» on a lot (frigo.md §4.3)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Finito: burro" }, SLOW));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Non abbiamo segnato finito burro.");
-    expect(alert.closest("li")).toHaveTextContent("Burro");
+    // Read in its row, said by the page: an error stays even when the row goes away.
+    expect(screen.getByRole("button", { name: "Finito: burro" }).closest("li")).toHaveTextContent(alert.textContent);
     expect(screen.getByRole("button", { name: "Finito: burro" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: /^Annulla/ })).toBeNull();
   });
