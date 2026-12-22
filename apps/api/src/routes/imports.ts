@@ -30,12 +30,13 @@ import {
   type SourceLimits,
 } from "@boh/contracts";
 import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, not, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, type SQL, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { assertSameDiscard, closedDraft, committedAlready, discardDraft, lockRecipesOf, restorableUntil, restoreDraft } from "../import/discard.ts";
 import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
 import { JSONLD_ADAPTER_VERSION, normalizePageUrl } from "../import/jsonld.ts";
 import { IMPORT_MESSAGES } from "../import/messages.ts";
+import { supersededItems } from "../import/superseded.ts";
 import { parseTargetUrl, SafeFetchError, validateTarget } from "../import/safe-fetch.ts";
 import { normalizeTikTokInput, TIKTOK_SOURCE_KEY } from "../import/tiktok.ts";
 import { keyError, keyFailure, lookupKey } from "../ai/keys.ts";
@@ -175,7 +176,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     // Yours, or the public one an item links to ("già nel catalogo").
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), recipeVisibleTo(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-    .where(and(eq(s.importItems.batchId, batchId), not(superseded(principalId))))
+    .where(and(eq(s.importItems.batchId, batchId), notInArray(s.importItems.id, supersededItems(principalId))))
     .orderBy(s.importItems.position);
   const items = rows.map((r) => toItem(r, batch.createdAt));
   const counts = countItems(items.map((i) => i.status));
@@ -190,21 +191,6 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
 }
 
 /**
- * A failure answered by a later import of the same page, which says how it is going: it leaves the
- * lists, the report and its counts, and is not tried again. Same page: the same link, or the address
- * the page gave for itself. The lines that repeated the failed one in its paste leave with it.
- */
-const superseded = (principalId: string): SQL =>
-  sql`((${s.importItems.status} = 'failed' or (${s.importItems.errorCode} is not distinct from 'DUPLICATE_IN_BATCH' and exists (
-      select 1 from ${s.importItems} first where first.batch_id = ${s.importItems.batchId} and first.input_url = ${s.importItems.inputUrl} and first.status = 'failed')))
-    and exists (select 1 from ${s.importItems} later
-      left join ${s.recipeDrafts} read on read.id = later.draft_id
-      left join ${s.recipes} saved on saved.id = later.recipe_id
-      where later.owner_principal_id = ${principalId} and later.created_at > ${s.importItems.createdAt}
-        and (${s.importItems.inputUrl} in (later.input_url, read.canonical_url, saved.canonical_url)
-          or (select own.canonical_url from ${s.recipeDrafts} own where own.id = ${s.importItems.draftId}) in (later.input_url, read.canonical_url, saved.canonical_url))))`;
-
-/**
  * What still waits for the person, from every import: drafts ready, pages queued or being read, and
  * failures. A failure leaves when it is answered: put away, kept as a bookmark, or imported again.
  */
@@ -213,7 +199,7 @@ const stillToCheck = (principalId: string): SQL =>
     eq(s.importItems.ownerPrincipalId, principalId),
     sql`(${s.importItems.status} in ('queued', 'running')
       or (${s.importItems.status} = 'ready' and ${s.recipeDrafts.status} = 'ready')
-      or (${s.importItems.status} = 'failed' and not exists (select 1 ${bookmarkOf(principalId)}) and not ${superseded(principalId)}))`,
+      or (${s.importItems.status} = 'failed' and not exists (select 1 ${bookmarkOf(principalId)}) and ${s.importItems.id} not in ${supersededItems(principalId)}))`,
   )!;
 
 /**
@@ -490,7 +476,7 @@ export const importRoutes = new Hono<AppEnv>()
       .limit(10);
     const ids = batches.map((b) => b.id);
     const statuses = ids.length
-      ? await db.select({ batchId: s.importItems.batchId, status: s.importItems.status }).from(s.importItems).where(and(inArray(s.importItems.batchId, ids), not(superseded(session.principalId))))
+      ? await db.select({ batchId: s.importItems.batchId, status: s.importItems.status }).from(s.importItems).where(and(inArray(s.importItems.batchId, ids), notInArray(s.importItems.id, supersededItems(session.principalId))))
       : [];
     const body: ImportBatchList = {
       items: batches.map((b) => {
@@ -695,7 +681,7 @@ export const importRoutes = new Hono<AppEnv>()
     if (!(await loadBatch(db, id, session.principalId))) throw notFound();
     // Selective retry (AC-07): only failed items whose failure a retry can fix; successes are untouched.
     await db.transaction(async (tx) => {
-      const where = [eq(s.importItems.batchId, id), eq(s.importItems.status, "failed"), eq(s.importItems.retryable, true), not(superseded(session.principalId))];
+      const where = [eq(s.importItems.batchId, id), eq(s.importItems.status, "failed"), eq(s.importItems.retryable, true), notInArray(s.importItems.id, supersededItems(session.principalId))];
       if (body.itemIds?.length) where.push(inArray(s.importItems.id, body.itemIds));
       const reset = await tx
         .update(s.importItems)

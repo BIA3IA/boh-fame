@@ -1025,6 +1025,32 @@ describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
     expect((await toCheck(c)).items.map((i) => i.url)).toEqual([longer]);
   });
 
+  it("an answered failure does not come back when the night takes away the draft that answered it", async () => {
+    const c = await newUser();
+    const other = await newUser();
+    const [failed, short, open] = [`${GZ}/Tc-notte.html`, `${GZ}/Tc-notte-corta.html`, `${GZ}/Tc-notte-giu.html`];
+    // Pasted twice: the line that repeated it goes with it.
+    const old = await startImport(c, [failed, open, failed]);
+    await startImport(other, [failed]);
+    await settle();
+    web.set(short, { status: 200, body: recipePage({ name: "Pasta della notte" }) });
+    await startImport(c, [short]);
+    await settle();
+    await ctx.db.update(s.recipeDrafts).set({ canonicalUrl: failed }).where(eq(s.recipeDrafts.canonicalUrl, short));
+    const read = (await toCheck(c)).items[0]!;
+    expect((await c.req("POST", `/recipe-drafts/${read.draftId}/discard`, { expectedVersion: read.draftVersion })).status).toBe(200);
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([open]);
+
+    const later = new Date(Date.now() + (ImportLimits.discardedDraftDays + 1) * 86_400_000);
+    const counts = await runRetention(ctx.db, ctx.config, later);
+    expect(counts.importFailures).toBeGreaterThanOrEqual(2);
+    expect(await ctx.db.select().from(s.recipeDrafts).where(eq(s.recipeDrafts.id, read.draftId!))).toEqual([]);
+    expect((await toCheck(c)).items.map((i) => i.url)).toEqual([open]);
+    expect((await batch(c, old.id)).items.map((i) => i.url)).toEqual([open]);
+    // Another account's failure waits for its own answer.
+    expect((await toCheck(other)).items.map((i) => i.url)).toEqual([failed]);
+  });
+
   it("a site we do not read leaves once its link is a bookmark", async () => {
     const c = await newUser();
     await startImport(c, ["https://altro.example.it/torta"]);
