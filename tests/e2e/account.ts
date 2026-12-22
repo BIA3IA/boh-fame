@@ -41,3 +41,16 @@ async function isAccountMe(response: Response): Promise<boolean> {
     return false;
   }
 }
+
+/** The key the fake AI provider accepts (tests/e2e/fixture-server.mjs). Not a real one. */
+export const AI_KEY = "sk-ant-e2e-finta-0123456789-abcd";
+
+/** TikTok imports need the person's own key (docs/algoritmi/chiavi-ai.md). The form is tried in tiktok.spec.ts. */
+export async function saveAiKey(page: Page) {
+  const status = await page.evaluate(
+    async (key) =>
+      (await fetch("/api/v1/me/ai-key", { method: "PUT", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ provider: "anthropic", key }) })).status,
+    AI_KEY,
+  );
+  expect(status).toBe(200);
+}

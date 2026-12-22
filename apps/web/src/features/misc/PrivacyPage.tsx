@@ -68,6 +68,18 @@ export function PrivacyPage() {
           li crea. Non teniamo il link, solo un'impronta che non si può rigirare: per questo un link perso non si recupera, se ne
           crea uno nuovo.
         </p>
+        <h2>La chiave AI e i video TikTok</h2>
+        <p>
+          Per importare da TikTok serve una tua chiave AI di Anthropic, che salvi nelle Impostazioni. Quando le nostre regole non
+          bastano a leggere la didascalia del video, la mandiamo ad Anthropic con la tua chiave: solo il testo della didascalia, mai il
+          tuo nome, la tua email, il video o quello che dice la voce. Anthropic la tratta secondo le condizioni del tuo conto. Alle altre
+          ricette l'AI non serve, e non mandiamo niente.
+        </p>
+        <p>
+          La chiave la conserviamo cifrata e la usiamo solo per i tuoi import, mai per quelli di altri. Dopo averla salvata mostriamo solo
+          gli ultimi 4 caratteri; non sta nell'esportazione dei tuoi dati. La togli quando vuoi dalle Impostazioni, e se cancelli
+          l'account sparisce con lui.
+        </p>
         <h2>La tua posizione</h2>
         <p>
           «Usa la mia posizione», in Negozio e prezzi, la chiede al browser solo quando premi il pulsante. Serve a calcolare la

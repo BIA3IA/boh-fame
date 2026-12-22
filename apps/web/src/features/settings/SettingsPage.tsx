@@ -12,6 +12,7 @@ import f from "../forms.module.css";
 import { useProviderName } from "../account/account.ts";
 import { AccountPanel } from "../account/AccountUI.tsx";
 import { GUEST_NOTICE } from "../pantry/PantriesPage.tsx";
+import { AiKeySection } from "./AiKeySection.tsx";
 import { DietarySection } from "./DietarySection.tsx";
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { dateStyle: "long" });
@@ -66,6 +67,8 @@ export function SettingsPage() {
       </fieldset>
 
       <DietarySection />
+
+      <AiKeySection />
 
       {me.data?.kind === "operator" ? (
         <section aria-labelledby="operator-title">

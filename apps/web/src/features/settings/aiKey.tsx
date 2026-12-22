@@ -1,0 +1,24 @@
+import type { AiKeyStatus } from "@boh/contracts";
+import { useLocation } from "react-router";
+import { ButtonLink } from "../../components/ui/Button.tsx";
+
+/** The person's own AI key (docs/algoritmi/chiavi-ai.md): what other pages need to know of it. */
+
+export const AI_KEY_HASH = "chiave-ai";
+
+/** Refusals that Settings can put right; AI_UNAVAILABLE is not one of them. */
+export const needsAiKey = (code: string | null | undefined) => code === "AI_KEY_REQUIRED" || code === "AI_KEY_REFUSED";
+
+export const aiKeyWorks = (status: AiKeyStatus | undefined) => status?.available === true && status.key?.state === "ok";
+
+/** Where «Vai alle impostazioni» was pressed, so that Settings can offer the way back. */
+export type AiKeyFrom = { aiKeyFrom?: string };
+
+export function AiKeyLink({ label }: { label?: string }) {
+  const { pathname, search } = useLocation();
+  return (
+    <ButtonLink to={`/impostazioni#${AI_KEY_HASH}`} state={{ aiKeyFrom: pathname + search } satisfies AiKeyFrom} variant="secondary" aria-label={label}>
+      Vai alle impostazioni
+    </ButtonLink>
+  );
+}

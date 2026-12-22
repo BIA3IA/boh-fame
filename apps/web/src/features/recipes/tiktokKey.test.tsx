@@ -1,0 +1,209 @@
+import type { AiKeyStatus, ImportBatch, ImportItem, Me, RecipeDraft, SourceRegistry } from "@boh/contracts";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../../app/router.tsx";
+import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+
+/** TikTok needs the person's own AI key (docs/algoritmi/chiavi-ai.md §4): what «Importa» says and does. */
+
+const BATCH = "11111111-1111-4111-8111-111111111111";
+const DRAFT = "44444444-4444-4444-8444-444444444444";
+const VIDEO = "https://www.tiktok.com/@cuoca.finta/video/7000000000000000001";
+const OTHER = "https://ricette.giallozafferano.it/Prova.html";
+const REQUIRED = "Per importare da TikTok serve una tua chiave AI: aggiungila nelle impostazioni, poi riprova.";
+const slow = { timeout: 5000 };
+
+const me: Me = {
+  principalId: "55555555-5555-4555-8555-555555555555",
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: null },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
+const source = (key: string, name: string, host: string): SourceRegistry["recipeSources"][number] => ({
+  id: crypto.randomUUID(),
+  key,
+  name,
+  allowedHosts: [host],
+  status: "enabled",
+  permissions: { fetchAllowed: true, storePrivateAllowed: true, publishMetadataAllowed: false, publishInstructionsAllowed: false, publishImagesAllowed: false, sendToAIAllowed: key === "tiktok" },
+  limits: { rateLimitPerMinute: 6, timeoutMs: 10000, maxResponseBytes: 5242880 },
+  rightsReference: null,
+  reviewedAt: null,
+  parserVersion: "x",
+});
+const registry = (...keys: string[]): SourceRegistry => ({
+  recipeSources: [source("giallozafferano", "GialloZafferano", "ricette.giallozafferano.it"), source("tiktok", "TikTok", "www.tiktok.com")].filter((s) => keys.includes(s.key)),
+  priceProviders: [],
+});
+const none: AiKeyStatus = { available: true, key: null };
+const withKey = (state: "ok" | "refused" | "unreadable"): AiKeyStatus => ({ available: true, key: { provider: "anthropic", last4: "abcd", savedAt: "2026-12-22T10:00:00.000Z", state } });
+const row = (over: Partial<ImportItem>): ImportItem => ({
+  id: crypto.randomUUID(),
+  position: 0,
+  url: VIDEO,
+  status: "failed",
+  errorCode: "AI_KEY_REQUIRED",
+  message: REQUIRED,
+  retryable: true,
+  sourceName: "TikTok",
+  sourceRatePerMinute: 6,
+  title: null,
+  draftId: null,
+  draftVersion: null,
+  restorableUntil: null,
+  recipeId: null,
+  updatesExisting: false,
+  bookmarkId: null,
+  bookmarkTitle: null,
+  updatedAt: new Date().toISOString(),
+  ...over,
+});
+const batch: ImportBatch = {
+  id: BATCH,
+  status: "done",
+  selection: null,
+  createdAt: new Date().toISOString(),
+  counts: { total: 2, pending: 0, ready: 1, imported: 0, duplicate: 0, failed: 1, cancelled: 0 },
+  items: [row({}), row({ position: 1, url: OTHER, status: "ready", errorCode: null, message: null, retryable: false, sourceName: "GialloZafferano", title: "Pasta finta", draftId: DRAFT, draftVersion: 0 })],
+};
+
+function open(path: string, handlers: Record<string, Handler>, sources = registry("giallozafferano", "tiktok")) {
+  const fetched = stubApi({
+    "GET /meta": () => json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
+    "GET /me": () => json(me),
+    "GET /me/dietary": () => json({ allergens: [], avoidedIngredients: [] }),
+    "POST /sessions/guest": () => json(me),
+    "GET /sources": () => json(sources),
+    "GET /recipe-imports": () => json({ items: [] }),
+    "GET /recipe-imports/recipes": () => json({ items: [], total: 0 }),
+    [`GET /recipe-imports/${BATCH}`]: () => json(batch),
+    ...handlers,
+  });
+  return { fetched, ...renderRoutes(routes, path) };
+}
+
+Element.prototype.scrollIntoView = () => {};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+describe("«Importa» without an AI key", () => {
+  it("says before pasting that TikTok needs one, with the button to Settings", async () => {
+    open("/importa", { "GET /me/ai-key": () => json(none) });
+    expect(await screen.findByText("Per i video TikTok serve prima una tua chiave AI.", {}, slow)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vai alle impostazioni" })).toHaveAttribute("href", "/impostazioni#chiave-ai");
+  });
+
+  it("says nothing with a key that works, or where TikTok is off; without the button where nobody can save one", async () => {
+    const first = open("/importa", { "GET /me/ai-key": () => json(withKey("ok")) });
+    await screen.findByLabelText("Incolla il link", {}, slow);
+    await waitFor(() => expect(first.client.getQueryData(["me", "ai-key"])).toBeTruthy());
+    expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
+    first.unmount();
+    const off = open("/importa", { "GET /me/ai-key": () => json(none) }, registry("giallozafferano"));
+    await screen.findByRole("heading", { name: "GialloZafferano" }, slow);
+    expect(screen.queryByText(/chiave AI/)).toBeNull();
+    expect(off.fetched.mock.calls.some(([u]) => u.includes("ai-key"))).toBe(false);
+    off.unmount();
+    open("/importa", { "GET /me/ai-key": () => json({ available: false, key: null }) });
+    expect(await screen.findByText("I video TikTok per ora non si possono importare.", {}, slow)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
+  });
+
+  it("a refused link says why; Settings saves the key and leads back to the link, still there", async () => {
+    const user = userEvent.setup();
+    let status = none;
+    const { router } = open("/importa", {
+      "GET /me/ai-key": () => json(status),
+      "PUT /me/ai-key": () => json((status = withKey("ok"))),
+      "POST /recipe-imports": () => apiError(403, "AI_KEY_REQUIRED", REQUIRED),
+    });
+    await user.type(await screen.findByLabelText("Incolla il link", {}, slow), VIDEO);
+    await user.click(screen.getByRole("button", { name: "Importa" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(REQUIRED);
+    await user.click(screen.getByRole("link", { name: "Vai alle impostazioni" }));
+    await user.type(await screen.findByLabelText("La tua chiave", {}, slow), "sk-ant-finta-0123456789-abcd");
+    await user.click(screen.getByRole("button", { name: "Salva la chiave" }));
+    await user.click(await screen.findByRole("link", { name: "Torna all'importazione" }));
+    expect(router.state.location.pathname).toBe("/importa");
+    expect(await screen.findByLabelText("Incolla il link")).toHaveValue(VIDEO);
+    expect(screen.queryByRole("link", { name: "Vai alle impostazioni" })).toBeNull();
+  });
+
+  it("keeps the links of «Hai tanti link?» too, for this account only", async () => {
+    const user = userEvent.setup();
+    const first = open("/importa", { "GET /me/ai-key": () => json(none) });
+    await user.click(await screen.findByRole("button", { name: "Hai tanti link?" }, slow));
+    await user.type(screen.getByLabelText("Incolla i link, uno per riga"), `${VIDEO}\n${OTHER}`);
+    first.unmount();
+    const again = open("/importa", { "GET /me/ai-key": () => json(none) });
+    expect(await screen.findByLabelText("Incolla i link, uno per riga", {}, slow)).toHaveValue(`${VIDEO}\n${OTHER}`);
+    again.unmount();
+    open("/importa", { "GET /me/ai-key": () => json(none), "GET /me": () => json({ ...me, principalId: "66666666-6666-4666-8666-666666666666" }) });
+    await screen.findByLabelText("Incolla il link", {}, slow);
+    expect(screen.queryByLabelText("Incolla i link, uno per riga")).toBeNull();
+  });
+
+  it("in a report the TikTok row leads to Settings, and to «Riprova» once the key works", async () => {
+    let status = none;
+    const first = open(`/importa?lotto=${BATCH}`, { "GET /me/ai-key": () => json(status) });
+    const link = await screen.findByRole("link", { name: /^Vai alle impostazioni per la chiave AI/ }, slow);
+    const li = link.closest("li")!;
+    expect(within(li).getByText(new RegExp(REQUIRED))).toBeInTheDocument();
+    expect(within(li).queryByRole("button")).toBeNull();
+    // Trying again without the key would only fail again.
+    expect(screen.queryByRole("button", { name: /^Riprova/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Controlla e salva: Pasta finta/ })).toBeInTheDocument();
+    first.unmount();
+    status = withKey("ok");
+    open(`/importa?lotto=${BATCH}`, { "GET /me/ai-key": () => json(status) });
+    expect(await screen.findByRole("button", { name: "Riprova le non riuscite (1)" }, slow)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Vai alle impostazioni/ })).toBeNull();
+  });
+
+  it("«Aggiungi il video» gives way to the reason and the button to Settings", async () => {
+    const draft: RecipeDraft = {
+      id: DRAFT,
+      version: 0,
+      status: "ready",
+      sourceKey: "tiktok",
+      sourceName: "TikTok",
+      canonicalUrl: VIDEO,
+      author: "cuoca.finta",
+      imageUrl: null,
+      recipe: {
+        title: "Pasta finta",
+        description: null,
+        yield: { raw: null, kind: "unknown", value: null },
+        times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+        difficulty: "unknown",
+        categories: ["primi"],
+        occasions: [],
+        attributes: [],
+        ingredients: [],
+        steps: [],
+      },
+      resolutions: {},
+      notes: [],
+      existingRecipeId: null,
+      committedRecipeId: null,
+      importedAt: new Date().toISOString(),
+      batchId: BATCH,
+      inferredCategory: false,
+      publicCopyId: null,
+      restorableUntil: null,
+      video: { authorHandle: "cuoca.finta", authorUrl: "https://www.tiktok.com/@cuoca.finta", caption: "#pasta" },
+      transcript: null,
+      videoUpload: { allowed: false, needsKey: true, reason: REQUIRED, uploadsLeftToday: 10, maxBytes: 1024, maxSeconds: 180 },
+    } as unknown as RecipeDraft;
+    open(`/importazioni/${DRAFT}`, { "GET /me/ai-key": () => json(none), [`GET /recipe-drafts/${DRAFT}`]: () => json(draft) });
+    // The row about the source is closed until asked for.
+    await userEvent.click(await screen.findByText(/^Da TikTok/, {}, slow));
+    expect(await screen.findByRole("link", { name: "Vai alle impostazioni" })).toHaveAttribute("href", "/impostazioni#chiave-ai");
+    expect(screen.getByText(REQUIRED)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aggiungi il video" })).toBeNull();
+  });
+});

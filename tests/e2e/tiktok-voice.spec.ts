@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { syntheticVideo } from "../../apps/api/test/fake-media.ts";
-import { signIn } from "./account.ts";
+import { saveAiKey, signIn } from "./account.ts";
 import { rowFields, rowWith } from "./recipe-form.ts";
 
 // «La ricetta è detta nel video?» (docs/algoritmi/import.md §7): a TikTok link
@@ -18,6 +18,7 @@ const SPOKEN =
 test("TikTok link → the saved video is heard → its words fill the empty fields → saved after «Ho controllato»", async ({ page }) => {
   test.setTimeout(90_000);
   await signIn(page, "/importa");
+  await saveAiKey(page);
   await page.getByLabel("Incolla il link").fill(SHORT);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   const review = page.getByRole("link", { name: /Controlla e salva: Ricetta di @cuoca\.e2e/ });
@@ -26,6 +27,8 @@ test("TikTok link → the saved video is heard → its words fill the empty fiel
   await page.getByRole("heading", { name: /Da TikTok/ }).click();
   await expect(page.getByRole("link", { name: "Guarda il video originale" })).toHaveAttribute("href", VIDEO);
   await expect(rowFields(page, "Ingredienti")).toHaveValue("");
+  // The rules found nothing, so the AI was asked: the fake provider says the credit is over.
+  await expect(page.getByText(/credito/).first()).toBeVisible();
 
   await expect(page.getByRole("heading", { name: "La ricetta è detta nel video?" })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
