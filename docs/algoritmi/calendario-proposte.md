@@ -1294,8 +1294,6 @@ export const MealVote = z.object({
   open: z.boolean(),                                    // si propone e si vota (§5.6)
   options: z.array(MealOption),                         // solo le aperte, in ordine
   awaitingMyVote: z.boolean(),
-  wheel: z.object({ tiedOptionIds: z.array(Id), draws: z.int().nonnegative(),
-                    last: MealWheelDraw.nullable() }),
 });
 
 // Meal: campi in più.
@@ -1303,6 +1301,8 @@ export const MealVote = z.object({
 //   decided: { how: DecidedHow, at: Timestamp, by: MemberRef.nullable(),
 //              undoUntil: Timestamp.nullable(), decidedVersion: z.int().nonnegative() }.nullable()
 //   discardedCount: z.int().nonnegative()
+//   wheel: { draws: z.int().positive(), last: MealWheelDraw }.nullable()
+//                                      — sul pasto e non in MealVote: serve anche quando è deciso (4c)
 
 export const HistoricalOption = MealOption.extend({
   status: z.enum(["chosen", "discarded", "withdrawn"]), closedAt: Timestamp,
@@ -1315,13 +1315,14 @@ export const OptionHistory = z.object({
     options: z.array(HistoricalOption), draws: z.array(MealWheelDraw),
   })),
   currentWithdrawn: z.array(HistoricalOption), // subito visibili, prima della decisione
+  currentDraws: z.array(MealWheelDraw),        // i giri annullati del voto ancora aperto (4c)
 });
 ~~~
 
 Le righe del sistema aggiungono al contratto dei commenti un payload discriminato per `kind`:
 `vote_opened` e `option_added` hanno `{ round, optionId, title }`; `meal_undecided` ha `{ round }`;
-`decided` ha `{ round, optionId, title, how, votes, tableMembers }` (gli ultimi due contatori sono
-null senza voti); `vote_unresolved` ha `{ round, reason: "no_votes" | "unavailable" | "tie" }`;
+`decided` ha `{ round, optionId, title, how, votes, tableMembers, slices }` (`votes` e `tableMembers` sono
+null senza voti; `slices`, quanti spicchi, c'è solo per la ruota); `vote_unresolved` ha `{ round, reason: "no_votes" | "unavailable" | "tie" }`;
 `decision_undone` ha `{ round }`. L'autore è il riferimento già previsto dal commento, mai un nome
 duplicato nel payload. I titoli sono quelli visibili al momento dell'azione, senza leggere modifiche
 private successive. I client precedenti alla funzione mostrano una riga di sistema generica per un
@@ -1384,3 +1385,7 @@ minima di ritorno va aggiornata in `docs/deploy.md`.
 **4b, provato il 22/12/2026** con il codice vero di 4a sulla migrazione di 4b: nessuna release di
 compatibilità a parte (`docs/decisions.md`, «Calendario, passo 4b»). La scadenza sul giro resta dov'è
 quando 4a decide e annulla; se 4a sposta il pasto, 4b la ricalcola al primo passaggio dello scheduler.
+
+**4c, provato il 22/12/2026** con il codice vero di 4b sulla migrazione di 4c: nessuna release di
+compatibilità a parte (`docs/decisions.md`, «Calendario, passo 4c»). Se 4b annulla una decisione della
+ruota non scrive `undone_at`: 4c lo deduce dal giro di voto, che non è più deciso dalla ruota.
