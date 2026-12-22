@@ -81,6 +81,66 @@ describe("stripStepPhotoMarkers", () => {
     expect(out).not.toMatch(/\d [.!]/);
   });
 
+  // Found by the review of PR #142: real quantities that happen to continue the numbering.
+  it.each([
+    ["Sbucciate 4 patate", ["Pelate 1 . Sbucciate 4 patate e tagliatele a cubetti 2 . Coprite 3 ."]],
+    ["2 patate, 1 carota", ["Affettate 1 . Unite 2 patate, 1 carota e il sedano 2 . Coprite 3 ."]],
+    ["Usate 4 patate.", ["Tritate 1 . Coprite 2 .", "Usate 4 patate."]],
+    ["1 alla volta", ["Aggiungete le uova 1 alla volta 2 ."]],
+    ["1 per volta", ["Aggiungete le uova 1 per volta 2 ."]],
+    ["Friggete 2-3 alla volta", ["Impanate 1 . Friggete 2-3 alla volta 4 ."]],
+    ["Friggetene 3 alla volta", ["Scaldate 2 . Friggetene 3 alla volta 4 ."]],
+    ["uova (3) e", ["Pesate 1 . Unite le uova (3) e mescolate 5 ."]],
+    ["zucchine (2) a rondelle", ["Lavate 1 . Tagliate le zucchine (2) a rondelle 4 ."]],
+    ["dalle 8 alle 12 ore", ["Impastate 7 . Fate riposare dalle 8 alle 12 ore 9 ."]],
+    ["riposare 8, meglio 12 ore", ["Impastate 11 . Fate riposare 8, meglio 12 ore 13 ."]],
+    ["24 o ancora meglio 48 ore", ["Impastate 23 . Fate riposare 24 o ancora meglio 48 ore 25 ."]],
+    ["poi 10 con il grill", ["Coprite 9 . Cuocete 20 minuti e poi 10 con il grill 11 ."]],
+    ["Ricavatene 12 e", ["Stendete 11 . Ricavatene 12 e metteteli in teglia 13 ."]],
+    ["Mettetene 2 da parte", ["Tagliate 1 . Mettetene 2 da parte 3 ."]],
+    ["Ne otterrete 20 in tutto", ["Tagliate 19 . Ne otterrete 20 in tutto 21 ."]],
+    ["Ne verranno 20.", ["Tagliate 19 . Ne verranno 20. Servite 21 ."]],
+    ["in tutto 24 pizzette", ["Tagliate 23 . Otterrete in tutto 24 pizzette 25 ."]],
+    ["così 14 crespelle", ["Cuocete 13 . Dovreste ottenere così 14 crespelle 15 ."]],
+    ["30 per 40 cm", ["Stendete 29 . Usate una teglia 30 per 40 cm 31 ."]],
+    ["largo 30 e lungo 40 cm", ["Stendete 29 . Fate un rettangolo largo 30 e lungo 40 cm 31 ."]],
+    ["stampo cm 24 e", ["Stendete 23 . Ungete uno stampo cm 24 e versate 25 ."]],
+    ["minuti 6 e", ["Coprite 5 . Cuocete minuti 6 e servite 7 ."]],
+    ["3 o più volte", ["Piegate 2 . Ripetete 3 o più volte 4 ."]],
+    ["2 a testa", ["Tagliate 1 . Servite 2 a testa 3 ."]],
+    ["i restanti 3 e", ["Farcite 1 . Unite i restanti 3 e coprite 2 ."]],
+    ["bocchetta 8 e", ["Montate 1 . Usate la bocchetta 8 e riempite 2 ."]],
+    ["in 2 e poi", ["Stendete l'impasto 1 . Dividetelo in 2 e poi stendete 3 ."]],
+    ["velocità 2 e", ["Tritate 1 . Mescolate velocità 2 e unite 3 ."]],
+    ["sono per 2. Mescolate", ["Tritate 1 . Le dosi sono per 2. Mescolate 3 ."]],
+  ])("keeps «%s»", (kept, steps) => {
+    const out = stripStepPhotoMarkers(steps).join("|");
+    expect(out).toContain(kept);
+    expect(out).not.toMatch(/\d \./);
+  });
+
+  it.each([
+    ["after a word that looks like a verb", "Pesate 1 . Unite la carne 2 e mescolate 3 .", "Pesate. Unite la carne e mescolate."],
+    ["after a measure that has its number", "Fate i filoncini spessi 1 cm 5 e tagliateli 6 .", "Fate i filoncini spessi 1 cm e tagliateli."],
+    ["after a word that can mean either, in a gap of one", "Coprite 1 . Riprendete l'impasto 2 e stendetelo 3 .", "Coprite. Riprendete l'impasto e stendetelo."],
+    ["before a verb with its pronoun", "Friggete 8 . Quando saranno dorate 9 rimuovetele dalla padella 10 .", "Friggete. Quando saranno dorate rimuovetele dalla padella."],
+    ["repeated", "Salate 21 . Coprite 21 e aspettate 23 .", "Salate. Coprite e aspettate."],
+    ["restarted from one", "Setacciate 9 . Unite il sale 1 e impastate con le mani 2 per amalgamare 3 .", "Setacciate. Unite il sale e impastate con le mani per amalgamare."],
+    ["two joined by «e»", "Unite olio e sale 2 e 3 . Coprite 4 .", "Unite olio e sale. Coprite."],
+    ["with double spaces", "Unite il sale  2  . Coprite 3 .", "Unite il sale. Coprite."],
+  ])("takes out a marker %s", (_name, text, clean) => {
+    expect(stripStepPhotoMarkers([text])).toEqual([clean]);
+  });
+
+  // A page of a few MB reaches this before anything is clipped: the time must follow its length.
+  it.each([" 1 2 3", " 3 1", " 1 e 2", " x 5 e", " (1) ", "   "])("stays fast on a page full of «%s»", (unit) => {
+    const text = `a${unit.repeat(80_000)} 4 .`;
+    const start = Date.now();
+    stripStepPhotoMarkers([text]);
+    // About 0.3 s; the first version of this rule took minutes.
+    expect(Date.now() - start).toBeLessThan(5_000);
+  });
+
   it("takes a marker after a bracket or before «o»", () => {
     expect(stripStepPhotoMarkers(["Lavate le zucchine 1 .", "Tagliatele a rondelle 2 o a cubetti (piccoli) 3 , come preferite."])).toEqual([
       "Lavate le zucchine.",

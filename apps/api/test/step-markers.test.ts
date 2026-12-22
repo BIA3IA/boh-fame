@@ -6,8 +6,8 @@ import { Client, createTestContext } from "./harness.ts";
 
 /**
  * Web pages imported before `jsonld-3` and `microdata-2` kept the site's photo numbers in their steps.
- * The production seed takes them out of those versions and of their ready drafts, and of
- * nothing else.
+ * The production seed takes them out of those versions, of the revisions their owners made
+ * of them and of their ready drafts, and of nothing else.
  */
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
 beforeAll(async () => {
@@ -44,6 +44,18 @@ describe("photo numbers in saved steps", () => {
     const secondVersion = await versionWithSteps(reader, second!, { ...IMPORT_1, adapterVersion: "jsonld-2" });
     const microdataVersion = await versionWithSteps(reader, microdata!, { ...IMPORT_1, adapter: "microdata", adapterVersion: "microdata-1" });
 
+    // The owner corrected the import: a new revision, saved as manual, with the numbers still in.
+    const [revised] = await ctx.db
+      .select({ version: s.recipeVersions })
+      .from(s.recipeVersions)
+      .where(eq(s.recipeVersions.id, secondVersion));
+    const { id: _id, ...copy } = revised!.version;
+    const [revision] = await ctx.db
+      .insert(s.recipeVersions)
+      .values({ ...copy, revision: copy.revision + 1, provenance: { kind: "manual" } })
+      .returning({ id: s.recipeVersions.id });
+    await ctx.db.insert(s.recipeSteps).values(WITH_MARKERS.map((text, position) => ({ recipeVersionId: revision!.id, position, text })));
+
     const owner = (await new Client(ctx.app).guest()).json as { principalId: string };
     const [source] = await ctx.db.select({ id: s.recipeSources.id }).from(s.recipeSources).limit(1);
     const draftRecipe = { title: "Risotto di prova", steps: WITH_MARKERS.map((text) => ({ section: null, text, timerSeconds: null })) };
@@ -62,10 +74,12 @@ describe("photo numbers in saved steps", () => {
       .returning({ id: s.recipeDrafts.id, version: s.recipeDrafts.version });
 
     const first = await cleanStepPhotoMarkers(ctx.db);
-    expect([...first.versionIds].sort()).toEqual([importedVersion, secondVersion, microdataVersion].sort());
+    expect([...first.versionIds].sort()).toEqual([importedVersion, secondVersion, revision!.id, microdataVersion].sort());
     expect([...first.draftIds].sort()).toEqual([ready!.id, readySecond!.id].sort());
 
     for (const id of [imported!, second!, microdata!]) expect(await stepsOf(reader, id)).toEqual(CLEAN);
+    const revisedSteps = await ctx.db.select({ text: s.recipeSteps.text }).from(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, revision!.id)).orderBy(s.recipeSteps.position);
+    expect(revisedSteps.map((r) => r.text)).toEqual(CLEAN);
     // Own recipes and newer imports are never read: their numbers are the author's.
     expect(await stepsOf(reader, manual!)).toEqual(WITH_MARKERS);
     expect(await stepsOf(reader, newer!)).toEqual(WITH_MARKERS);

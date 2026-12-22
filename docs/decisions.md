@@ -2505,21 +2505,26 @@ proprietaria con una schermata del risotto al pomodoro).
   sito è lo spazio prima della punteggiatura («cipolla 1 .», «prezzemolo 7 8 .», «1 cm 9 .»),
   che nessuno scrive a mano: quel numero va sempre via, anche da solo, salvo dopo una parola che
   imposta qualcosa («minuti 20 .») se è lontano dalla serie. Solo dove c'è almeno un'impronta
-  si guardano gli altri numeri: «olio 2 e lasciatela», «ciotola 4 (per comodità» vanno via;
-  «lievitazione 19 stendete» o «le altre 17 e» solo se continuano la serie. Resta sempre un numero
-  che conta o misura quello che segue («i 2 tuorli», «riempite 4 stampini», «2 o 3 volte», «per 7
-  minuti»), e una ricetta senza impronte non si tocca («vel 1», «Fase 2:»).
+  si guardano gli altri numeri, e vanno via solo se tornano con la serie: vicini a lei dopo un
+  nome quando la frase va avanti («olio 2 e lasciatela»), attaccati a lei dopo un verbo
+  («Mescolate 8 e unite»), in un buco di uno esatto dove le parole possono voler dire tutte e due
+  le cose («le altre 17 e», «i restanti 3 e», «(3)»). Resta sempre un numero che conta o misura («i
+  2 tuorli», «4 patate», «3 alla volta», «2 o 3 volte», «per 7 minuti») o che segue una parola che
+  chiede una quantità («in 2 e», «Ricavatene 12 e», «cm 24 e»), e una ricetta senza impronte non si
+  tocca («vel 1», «Fase 2:»). Nel dubbio il numero resta: meglio un numero di foto in più che una
+  quantità persa.
 - **Come è stata provata:** sui procedimenti delle 135 ricette pubbliche, letti da visitatore
-  anonimo il 22/12: 1.448 numeri tolti, letti uno per uno quelli senza impronta e quelli rimasti;
-  nessuna quantità persa e nessun numero di foto rimasto. I testi non sono nel repository: i test
-  usano frasi inventate con le stesse forme.
+  anonimo il 22/12: 1.445 numeri tolti, letti uno per uno quelli senza impronta e quelli rimasti;
+  nessuna quantità persa. Restano tre numeri di foto, dove la numerazione della pagina salta o è
+  sbagliata. I testi non sono nel repository: i test usano frasi inventate con le stesse forme.
 - **Importazioni nuove:** solo le pagine web, dagli adapter `jsonld-3` e `microdata-2`. Le
   didascalie di TikTok e i passaggi scritti dall'AI non li hanno e non si toccano. L'impronta del
   contenuto (`sourceContentHash`) resta calcolata sui passaggi come li ha la pagina, numeri
   compresi: una pagina già importata e non cambiata resta «già importata».
 - **Ricette importate prima (`jsonld-1`, `jsonld-2`, `microdata-1`) e le loro bozze ancora da
-  controllare:** le ripulisce il seed di produzione a ogni avvio, e solo quelle (le ricette
-  proprie, le didascalie e le importazioni nuove non vengono lette). Una seconda volta non cambia
+  controllare:** le ripulisce il seed di produzione a ogni avvio, insieme alle revisioni che chi le
+  ha importate ne ha fatto (salvate come `manual`, con i numeri ancora dentro). Le ricette scritte
+  qui, le didascalie e le importazioni nuove non vengono lette. Una seconda volta non cambia
   niente, perché nel testo ripulito non resta nessuna impronta. Il log dice quali versioni e bozze
   ha cambiato. Le bozze ripulite cambiano versione: una revisione lasciata aperta durante il
   rilascio riceve un conflitto invece di salvare il testo vecchio.
@@ -2527,6 +2532,8 @@ proprietaria con una schermata del risotto al pomodoro).
   testo dei passaggi di quelle versioni senza crearne una nuova. È una correzione della nostra
   importazione, non una modifica di qualcuno; il testo originale resta nell'`extracted` della
   bozza finché la bozza esiste. L'impronta della versione (`content_hash`) non si ricalcola.
+  Non c'è un tasto per tornare indietro: valgono il backup notturno del database o una nuova
+  importazione della pagina.
 
 ## Pasto e ora (19/12/2026, issue #39)
 

@@ -1,5 +1,6 @@
 import { stripStepPhotoMarkers } from "@boh/domain";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client.ts";
 import * as s from "../schema.ts";
 
@@ -10,14 +11,16 @@ const LEFT_THEM = sql`(('jsonld', 'jsonld-1'), ('jsonld', 'jsonld-2'), ('microda
  * Web pages imported until 22/12/2026 kept the site's photo numbers in their steps («tritate la
  * cipolla 1 . Trasferitela…»): all of them with `jsonld-1`, many with `jsonld-2` and
  * `microdata-1`. From `jsonld-3` and `microdata-2` the import drops them; this takes them out of
- * what the earlier ones saved and of their drafts still to check. Nothing else is read: own
- * recipes, TikTok captions and newer imports never are.
+ * what the earlier ones saved, of the revisions their owners made of those recipes (saved as
+ * `manual`, with the numbers still in) and of their drafts still to check. Nothing else is read:
+ * recipes written here, TikTok captions and newer imports never are.
  *
  * It rewrites the steps of those versions in place, the one exception to «a version never
  * changes» (docs/decisions.md, «I numeri delle foto nei passaggi»). Idempotent: cleaned text has
  * no printed marker left, so the next start writes nothing. Returns the ids it changed.
  */
 export async function cleanStepPhotoMarkers(db: Database): Promise<{ versionIds: string[]; draftIds: string[] }> {
+  const imported = alias(s.recipeVersions, "imported");
   return db.transaction(async (tx) => {
     const rows = await tx
       .select({ id: s.recipeSteps.id, versionId: s.recipeSteps.recipeVersionId, text: s.recipeSteps.text })
@@ -25,8 +28,19 @@ export async function cleanStepPhotoMarkers(db: Database): Promise<{ versionIds:
       .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipeSteps.recipeVersionId))
       .where(
         and(
-          sql`${s.recipeVersions.provenance}->>'kind' = 'import'`,
-          sql`(${s.recipeVersions.provenance}->>'adapter', ${s.recipeVersions.provenance}->>'adapterVersion') in ${LEFT_THEM}`,
+          sql`(${s.recipeVersions.provenance}->>'kind' = 'manual' or (${s.recipeVersions.provenance}->>'adapter', ${s.recipeVersions.provenance}->>'adapterVersion') in ${LEFT_THEM})`,
+          inArray(
+            s.recipeVersions.recipeId,
+            tx
+              .select({ id: imported.recipeId })
+              .from(imported)
+              .where(
+                and(
+                  sql`${imported.provenance}->>'kind' = 'import'`,
+                  sql`(${imported.provenance}->>'adapter', ${imported.provenance}->>'adapterVersion') in ${LEFT_THEM}`,
+                ),
+              ),
+          ),
         ),
       )
       .orderBy(asc(s.recipeSteps.recipeVersionId), asc(s.recipeSteps.position));
@@ -56,7 +70,10 @@ export async function cleanStepPhotoMarkers(db: Database): Promise<{ versionIds:
           eq(s.recipeDrafts.status, "ready"),
           sql`(${s.recipeDrafts.extracted}->'provenance'->>'adapter', ${s.recipeDrafts.extracted}->'provenance'->>'adapterVersion') in ${LEFT_THEM}`,
         ),
-      );
+      )
+      // Someone may be saving a draft right now: wait for it, then read what it left.
+      .orderBy(asc(s.recipeDrafts.id))
+      .for("update");
     const draftIds: string[] = [];
     for (const d of drafts) {
       const recipe = d.recipe as { steps?: Array<{ text?: unknown }> } | null;
