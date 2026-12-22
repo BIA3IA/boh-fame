@@ -99,9 +99,9 @@
   box-shadow: var(--shadow-s);
 }
 
+/* The action always on the right, whatever the length of the name. */
 .store {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
@@ -135,29 +135,14 @@
   text-decoration-color: var(--accent);
 }
 
+.store > .storeText {
+  flex: 1;
+}
+
 .storeActions {
+  flex: none;
   display: flex;
   gap: var(--space-2);
-}
-
-.addStore {
-  margin-top: var(--space-5);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-m);
-  padding: 0 var(--space-4);
-}
-
-.addStore > summary {
-  cursor: pointer;
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  font-weight: 700;
-  color: var(--primary);
-}
-
-.addStore[open] {
-  padding-bottom: var(--space-4);
 }
 
 .productSearch {
@@ -165,7 +150,6 @@
   flex: none;
 }
 
-.addProductCta,
 .priceForm,
 .productSearch {
   /* A form of short fields: the reading width, not the whole page (the products

@@ -336,6 +336,7 @@ export function StoreDetailPage() {
     <>
       <PageHeader title={contextName(c)} lead={contextDetails(c)}>
         <div className={styles.badges}>
+          {currentId === c.id ? <Badge tone="success">In uso per le stime</Badge> : null}
           {c.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
           {c.osmId ? <Badge>Scelto vicino a te</Badge> : c.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
           <Badge tone={c.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(c)}</Badge>
@@ -351,11 +352,7 @@ export function StoreDetailPage() {
           </p>
         ) : null}
         <div className={f.actions} style={{ marginTop: "var(--space-3)" }}>
-          {currentId === c.id ? (
-            <Badge tone="success">Negozio in uso per le stime</Badge>
-          ) : (
-            <Button onClick={() => setCurrentId(c.id)}>Usa questo negozio</Button>
-          )}
+          {currentId === c.id ? null : <Button onClick={() => setCurrentId(c.id)}>Usa questo negozio</Button>}
           <ButtonLink variant="secondary" to="/negozi">
             Altri negozi
           </ButtonLink>

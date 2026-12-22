@@ -43,13 +43,6 @@
   }
 }
 
-.controlsRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  align-items: flex-start;
-}
-
 .check {
   display: flex;
   gap: var(--space-2);
@@ -62,22 +55,6 @@
   width: 20px;
   height: 20px;
   margin: 0;
-}
-
-.budget > summary:hover,
-.more > summary:hover {
-  color: var(--text);
-}
-
-.budget > summary {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: fit-content;
-  cursor: pointer;
-  font-weight: 650;
-  color: var(--primary);
 }
 
 .budgetFields {
@@ -237,23 +214,6 @@
   margin: 0;
   font-weight: 650;
   color: var(--accent);
-}
-
-.more > summary {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: fit-content;
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--primary);
-}
-
-.more[open] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
 }
 
 .tableWrap {
