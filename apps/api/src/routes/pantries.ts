@@ -35,6 +35,7 @@ import { requireAccount } from "../security/session.ts";
 import { houseAccess, pantryVisible } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
 import { houseNames } from "../lists/service.ts";
+import { inTransaction } from "../transaction.ts";
 
 type PantryRow = typeof s.pantries.$inferSelect;
 type LotRow = typeof s.pantryLots.$inferSelect;
@@ -182,7 +183,8 @@ export async function requireOwnedPantry(tx: Database | Tx, principalId: string,
   const q = tx.select().from(s.pantries).where(owned(principalId, id));
   const [row] = lock ? await q.for("update") : await q;
   if (!row) throw notFound();
-  return row;
+  // Whoever held it may have taken this person out of the house: looked at again, now that it's ours.
+  return lock ? requireOwnedPantry(tx, principalId, id) : row;
 }
 
 function sameLotState(
@@ -549,22 +551,20 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, PantryPatch);
     const { db } = c.get("deps");
-    const [row] = await db
-      .update(s.pantries)
-      .set({ name: body.name, version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` })
-      .where(and(owned(session.principalId, id), eq(s.pantries.version, body.expectedVersion)))
-      .returning();
-    if (row) return c.json(toSummary(row, await readerOf(db, session.principalId)));
-    const [current] = await db.select({ version: s.pantries.version }).from(s.pantries).where(owned(session.principalId, id));
-    if (!current) throw notFound();
-    throw versionConflict(current.version);
+    const row = await inTransaction(db, async (tx) => {
+      const pantry = await requireOwnedPantry(tx, session.principalId, id, true);
+      if (pantry.version !== body.expectedVersion) throw versionConflict(pantry.version);
+      const [renamed] = await tx.update(s.pantries).set({ name: body.name, version: sql`${s.pantries.version} + 1`, updatedAt: sql`now()` }).where(eq(s.pantries.id, id)).returning();
+      return renamed!;
+    });
+    return c.json(toSummary(row, await readerOf(db, session.principalId)));
   })
   /** A house's pantry goes for good only by an admin or by who created it (§6.1). */
   .delete("/pantries/:id", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       const pantry = await requireOwnedPantry(tx, session.principalId, id, true);
       if (pantry.houseId) {
         const a = await houseAccess(tx, pantry.houseId, session.principalId);
@@ -585,7 +585,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, MoveToHouse);
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await houseAccess(tx, body.houseId, session.principalId, true);
       const [row] = await tx
         .update(s.pantries)
@@ -602,7 +602,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const { db } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, `pantries.copy:${id}`, {}, async () => {
-      const copyId = await db.transaction(async (tx) => {
+      const copyId = await inTransaction(db, async (tx) => {
         const pantry = await requireOwnedPantry(tx, session.principalId, id);
         const [copy] = await tx
           .insert(s.pantries)
@@ -651,7 +651,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, PantryCreate);
     const { db } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, `houses.pantries.create:${houseId}`, body, async () => {
-      const [row] = await db.transaction(async (tx) => {
+      const [row] = await inTransaction(db, async (tx) => {
         await houseAccess(tx, houseId, session.principalId, true);
         return tx.insert(s.pantries).values({ houseId, createdByPrincipalId: session.principalId, name: body.name }).returning();
       });
@@ -666,7 +666,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, PantryLotCreate);
     const { db } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, `pantries.lots.create:${id}`, body, async () => {
-      await db.transaction(async (tx) => {
+      await inTransaction(db, async (tx) => {
         await requireOwnedPantry(tx, session.principalId, id, true);
         // Someone else's private ingredient is as unknown as a missing one; a merged one is stored
         // as its target (alimenti.md §3.4, §3.6).
@@ -722,7 +722,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, PantryLotPatch);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await requireOwnedPantry(tx, session.principalId, id, true);
       const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
       if (!lot) throw notFound();
@@ -814,7 +814,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const body = await jsonBody(c, PantryLotOpen);
     const { db } = c.get("deps");
     const today = zonedDate(nowOf(c));
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await requireOwnedPantry(tx, session.principalId, id, true);
       const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
       if (!lot) throw notFound();
@@ -909,7 +909,7 @@ export const pantryRoutes = new Hono<AppEnv>()
         fieldErrors: { expiresOn: ["Scegli oggi o una data futura"] },
       });
     }
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await requireOwnedPantry(tx, session.principalId, id, true);
       const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
       if (!lot) throw notFound();
@@ -1014,7 +1014,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const expected = c.req.query("expectedVersion");
     if (expected !== undefined && !/^\d{1,9}$/.test(expected)) throw new AppError(422, "VALIDATION_FAILED", "Versione non valida.");
     const { db } = c.get("deps");
-    await db.transaction(async (tx) => {
+    await inTransaction(db, async (tx) => {
       await requireOwnedPantry(tx, session.principalId, id, true);
       const [lot] = await tx.select().from(s.pantryLots).where(and(eq(s.pantryLots.id, lotId), eq(s.pantryLots.pantryId, id)));
       if (!lot) throw notFound();
@@ -1042,7 +1042,7 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, InventoryEventCreate);
     const { db } = c.get("deps");
-    const outcome = await db.transaction((tx) => applyInventoryEvent(tx, session.principalId, id, body, nowOf(c)));
+    const outcome = await inTransaction(db, (tx) => applyInventoryEvent(tx, session.principalId, id, body, nowOf(c)));
     const pantry = (await loadPantryDetail(db, session.principalId, id, nowOf(c)))!;
     const out: InventoryEventResult = { eventId: outcome.eventId, operationId: body.operationId, replayed: outcome.replayed, pantry, notSubtracted: outcome.notSubtracted };
     return c.json(out, outcome.replayed ? 200 : 201);
