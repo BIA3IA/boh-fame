@@ -24,10 +24,13 @@ and removed with `docker rm -fv`: otherwise each one leaves an anonymous volume 
 pnpm typecheck
 pnpm test        # needs TEST_DATABASE_URL (API integration tests use real Postgres)
 pnpm build
-PLAYWRIGHT_BROWSERS_PATH=/opt/dragobianco/playwright/browsers E2E_PORT=<free port> pnpm test:e2e
+E2E_PORT=<free port> pnpm test:e2e
 ```
 
 Run them before pushing a milestone. `pnpm build` must precede `test:e2e` (it runs the production build).
+On Drago Bianco leave `PLAYWRIGHT_BROWSERS_PATH` unset (`env -u PLAYWRIGHT_BROWSERS_PATH …` if the shell
+sets it): `/opt/dragobianco/playwright/browsers` lacks this project's Playwright version. If the browser
+is missing, `pnpm exec playwright install chromium`.
 
 ## Conventions
 
