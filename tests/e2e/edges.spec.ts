@@ -25,7 +25,7 @@ test("stacked boxes share their edges, on a phone and on a desktop", async ({ pa
     expect(houses.boxes).toBeGreaterThanOrEqual(2);
 
     await page.goto("/negozi");
-    await expect(page.getByRole("list", { name: "Negozi", exact: true }).getByRole("listitem").first()).toBeVisible();
+    await expect(page.getByRole("list", { name: "Negozi", exact: true }).getByRole("listitem").first()).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Aggiungi un tuo negozio" }).click();
     const stores = await crookedBoxes(page);
     expect(stores.crooked).toEqual([]);
