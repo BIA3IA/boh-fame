@@ -1,0 +1,105 @@
+/* «Fai la spesa» (docs/algoritmi/calendario.md §13.2, §13.3, §13.5). */
+
+/* Phones: still at the bottom of the page, above the fixed bar. */
+.bar {
+  position: sticky;
+  bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-3));
+  z-index: 2;
+  display: flex;
+}
+
+.bar > button {
+  flex: 1;
+  box-shadow: var(--shadow-m);
+}
+
+@media (min-width: 1024px) {
+  .bar {
+    position: static;
+    justify-content: flex-end;
+  }
+
+  .bar > button {
+    flex: none;
+    box-shadow: none;
+  }
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--page-gutter);
+  background: rgb(0 0 0 / 0.6);
+}
+
+.modal {
+  width: min(100%, 520px);
+  max-height: calc(100dvh - 2 * var(--page-gutter));
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-m);
+}
+
+.dialog {
+  padding: var(--space-4);
+  outline: none;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.form p {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.close {
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+/* Next to `.field` of forms.module.css, whose 220px are a width in a row and would be a height in
+   this column. Doubled, so it wins whichever stylesheet comes first (as in calendar.module.css). */
+.listField.listField {
+  flex: none;
+}
+
+/* «In lista: Spesa di sabato»: the link is a target for a thumb. */
+.listLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.summary {
+  font-weight: var(--weight-strong);
+}

@@ -1171,6 +1171,7 @@ export const roomRoutes = new Hono<AppEnv>()
       ...(body.department !== undefined ? { department: body.department } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
       ...(body.paidCents !== undefined ? { paidCents: body.paidCents } : {}),
+      ...(body.enough ? { toCheck: false } : {}),
     };
     if (Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v)) return c.json(toItem(item));
     const [row] = await deps.db

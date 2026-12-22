@@ -16,6 +16,7 @@ import { DOT, cap } from "../../lib/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { euro, observedLabel } from "../pricing/format.ts";
+import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText } from "./text.ts";
@@ -218,6 +219,7 @@ function ListDetailPageContent() {
           {LIST_NOTICES[l.notice]}
         </p>
       ) : null}
+      <CalendarChanged list={l} />
       {conflicts.map((c) => (
         <ConflictNotice key={c.itemId} conflict={c} item={l.items.find((i) => i.id === c.itemId)} onReapply={() => reapply(c)} onDismiss={() => dismiss(c.itemId)} />
       ))}
@@ -378,6 +380,8 @@ function ListDetailPageContent() {
               <strong>Già in dispensa:</strong> {l.coveredByPantry.map(cap).join(", ")}.
             </p>
           ) : null}
+
+          <NotInShopping list={l} />
 
           {notNeeded.length > 0 ? (
             <section className={styles.department} aria-labelledby="not-needed">

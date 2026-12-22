@@ -4883,7 +4883,6 @@ si può cambiare**:
   una casa, propone «Condividi con <Casa> e metti in calendario». Le bozze proprie si mettono solo
   in «Mie»; una ricetta privata condivisa da un altro membro solo nelle case con cui è condivisa.
 
-
 ### Vista Giorno, passo B
 
 Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
@@ -4934,6 +4933,125 @@ delega, si può cambiare**:
 - **Gli e2e alzano il ritmo di lettura delle fonti nel loro database** (`tests/e2e/setup.ts`) e alla fine
   lo rimettono: insieme superavano le 6 pagine al minuto. Il codice dell'app non cambia.
 
+## Calendario, passo 6: la spesa della settimana (21/12/2026, issue #40 e #29)
+
+È il passo 6 di `docs/algoritmi/calendario.md` §14 e il passo 1 di `docs/algoritmi/spesa.md` §11: dai
+pasti alla lista, e l'avviso quando il calendario cambia. Il progetto è quello approvato; qui ci sono
+le aggiunte e i buchi riempiti scrivendo il codice (**decisi da noi, si possono cambiare**).
+
+**Cosa è diverso dai documenti**
+
+- **Due rotte in più** di A.3: l'anteprima della finestra «Fai la spesa» e
+  `recalculate-from-calendar`, che prepara «Aggiorna la lista». Si applica con la rotta di sempre.
+  La creazione riceve anche dispensa, negozio, carta e «da ricomprare», come una lista da ricetta.
+- **`shopping_lists.free_entries`** arriva adesso, da spesa A.11: serve a «Non nella spesa». Finché la
+  lista è aperta, la pagina la legge dal calendario di adesso; la copia serve quando si archivia.
+- **La spesa parte da oggi**: i giorni passati non si scelgono, anche se la settimana sullo schermo li
+  contiene.
+- **La dispensa** è quella di sempre per le liste (la predefinita, o una della casa): la dispensa del
+  calendario (§9.2) arriva con il passo 7. Gli avanzi (§5) e le prenotazioni (spesa §11 passo 2) non ci
+  sono ancora, quindi non contano.
+- Un tipo di pasto che questo codice non conosce, come il «da decidere» in arrivo, va in «Non nella
+  spesa» e non rompe niente.
+
+**Aggiungere a una lista aperta** si applica subito, senza anteprima: entrano solo pasti nuovi, le
+spunte e le righe a mano restano. Dispensa e negozio sono quelli della lista. Se il negozio della lista
+non è più utilizzabile da chi aggiunge, la risposta è 422 e dice di sceglierne un altro in «Ricette e
+dosi».
+
+**Quando il calendario cambia** (§8.3)
+
+- Il confronto c'è finché la lista è aperta e il suo ultimo giorno non è più vecchio dei 14 giorni in cui
+  il calendario si scrive ancora. Un pasto nuovo in un giorno già passato non è una novità.
+- **I pasti passati** (giorno prima di oggi, a Roma) restano nella lista come storia ma **non contano nel
+  fabbisogno da togliere alla dispensa** (deciso su delega della proprietaria, 21/12/2026, si può cambiare): dopo aver
+  cucinato la dispensa è scalata, e contarli ancora ricomprerebbe la cena di ieri. Quello che era già
+  comprato resta, con il suo prezzo, e restano le righe a mano. Una riga non spuntata che serviva solo a
+  loro si propone da togliere nell'anteprima, mai in silenzio: aggiungendo giorni a una lista aperta, che
+  non ha anteprima, resta dov'è. Una riga non spuntata che serve anche a pasti da cucinare prende subito
+  la quantità giusta.
+- **Il pasto di oggi conta fino a mezzanotte**, anche se l'hai già cucinato e la dispensa è scalata: per
+  quelle ore la lista può chiedere troppo, mai troppo poco. «Ho cucinato» oggi non sa per quale pasto è;
+  lo saprà con il passo 7 («Ho cucinato» dal calendario).
+- Le persone si confrontano solo se la ricetta è «per N persone». Un pasto tornato «da decidere» conta
+  come tolto. Una nuova revisione della ricetta non è una novità: restano la revisione e le scelte fatte
+  nella lista. Quando cambiano le persone, gli arrotondamenti a mano di quel pasto si azzerano.
+- Un pasto tolto a mano dalla lista è «lasciato fuori apposta»: non torna come «pasto nuovo». Torna se si
+  rifà la spesa di quel giorno in quella lista.
+- **Ricetta non più condivisa**: la revisione che la lista usa già resta leggibile per i conti di quella
+  lista, e solo per quella. **Ricetta cancellata**: le sue righe restano ferme. Limite: una riga che
+  serviva anche ad altre ricette cresce solo se le altre, da sole, ne chiedono di più.
+- Al momento di applicare, un pasto finito nel frattempo in un'altra lista aperta fa rispondere 409: si
+  rifà l'anteprima.
+
+**Quello che è già comprato si conta una volta sola, e mai troppo poco.** La regola, con i casi e la
+simulazione che la controlla, è in `spesa.md` §8.1: fabbisogno, meno la dispensa della lista adesso, meno
+il comprato che lì non è mai entrato; contro quest'ultimo contano anche i pasti passati, che l'hanno
+mangiato. Gli acquisti sono quelli registrati da «Aggiungi gli acquisti alla dispensa», in tutte le
+dispense (indice nuovo su `inventory_events.operation_id`). Scelte:
+
+- **Nel dubbio si chiede di più, o si dice «controlla».** Per esempio, se la dispensa della lista copriva
+  una parte e un pasto passato l'ha usata, la lista può chiedere quella parte in più. Se il comprato è un
+  po' in quella dispensa e un po' altrove, e da questo dipende se manca qualcosa, l'anteprima dice «Già
+  presi, ma non sappiamo quanto ne resta: controlla se bastano», e la riga resta com'è con scritto
+  «Controlla se basta» e il pulsante «Basta così». Risposto una volta, torna solo se c'è più da cucinare o
+  se nella dispensa della lista ce n'è meno.
+  Limite: un secondo pasto senza quantità, dopo la risposta sul primo, non lo fa tornare.
+- **Spuntare vuol dire aver comprato quello che la lista chiedeva**, non la confezione intera: il resto
+  del pacco conta solo quando entra in dispensa, dove si scrive quanto si è preso davvero.
+- **Un pasto passato tolto dalla lista o dal calendario vale come non cucinato**: quello che era per lui
+  risulta ancora in casa. Limite: se invece l'avevi mangiato, la lista chiede troppo poco.
+- **Un acquisto messo in un'altra dispensa conta per la quantità registrata**, anche se lì poi l'hai
+  buttato o corretto: la lista guarda dentro una dispensa sola, la sua. Limite: in quel caso chiede troppo
+  poco; si rimedia con una riga a mano.
+- **«Da integrare» se ne va** quando non manca più niente, e l'anteprima lo dice («Già presi, non c'è più
+  niente da integrare»). La riga torna «in dispensa», così lo stesso acquisto non si propone due volte.
+
+Una riga comprata che la dispensa ora copre resta tra quelle prese, invece di passare in «già acquistato,
+non più necessario». Quando c'è «da integrare», «Aggiungi gli acquisti» propone solo l'integrazione se il
+resto è già in una dispensa, altrimenti tutte e due.
+
+**Le liste di sempre**
+
+- Una lista dal calendario può restare senza ricette; le altre ne hanno sempre almeno una. Le ricette
+  aggiunte a mano restano al massimo 10, i pasti si contano a parte.
+- Una pagina aperta da prima, che non manda il pasto di ogni ricetta, si ricollega dalla revisione.
+- «Copia» e «Porta in casa» lasciano indietro il legame con il calendario, i pasti e «Non nella spesa»:
+  altrimenti la casa leggerebbe le voci del calendario personale.
+- «Non nella spesa» non entra in «Copia testo»: è un promemoria, non una cosa da comprare.
+
+**La pagina.** «Fai la spesa» è l'azione principale del calendario: a destra sotto la settimana sul
+desktop, fissa sopra la barra in basso sul telefono; con un pannello aperto diventa un contorno, così
+l'azione zucca resta una. La finestra non chiede il nome («Spesa di sabato», si cambia nella lista). I
+giorni portano il numero solo quando due hanno lo stesso nome.
+
+**Tornare alla versione precedente, e poi avanti.** La migrazione aggiunge soltanto, e i campi nuovi delle
+risposte sono facoltativi. La versione vecchia però può riscrivere una lista senza le colonne che non
+conosce:
+
+- **se la ricalcola**, le ricette perdono il pasto. Questa versione segna `by_hand` sulle ricette aggiunte a
+  mano, quindi riconosce quelle rimaste senza. Ritrova il pasto da sola quando il modo è uno solo: stessa
+  ricetta e stesse persone, oppure una ricetta e un pasto soli. Altrimenti lo chiede, e fino alla risposta
+  non aggiunge niente. Una ricetta che nessun pasto usa più resta in lista come aggiunta a mano, e la
+  lista lo dice una volta. Una nuova «Fai la spesa» guarda anche i pasti ritrovati nelle altre liste;
+  se non è sicura, li lascia fuori e scrive «forse è già in…», con «Metti lo stesso». Limite: finché
+  la lista non viene riscritta da questa versione, i suoi pasti non risultano «In lista» nel calendario;
+  e un pasto spostato fuori dai giorni della lista proprio in quel mentre non si ritrova: una nuova «Fai la
+  spesa» lo prende senza il «forse è già in…»;
+- **se la porta in una casa**, restano il calendario personale e «Non nella spesa». Una lista vale come
+  «dal calendario» solo se il padrone è lo stesso: altrimenti si legge, si ricalcola e si aggiungono pasti
+  come a una lista senza calendario, e alla prima scrittura i resti si cancellano.
+
+**Due cose insieme.** I pasti si bloccano prima delle ricette della lista e in ordine di id, come quando la
+pulizia notturna li elimina per sempre. Anche «Fai la spesa» ricontrolla la versione della dispensa mentre scrive, e se è cambiata
+risponde 409. La chiave della richiesta resta la stessa finché la richiesta è la stessa: ripremere dopo una
+risposta persa non fa una seconda lista, e due richieste uguali nello stesso istante ne fanno una sola.
+Una spunta che sta arrivando si aspetta: la riga appena presa non si riscrive come se fosse da comprare.
+
+**Chi se ne va.** Una lista personale se ne va con l'account; quella di una casa resta, senza i nomi, i
+pasti del calendario personale e le ricette private di chi è uscito. I collegamenti nuovi (il calendario
+della lista, il pasto di ogni ricetta) aspettano la fine della cancellazione come gli altri: vedi
+«Cancellare l'account: i controlli tra tabelle aspettano la fine».
 
 ## Interfaccia: bordi, tendine e righe uguali in tutto il sito (22/12/2026)
 

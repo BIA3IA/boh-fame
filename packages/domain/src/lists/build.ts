@@ -2,6 +2,7 @@ import type {
   Department,
   ItemRecipeRef,
   ItemUncertainty,
+  PantryGap,
   ProposedItem,
   PurchaseLine,
   Quantity,
@@ -51,6 +52,9 @@ function sumSameUnit(qs: Array<Quantity | null>): Quantity | null {
   return { value: toDecimalString(qs.reduce((acc, q) => acc.plus(q!.value), new D(0))), unit };
 }
 
+const gapOf = ({ requirementId, baseUnit: unit, pantry }: Requirement): PantryGap[] =>
+  pantry ? [{ requirementId, uncovered: pantry.uncovered === null ? null : { value: pantry.uncovered, unit }, holds: pantry.holds }] : [];
+
 function uncertaintyFor(req: Requirement, unresolved: Map<string, UnresolvedRequirement["reason"]>, ctx: ListBuildContext): ItemUncertainty | null {
   const reason = unresolved.get(req.requirementId);
   if (!reason) return null;
@@ -85,6 +89,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       required: sumSameUnit(reqs.map((r) => (r.required !== null ? { value: r.required, unit: r.baseUnit } : null))),
       missing: reqs.length === 1 && first.missing !== null ? { value: first.missing, unit: first.baseUnit } : line.needed,
       hasUnknownPart: reqs.some((r) => r.hasUnknownPart),
+      gaps: reqs.flatMap(gapOf),
       product: {
         productId: line.productId,
         name: line.productName,
@@ -117,6 +122,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       required: r.required !== null ? { value: r.required, unit: r.baseUnit } : null,
       missing: r.missing !== null ? { value: r.missing, unit: r.baseUnit } : null,
       hasUnknownPart: r.hasUnknownPart,
+      gaps: gapOf(r),
       product: null,
       uncertainty: uncertaintyFor(r, unresolved, ctx) ?? (r.status === "to_confirm" ? (r.presenceUnknownLotIds.length ? "pantry_quantity_unknown" : "quantity_unknown") : null),
       recipes: recipesOf([r], ctx),

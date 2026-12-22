@@ -116,6 +116,28 @@ export function ItemRow({
           </button>
         </div>
       </div>
+      {item.toCheck && !notNeeded ? (
+        <div className={styles.toCheck}>
+          <span>Controlla se basta per tutti i pasti.</span>
+          <Button
+            variant="secondary"
+            aria-label={`Basta così: ${item.name}`}
+            disabled={busy || saving}
+            onClick={() => {
+              setSaving(true);
+              setSaveError(null);
+              onPatch({ enough: true })
+                // The button goes with the question.
+                .then(() => document.getElementById(`${id}-check`)?.focus())
+                .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
+                .finally(() => setSaving(false));
+            }}
+          >
+            Basta così
+          </Button>
+          {saveError && !editing ? <span role="alert" className={styles.warn}>{saveError}</span> : null}
+        </div>
+      ) : null}
       {editing ? (
         <form
           id={`${id}-edit`}

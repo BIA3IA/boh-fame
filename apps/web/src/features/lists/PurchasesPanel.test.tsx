@@ -1,7 +1,7 @@
 import type { ListPurchasesResult, ProposedItem, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
@@ -126,6 +126,11 @@ function setup(items: ShoppingItem[], post: (body: Record<string, unknown>) => R
   return sent;
 }
 
+// The page is a chunk of its own: on a busy machine loading it the first time takes longer than the
+// first test waits for the button. Loaded here, that time is nobody's.
+beforeAll(async () => {
+  await import("./ListDetailPage.tsx");
+}, 60_000);
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -216,6 +221,16 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     await user.clear(spaghetti!);
     await user.type(spaghetti!, "0");
     expect(within(panel).getByText("Zero no: se non sai quanto, lascia vuoto.")).toBeInTheDocument();
+  });
+
+  it("a row to top up whose first purchase never went in proposes both", async () => {
+    const user = userEvent.setup();
+    setup([{ ...SPAGHETTI, topUp: { value: "200", unit: "g" }, boughtInPantry: false }], () => json({}, 500));
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+    const bought = Number(SPAGHETTI.content!.product!.purchased.value) + 200;
+    expect((within(panel).getByLabelText("Quanto ne hai preso") as HTMLInputElement).value).toBe(String(bought));
+    expect(within(panel).getByText(/· da integrare: 200 g$/)).toBeInTheDocument();
   });
 
   it("no button when every ingredient row is already in a pantry; who did it is shown in a house list", async () => {

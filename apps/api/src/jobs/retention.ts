@@ -212,14 +212,21 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // The daily video limit only looks at the last 24 hours (docs/algoritmi/import.md §7.4).
   const videoUploads = await deleteInBatches(db, "video_uploads", sql`created_at < ${ago(RETENTION.videoUploadsDays)}::timestamptz`, batch);
 
-  // Meals deleted more than a day ago, and every meal 13 months after its day in Rome.
-  const meals = await deleteInBatches(
-    db,
-    "meals",
-    sql`(deleted_at is not null and deleted_at < ${ago(RETENTION.deletedMealsDays)}::timestamptz)
-      or date < ((${at}::timestamptz at time zone 'Europe/Rome')::date - ${`${RETENTION.mealsMonths} months`}::interval)::date`,
-    batch,
-  );
+  // Meals deleted more than a day ago, and every meal 13 months after its day in Rome. Locked by id
+  // before they go, the order a list locks its meals in (`writeSelections`): the two never cross.
+  let meals = 0;
+  for (let i = 0; i < 1_000; i++) {
+    const rows = await db.execute(sql`
+      with old as materialized (
+        select id from meals
+        where (deleted_at is not null and deleted_at < ${ago(RETENTION.deletedMealsDays)}::timestamptz)
+          or date < ((${at}::timestamptz at time zone 'Europe/Rome')::date - ${`${RETENTION.mealsMonths} months`}::interval)::date
+        order by id limit ${batch} for update)
+      delete from meals where id in (select id from old)
+      returning 1`);
+    meals += rows.length;
+    if (rows.length < batch) break;
+  }
 
   // Comments deleted by who wrote them, and the text of those taken away by who manages (A.7).
   const mealComments = await deleteInBatches(db, "meal_comments", sql`deleted_at is not null and deleted_at < ${ago(RETENTION.deletedMealCommentsDays)}::timestamptz`, batch);
