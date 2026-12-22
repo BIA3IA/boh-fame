@@ -591,9 +591,12 @@ con data e prodotti annotati qui.
   del negozio, come per le altre fonti (spec §11.8). Dati finti o di prova non si caricano qui.
 - Freschezza: 7 giorni (`policy.freshnessMaxAgeHours = 168`), come i prezzi inseriti a mano: un
   carico una tantum non si aggiorna ogni giorno.
-- Abbinamenti: un prodotto conta per un ingrediente solo se il carico dà `ingredientKey`; lo
-  script se ne assume la responsabilità, e l'abbinamento è pubblico. Senza chiave il prezzo resta
-  inutilizzato e la risposta lo segnala (`unmatched`).
+- Abbinamenti: se il carico dà `ingredientKey`, lo script se ne assume la responsabilità. Senza chiave
+  l'abbinamento lo fa il nome, solo se è sicuro (`docs/algoritmi/prodotti.md`); gli altri restano
+  inutilizzati, con le proposte nella risposta (`unmatched`) e nella pagina operatore. L'abbinamento è
+  pubblico. Le regole sono provate solo su nomi scritti a mano: **prima di accendere la fonte** si guarda
+  a mano anche un campione di quelli fatti in automatico (`autoMatched`).
+- Da chiedere a chi carica: `docs/ingest.md`, «Cosa ci serve sapere da chi carica».
 
 ## Luoghi
 

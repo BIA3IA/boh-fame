@@ -2304,7 +2304,8 @@ il sito ha qualche prezzo vero. Come è fatto (`docs/ingest.md`):
 - **L'abbinamento all'ingrediente lo dà chi carica** (`ingredientKey`) e diventa pubblico. È uno
   scostamento dalle fonti automatiche, dove ogni codice è rivisto a mano in
   `provider_product_mappings`: lì i prodotti sono pochi e scelti da noi, qui sono un catalogo
-  intero. La fonte spenta finché non è controllata è la rete di sicurezza.
+  intero. La fonte spenta finché non è controllata è la rete di sicurezza. Dal 22/12/2026 la chiave è
+  facoltativa: «Prodotti caricati: l'alimento dal nome».
 
 ## Un import si salva solo con la categoria (19/12/2026, issue #44)
 
@@ -5864,3 +5865,48 @@ per sempre. Le scelte qui sotto sono *decise su delega della proprietaria, 22/12
 - **Se l'AI non ce la fa** resta la bozza a regole, e la revisione dice perché e cosa fare. Prima l'errore spariva.
 - **Un numero dell'AI che non è nella didascalia si toglie**, e la riga lo dice.
 - **La trascrizione del video all'AI: non in questo passo** (`chiavi-ai.md` §6).
+
+## Prodotti caricati: l'alimento dal nome (22/12/2026, issue #28)
+
+Un prodotto caricato senza `ingredientKey` trova da solo il suo alimento quando il nome è sicuro; gli altri
+vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodotti.md`. Le scelte qui sotto sono
+*decise su delega della proprietaria, 22/12/2026, si può cambiare*.
+
+- **Precisione prima del recupero**: si abbina solo se tutto il nome, tolti marca, formato e una lista chiusa di
+  parole innocue, è il nome di un solo alimento. L'abbinatore delle ricette qui propone soltanto.
+- **Le marche sono un elenco di quelle ammesse, non di quelle vietate**: se il negozio non ne mostra, con il marchio normale di
+  un'insegna, o con un produttore elencato per quel tipo di alimento, il nome può bastare. Una marca che non
+  conosciamo è un dubbio (`brand_unknown`) con l'alimento già proposto. Una marca nota per altro non fa mai un
+  frutto. Si abbina meno, e va bene: un dubbio si conferma una volta, un abbinamento sbagliato non si nota.
+- **Marca non detta e nessuna marca sono due cose diverse**: senza il campo `brand` il nome non abbina mai da solo
+  (`brand_missing`), con `brand: null`, «il negozio non ne mostra», sì. In una prova alla cieca di 238 nomi, togliere
+  la marca portava gli abbinamenti da 88, tutti giusti, a 131 con circa 21 sbagliati. Un testo vuoto vale come
+  campo assente; «Senza marca», «Generico», «N/D» e «-» come una marca che non conosciamo.
+- **La differenza è una colonna, `products.no_brand`** (migrazione 0035): serve al giro notturno. Vale falso per i
+  prodotti che ci sono già, quindi quelli senza marca contano come «non detta». La migrazione aggiunge soltanto, e la
+  versione di prima continua a funzionare; per questo il database non vieta `no_brand` insieme a una marca, che
+  quella versione potrebbe scrivere: chi legge guarda prima la marca.
+- **Un carico senza `brand` cancella la marca di prima**, come già fa ogni campo facoltativo che manca. Tenerla
+  vorrebbe dire abbinare un prodotto che ha cambiato marca. Le scelte di una persona o di chi carica restano.
+- **Il peso conta anche a peso variabile**: carne cruda, salmone e trota da 200 g, roastbeef e petto di tacchino da 400 g,
+  frutta e verdura da 50 g. Sotto è affettato, affumicato o semi. Chi compra davvero una fettina da 150 g la trova
+  in revisione.
+- **Anche la confezione deve essere plausibile** (`pack_size`), e frutta e verdura vogliono un segno che sono
+  fresche.
+- **La chiave di chi carica vince sempre**, anche su una scelta fatta nella pagina operatore: è la sola via per
+  correggere un abbinamento da fuori. Il nome invece non cambia mai la scelta di qualcuno, né un «Nessuno di
+  questi».
+- **Una chiave che non conosciamo non si sostituisce con il nome**, neanche se il nome è sicuro: torna in
+  `unmatched` con le proposte.
+- **Chi ha deciso sta in `products.attributes.match`**, senza una colonna. Un abbinamento che non lo dice è di chi
+  carica.
+- **Un abbinamento automatico si può spostare o togliere da solo** quando il catalogo o le regole cambiano, a
+  differenza delle righe delle ricette, che chiedono: nessuno l'aveva scelto, e un costo che manca è meglio di uno
+  sbagliato.
+- **Il giro notturno usa l'interruttore che c'è**, `CATALOG_RELINK`: con `count`, il default, i prodotti già salvati
+  si contano e basta.
+- **Nella pagina operatore solo i dubbi con una proposta**, non tutto quello che il catalogo non ha.
+- **Un abbinamento automatico sbagliato si corregge dalla stessa pagina**, nella riga chiusa «Abbinati dal nome»
+  sotto «Prodotti da abbinare»: chiusa perché di solito non serve. La correzione conta come scelta di una persona.
+- **La fonte `ingest` resta in valutazione.** La precisione è provata solo su nomi scritti a mano: prima di
+  accenderla serve un campione vero guardato a mano (`docs/sources.md#ingest`).

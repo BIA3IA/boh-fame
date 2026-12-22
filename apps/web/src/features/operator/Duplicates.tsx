@@ -27,6 +27,7 @@ import { api } from "../../lib/api.ts";
 import { mergePreviewQuery, operatorDuplicatesQuery, operatorMergesQuery, queryKeys, unmergePreviewQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./OperatorCatalog.module.css";
+import { More } from "./More.tsx";
 import { Outcome, OutcomeRows, useOpener, type RowOutcome } from "./Outcome.tsx";
 import { isStale, RowError } from "./RowError.tsx";
 
@@ -185,7 +186,7 @@ function MergePanel({ source, target, onDone, onClose, onSwap }: {
         </p>
       )}
       <RowError error={merge.error} onReload={reload} main focus />
-      <div className={f.actions}>
+      <div className="fill-rows">
         {preview.isSuccess && preview.data.allowed && !stale ? (
           <Button disabled={merge.isPending || preview.isFetching} onClick={() => preview.data.allowed && merge.mutate(preview.data.fingerprint)}>
             {merge.isPending ? "Unisco…" : `Unisci a «${target.name}»`}
@@ -219,7 +220,7 @@ function MergeTarget({ source, target, onTarget, onDone, onClose }: MergeIntoPro
       {target ? (
         <MergePanel key={target.id} source={source} target={target} onDone={onDone} onClose={onClose} />
       ) : (
-        <div className={f.actions}>
+        <div className="fill-rows">
           <Button variant="secondary" onClick={onClose}>
             Annulla
           </Button>
@@ -252,7 +253,7 @@ function ManualMerge({ onDone, onClose }: { onDone: OnDone; onClose: () => void 
       {source ? (
         <MergeTarget key={source.id} source={source} target={target} onTarget={setTarget} onDone={onDone} onClose={onClose} />
       ) : (
-        <div className={f.actions}>
+        <div className="fill-rows">
           <Button variant="secondary" onClick={onClose}>
             Annulla
           </Button>
@@ -297,7 +298,7 @@ function PairRow({ pair, onDone }: { pair: DuplicatePair; onDone: OnDone }) {
           </p>
         </div>
         {!open ? (
-          <div className={f.actions}>
+          <div className="fill-rows">
             <Button ref={button} variant="secondary" disabled={tellApart.isPending} onClick={show} aria-label={`Unisci ${names}`}>
               Unisci…
             </Button>
@@ -336,7 +337,7 @@ function DistinctRow({ a, b, onDone }: { a: IngredientRef; b: IngredientRef; onD
     <li className={styles.item}>
       <div className={styles.itemHead}>
         <p className={styles.itemTitle}>{names}</p>
-        <Button variant="secondary" disabled={restore.isPending} onClick={() => restore.mutate("restore")} aria-label={`Annulla: ${names} possono essere doppioni`}>
+        <Button variant="secondary" className="fill-narrow" disabled={restore.isPending} onClick={() => restore.mutate("restore")} aria-label={`Annulla: ${names} possono essere doppioni`}>
           {restore.isPending ? "Salvo…" : "Annulla"}
         </Button>
       </div>
@@ -411,7 +412,7 @@ function UnmergePanel({ item, onDone, onClose }: { item: MergeItem; onDone: OnDo
         <UnmergeFacts outcome={preview.data.outcome} />
       )}
       <RowError error={undo.error} onReload={reload} main focus />
-      <div className={f.actions}>
+      <div className="fill-rows">
         {preview.isSuccess && !isStale(undo.error) ? (
           <Button disabled={undo.isPending || preview.isFetching} onClick={() => undo.mutate(preview.data.fingerprint)}>
             {undo.isPending ? "Annullo…" : "Annulla l'unione"}
@@ -440,7 +441,7 @@ function MergeRow({ item, onDone }: { item: MergeItem; onDone: OnDone }) {
           </p>
         </div>
         {!open && !item.blockedBy ? (
-          <Button ref={button} variant="secondary" onClick={show} aria-label={`Annulla l'unione di «${item.source.name}» a «${item.target.name}»…`}>
+          <Button ref={button} variant="secondary" className="fill-narrow" onClick={show} aria-label={`Annulla l'unione di «${item.source.name}» a «${item.target.name}»…`}>
             Annulla unione…
           </Button>
         ) : null}
@@ -456,20 +457,6 @@ function MergeRow({ item, onDone }: { item: MergeItem; onDone: OnDone }) {
         />
       ) : null}
     </li>
-  );
-}
-
-function More({ shown, total, what, loading, onMore }: { shown: number; total: number; what: string; loading: boolean; onMore: () => void }) {
-  if (shown >= total) return null;
-  return (
-    <div className={styles.more}>
-      <p className={styles.itemMeta}>
-        Ne vedi <span className="num">{shown}</span> su <span className="num">{total}</span>.
-      </p>
-      <Button variant="secondary" disabled={loading} onClick={onMore} aria-label={`Mostra altri ${what}`}>
-        {loading ? "Carico…" : "Mostra altri"}
-      </Button>
-    </div>
   );
 }
 
@@ -535,7 +522,7 @@ export function DuplicatesSection() {
       ) : (
         <div className={styles.manual}>
           {outcomeAt("manual") ? <Outcome key={outcome?.id} text={outcome!.text} onClose={closeOutcome} /> : null}
-          <Button ref={manual.button} variant="secondary" onClick={manual.show}>
+          <Button ref={manual.button} variant="secondary" className="fill-narrow" onClick={manual.show}>
             Unisci altri due alimenti
           </Button>
         </div>

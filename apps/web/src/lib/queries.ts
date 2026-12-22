@@ -14,6 +14,7 @@ import type {
   Me,
   OperatorCatalogQueue,
   OperatorDuplicates,
+  OperatorProductLinks,
   OperatorMerges,
   OperatorUnmergePreview,
   MergePreview,
@@ -73,6 +74,7 @@ export const queryKeys = {
   /** Every catalogue page of the operator: one decision can change the queue, the pairs and the merges. */
   operatorCatalog: ["operator", "catalog"] as const,
   operatorCatalogQueue: ["operator", "catalog", "queue"] as const,
+  operatorProductLinks: ["operator", "catalog", "product-links"] as const,
   operatorDuplicates: ["operator", "catalog", "duplicates"] as const,
   operatorMerges: ["operator", "catalog", "merges"] as const,
 };
@@ -318,6 +320,16 @@ export const operatorCatalogQueueQuery = (limits: Partial<Record<OperatorQueueSe
 };
 
 const isDenied = (err: unknown) => err instanceof ApiError && (err.status === 401 || err.status === 403);
+
+/** The loaded products linked from their name (docs/algoritmi/prodotti.md §4). */
+export const operatorProductLinksQuery = ({ q, limit }: { q: string; limit: number }) => {
+  const params = new URLSearchParams({ ...(q ? { q } : {}), limit: String(limit) });
+  return queryOptions({
+    queryKey: [...queryKeys.operatorProductLinks, q, limit] as const,
+    queryFn: ({ signal }) => api<OperatorProductLinks>(`/operator/catalog/product-links?${params}`, { signal }),
+    retry: (count, err) => !isDenied(err) && count < 1,
+  });
+};
 
 /** The suspicious pairs, and those told apart (docs/algoritmi/alimenti.md §3.6). */
 export const operatorDuplicatesQuery = (limits: { pairs: number; distinct: number }) =>

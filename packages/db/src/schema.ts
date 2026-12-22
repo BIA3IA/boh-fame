@@ -961,6 +961,8 @@ export const products = pgTable(
     gtin: text("gtin"),
     name: text("name").notNull(),
     brand: text("brand"),
+    /** The source says the shop shows no brand. False with a null `brand`: nobody said, so the name alone links nothing (docs/algoritmi/prodotti.md §2.1). */
+    noBrand: boolean("no_brand").notNull().default(false),
     packageLabel: text("package_label").notNull(),
     netQuantity: qty("net_quantity"),
     netUnit: unit("net_unit"),

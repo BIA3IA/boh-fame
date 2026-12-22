@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ALLERGEN_KEYS, Allergen } from "./dietary.ts";
+import { ProductDoubt } from "./ingest.ts";
 import { Department } from "./lists.ts";
 import { DecimalString, Dimension, Id, ResolutionStatus, Timestamp, Unit } from "./primitives.ts";
 import { IngredientRef } from "./recipes.ts";
@@ -106,6 +107,7 @@ export const OperatorQueueQuery = z.object({
   pendingIngredients: sectionLimit,
   corrections: sectionLimit,
   curatedReviews: sectionLimit,
+  products: sectionLimit,
 });
 export type OperatorQueueSection = Exclude<keyof OperatorQueueQuery, "limit">;
 export type OperatorQueueQuery = z.infer<typeof OperatorQueueQuery>;
@@ -180,6 +182,18 @@ export const CuratedReviewItem = z.object({
 });
 export type CuratedReviewItem = z.infer<typeof CuratedReviewItem>;
 
+/** A loaded product whose name is not enough to link it to a food (docs/algoritmi/prodotti.md §4). */
+export const ProductReviewItem = z.object({
+  productId: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  /** In how many stores it has a price. */
+  stores: z.int().nonnegative(),
+  candidates: z.array(IngredientRef.extend({ why: ProductDoubt })),
+});
+export type ProductReviewItem = z.infer<typeof ProductReviewItem>;
+
 const queueSection = <T extends z.ZodType>(item: T) =>
   z.object({
     total: z.int().nonnegative(),
@@ -193,6 +207,7 @@ export const OperatorCatalogQueue = z.object({
     pendingIngredients: z.int().nonnegative(),
     corrections: z.int().nonnegative(),
     curatedReviews: z.int().nonnegative(),
+    products: z.int().nonnegative(),
   }),
   unrecognized: queueSection(UnrecognizedNameItem),
   aliasProposals: queueSection(AliasProposalItem),
@@ -201,6 +216,7 @@ export const OperatorCatalogQueue = z.object({
   pendingIngredients: queueSection(PendingIngredientItem),
   corrections: queueSection(CorrectionProposalItem),
   curatedReviews: queueSection(CuratedReviewItem),
+  products: queueSection(ProductReviewItem),
 });
 export type OperatorCatalogQueue = z.infer<typeof OperatorCatalogQueue>;
 
@@ -308,6 +324,38 @@ export const OperatorCuratedLineReviewResponse = z.object({
   resolutionStatus: ResolutionStatus,
 });
 export type OperatorCuratedLineReviewResponse = z.infer<typeof OperatorCuratedLineReviewResponse>;
+
+/**
+ * PUT /operator/catalog/products/:productId/match: any public food, or null for «Nessuno di questi».
+ * `expectedIngredientId` is for a link made from the name (GET /operator/catalog/product-links): the
+ * food on screen when it was corrected. If the product has another one by now, the answer is 409.
+ */
+export const OperatorProductMatchRequest = z.object({ ingredientId: Id.nullable(), expectedIngredientId: Id.optional() });
+export type OperatorProductMatchRequest = z.input<typeof OperatorProductMatchRequest>;
+
+export const OperatorProductMatchResponse = z.object({ productId: Id, ingredient: IngredientRef.nullable() });
+export type OperatorProductMatchResponse = z.infer<typeof OperatorProductMatchResponse>;
+
+/**
+ * GET /operator/catalog/product-links: loaded products linked from their name alone. `limit` is one
+ * window that grows, as in the queue: a corrected row leaves the list, and an offset would skip one.
+ */
+export const OperatorProductLinksQuery = z.object({ q: z.string().trim().max(80).optional(), limit: z.coerce.number().int().min(1).max(10_000).default(OPERATOR_QUEUE_PAGE) });
+export type OperatorProductLinksQuery = z.input<typeof OperatorProductLinksQuery>;
+
+export const ProductLinkItem = z.object({
+  productId: Id,
+  name: z.string(),
+  brand: z.string().nullable(),
+  packageLabel: z.string(),
+  /** Stores with a price for it. */
+  stores: z.number().int().nonnegative(),
+  ingredient: IngredientRef,
+});
+export type ProductLinkItem = z.infer<typeof ProductLinkItem>;
+
+export const OperatorProductLinks = z.object({ total: z.number().int().nonnegative(), items: z.array(ProductLinkItem) });
+export type OperatorProductLinks = z.infer<typeof OperatorProductLinks>;
 
 // ---------------------------------------------------------------------------
 // Duplicates: suspicious pairs, merge and undo (§3.6, step 9b)

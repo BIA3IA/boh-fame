@@ -2,7 +2,7 @@ import {
   buildMatcherIndex,
   type LineInput,
   type LineMatch,
-  type MatcherCatalog,
+  type ProductCatalog,
   type MatcherIndex,
   MATCHER_VERSION,
   type MatchMethod,
@@ -30,12 +30,14 @@ export interface ResolveOptions {
  * recipe public approved ones only), and the approved aliases, public or the
  * person's own. An alias of a merged ingredient finds the one it was merged into (§3.6).
  */
-export async function loadMatcherCatalog(db: Database | Tx, principalId: string | null, options: ResolveOptions = {}): Promise<MatcherCatalog> {
+export async function loadMatcherCatalog(db: Database | Tx, principalId: string | null, options: ResolveOptions = {}): Promise<ProductCatalog> {
   const ingredientsOf = options.publicRecipe ? null : principalId;
   const ingredients = await db
     .select({
       id: s.ingredients.id,
+      key: s.ingredients.key,
       name: s.ingredients.canonicalName,
+      dimension: s.ingredients.baseDimension,
       plural: s.ingredients.pluralName,
       parentId: s.ingredients.parentId,
       varieties: s.ingredients.varieties,
