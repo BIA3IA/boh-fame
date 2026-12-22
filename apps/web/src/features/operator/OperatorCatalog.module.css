@@ -129,6 +129,19 @@
   flex-wrap: wrap;
 }
 
+/* Wide: what it is on the left, the choices on the right, in every kind of row. */
+@media (min-width: 640px) {
+  .itemHead > :first-child {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+
+  .itemHead > :last-child {
+    flex: none;
+    justify-content: flex-end;
+  }
+}
+
 .itemTitle {
   margin: 0;
   font-weight: var(--weight-strong);
@@ -181,7 +194,8 @@
 }
 
 .kindSelect {
-  max-width: 14rem;
+  flex: none;
+  width: 10rem;
 }
 
 .narrowField {

@@ -27,11 +27,11 @@
   grid-area: filters;
   display: none;
   flex-direction: column;
-  gap: var(--space-4);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
-  padding: var(--space-4);
+  /* The first and last rows bring their own height. */
+  padding: var(--space-2) var(--space-4);
 }
 
 .filters[data-open="true"] {
@@ -62,6 +62,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.filterActions > * {
+  margin-block: var(--space-2);
 }
 
 @media (min-width: 900px) {
@@ -165,21 +169,35 @@
   font-size: 0.9375rem;
 }
 
+/* «40 min · Facile · 4 persone» on one line at every width: with a label each, the third fact
+   wrapped alone under the first. The labels stay for screen readers. */
 .facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
   margin: 0;
+  font-size: 0.9375rem;
+}
+
+.facts div,
+.facts dd {
+  display: inline;
 }
 
 .facts dt {
-  color: var(--text-muted);
-  font-size: 0.8125rem;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .facts dd {
   margin: 0;
   font-weight: 650;
+}
+
+.facts div + div dd::before {
+  content: " · ";
+  color: var(--text-muted);
 }
 
 .badges {
@@ -226,30 +244,6 @@
 
   .cardBody {
     padding: var(--space-3) var(--space-4);
-  }
-
-  .facts {
-    display: block;
-    font-size: 0.9375rem;
-  }
-
-  .facts div,
-  .facts dd {
-    display: inline;
-  }
-
-  .facts dt {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-
-  .facts div + div dd::before {
-    content: " · ";
-    color: var(--text-muted);
   }
 }
 

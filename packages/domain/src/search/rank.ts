@@ -1,5 +1,6 @@
 import type { BudgetStatus, Difficulty, SearchMode, SearchReason } from "@boh/contracts";
 import { extraLimitStatus } from "../cost/engine.ts";
+import { minutesInWords } from "../duration.ts";
 import { formatEuro } from "../money.ts";
 
 /** What the ranking knows about one compatible recipe (spec §13.3 steps 4–7). */
@@ -101,7 +102,7 @@ export function reasonsFor(c: RankCandidate, o: RankOptions): SearchReason[] {
     out.push({ kind: "extras", text: `Da comprare: da ${c.extras.extraMin} a ${c.extras.extraMax} ingredienti`, tone: "neutral" });
   }
   if (c.toConfirm > 0) out.push({ kind: "to_confirm", text: `${plural(c.toConfirm, "quantità", "quantità")} da confermare`, tone: "warning" });
-  if (c.totalMinutes !== null) out.push({ kind: "time", text: `${c.totalMinutes} minuti totali`, tone: c.totalMinutes <= 30 ? "good" : "neutral" });
+  if (c.totalMinutes !== null) out.push({ kind: "time", text: `${minutesInWords(c.totalMinutes)} in tutto`, tone: c.totalMinutes <= 30 ? "good" : "neutral" });
   if (o.mode === "quick" && (c.difficulty === "very_easy" || c.difficulty === "easy"))
     out.push({ kind: "difficulty", text: c.difficulty === "very_easy" ? "Facilissima" : "Facile", tone: "good" });
   if (c.budget?.status === "within") out.push({ kind: "budget", text: "Rientra nel budget stimato", tone: "good" });

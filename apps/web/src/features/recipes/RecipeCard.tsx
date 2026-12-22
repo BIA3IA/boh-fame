@@ -18,12 +18,15 @@ export function RecipeCard({
   evaluation,
   eyebrow,
   level = 3,
+  favoriteBadge = true,
   children,
 }: {
   recipe: RecipeSummary;
   evaluation?: RecipeEvaluation;
   eyebrow?: ReactNode;
   level?: 2 | 3;
+  /** Off where every card is a favourite. */
+  favoriteBadge?: boolean;
   children?: ReactNode;
 }) {
   const Title = level === 2 ? "h2" : "h3";
@@ -72,7 +75,7 @@ export function RecipeCard({
           {extras ? <Badge tone={evaluation?.extras.extraMin === 0 ? "success" : undefined}>{extras}</Badge> : null}
           {confirm ? <Badge tone="warning">{confirm}</Badge> : null}
           {recipe.isOwn ? <Badge>Tua</Badge> : null}
-          {recipe.isFavorite ? <Badge tone="success">Preferita</Badge> : null}
+          {recipe.isFavorite && favoriteBadge ? <Badge tone="success">Preferita</Badge> : null}
         </div>
       </div>
       {children ? <div className={styles.cardExtra}>{children}</div> : null}
