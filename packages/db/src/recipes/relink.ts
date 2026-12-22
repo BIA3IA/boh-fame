@@ -2,7 +2,7 @@ import { buildMatcherIndex, type LineInput, MATCHER_VERSION, type MatcherIndex, 
 import { PUBLIC_VISIBILITIES } from "@boh/contracts";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Database, Tx } from "../client.ts";
-import { loadEffectiveIngredients } from "../ingredients.ts";
+import { holdVocabulary, loadEffectiveIngredients, UNMERGE_ACTION } from "../ingredients.ts";
 import * as s from "../schema.ts";
 import { type LineResolution, loadMatcherCatalog, resolveWithIndex } from "./resolve.ts";
 
@@ -79,6 +79,7 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
   const now = options.now ?? new Date();
   const counts: RelinkCounts = { recipes: 0, lines: 0, confirmed: 0, linked: 0, marked: 0, cleared: 0, unchanged: 0 };
 
+  const undone = await undoneMerges(db);
   // One catalogue for public recipes and for owners without private names; one per owner who has some.
   const withPrivate = new Set(
     (
@@ -182,7 +183,7 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
       }
     }
 
-    const done = apply ? await writePage(db, decided, now) : decided;
+    const done = apply ? await writePage(db, decided, now, undone) : decided;
     counts.unchanged += decided.length - done.length;
     for (const { action } of done) {
       if (action.kind === "link") counts.linked++;
@@ -194,16 +195,22 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
   return counts;
 }
 
+/** How many merges were undone so far: with one more, the catalogue read before is of another shape. */
+const undoneMerges = (db: Database | Tx) => db.$count(s.auditEvents, eq(s.auditEvents.action, UNMERGE_ACTION));
+
 /**
  * One page in one transaction: the guarded updates and, when something changed, one audit event
  * with the lines it changed (§3.6, «scriverlo nel registro»), so a bad run can be undone by hand.
- * Returns what was actually written.
+ * Returns what was actually written. When a merge was undone since the catalogue was read, no line is
+ * linked: it could go to the food that stayed instead of the one that came back. The next run does it.
  */
-async function writePage(db: Database, decided: Array<{ row: Row; action: Exclude<RelinkAction, { kind: "keep" }> }>, now: Date) {
+async function writePage(db: Database, decided: Array<{ row: Row; action: Exclude<RelinkAction, { kind: "keep" }> }>, now: Date, undone: number) {
   if (decided.length === 0) return [];
   return db.transaction(async (tx) => {
+    await holdVocabulary(tx);
+    const stale = (await undoneMerges(tx)) !== undone;
     const done: typeof decided = [];
-    for (const d of decided) if (await write(tx, d.row, d.action, now)) done.push(d);
+    for (const d of decided) if (!(stale && d.action.kind === "link") && (await write(tx, d.row, d.action, now))) done.push(d);
     if (done.length) {
       const linked: Array<{ line: string; ingredient: string; method: string }> = [];
       const marked: Array<{ line: string; ingredient: string | null; candidates: string[] }> = [];

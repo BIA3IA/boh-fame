@@ -304,11 +304,23 @@ function DistinctRow({ a, b, onFeedback }: { a: IngredientRef; b: IngredientRef;
   );
 }
 
+/** The recipe lines the undo tells apart; null when there are none. */
+function linesText({ source, recipeLines: { restored, unclear } }: UnmergeOutcome): string | null {
+  const parts = [
+    restored > 0 ? `${restored} ${restored === 1 ? "passa" : "passano"} a «${source.name}», l'alimento che ${restored === 1 ? "nomina" : "nominano"}.` : null,
+    unclear > 0
+      ? `${unclear} ${unclear === 1 ? "resta" : "restano"} senza alimento: non si capisce di quale dei due ${unclear === 1 ? "è" : "sono"}, e per chi ha un'allergia la ricetta è da verificare.`
+      : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" ") : null;
+}
+
 function UnmergeFacts({ outcome }: { outcome: UnmergeOutcome }) {
   const source = `«${outcome.source.name}»`;
   return (
     <dl className={styles.facts}>
       <Fact label={`Tornano a ${source}`}>{countsText(outcome.restored) ?? "Niente da spostare: torna solo l'alimento."}</Fact>
+      <Fact label="Righe di ricetta scritte durante l'unione">{linesText(outcome)}</Fact>
       <Fact label="Cambiate nel frattempo">
         {outcome.edited > 0 ? `${outcome.edited} ${outcome.edited === 1 ? "riga torna" : "righe tornano"} con le modifiche fatte dopo l'unione.` : null}
       </Fact>

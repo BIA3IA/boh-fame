@@ -116,6 +116,19 @@ export async function lockVocabulary(tx: Tx): Promise<void> {
 }
 
 /**
+ * For who links a recipe line to a food: they don't wait for each other, only for a merge, its undo
+ * and whoever else writes the catalogue, and the other way round. So a line is never on a food that
+ * a merge or an undo changed after it was read (alimenti.md §3.6). Take it before reading the foods
+ * and before locking any line.
+ */
+export async function holdVocabulary(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(913809)`);
+}
+
+/** The audit action of an undone merge. */
+export const UNMERGE_ACTION = "catalog.ingredient.unmerge";
+
+/**
  * What the seed's file says of a food's allergens, kept in `ingredients.attributes` beside the ones in
  * force, which also have those of the foods merged into it (alimenti.md §3.6): undoing a merge never
  * takes away one the file declares. Null: not a food of the file.

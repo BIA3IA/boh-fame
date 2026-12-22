@@ -195,6 +195,7 @@ describe("DuplicatesSection", () => {
         restored: { ...none, aliases: 2 },
         edited: 1,
         left: { ...none, lots: 1 },
+        recipeLines: { restored: 2, unclear: 1 },
         removedAllergens: ["solfiti"],
         removedMayContain: [],
       },
@@ -216,6 +217,7 @@ describe("DuplicatesSection", () => {
     expect(panel).toHaveTextContent("1 riga torna con le modifiche fatte dopo l'unione.");
     expect(panel).toHaveTextContent("1 scorta in dispensa: nel frattempo");
     expect(panel).toHaveTextContent("solfiti");
+    expect(panel).toHaveTextContent("2 passano a «datterino», l'alimento che nominano. 1 resta senza alimento");
     expect(undone).toBe(false);
     await user.click(within(panel).getByRole("button", { name: "Annulla l'unione" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Unioni fatte" })).not.toBeInTheDocument());

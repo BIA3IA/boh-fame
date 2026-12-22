@@ -251,6 +251,8 @@ Due alimenti che sono la stessa cosa («pomodorino» e «pomodoro ciliegino»):
 7. **Annullare non sovrascrive.** Ogni riga spostata torna all'alimento di prima con il contenuto
    che ha adesso. Quella che nel frattempo è stata eliminata, spostata altrove o mescolata con cose
    nuove resta dov'è, e l'annullamento lo dice prima e dopo (`docs/decisions.md`, «Catalogo, passo 9b»).
+   Le righe di ricetta scritte durante l'unione vanno all'alimento che nominano; se non si capisce quale,
+   restano senza alimento e da verificare. Il loro testo non cambia mai.
 
 Chi può unire (decisione 2): i doppioni **pubblici** li unisce solo l'operatrice; ognuno può
 unire i **propri alimenti privati**, con le stesse regole. Per ora la seconda metà non c'è: l'app

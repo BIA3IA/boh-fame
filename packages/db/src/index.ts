@@ -18,7 +18,9 @@ export {
   loadEffectiveIngredients,
   loadPublicIngredientsByKey,
   loadRedirects,
+  holdVocabulary,
   lockVocabulary,
+  UNMERGE_ACTION,
   type EffectiveIngredient,
 } from "./ingredients.ts";
 export { saveRecipeVersion, recipeContentHash, slugify } from "./recipes/save.ts";

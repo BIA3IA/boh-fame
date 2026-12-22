@@ -4610,7 +4610,7 @@ uniti a quello che se ne va. Cambia solo la colonna dell'alimento. Quello che ch
 sull'alimento unito e l'anteprima lo elenca, con i due valori quando sono conversioni diverse. Il nome
 di chi se ne va diventa un sinonimo di chi resta: pubblico se era pubblico, privato di chi l'aveva
 proposto se era una proposta, così la coda non pubblica un nome scritto da una persona.
-**Non si riscrivono** righe di ricetta, revisioni, preventivi, correzioni e movimenti di dispensa: chi
+**L'unione non riscrive** righe di ricetta, revisioni, preventivi, correzioni e movimenti di dispensa: chi
 legge segue il rimando. L'elenco dei lettori è stato ricontrollato; seguivano già tutti il
 rimando tranne il ricalcolo delle liste (che perdeva la spunta) e i bisogni scritti per gli ospiti del
 calendario, corretti qui.
@@ -4649,6 +4649,32 @@ dell'unione, anche due volte con la stessa risposta. Ogni riga si rilegge prima 
 
 Chi ha cominciato a evitare l'alimento rimasto **durante** l'unione, dopo li evita tutti e due: quando l'ha
 scelto valeva per entrambi. Può toglierne uno.
+
+**Le righe di ricetta scritte o collegate durante l'unione** (**decisa su delega, 22/12/2026, si può
+cambiare**). Possono nominare solo chi è rimasto, chiunque dei due si intendesse: lasciarle lì darebbe un
+falso «compatibile» a chi è allergico a qualcosa dell'altro. L'unione scrive nel registro gli id delle righe che
+c'erano; l'annullamento guarda le altre, di tutte le revisioni, anche quelle collegate dal job del passo 8, da
+«da rivedere» o da una correzione accettata. Cambia **solo l'abbinamento**: mai il testo, nessuna revisione
+nuova. Per ogni riga vale la prima regola che risponde:
+
+| La riga | Dopo l'annullamento |
+| --- | --- |
+| ha un nome o un sinonimo di chi torna, e non di chi è rimasto | è di chi torna |
+| era già nella ricetta prima dell'unione, su uno solo dei due | resta di quello |
+| ha un nome di chi è rimasto, e non di chi torna | è di chi è rimasto |
+| ha un nome di tutti e due | **senza alimento** |
+| non ha un nome di nessuno dei due | di quello che ci legge l'abbinatore; se non è uno dei due, **senza alimento** |
+
+«Senza alimento» si legge **«da verificare»** per chi ha un'allergia, mai «compatibile», e la ricetta non ha quel
+prezzo finché qualcuno sceglie. Vale anche se chi torna oggi non ha allergeni in più: potrebbero
+arrivare dopo, e c'è chi quell'alimento lo evita.
+I nomi si leggono come li legge la ricetta: i sinonimi privati valgono solo per chi li ha, e la proposta di
+una persona riprende solo le sue ricette private (in una pubblica la riga resta senza alimento, §3.4).
+I sinonimi privati imparati da una scelta fatta durante l'unione seguono la stessa regola: passano a chi
+torna, restano, o si cancellano; altrimenti la ricetta dopo ripeterebbe l'errore. L'anteprima dice
+quante righe passano e quante restano senza alimento; il registro ne tiene gli id.
+Chi salva una ricetta, il job e chi sistema una riga condividono il lock sui nomi del catalogo: non si
+aspettano tra loro, ma un annullamento non ne trova mai una a metà.
 
 «Dopo» è l'orologio letto con la dispensa bloccata, non l'inizio della transazione: una spesa cominciata
 prima dell'unione e finita dopo conta come fatta dopo.
@@ -4689,10 +4715,12 @@ memoria finché non cambia un nome o un alimento.
 **Limiti noti.**
 - Le conversioni che il seed aggiunge a chi resta mentre l'unione è in vigore restano lì dopo
   l'annullamento. I sinonimi si sistemano al seed successivo.
-- **Le righe di ricetta scritte o collegate durante l'unione con il nome di chi se n'è andato** puntano a chi è
-  rimasto, e dopo l'annullamento restano lì, con i soli allergeni di quello: le ricette non si riscrivono.
-  Il job del passo 8 le segna «da rivedere» quando gira con `apply`, ma non le sposta. È l'unico caso noto
-  in cui, dopo un annullamento, una ricetta può sembrare «compatibile» senza esserlo.
+- Un sinonimo **pubblico** che l'operatrice dà a chi è rimasto durante l'unione resta suo dopo l'annullamento,
+  con le righe che hanno quel nome: è una scelta scritta da una persona. Se era un nome dell'altro, lo corregge lei.
+- Una pagina di modifica aperta prima dell'annullamento e salvata dopo manda ancora l'alimento scelto allora, e
+  vale come una scelta nuova.
+- Chi, durante l'unione, scrive tra le esigenze di un ospite del calendario di evitare l'alimento rimasto dopo
+  l'annullamento evita solo quello: quelle esigenze non hanno una data per riga.
 - Un allergene che il file aggiunge a un alimento già unito resta a chi è fuori dal seed anche dopo
   l'annullamento: uno in più, mai uno in meno.
 - Una dispensa copiata durante l'unione tiene l'alimento rimasto.

@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DietaryProfile, MergeCounts, OperatorDuplicates, OperatorMergeResponse, OperatorMerges, PantryDetail, RecipeDetail, ShoppingList } from "@boh/contracts";
-import { MergePreview, OperatorDuplicates as DuplicatesSchema, OperatorMergeResponse as MergeSchema, OperatorMerges as MergesSchema, OperatorUnmergeResponse as UnmergeSchema } from "@boh/contracts";
-import { DEMO_IDS, holdEffectiveIngredients, SEED_DATA_DIR, seedConversions, seedIngredients, seedTags } from "@boh/db";
+import { RecipeInput, MergePreview, OperatorDuplicates as DuplicatesSchema, OperatorMergeResponse as MergeSchema, OperatorMerges as MergesSchema, OperatorUnmergeResponse as UnmergeSchema } from "@boh/contracts";
+import { DEMO_IDS, holdEffectiveIngredients, lockVocabulary, relinkRecipeLines, saveRecipeVersion, SEED_DATA_DIR, seedConversions, seedIngredients, seedTags } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -815,6 +815,210 @@ describe("never a false «compatible»", () => {
       await expect(seed([{ key, name: key, allergens: [] }, { key: taken, name: taken, allergens: [] }])).rejects.toThrow(/privato/);
       expect(await foodRow(t1)).toMatchObject({ allergens: "{glutine}" });
     });
+  });
+});
+
+describe("recipe lines written or linked during the merge", () => {
+  /** Two public foods, the one that goes with milk and a synonym; the matcher knows both by name. */
+  async function pair(word: string, over: FoodOver = {}) {
+    const [sName, tName] = [unique(`${word}esse`), unique(`${word}ti`)];
+    const [s1, t1] = [await food(sName, { allergens: ["latte"], ...over }), await food(tName)];
+    if (!over.owner) await synonym(s1, sName);
+    await synonym(t1, tName);
+    return { sName, tName, s1, t1 };
+  }
+  const synonym = (id: string, text: string, owner: string | null = null) =>
+    ctx.db.execute(sql`insert into ingredient_aliases (alias_normalized, ingredient_id, scope, owner_principal_id) values (${text}, ${id}, ${owner ? "private" : "public"}, ${owner})`);
+  async function allergic() {
+    const p = await person();
+    expect((await p.c.req("PUT", "/me/dietary", { allergens: ["latte"], avoidedIngredientIds: [] })).status).toBe(200);
+    return p;
+  }
+  /** One line of 100 g for each name, on `ids[i]` when the person chose it. */
+  const body = (names: string[], ids: Array<string | null> = [], visibility = "private") => {
+    const input = recipe(unique("Ricetta"), names.map((x) => `100 g di ${x}`).join("\n"));
+    return { ...input, visibility, ingredients: input.ingredients.map((l, i) => ({ ...l, ingredientId: ids[i] ?? null })) };
+  };
+  async function save(c: Client, names: string[], ids: Array<string | null> = [], visibility = "private") {
+    const res = await c.req("POST", "/recipes", body(names, ids, visibility));
+    expect([res.status, res.json?.error?.message]).toEqual([201, undefined]);
+    return res.json as RecipeDetail;
+  }
+  const read = async (c: Client, id: string) => {
+    const r = (await c.req("GET", `/recipes/${id}`)).json as RecipeDetail;
+    return { status: r.dietary?.status, foods: r.ingredients.map((l) => l.ingredient?.id ?? null), texts: r.ingredients.map((l) => l.rawText), versions: r.versions.length };
+  };
+
+  it("a line with the name or a synonym of the food that comes back goes with it; the text never changes", async () => {
+    const { sName, tName, s1, t1 } = await pair("brinco");
+    const other = unique("brincosinonimo");
+    await synonym(s1, other);
+    const { c } = await allergic();
+    const before = await save(c, [tName]);
+    const { mergeId } = await merged(s1, t1);
+    const made = await save(c, [sName, other]);
+    const chosen = await save(c, [sName], [t1]);
+    const own = await save(c, [tName]);
+    expect(await read(c, made.id)).toMatchObject({ status: "incompatible", foods: [t1, t1] });
+    expect((await undone(mergeId)).recipeLines).toEqual({ restored: 3, unclear: 0 });
+    expect(await read(c, made.id)).toEqual({ status: "incompatible", foods: [s1, s1], texts: [`100 g di ${sName}`, `100 g di ${other}`], versions: 1 });
+    expect(await read(c, chosen.id)).toMatchObject({ status: "incompatible", foods: [s1] });
+    for (const r of [before, own]) expect(await read(c, r.id)).toMatchObject({ status: "compatible", foods: [t1] });
+    // What the choice taught is the name of the other food too: the next recipe reads it right.
+    expect(await read(c, (await save(c, [sName])).id)).toMatchObject({ status: "incompatible", foods: [s1] });
+    // Twice is once.
+    expect((await undone(mergeId)).recipeLines).toEqual({ restored: 3, unclear: 0 });
+  });
+
+  it("a line the re-reading job linked during the merge goes back too", async () => {
+    const { c } = await allergic();
+    const name = unique("lorvoesse");
+    const made = await save(c, [name]);
+    expect((await read(c, made.id)).foods).toEqual([null]);
+    const s1 = await food(name, { allergens: ["latte"] });
+    await synonym(s1, name);
+    const t1 = await food(unique("lorvoti"));
+    const { mergeId } = await merged(s1, t1);
+    await relinkRecipeLines(ctx.db, { apply: true });
+    expect((await read(c, made.id)).foods).toEqual([t1]);
+    expect((await undone(mergeId)).recipeLines).toEqual({ restored: 1, unclear: 0 });
+    expect(await read(c, made.id)).toMatchObject({ status: "incompatible", foods: [s1] });
+  });
+
+  it("a line reviewed during the merge that was on the food that comes back goes back to it", async () => {
+    const { sName, s1, t1 } = await pair("tamigno");
+    const { c } = await allergic();
+    const made = await save(c, [`${sName}`]);
+    const strange = unique("telanostra");
+    await ctx.db.execute(sql`update recipe_ingredients set name = ${strange}, raw_text = ${strange}, review_candidate_ids = '{}', review_marked_at = now() where id = ${made.ingredients[0]!.id}`);
+    const { mergeId } = await merged(s1, t1);
+    expect((await c.req("PUT", `/recipes/${made.id}/lines/${made.ingredients[0]!.id}/review`, { ingredientId: null })).status).toBe(200);
+    expect(await onFood("recipe_ingredients", t1)).toHaveLength(1);
+    await undone(mergeId);
+    expect(await read(c, made.id)).toMatchObject({ status: "incompatible", foods: [s1], texts: [strange] });
+  });
+
+  it("a name of both, or of neither, is to check: never «compatible», nor in the next recipe", async () => {
+    const { s1, t1 } = await pair("pelvio");
+    const both = unique("pelvioentrambi");
+    await synonym(s1, both);
+    await synonym(t1, both);
+    const neither = unique("segretodellanonna");
+    const { c } = await allergic();
+    const { mergeId } = await merged(s1, t1);
+    const two = await save(c, [both], [t1]);
+    const none = await save(c, [neither], [t1]);
+    expect((await undone(mergeId)).recipeLines).toEqual({ restored: 0, unclear: 2 });
+    for (const [r, name] of [[two, both], [none, neither]] as const) {
+      expect(await read(c, r.id)).toEqual({ status: "unverified", foods: [null], texts: [`100 g di ${name}`], versions: 1 });
+    }
+    // The job finds nothing sure in them, and neither does the next recipe with that name.
+    await relinkRecipeLines(ctx.db, { apply: true });
+    expect((await read(c, none.id)).status).toBe("unverified");
+    expect((await read(c, two.id)).status).toBe("unverified");
+    expect((await read(c, (await save(c, [neither])).id)).status).toBe("unverified");
+  });
+
+  it("a recipe saved again during the merge keeps the food each line had before it", async () => {
+    const { tName, s1, t1 } = await pair("grusco");
+    const [mine, hers] = [unique("quellabuona"), unique("quellacattiva")];
+    const { c } = await allergic();
+    const made = await save(c, [mine, hers, tName], [t1, s1, s1]);
+    const { mergeId } = await merged(s1, t1);
+    const again = await c.req("POST", `/recipes/${made.id}/versions`, { expectedVersion: made.version, visibility: "private", recipe: { ...body([mine, hers, tName], [t1, t1, t1]), title: made.title } });
+    expect([again.status, again.json?.error?.message]).toEqual([201, undefined]);
+    expect((await undone(mergeId)).recipeLines).toEqual({ restored: 2, unclear: 0 });
+    expect(await read(c, made.id)).toMatchObject({ status: "incompatible", foods: [t1, s1, s1], versions: 2 });
+  });
+
+  it("a proposal takes back only its author's private recipes: a public one can't name it, the others' are not its own", async () => {
+    const author = await allergic();
+    const other = await person();
+    const name = unique("mervo");
+    const s1 = await propose(author.c, name);
+    const tName = unique("mervoti");
+    const t1 = await food(tName);
+    await synonym(t1, tName);
+    const { mergeId } = await merged(s1, t1);
+    const own = await save(author.c, [name], [t1]);
+    const open = await save(author.c, [name], [t1], "public");
+    const theirs = await save(other.c, [name], [t1]);
+    expect((await undone(mergeId)).recipeLines).toEqual({ restored: 1, unclear: 1 });
+    expect((await read(author.c, own.id)).foods).toEqual([s1]);
+    expect(await read(author.c, open.id)).toMatchObject({ foods: [null], status: "unverified" });
+    expect((await read(other.c, theirs.id)).foods).toEqual([t1]);
+    expect((await read(other.c, (await save(other.c, [name])).id)).foods).toEqual([t1]);
+  });
+
+  it("merges one on top of another: each undo takes its own lines", async () => {
+    const first = await pair("soldo");
+    const { sName: rName, s1: r1, tName: sName, t1: s1 } = first;
+    const tName = unique("soldoterzo");
+    const t1 = await food(tName);
+    await synonym(t1, tName);
+    const { c } = await allergic();
+    const one = await merged(r1, s1);
+    const two = await merged(s1, t1);
+    const made = await save(c, [rName, sName, tName]);
+    expect((await read(c, made.id)).foods).toEqual([t1, t1, t1]);
+    await undone(two.mergeId);
+    expect(await read(c, made.id)).toMatchObject({ status: "incompatible", foods: [s1, s1, t1] });
+    await undone(one.mergeId);
+    expect(await read(c, made.id)).toMatchObject({ status: "incompatible", foods: [r1, s1, t1] });
+  });
+
+  it("the names of another food merged there meanwhile stay, for its own undo", async () => {
+    const { s1, t1 } = await pair("fiulo");
+    const { c, id: alice } = await allergic();
+    const x1 = await food(unique("fiuletto"), { allergens: ["latte"] });
+    const learned = unique("fiulettomio");
+    await synonym(x1, learned, alice);
+    const one = await merged(s1, t1);
+    const two = await merged(x1, t1);
+    const made = await save(c, [learned]);
+    expect((await undone(one.mergeId)).recipeLines).toEqual({ restored: 0, unclear: 0 });
+    expect(await read(c, made.id)).toMatchObject({ foods: [t1], status: "incompatible" });
+    await undone(two.mergeId);
+    expect(await read(c, made.id)).toMatchObject({ foods: [x1], status: "incompatible" });
+    expect(await onFood("ingredient_aliases", x1)).toHaveLength(1);
+  });
+
+  it("a recipe being saved when the undo starts is waited for, and goes back too", async () => {
+    const { sName, s1, t1 } = await pair("dranto");
+    const { c, id: alice } = await allergic();
+    const made = await save(c, ["acqua"]);
+    const { mergeId } = await merged(s1, t1);
+    let undoing: ReturnType<typeof undone> | undefined;
+    await ctx.db.transaction(async (tx) => {
+      await saveRecipeVersion(tx, { recipeId: made.id, revision: 2, input: RecipeInput.parse(body([sName])), principalId: alice });
+      undoing = undone(mergeId);
+      undoing.catch(() => {});
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    expect((await undoing!).recipeLines).toEqual({ restored: 1, unclear: 0 });
+    expect(await read(c, made.id)).toMatchObject({ foods: [s1], status: "incompatible" });
+  });
+
+  it("the re-reading job does not write what it decided before an undo", async () => {
+    const { c } = await allergic();
+    const name = unique("quarpo");
+    const made = await save(c, [name]);
+    const s1 = await food(name, { allergens: ["latte"] });
+    await synonym(s1, name);
+    const { mergeId } = await merged(s1, await food(unique("quarpoti")));
+    let job: Promise<unknown> | undefined;
+    // The undo happens after the job has read, before it writes: whoever holds the names makes it wait.
+    await ctx.db.transaction(async (tx) => {
+      await lockVocabulary(tx);
+      job = relinkRecipeLines(ctx.db, { apply: true });
+      await new Promise((r) => setTimeout(r, 1500));
+      const { undoMerge } = await import("../src/catalog/merge.ts");
+      await undoMerge(tx, opId, mergeId, null);
+    });
+    await job;
+    expect((await read(c, made.id)).foods).toEqual([null]);
+    await relinkRecipeLines(ctx.db, { apply: true });
+    expect(await read(c, made.id)).toMatchObject({ foods: [s1], status: "incompatible" });
   });
 });
 

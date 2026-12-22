@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import type { Allergen, ConversionConflict, MergeCounts, MergeFood, MergeOutcome, MergeRefusal, MergeWarning, UnmergeOutcome } from "@boh/contracts";
-import { acceptedByParent, fileAllergensOf, lockVocabulary, schema as s, type Database, type Tx } from "@boh/db";
+import { acceptedByParent, fileAllergensOf, lockVocabulary, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
 import { canLearnPrivateAlias, isAncestor, mergeRefusal, normalizeIngredientName, uniteAllergens, type EngineConversion } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { AppError, notFound } from "../http/errors.ts";
 import { dec } from "../pricing/visibility.ts";
+import { linesBeforeMerge, takeLinesApart, type LinesApart, type LinesBefore } from "./unmerge-lines.ts";
 
 /**
  * Merging two foods and undoing it (docs/algoritmi/alimenti.md §3.6; docs/decisions.md, «Catalogo,
@@ -13,17 +14,18 @@ import { dec } from "../pricing/visibility.ts";
  * The food that goes stays in the table with `merged_into_id`, and every reader follows it. Recipe
  * lines, revisions and quotes are never rewritten. The rows that are not history move to the food
  * that stays: only their ingredient changes, so whatever else they hold is never touched, here or
- * in the undo. The audit row of the merge has the id of each one, which is all the undo needs.
+ * in the undo. The audit row of the merge has the id of each one, which is all the undo needs. The
+ * recipe lines written meanwhile are the only ones the undo has to tell apart (`unmerge-lines.ts`).
  *
  * Locks, always in this order: the vocabulary; the pantries of the rows to move, by id; the foods
  * (the one that goes FOR UPDATE, so nobody can write a new row on it); then the rows. Pantry writes
- * take the pantry, then the food (`holdEffectiveIngredients`), then the rows.
+ * take the pantry, then the food (`holdEffectiveIngredients`), then the rows; whoever links a recipe
+ * line shares the vocabulary (`holdVocabulary`), then takes the line.
  */
 
 type Food = typeof s.ingredients.$inferSelect;
 
 export const MERGE_ACTION = "catalog.ingredient.merge";
-export const UNMERGE_ACTION = "catalog.ingredient.unmerge";
 /** A package opened out of a lot while its food has others merged into it: `diff.from` is that lot. */
 export const LOT_SPLIT_ACTION = "pantry.lot.split";
 
@@ -64,6 +66,8 @@ interface MergeRecord {
   redirects: string[];
   createdAliases: string[];
   target: { addedAllergens: Allergen[]; addedMayContain: Allergen[]; stoppedAccepted: boolean };
+  /** The recipe lines there were: any other on the food that stayed is from during the merge. */
+  lines: LinesBefore;
   outcome: MergeOutcome;
 }
 
@@ -80,6 +84,7 @@ interface UnmergeRecord {
   regained: { allergens: Allergen[]; mayContain: Allergen[] };
   /** Foods of the two families no longer accepted by their parent. */
   unaccepted: string[];
+  lines: LinesApart;
   outcome: UnmergeOutcome;
 }
 
@@ -332,6 +337,7 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
   });
   if (reason) throw new AppError(422, "MERGE_REFUSED", REFUSED[reason](source.canonicalName, target.canonicalName), { details: { reason } });
 
+  const lines = await linesBeforeMerge(tx, source.id, target.id);
   const moved = {} as Record<MoveKind, MovedRow[]>;
   const movedCounts = noCounts();
   const leftCounts = noCounts();
@@ -394,8 +400,8 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
   // The owner stays on the merged row: the name of a proposal is still only its owner's (§3.4).
   await tx.update(s.ingredients).set({ status: "merged", mergedIntoId: target.id, updatedAt: sql`now()` }).where(eq(s.ingredients.id, source.id));
 
-  const [{ lines } = { lines: 0 }] = await tx
-    .select({ lines: sql<number>`count(*)::int` })
+  const [{ current } = { current: 0 }] = await tx
+    .select({ current: sql<number>`count(*)::int` })
     .from(s.recipeIngredients)
     .innerJoin(s.recipes, eq(s.recipes.currentVersionId, s.recipeIngredients.recipeVersionId))
     .where(eq(s.recipeIngredients.ingredientId, source.id));
@@ -409,7 +415,7 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
     moved: movedCounts,
     left: leftCounts,
     conversionConflicts: await conversionConflicts(tx, source.id, target.id),
-    recipeLines: lines,
+    recipeLines: current,
     addedAllergens: added.addedAllergens,
     addedMayContain: added.addedMayContain,
     targetAllergens: target.allergens,
@@ -429,6 +435,7 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
     redirects,
     createdAliases,
     target: added,
+    lines,
     outcome,
   };
   return { mergeId: await writeAudit(tx, operatorId, MERGE_ACTION, source.id, record), created: true, outcome };
@@ -449,7 +456,7 @@ async function writeAudit(tx: Tx, operatorId: string, action: string, resourceId
  * Only the ingredient of each row goes back, so an edit made meanwhile (a quantity, a threshold) is
  * kept and counted. A row that is no longer where the merge left it is not chased: deleted, moved
  * by someone, or a lot that a later purchase was added to. It stays, and the answer and the audit
- * say so. Undoing twice gives the first answer. `seen`: the preview's fingerprint.
+ * say so. The recipe lines written meanwhile go to the food they name, or to none if that is unclear. Undoing twice gives the first answer. `seen`: the preview's fingerprint.
  */
 export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, seen: string | null): Promise<UnmergeOutcome> {
   await lockVocabulary(tx);
@@ -635,12 +642,28 @@ export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, see
   // Now that both have their own allergens: their children, and the one that comes back itself.
   const unaccepted = await dropUncovered(tx, or(inArray(s.ingredients.parentId, [sourceId, targetId]), eq(s.ingredients.id, sourceId))!);
 
+  // The synonyms that came with the other foods merged there, by their own merges.
+  const otherMerges = await tx.execute<{ id: string }>(sql`
+    select x.id from audit_events a join ingredients i on i.id::text = a.resource_id and i.merged_into_id = ${targetId}::uuid
+    cross join lateral (
+      select m->>'id' as id from jsonb_array_elements(a.diff->'moved'->'aliases') m
+      union all select c from jsonb_array_elements_text(a.diff->'createdAliases') c
+    ) x
+    where a.resource_type = 'ingredients' and a.action = ${MERGE_ACTION} and a.diff->>'into' = ${targetId}`);
+  const lines = await takeLinesApart(tx, {
+    source: { id: sourceId, ownerPrincipalId: source.ownerPrincipalId, isPublic: record.before.status === "approved" && source.ownerPrincipalId === null },
+    targetId,
+    before: record.lines,
+    othersAliases: new Set(idsOf(otherMerges)),
+  });
+
   const outcome: UnmergeOutcome = {
     source: { id: sourceId, name: source.canonicalName },
     target: { id: targetId, name: target.canonicalName },
     restored,
     edited,
     left: leftCounts,
+    recipeLines: { restored: lines.restored.length, unclear: lines.unclear.length },
     removedAllergens: certain.remove,
     removedMayContain: maybe.remove,
   };
@@ -654,6 +677,7 @@ export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, see
     pending: { addedAllergens: certain.wait, addedMayContain: maybe.wait, stoppedAccepted: stopped && !target.acceptedByParent && !acceptedAgain },
     regained,
     unaccepted,
+    lines,
     outcome,
   } satisfies UnmergeRecord);
   return outcome;

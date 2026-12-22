@@ -476,6 +476,12 @@ export const UnmergeOutcome = z.object({
    * new meanwhile. Nothing is overwritten.
    */
   left: MergeCounts,
+  /**
+   * Recipe lines written or linked during the merge, which are all on the target. `restored`: their
+   * name is the source's, so they go to it. `unclear`: it could be of either, so they name no food
+   * until somebody chooses, and read as «da verificare». Their text never changes.
+   */
+  recipeLines: z.object({ restored: count, unclear: count }),
   removedAllergens: z.array(Allergen),
   removedMayContain: z.array(Allergen),
 });
