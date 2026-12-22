@@ -1,14 +1,17 @@
 import type { SafeFetcher } from "./safe-fetch.ts";
 
 /**
- * robots.txt for the sites not in the registry (docs/algoritmi/import.md §3.2): nobody read their
+ * robots.txt for the sites not in the registry (docs/algoritmi/import.md §3.4): nobody read their
  * rules beforehand, so the import does, each time. We only open the page a person asks for, but a
  * site that keeps programs out of it is left alone. RFC 9309: the group for our name, else «*»; the
- * longest rule wins, «Allow» on a tie; no file, or one we cannot get, forbids nothing.
+ * longest rule wins, «Allow» on a tie; no file forbids nothing. In one thing we are less strict than the
+ * RFC: a file we cannot get (a server error, no answer) forbids nothing either, because the person asked
+ * for that one page, and its own answer says whether the site is there.
  */
 
 const OUR_NAME = "bohfame";
 const MAX_BYTES = 512 * 1024;
+const MAX_MS = 5_000;
 const MAX_RULES = 2_000;
 const KEEP_MS = 24 * 3_600_000;
 /** A file we could not get is asked for again soon. */
@@ -19,6 +22,10 @@ export interface RobotsRule {
   allow: boolean;
   path: string;
 }
+
+/** Rules may be written with accents or encoded, in either case: all compared as a URL writes them. */
+const encoded = (path: string) =>
+  path.replace(/[^\x21-\x7e]+/g, encodeURIComponent).replace(/%[0-9a-f]{2}/gi, (x) => x.toUpperCase());
 
 /** The rules that apply to us, in the order of the file. */
 export function robotsRules(text: string): RobotsRule[] {
@@ -44,7 +51,7 @@ export function robotsRules(text: string): RobotsRule[] {
       inRules = true;
       // An empty «Disallow:» forbids nothing.
       if (!value) continue;
-      const rule = { allow: key === "allow", path: value };
+      const rule = { allow: key === "allow", path: encoded(value) };
       if (agents.includes(OUR_NAME) && ours.length < MAX_RULES) ours.push(rule);
       if (agents.includes("*") && everyone.length < MAX_RULES) everyone.push(rule);
     }
@@ -70,7 +77,7 @@ function matches(rule: string, path: string): boolean {
 }
 
 export function robotsAllow(rules: RobotsRule[], url: URL): boolean {
-  const path = `${url.pathname}${url.search}`;
+  const path = encoded(`${url.pathname}${url.search}`);
   let best: RobotsRule | null = null;
   for (const rule of rules) {
     if (best && (rule.path.length < best.path.length || (rule.path.length === best.path.length && !rule.allow))) continue;
@@ -83,11 +90,11 @@ export function robotsAllow(rules: RobotsRule[], url: URL): boolean {
 export class RobotsCache {
   private readonly sites = new Map<string, { rules: RobotsRule[]; until: number }>();
 
-  async allows(fetcher: SafeFetcher, url: URL, isAllowedHost: (host: string) => boolean, nowMs: number): Promise<boolean> {
+  async allows(fetcher: SafeFetcher, url: URL, isAllowedHost: (host: string) => boolean, nowMs: number, timeoutMs = MAX_MS): Promise<boolean> {
     const site = url.host;
     let known = this.sites.get(site);
     if (!known || known.until <= nowMs) {
-      const rules = await this.read(fetcher, url, isAllowedHost);
+      const rules = await this.read(fetcher, url, isAllowedHost, Math.min(timeoutMs, MAX_MS));
       known = { rules: rules ?? [], until: nowMs + (rules ? KEEP_MS : RETRY_MS) };
       this.sites.delete(site);
       if (this.sites.size >= MAX_SITES) this.sites.delete(this.sites.keys().next().value!);
@@ -96,16 +103,19 @@ export class RobotsCache {
     return robotsAllow(known.rules, url);
   }
 
-  private async read(fetcher: SafeFetcher, url: URL, isAllowedHost: (host: string) => boolean): Promise<RobotsRule[] | null> {
+  private async read(fetcher: SafeFetcher, url: URL, isAllowedHost: (host: string) => boolean, timeoutMs: number): Promise<RobotsRule[] | null> {
     try {
       const res = await fetcher.fetch(new URL("/robots.txt", url), {
         allowedHosts: isAllowedHost,
         maxBytes: MAX_BYTES,
-        timeoutMs: 5_000,
+        cut: true,
+        timeoutMs,
         accept: "text/plain",
         contentTypes: ["text/plain"],
       });
-      return res.status === 200 ? robotsRules(res.body) : res.status < 500 ? [] : null;
+      // Of a file too long only the beginning is read: its last line may be half a rule.
+      const text = Buffer.byteLength(res.body) < MAX_BYTES ? res.body : res.body.slice(0, res.body.lastIndexOf("\n") + 1);
+      return res.status === 200 ? robotsRules(text) : res.status < 500 ? [] : null;
     } catch {
       // No answer, or an error page in its place: the page itself will say whether the site is there.
       return null;

@@ -44,7 +44,14 @@ export const sourceLabelSql = <T extends string | null = string>(url: AnyColumn)
   then regexp_replace(split_part(split_part(${url}, '/', 3), ':', 1), '^www[.]', '') else ${s.recipeSources.name} end`;
 
 /** The same site under its usual names: «www.», the phone version, AMP. */
-const bareHost = (host: string) => normalizeHost(host).replace(/^(?:www|m|mobile|amp)\./, "");
+const bareHost = (host: string) => normalizeHost(host).replace(/^(?:www|m|mobile|amp)\.(?=.+\.)/, "");
+
+/** Whom to be gentle with: all the names of a site together (`a.sito.it`, `b.sito.it`), also for `sito.co.uk`. */
+export function paceKey(hostname: string): string {
+  const labels = normalizeHost(hostname).split(".");
+  const two = /^(?:co|com|org|net|gov|edu|ac)$/.test(labels.at(-2) ?? "") && labels.at(-1)!.length === 2;
+  return labels.slice(two ? -3 : -2).join(".");
+}
 
 /**
  * Whether a page may say that its real address is `candidate`. Only on its own site: a recipe is one

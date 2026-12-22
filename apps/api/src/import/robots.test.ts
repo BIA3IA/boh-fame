@@ -37,6 +37,34 @@ describe("robots.txt", () => {
     expect(allows(text, "/abb")).toBe(false);
   });
 
+  it("compares accents and encoded letters as the same", () => {
+    const text = "User-agent: *\nDisallow: /caffè\nDisallow: /pur%c3%a8";
+    expect(allows(text, "/caffè/freddo")).toBe(false);
+    expect(allows(text, "/caff%c3%a8")).toBe(false);
+    expect(allows(text, "/purè")).toBe(false);
+    expect(allows(text, "/torta")).toBe(true);
+  });
+
+  it("of a file too long reads the beginning, without its last half line", async () => {
+    const start = "User-agent: *\nDisallow: /privato\n";
+    const fill = `${"#".repeat(1_000)}\n`.repeat(523);
+    // The limit falls right after «Disallow: /»: half of a rule that would close the whole site.
+    const text = `${start}${fill}#${"-".repeat(512 * 1024 - start.length - fill.length - 13)}\nDisallow: /altro\n`;
+    const transport: Transport = async () => ({
+      status: 200,
+      headers: { "content-type": "text/plain" },
+      body: (async function* () {
+        yield Buffer.from(text);
+      })(),
+      dispose: () => {},
+    });
+    const fetcher = new SafeFetcher({ userAgent: "test", resolver: async () => [{ address: "93.184.215.14", family: 4 }], transport });
+    const may = (path: string) => new RobotsCache().allows(fetcher, new URL(path, "https://cucina.example.it"), () => true, 0);
+    expect(text.slice(0, 512 * 1024).endsWith("\nDisallow: /")).toBe(true);
+    expect(await may("/privato/x")).toBe(false);
+    expect(await may("/torta")).toBe(true);
+  });
+
   it("a rule full of wildcards takes no time", () => {
     const from = performance.now();
     expect(allows(`User-agent: *\nDisallow: /${"*a".repeat(2_000)}$`, `/${"a".repeat(1_900)}b`)).toBe(true);

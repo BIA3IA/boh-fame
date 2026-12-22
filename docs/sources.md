@@ -160,7 +160,7 @@ Per le ricette, dal 22/12/2026 vale anche per i siti senza una voce loro: [web](
   ogni pagina, una pagina per volta e solo quando qualcuno la chiede, nome del sito, autore e link
   sempre visibili, nessuna foto ricopiata, niente ai modelli AI, e la ricetta che si toglie dal
   catalogo se il sito lo chiede.
-- Come scarichiamo: come GialloZafferano (User-Agent, 10 s, 5 MB, 3 redirect), 6 pagine al minuto
+- Come scarichiamo: come GialloZafferano (User-Agent, 10 s per richiesta e 15 in tutto, 5 MB, 3 redirect), 6 pagine al minuto
   **per sito**, più il suo `robots.txt` una volta al giorno. Solo `https`, solo indirizzi pubblici.
 - Per fermare un sito si aggiunge la sua voce, `disabled`, con i suoi host. Per fermarli tutti si
   spegne `web`: i link tornano a offrire il segnalibro.

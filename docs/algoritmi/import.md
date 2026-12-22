@@ -137,15 +137,20 @@ e la ricetta salvata è pubblica subito (decisione della proprietaria, `docs/dec
   un social l'elemento dice «Questo sito non è ancora importabile» e offre il **segnalibro**.
 - **`robots.txt` si legge prima della pagina** (`robots.ts`, RFC 9309): il gruppo `BohFame` se
   c'è, altrimenti `*`. Se la pagina è esclusa non si apre, e si può salvare il link. Un file che
-  non c'è, o che non risponde, non esclude niente. Si tiene in memoria un giorno. Se la pagina
-  rimanda a un altro indirizzo si controlla anche quello.
+  non c'è non esclude niente. Nemmeno uno che non risponde (errore del server, tempo scaduto): qui
+  siamo meno severi della RFC 9309, perché la persona ha chiesto una pagina sola e la risposta di
+  quella dice già se il sito c'è. Si tiene in memoria un giorno; di uno troppo lungo si leggono i
+  primi 512 kB. Se la pagina rimanda altrove si va un indirizzo alla volta, fino a tre, e di ognuno
+  si legge prima il `robots.txt`.
+- **Un sito lento non ferma gli altri**: tutte le richieste per una pagina stanno in 15 secondi.
 - **La pagina è di uno sconosciuto**: si legge in un thread a parte (`page-apart.ts`), senza le
-  variabili d'ambiente, con al massimo 10 secondi e 256 MB. Una pagina scritta per bloccare il
+  variabili d'ambiente, con al massimo 10 secondi e 256 MB. Una ricetta di oltre 300.000 caratteri
+  non si tiene. Una pagina scritta per bloccare il
   server perde solo il suo turno.
 - **L'indirizzo canonico vale solo sullo stesso sito** (con o senza `www.`, `m.`, `mobile.`,
   `amp.`) e mai per la home: una pagina non può prendere il posto di quella di un altro sito.
 - **Il nome è quello del sito**, l'host senza `www.`, ovunque compaia la fonte. Il ritmo (6 pagine al
-  minuto) è per sito.
+  minuto) è per sito, con tutti i suoi sottodomini insieme.
 - **I tentativi sono 1, 2 e 5**: niente AI (3.2). Un sito che rifiuta la pagina (401, 403) non si
   insiste: si salva il link.
 

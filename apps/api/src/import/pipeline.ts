@@ -16,10 +16,10 @@ import { readPage } from "./page-read.ts";
 import { IMPORT_MESSAGES, type ItemFailure } from "./messages.ts";
 import type { SourceRateLimiter } from "./rate-limit.ts";
 import type { RobotsCache } from "./robots.ts";
-import { type AllowedHosts, normalizeHost, type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
+import { type AllowedHosts, normalizeHost, type SafeFetcher, SafeFetchError, type SafeFetchResult } from "./safe-fetch.ts";
 import { storable } from "./text.ts";
 import { buildTikTokDraft, fetchTikTokOEmbed, resolveTikTokVideo, TIKTOK_ADAPTER_VERSION, TIKTOK_SOURCE_KEY, TikTokError, withDeadline } from "./tiktok.ts";
-import { isOwnCanonical, isWebHost, sourceLabel } from "./web-source.ts";
+import { isOwnCanonical, isWebHost, paceKey, sourceLabel } from "./web-source.ts";
 
 /**
  * Import pipeline for one item (spec §8.4): provider check → fetch → extraction →
@@ -50,7 +50,8 @@ export interface ImportPipelineDeps {
 /** What an adapter hands to the shared dedupe + draft step. */
 interface PreparedDraft {
   canonicalUrl: string;
-  externalId: string;
+  /** The page's id on its source; null for «Altri siti», where only the whole address tells two pages apart. */
+  externalId: string | null;
   draft: DraftContent;
   author: string | null;
   imageUrl: string | null;
@@ -161,8 +162,7 @@ export async function processImportItem(deps: ImportPipelineDeps, itemId: string
   }
   const limits = source.limits as SourceLimits;
   const anySite = source.key === ANY_SITE_SOURCE_KEY;
-  // Each of the other sites has a budget of its own: they have nothing to do with one another.
-  const slot = deps.limiter.take(anySite ? `${source.key}:${new URL(item.inputUrl).hostname}` : source.key, limits.rateLimitPerMinute, now.getTime());
+  const slot = deps.limiter.take(anySite ? webPace(new URL(item.inputUrl)) : source.key, limits.rateLimitPerMinute, now.getTime());
   if (!slot.ok) return { kind: "defer", until: new Date(slot.retryAt) };
 
   await db
@@ -367,6 +367,9 @@ async function webHosts(db: Database, appOrigin: string | undefined): Promise<(h
   return (host) => isWebHost(host, sources, appOrigin);
 }
 
+/** Each of the other sites has a budget of its own: they have nothing to do with one another. */
+const webPace = (url: URL) => `${ANY_SITE_SOURCE_KEY}:${paceKey(url.hostname)}`;
+
 /** The first candidate that stays on this source over https (spec §8.6), else the page fetched. */
 function canonicalOnSource(source: SourceRow, candidates: string[], fetched: URL): string {
   const isOurs = (u: URL) => (source.key === ANY_SITE_SOURCE_KEY ? isOwnCanonical(u, fetched) : u.protocol === "https:" && !!sourceForHost([source], u.hostname));
@@ -375,7 +378,8 @@ function canonicalOnSource(source: SourceRow, candidates: string[], fetched: URL
       .map((c) => {
         try {
           const u = new URL(c);
-          return isOurs(u) && u.href.length <= Limits.url ? normalizePageUrl(u) : null;
+          const href = normalizePageUrl(u);
+          return isOurs(u) && href.length <= Limits.url ? href : null;
         } catch {
           return null;
         }
@@ -384,13 +388,41 @@ function canonicalOnSource(source: SourceRow, candidates: string[], fetched: URL
   );
 }
 
-const externalIdOf = (canonicalUrl: string) => {
+const externalIdOf = (source: SourceRow, canonicalUrl: string) => {
+  if (source.key === ANY_SITE_SOURCE_KEY) return null;
   const canonical = new URL(canonicalUrl);
   return `${canonical.pathname}${canonical.search}`.slice(0, 500);
 };
 
 type Finish = (f: ItemFailure, delayMs?: number) => Promise<JobOutcome>;
 type FetchSettings = { allowedHosts: AllowedHosts; maxBytes: number; timeoutMs: number };
+
+/** All the requests for one page of «Altri siti»: a slow site must not keep everybody's imports waiting for long. */
+const WEB_DEADLINE_MS = 15_000;
+
+/**
+ * The page of a site nobody checked (docs/algoritmi/import.md §3.4). Redirects are followed here, one
+ * at a time: every address is opened only after its own site's robots.txt, and within that site's pace.
+ */
+async function openWebPage(deps: ImportPipelineDeps, source: SourceRow, inputUrl: string, settings: FetchSettings, now: Date): Promise<SafeFetchResult | "forbidden" | { retryAt: number }> {
+  const { allowedHosts } = settings;
+  if (typeof allowedHosts !== "function" || !deps.robots) return "forbidden";
+  let url = new URL(inputUrl);
+  for (let hop = 0; ; hop++) {
+    if (!(await deps.robots.allows(deps.fetcher, url, allowedHosts, now.getTime(), settings.timeoutMs))) return "forbidden";
+    const res = await deps.fetcher.fetch(url, { ...settings, followRedirects: false });
+    if (!res.location) return res;
+    if (hop === 3) throw new SafeFetchError("redirect_limit");
+    const next = new URL(res.location);
+    // As for the links people paste: https is the only way we open them.
+    if (next.protocol === "http:") next.protocol = "https:";
+    if (webPace(next) !== webPace(url)) {
+      const slot = deps.limiter.take(webPace(next), (source.limits as SourceLimits).rateLimitPerMinute, now.getTime());
+      if (!slot.ok) return slot;
+    }
+    url = next;
+  }
+}
 
 /**
  * schema.org Recipe pages (spec §8.4, import.md §3.1): one fetch, then JSON-LD, then microdata,
@@ -406,22 +438,18 @@ async function prepareJsonLd(
   permanent: Finish,
 ): Promise<PreparedDraft | JobOutcome> {
   const anySite = source.key === ANY_SITE_SOURCE_KEY;
-  const asked = new URL(inputUrl);
-  /** Whether a site nobody checked lets programs read this page (docs/algoritmi/import.md §3.2). */
-  const lets = async (url: URL) => typeof settings.allowedHosts !== "function" || !!(await deps.robots?.allows(deps.fetcher, url, settings.allowedHosts, now.getTime()));
-  const forbidden: ItemFailure = { code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.robots, retryable: false };
-  if (anySite && !(await lets(asked))) return permanent(forbidden);
-
   // 1. Fetch through the shared safe client.
   let page;
   try {
-    page = await deps.fetcher.fetch(inputUrl, { ...settings, maxRedirects: 3 });
+    page = anySite ? await openWebPage(deps, source, inputUrl, withDeadline(settings, WEB_DEADLINE_MS), now) : await deps.fetcher.fetch(inputUrl, { ...settings, maxRedirects: 3 });
   } catch (err) {
     if (!(err instanceof SafeFetchError)) throw err;
     if (anySite && err.reason === "host_not_allowed") return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.elsewhere, retryable: false });
     const f = classifyFetchError(err);
     return f.retryable ? temporary(f) : permanent(f);
   }
+  if (page === "forbidden") return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.robots, retryable: false });
+  if ("retryAt" in page) return temporary({ code: "DEPENDENCY_UNAVAILABLE", message: IMPORT_MESSAGES.busy, retryable: true }, Math.max(1_000, page.retryAt - now.getTime()));
   if (page.status === 404 || page.status === 410) return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notFoundPage, retryable: false });
   // Blocks, logins and CAPTCHAs are never worked around (spec §8.7, §22.3).
   if (page.status === 401 || page.status === 403) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.blocked, retryable: false });
@@ -433,13 +461,12 @@ async function prepareJsonLd(
   if (page.status >= 500) return temporary({ code: "DEPENDENCY_UNAVAILABLE", message: IMPORT_MESSAGES.busy, retryable: true });
   if (page.status < 200 || page.status >= 300) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.blocked, retryable: false });
 
-  if (anySite && page.url.href !== asked.href && !(await lets(page.url))) return permanent(forbidden);
   // An address longer than ours can keep, reached from a redirect.
-  if (page.url.href.length > Limits.url) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unreachable, retryable: false });
+  if (normalizePageUrl(page.url).length > Limits.url) return permanent({ code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unreachable, retryable: false });
 
   // 2. Extraction and normalization: JSON-LD, then microdata (import.md §3.1).
   const read = anySite
-    ? await readPageApart({ body: page.body, contentType: page.contentType, url: page.url.href })
+    ? await readPageApart({ body: page.body, contentType: page.contentType, url: page.url.href }, undefined, (err) => deps.log?.warn("import_page_thread_failed", errorFields(err)))
     : readPage(page.body, page.contentType, page.url);
   if (read.kind === "none") return permanent({ code: "RECIPE_NOT_FOUND", message: IMPORT_MESSAGES.notRecipe, retryable: false });
   if (read.kind === "title") {
@@ -448,7 +475,7 @@ async function prepareJsonLd(
     const canonicalUrl = canonicalOnSource(source, meta.canonicalCandidates, page.url);
     return {
       canonicalUrl,
-      externalId: externalIdOf(canonicalUrl),
+      externalId: externalIdOf(source, canonicalUrl),
       draft: titleOnlyDraft(meta.title, meta.imageUrl),
       author: null,
       imageUrl: meta.imageUrl,
@@ -479,7 +506,7 @@ async function prepareJsonLd(
 
   return {
     canonicalUrl,
-    externalId: externalIdOf(canonicalUrl),
+    externalId: externalIdOf(source, canonicalUrl),
     draft,
     author: recipe.author?.slice(0, 160) ?? null,
     imageUrl: recipe.imageUrl,

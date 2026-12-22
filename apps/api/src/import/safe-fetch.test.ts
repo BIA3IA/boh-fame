@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { isPublicAddress, type Resolver, SafeFetcher, SafeFetchError, type Transport, type TransportResponse } from "./safe-fetch.ts";
 
@@ -146,6 +146,50 @@ describe("safe fetch (AC-48)", () => {
     expect(await reason(bomb.fetcher.fetch("https://ricette.example.it/a", LIMITS))).toBe("too_large");
     const small = fakeNet({ "https://ricette.example.it/a": { status: 200, headers: { "content-encoding": "gzip" }, body: gzipSync(Buffer.from("ciao")) } });
     expect((await small.fetcher.fetch("https://ricette.example.it/a", LIMITS)).body).toBe("ciao");
+  });
+
+  it.each([
+    ["gzip", gzipSync],
+    ["deflate", deflateSync],
+    ["br", brotliCompressSync],
+    ["identity", (b: Buffer) => b],
+  ] as const)("an answer broken or stalled halfway is a failure to retry, not an error of the process (%s)", async (encoding, compress) => {
+    const body = compress(Buffer.from("ricetta ".repeat(100)));
+    const cut = (then: (signal: AbortSignal) => Promise<never>): Transport => async ({ signal }) => ({
+      status: 200,
+      headers: { "content-type": "text/html", "content-encoding": encoding },
+      body: (async function* () {
+        yield body.subarray(0, 12);
+        await then(signal);
+      })(),
+      dispose: () => {},
+    });
+    const read = (transport: Transport) => reason(new SafeFetcher({ userAgent: "t", resolver: async () => [{ address: PUBLIC, family: 4 }], transport }).fetch("https://ricette.example.it/a", { ...LIMITS, timeoutMs: 50 }));
+    expect(await read(cut(() => Promise.reject(new Error("ECONNRESET"))))).toBe("network");
+    expect(await read(cut((signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))))))).toBe("timeout");
+  });
+
+  it("keeps only the beginning of a body too long, when asked", async () => {
+    for (const [encoding, body] of [["identity", Buffer.from("x".repeat(5000))], ["gzip", gzipSync("x".repeat(5000))]] as const) {
+      const { fetcher } = fakeNet({ "https://ricette.example.it/a": { status: 200, headers: { "content-encoding": encoding, "content-length": String(body.length) }, body } });
+      expect((await fetcher.fetch("https://ricette.example.it/a", { ...LIMITS, cut: true })).body).toBe("x".repeat(1024));
+    }
+  });
+
+  it("reads the letters as the header says, else as the page says of itself", async () => {
+    const latin = (html: string) => Buffer.from(html, "latin1");
+    for (const [type, body] of [
+      ["text/html; charset=iso-8859-1", latin("<p>caffè")],
+      ["text/html", latin('<meta charset="ISO-8859-1"><p>caffè')],
+      ["text/html", latin('<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>caffè')],
+      ["text/html", Buffer.from('<meta charset="utf-16"><p>caffè')],
+      ["text/html; charset=utf-8", Buffer.from('<meta charset="iso-8859-1"><p>caffè')],
+      ["text/html", Buffer.from("\ufeff<p>caffè", "utf16le")],
+      ["text/html", Buffer.from("<p>caffè")],
+    ] as const) {
+      const { fetcher } = fakeNet({ "https://ricette.example.it/a": { status: 200, headers: { "content-type": type }, body } });
+      expect((await fetcher.fetch("https://ricette.example.it/a", LIMITS)).body).toMatch(/<p>caffè$/);
+    }
   });
 
   it("accepts only HTML and JSON(-LD) content types", async () => {

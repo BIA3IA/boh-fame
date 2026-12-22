@@ -16,6 +16,7 @@ import {
   ImportedRecipesQuery,
   type ImportItem,
   ImportLimits,
+  Limits,
   type ImportSelectionKey,
   type ImportSelectionList,
   ImportsToCheckQuery,
@@ -86,8 +87,10 @@ function classifyInput(raw: string, sources: SourceRow[], appOrigin: string): { 
     if (err instanceof SafeFetchError) return { url: normalized, sourceId: null, failure: { code: "FETCH_BLOCKED", message: IMPORT_MESSAGES.unsafeUrl } };
     throw err;
   }
+  // Accents and spaces get longer once encoded: cut to fit, it would be the address of another page.
+  if (normalized.length > Limits.url) return { url: normalized, sourceId: null, failure: { code: "VALIDATION_FAILED", message: IMPORT_MESSAGES.invalidUrl } };
   if (!source) return { url: normalized, sourceId: null, failure: { code: "UNSUPPORTED_SOURCE", message: IMPORT_MESSAGES.unsupported } };
-  if (!sourceAllowsImport(source)) return { url: normalized, sourceId: source.id, failure: { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(source.name) } };
+  if (!sourceAllowsImport(source)) return { url: normalized, sourceId: source.id, failure: { code: "SOURCE_DISABLED", message: IMPORT_MESSAGES.disabled(sourceLabel(source, normalized)) } };
   return { url: normalized, sourceId: source.id, failure: null };
 }
 

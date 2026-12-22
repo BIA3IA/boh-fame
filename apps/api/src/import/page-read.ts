@@ -8,10 +8,11 @@ export type PageRead =
   | { kind: "title"; meta: PageMeta }
   | { kind: "none" }
   | { kind: "multiple" }
-  | { kind: "unreadable" };
+  | { kind: "unreadable" }
+  | { kind: "too_heavy" };
 
 /** Well above what a draft keeps (RecipeLimits): what is over is not a recipe, and would be stored with the draft. */
-const MOST = { items: 200, text: 8_000 };
+const MOST = { items: 200, text: 8_000, whole: 300_000, addresses: 10 };
 
 function trimmed<T>(value: T): T {
   if (typeof value === "string") return value.slice(0, MOST.text) as T;
@@ -26,12 +27,16 @@ export function readPage(body: string, contentType: string | null, url: URL, tri
   if (extraction.kind === "multiple") return { kind: "multiple" };
   if (extraction.kind === "none") {
     const meta = isHtml(contentType) ? readPageMeta(body, url) : null;
+    if (meta && trim) meta.canonicalCandidates = meta.canonicalCandidates.slice(0, MOST.addresses);
     return meta ? { kind: "title", meta } : { kind: "none" };
   }
   const recipe = trim ? trimmed(extraction.recipe) : extraction.recipe;
   try {
     const draft = buildDraft(recipe, extraction.format === "microdata" ? MICRODATA_ORIGIN : undefined);
-    return { kind: "recipe", format: extraction.format, recipe, canonicalCandidates: extraction.canonicalCandidates, draft };
+    // Each piece is short, but many together are no recipe: nobody would read it, and we would store it.
+    if (trim && JSON.stringify([recipe, draft]).length > MOST.whole) return { kind: "too_heavy" };
+    const canonicalCandidates = trim ? extraction.canonicalCandidates.slice(0, MOST.addresses) : extraction.canonicalCandidates;
+    return { kind: "recipe", format: extraction.format, recipe, canonicalCandidates, draft };
   } catch {
     return { kind: "unreadable" };
   }

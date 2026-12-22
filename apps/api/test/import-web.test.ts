@@ -98,6 +98,43 @@ describe("a recipe from a site that is not in the registry", () => {
     }
   });
 
+  it("the same path on two sites is two recipes", async () => {
+    const c = await ctx.account();
+    const saved: string[] = [];
+    for (const site of ["https://uno.prova-una.it", "https://due.prova-due.it"]) {
+      web.set(`${site}/tiramisu`, { status: 200, body: page(`Tiramisù di ${site}`) });
+      const item = await importOne(c, `${site}/tiramisu`);
+      const draft = (await c.req("GET", `/recipe-drafts/${item.draftId}`)).json as RecipeDraft;
+      const res = await c.req("POST", `/recipe-drafts/${item.draftId}/commit`, { expectedVersion: draft.version, recipe: draft.recipe });
+      expect(res.status).toBe(201);
+      saved.push(res.json.recipeId);
+    }
+    expect(new Set(saved).size).toBe(2);
+  });
+
+  it("an address too long once encoded is refused, never cut", async () => {
+    const c = await ctx.account();
+    web.set(`${SITE}/corta`, { status: 200, body: page("Torta corta", `${SITE}/${"è".repeat(600)}`) });
+    const item = await importOne(c, `${SITE}/corta`);
+    expect((await c.req("GET", `/recipe-drafts/${item.draftId}`)).json).toMatchObject({ canonicalUrl: `${SITE}/corta` });
+    fetched.length = 0;
+    const b = await start(c, [`${SITE}/${"è".repeat(600)}`, `${SITE}/corta2`]);
+    expect(b.items[0]).toMatchObject({ status: "failed", errorCode: "VALIDATION_FAILED" });
+    await worker.drain();
+  });
+
+  it("follows a redirect one address at a time, each after its robots.txt", async () => {
+    const c = await ctx.account();
+    web.set("https://vecchio.sito-vecchio.it/torta", { status: 301, headers: { location: "http://nuovo.sito-nuovo.it/torta" } });
+    web.set("https://nuovo.sito-nuovo.it/torta", { status: 200, body: page("Torta spostata") });
+    const item = await importOne(c, "https://vecchio.sito-vecchio.it/torta");
+    expect(item.status).toBe("ready");
+    expect(fetched).toEqual(["https://vecchio.sito-vecchio.it/robots.txt", "https://vecchio.sito-vecchio.it/torta", "https://nuovo.sito-nuovo.it/robots.txt", "https://nuovo.sito-nuovo.it/torta"]);
+    web.set(`${SITE}/giro`, { status: 302, headers: { location: `${SITE}/giro` } });
+    expect(await importOne(c, `${SITE}/giro`)).toMatchObject({ status: "failed", errorCode: "FETCH_BLOCKED" });
+    expect(fetched.filter((u) => u.endsWith("/giro"))).toHaveLength(4);
+  });
+
   it("respects robots.txt, also after a redirect, and offers to keep the link", async () => {
     web.set("https://chiuso.example.it/robots.txt", { status: 200, body: "User-agent: *\nDisallow: /" });
     const c = await ctx.account();
@@ -111,7 +148,9 @@ describe("a recipe from a site that is not in the registry", () => {
 
     web.set("https://aperto.example.it/torta", { status: 301, headers: { location: "https://chiuso.example.it/altra" } });
     web.set("https://chiuso.example.it/altra", { status: 200, body: page("Torta girata") });
+    fetched.length = 0;
     expect(await importOne(c, "https://aperto.example.it/torta")).toMatchObject({ status: "failed", errorCode: "FETCH_BLOCKED" });
+    expect(fetched).not.toContain("https://chiuso.example.it/altra");
   });
 
   it("never opens an address that is not public, a social network or a source with its own rules", async () => {
@@ -119,7 +158,7 @@ describe("a recipe from a site that is not in the registry", () => {
     dns.set("dentro.example.it", "10.0.0.5");
     expect(await importOne(c, "https://dentro.example.it/torta")).toMatchObject({ status: "failed", errorCode: "FETCH_BLOCKED" });
     expect(fetched).toEqual([]);
-    for (const location of ["https://dentro.example.it/x", "https://ricette.giallozafferano.it/Torta.html", "https://www.instagram.com/p/x", "http://www.cucina-di-prova.it/x"]) {
+    for (const location of ["https://dentro.example.it/x", "https://ricette.giallozafferano.it/Torta.html", "https://www.instagram.com/p/x"]) {
       clock = new Date(clock.getTime() + 61_000);
       web.set(`${SITE}/porta`, { status: 302, headers: { location } });
       fetched.length = 0;
@@ -133,7 +172,7 @@ describe("a recipe from a site that is not in the registry", () => {
 
   it("each site has its own pace", async () => {
     const c = await ctx.account();
-    const urls = Array.from({ length: 7 }, (_, i) => `https://lento.example.it/${i}`).concat("https://altro-sito.example.it/1");
+    const urls = Array.from({ length: 7 }, (_, i) => `https://${i % 2 ? "www" : "blog"}.sito-lento.it/${i}`).concat("https://altro-sito.it/1");
     for (const u of urls) web.set(u, { status: 200, body: page(`Ricetta ${u}`) });
     const b = await start(c, urls);
     await worker.drain();
