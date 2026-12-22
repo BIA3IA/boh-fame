@@ -23,6 +23,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, meQuery, queryKeys, salesContextsQuery } from "../../lib/queries.ts";
+import { keepUnits } from "../../lib/text.ts";
 import { useAllPantries } from "../houses/data.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
@@ -193,7 +194,7 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
                     lines.map((l) => (
                       <span key={l.productId} className={styles.product}>
                         {l.productName}
-                        <span className={styles.muted}> · {l.packageLabel}</span>
+                        <span className={styles.muted}> · {keepUnits(l.packageLabel)}</span>
                         {l.variableWeight ? <span className={styles.muted}> · peso variabile</span> : null}
                       </span>
                     ))

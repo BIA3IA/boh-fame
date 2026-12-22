@@ -5,3 +5,5 @@ export const cap = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("it-IT") + 
 export const DOT = "\u00a0· ";
 /** The same for a text that already has its dots. */
 export const keepDots = (s: string) => s.replaceAll(" · ", DOT);
+/** «500 g» never breaks between the number and its unit, for labels that come from the API. */
+export const keepUnits = (s: string) => s.replace(/(\d) (?=\p{L})/gu, "$1\u00a0");

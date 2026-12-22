@@ -12,6 +12,7 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, productsQuery, queryKeys, salesContextQuery } from "../../lib/queries.ts";
+import { keepUnits } from "../../lib/text.ts";
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
@@ -269,7 +270,7 @@ function ProductRow({ contextId, product, canPrice }: { contextId: string; produ
             {product.brand ? <span className={styles.brand}> · {product.brand}</span> : null}
           </p>
           <p className={f.hint}>
-            {product.packageLabel}
+            {keepUnits(product.packageLabel)}
             {o ? ` · visto il ${observedLabel(o.observedAt, o.observedAtPrecision)}` : ""}
             <PriceCredit attribution={o?.attribution} />
           </p>

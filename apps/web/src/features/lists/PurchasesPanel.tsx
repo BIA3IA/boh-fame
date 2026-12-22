@@ -10,7 +10,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
 import { queryKeys } from "../../lib/queries.ts";
-import { cap } from "../../lib/text.ts";
+import { cap, keepUnits } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { usePantryOptions } from "../houses/data.ts";
 import { parseAmount, qtyLabel, UNIT_OPTIONS } from "../pricing/format.ts";
@@ -50,7 +50,7 @@ function boughtText(item: ShoppingItem): string | null {
   const p = purchaseProposal(item.content);
   const product = item.content?.product;
   const parts = [
-    product ? `${product.packages} × ${product.packageLabel}` : null,
+    product ? `${product.packages} × ${keepUnits(product.packageLabel)}` : null,
     p.needed ? (item.origin === "restock" ? `da ricomprare: ${qtyLabel(p.needed)}` : `ne servivano ${qtyLabel(p.needed)}`) : item.origin === "restock" ? "da ricomprare" : null,
     topUp,
   ].filter(Boolean);
