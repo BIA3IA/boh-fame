@@ -7,7 +7,7 @@ const allows = (text: string, path: string) => robotsAllow(robotsRules(text).our
 const allowsAI = (text: string, path: string) => robotsAllowAI(robotsRules(text), new URL(path, "https://cucina.example.it"));
 
 describe("robots.txt and AI", () => {
-  it.each(["ClaudeBot", "Claude-User", "anthropic-ai", "GPTBot", "ChatGPT-User", "OAI-SearchBot", "Google-Extended", "CCBot"])("%s kept out of the page is a no", (name) => {
+  it.each(["ClaudeBot", "Claude-User", "anthropic-ai", "GPTBot", "ChatGPT-User", "OAI-SearchBot", "Google-Extended", "CCBot", "PerplexityBot", "Perplexity-User", "Applebot-Extended", "Bytespider", "meta-externalagent", "meta-externalfetcher", "Amazonbot", "cohere-ai", "MistralAI-User", "DuckAssistBot"])("%s kept out of the page is a no", (name) => {
     expect(allowsAI(`User-agent: ${name}\nDisallow: /`, "/ricette/torta")).toBe(false);
     expect(allowsAI(`User-agent: Altro\nUser-agent: ${name.toLowerCase()}/1.0\nDisallow: /ricette/`, "/ricette/torta")).toBe(false);
     expect(allowsAI(`User-agent: ${name}\nDisallow: /privato/`, "/ricette/torta")).toBe(true);

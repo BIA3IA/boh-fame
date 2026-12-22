@@ -37,7 +37,28 @@ function find(el: El, wanted: (el: El) => boolean, found: El[] = []): El[] {
 
 const isMain = (el: El) => el.tag === "main" || roleOf(el) === "main";
 
-function isLeftOut(el: El, inMain: boolean): boolean {
+/** What each element holds, worked out once: looking down again from every level would take seconds on a hostile page. */
+interface Holding {
+  main: Set<El>;
+  article: Set<El>;
+  h1: Set<El>;
+}
+
+function holding(root: El): Holding {
+  const held: Holding = { main: new Set(), article: new Set(), h1: new Set() };
+  const walk = (el: El) => {
+    for (const c of elements(el)) {
+      walk(c);
+      if (isMain(c) || held.main.has(c)) held.main.add(el);
+      if (c.tag === "article" || held.article.has(c)) held.article.add(el);
+      if (c.tag === "h1" || held.h1.has(c)) held.h1.add(el);
+    }
+  };
+  walk(root);
+  return held;
+}
+
+function isLeftOut(el: El, inMain: boolean, held: Holding): boolean {
   if (NOT_TEXT.has(el.tag) || NOT_TEXT_ROLES.has(roleOf(el))) return true;
   if (el.attrs.has("hidden") || el.attrs.get("aria-hidden")?.trim().toLowerCase() === "true") return true;
   if (el.tag === "dialog" && !el.attrs.has("open")) return true;
@@ -45,25 +66,31 @@ function isLeftOut(el: El, inMain: boolean): boolean {
   // In an article the header has the title and times, and an «aside» often the ingredients; around it they are logo, menu and links.
   if (el.tag === "header" || el.tag === "aside" || roleOf(el) === "complementary") return !inMain;
   // Some old sites wrap the whole page in a form.
-  if (el.tag === "form") return find(el, (x) => isMain(x) || x.tag === "article" || x.tag === "h1").length === 0;
+  if (el.tag === "form") return !held.main.has(el) && !held.article.has(el) && !held.h1.has(el);
   const names = `${el.attrs.get("class") ?? ""} ${el.attrs.get("id") ?? ""}`.split(/\s+/);
-  // A theme may name the whole page after its layout («sidebar»): what holds the main part is not a sidebar.
-  return names.some((n) => NOT_TEXT_NAMES.test(n)) && !isMain(el) && el.tag !== "body" && find(el, isMain).length === 0;
+  // A theme may name the whole page after its layout («sidebar»): what holds the main part
+  // or the page's title is not a sidebar. An «article» does not count: each reader's comment may be one.
+  if (isMain(el) || el.tag === "html" || el.tag === "body" || held.main.has(el) || held.h1.has(el)) return false;
+  return names.some((n) => NOT_TEXT_NAMES.test(n));
 }
 
-function visible(el: El, inMain: boolean): El {
+/** Without what is left out, which leaves an empty text in its place: the words around it were apart (`spaced`). */
+function visible(el: El, inMain: boolean, held: Holding): El {
   const children = el.children.flatMap((c): (string | El)[] => {
-    if (typeof c === "string") return [c];
+    if (typeof c === "string") return c ? [c] : [];
     const inside = inMain || isMain(c) || c.tag === "article";
-    return isLeftOut(c, inside) ? [] : [visible(c, inside)];
+    return isLeftOut(c, inside, held) ? [""] : [visible(c, inside, held)];
   });
   return { ...el, children };
 }
 
+const plain = (text: string) => decodeEntities(text).replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "");
+
 /**
  * Pieces the page keeps apart only with its style («<span>4</span><span>30 min</span>») get a space, or
- * «4» and «30» would read as a 430 the page never says. Next to a digit always; between two letters
- * only from one element to another, so that «<b>F</b>arina» stays a word.
+ * «4» and «30» would read as a 430 the page never says. Next to a digit always, also after a comma or a
+ * point («1.» «30 g»); between two letters only from one element to another, so that «<b>F</b>arina»
+ * stays a word. The characters compared are those the reader sees: entities decoded, invisible ones gone.
  */
 function spaced(root: El): El {
   let last = "";
@@ -72,11 +99,18 @@ function spaced(root: El): El {
   const walk = (el: El): El => {
     opened = true;
     const children = el.children.map((c) => {
-      if (typeof c !== "string") return walk(c);
-      if (!c) return c;
-      const first = c[0]!;
-      const apart = (closed || opened) && /[\p{L}\p{N}]/u.test(last) && /[\p{L}\p{N}]/u.test(first) && ((closed && opened) || /\d/.test(last + first));
-      last = c.at(-1)!;
+      // «fa<wbr>rina» is one word.
+      if (typeof c !== "string") return c.tag === "wbr" ? c : walk(c);
+      if (!c) {
+        closed = opened = true;
+        return c;
+      }
+      const seen = plain(c);
+      if (!seen) return c;
+      const first = seen[0]!;
+      const words = /[\p{L}\p{N}]/u.test(last) && /[\p{L}\p{N}]/u.test(first) && ((closed && opened) || /\d/.test(last + first));
+      const apart = (closed || opened) && (words || (/[.,]/.test(last) && /\d/.test(first)));
+      last = seen.at(-1)!;
       closed = opened = false;
       return apart ? ` ${c}` : c;
     });
@@ -87,8 +121,7 @@ function spaced(root: El): El {
 }
 
 const read = (el: El) =>
-  decodeEntities(textOf(spaced(el)))
-    .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "")
+  plain(textOf(spaced(el)))
     .replace(/[^\S\n]+/g, " ")
     .replace(/ *\n[ \n]*/g, "\n")
     .trim();
@@ -96,7 +129,8 @@ const read = (el: El) =>
 /** null when the page has nothing worth reading. Pure; run in the page's own thread (./page-worker.ts). */
 export function pageText(html: string): string | null {
   // What is hidden goes first, or a hidden «main» would be taken for the page's.
-  const page = visible(parseHtml(html), false);
+  const parsed = parseHtml(html);
+  const page = visible(parsed, false, holding(parsed));
   const longest = (found: El[]) => found.map(read).reduce((a, b) => (b.length > a.length ? b : a), "");
   const main = longest(find(page, isMain));
   const article = main.length >= LEAST_MAIN ? "" : longest(find(page, (el) => el.tag === "article"));

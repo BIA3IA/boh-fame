@@ -249,6 +249,8 @@ describe("the AI is not asked", () => {
   it("where robots.txt could not be read", async () => {
     const { c } = await withKey();
     for (const status of [401, 403, 429, 503]) await notAsked(c, newPage(page(RECIPE_TEXT), { status }));
+    // A file that is not there forbids nothing.
+    for (const status of [404, 410]) expect(await importOne(c, newPage(page(RECIPE_TEXT), { status }))).toMatchObject({ status: "ready" });
   });
 
   it("for a page with next to no text", async () => {

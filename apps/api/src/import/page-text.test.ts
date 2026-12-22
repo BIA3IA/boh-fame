@@ -62,10 +62,24 @@ describe("the text of a page for the AI", () => {
     expect(of("<p><span>200</span><span>g</span><span>farina</span></p>")).toBe("200 g farina");
     expect(of("<div>Dosi 4<div>30 min</div></div>")).toBe("Dosi 4 30 min");
     expect(of("<p><b>F</b>arina <i>00</i>, 2<b>,5</b> kg</p>")).toBe("Farina 00, 2,5 kg");
+    expect(of("<p><span>1.</span><span>30 g di farina</span></p>")).toBe("1. 30 g di farina");
+    expect(of("<p>Dosi 4,<span>30 min</span></p>")).toBe("Dosi 4, 30 min");
+    for (const between of ["<svg></svg>", "<button>x</button>", "<span hidden>x</span>"]) expect(of(`<p>4${between}30 min</p>`), between).toBe("4 30 min");
+    for (const four of ["4&#8203;", "4</span>\u200b<span>", "&#52;"]) expect(of(`<p><span>${four}</span><span>30 min</span></p>`), four).toBe("4 30 min");
+    expect(of("<p>fa<wbr>rina</p>")).toBe("farina");
   });
 
   it("does not drop the whole page for the name of its layout", () => {
     expect(pageText(`<body class="sidebar"><div>${RECIPE}</div></body>`)).toContain("200 g di farina");
     expect(pageText(`<body><div class="navigation"><main>${RECIPE}</main></div></body>`)).toContain("200 g di farina");
+    expect(pageText(`<html class="navigation"><body><div class="sidebar"><article>${RECIPE}</article></div></body></html>`)).toContain("200 g di farina");
+  });
+
+  it("takes little time on a page made to be slow", () => {
+    const deep = (open: string, close: string) => `${open.repeat(250)}<main>${RECIPE}</main>${"<hr>".repeat(200_000)}${close.repeat(250)}`;
+    const start = performance.now();
+    pageText(deep('<div class="sidebar">', "</div>"));
+    pageText(deep("<form>", "</form>"));
+    expect(performance.now() - start).toBeLessThan(4_000);
   });
 });
