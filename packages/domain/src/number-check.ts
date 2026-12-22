@@ -147,15 +147,43 @@ function products(text: string): number[] {
 
 const HOUR = /(?<!\p{L})(?:ore|ora|h|hrs?|hours?)(?!\p{L})/gu;
 const HOUR_PART = /^\s*(?:e|and|si)\s+(?:(?:a|un|o)\s+)?(?:mezz[oa]|half|jumatate|quarto|quarter|sfert)(?!\p{L})/u;
+/** «2 ore e 1/2», «2 ore e ½», «un'ora e tre quarti»: a fraction of an hour said after the word. */
+const HOUR_FRACTION = /^[^\S\n]*(?:e|and|si)[^\S\n]+(?:([½¼¾⅓⅔⅛])|([1-3])[^\S\n]*\/[^\S\n]*([234])(?!\d)|(?:tre|three|trei)[^\S\n]+(?:quarti|quarters|sferturi)(?!\p{L}))/u;
+/** «Tre quarti d'ora», «three quarters of an hour»: not a quarter, one or three. */
+const FRACTION_OF_HOUR =
+  /(?<!(?:^|\s)(?:e|and|si)\s+)(?<![\p{L}\d])([\p{L}\d]+)[^\S\n]+(quart[oi]|quarters?|sfert(?:uri)?|terz[oi]|thirds?|treim[ei])[^\S\n]+(?:(?:di?|of|de|din)[^\S\n]+)?(?:(?:an?|un|o)[^\S\n]+)?$/u;
+/** «Two and a half hours», «due e mezza ore»: the sum, not its pieces. */
+const HOURS_AND_PART = /(?<![\p{L}\d.,])([\p{L}\d]+)[^\S\n]+(?:e|and|si)[^\S\n]+(?:(?:an?|un|o)[^\S\n]+)?(mezz[oa]|half|jumatate|quarto|quarter|sfert)[^\S\n]+$/u;
+/** The last three words before the hours: a comma ends them, unless it is a decimal one («1,5 ore»). */
+const BEFORE_HOUR = /(?:(?:[^\s,;:\n]|(?<=\d),(?=\d))+[^\S\n]+){0,2}(?:[^\s,;:\n]|(?<=\d),(?=\d))*[^\S\n]*$/u;
 
 /** The numbers said right before a word for hours: «1.5 hours», «mezz'ora», «un'ora e mezza», «tre quarti d'ora». */
 export function hoursInText(source: string, language: CaptionLanguage | null = null): Set<number> {
   const text = plain(source);
   const found = new Set<number>();
   for (const m of text.matchAll(HOUR)) {
-    const before = /(?:[^\s,;:\n]+[^\S\n]+){0,2}[^\s,;:\n]*[^\S\n]*$/u.exec(text.slice(Math.max(0, m.index - 60), m.index))?.[0] ?? "";
-    const after = HOUR_PART.exec(text.slice(m.index + m[0].length))?.[0] ?? "";
-    for (const n of numbersInText(before + m[0] + after, language)) found.add(n);
+    const head = text.slice(Math.max(0, m.index - 60), m.index);
+    const tail = text.slice(m.index + m[0].length);
+    const of = FRACTION_OF_HOUR.exec(head);
+    const counted = of ? valuesOf(of[1]!) : [];
+    if (of && counted.length) {
+      for (const n of counted) found.add(round(n / DIVIDED[of[2]!]!));
+      continue;
+    }
+    const sum = HOURS_AND_PART.exec(head);
+    const whole = sum ? valuesOf(sum[1]!) : [];
+    if (sum && whole.length) {
+      for (const n of whole) found.add(round(n + PARTS[sum[2]!]!));
+      continue;
+    }
+    const before = BEFORE_HOUR.exec(head)?.[0] ?? "";
+    const said = numbersInText(before + m[0] + (HOUR_PART.exec(tail)?.[0] ?? ""), language);
+    for (const n of said) found.add(n);
+    const more = HOUR_FRACTION.exec(tail);
+    if (more) {
+      const part = more[1] ? FRACTIONS[more[1]]! : more[2] ? +more[2] / +more[3]! : 0.75;
+      for (const n of said) found.add(round(n + part));
+    }
   }
   return found;
 }

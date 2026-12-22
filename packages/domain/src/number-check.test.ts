@@ -83,11 +83,33 @@ describe("numbers an AI writes must be in its source (import.md §5.3)", () => {
     ["1h30 di riposo", "it", 1],
     ["o oră și jumătate", "ro", 1.5],
     ["1 1/2 hours", "en", 1.5],
+    ["Arrosto in forno per 1,5 ore", "it", 1.5],
+    ["0,5 h", "it", 0.5],
+    ["2,5 ore", "it", 2.5],
+    ["2 ore e 1/2", "it", 2.5],
+    ["2 ore e ½", "it", 2.5],
+    ["due ore e tre quarti", "it", 2.75],
+    ["three quarters of an hour", "en", 0.75],
+    ["one and a quarter hours", "en", 1.25],
+    ["about two and a half hours", "en", 2.5],
+    ["trei sferturi de oră", "ro", 0.75],
   ])("reads the hours of «%s»", (source, language, hours) => {
     expect(hoursInText(source, language).has(hours)).toBe(true);
   });
 
+  it.each<[string, "it" | "en" | "ro", number[]]>([
+    ["Arrosto in forno per 1,5 ore", "it", [1.5]],
+    ["0,5 h", "it", [0.5]],
+    ["2,5 ore", "it", [2.5]],
+    ["three quarters of an hour", "en", [0.75]],
+    ["tre quarti d'ora", "it", [0.75]],
+    ["a quarter of an hour", "en", [0.25]],
+  ])("reads only those of «%s»", (source, language, hours) => {
+    expect([...hoursInText(source, language)]).toEqual(hours);
+  });
+
   it("does not read hours where nobody said them", () => {
+    expect(hoursInText("200 g di riso,5 uova, un'ora", "it").has(5)).toBe(false);
     expect([...hoursInText("3 uova, 2 cipolle. Cuoci 20 minuti", "it")]).toEqual([]);
     expect(hoursInText("3 uova, un'ora di forno", "it").has(3)).toBe(false);
   });
