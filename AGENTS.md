@@ -15,6 +15,9 @@ eval "$(scripts/dev-env.sh)"     # DATABASE_URL / TEST_DATABASE_URL from the ran
 pnpm db:migrate && pnpm db:seed  # synthetic data only
 ```
 
+A throwaway Postgres container (outside compose) is started with `--rm --tmpfs /var/lib/postgresql`
+and removed with `docker rm -fv`: otherwise each one leaves an anonymous volume of about 80 MB.
+
 ## Checks
 
 ```sh

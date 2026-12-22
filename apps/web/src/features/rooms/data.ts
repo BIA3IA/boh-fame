@@ -23,6 +23,12 @@ export function pollDelay(failures: number, base = POLL_MS): number {
   return failures > 0 ? Math.min(Math.max(30_000, base * 2), base * 2 ** Math.min(failures, 4)) : base;
 }
 
+/**
+ * Nothing was ever read and the reading failed: asking again by itself would put the page back to «loading»
+ * and take «Riprova» away while someone is reaching for it. The button, or coming back to the tab, asks again.
+ */
+const neverRead = (state: { data: unknown; error: Error | null }) => state.data === undefined && state.error !== null;
+
 const finished = (state: RoomState | undefined) => state === "closed" || state === "expired";
 
 export const roomsQuery = queryOptions({
@@ -34,7 +40,7 @@ export const roomQuery = (id: string) =>
   queryOptions({
     queryKey: roomKeys.one(id),
     queryFn: ({ signal }) => api<RoomView>(`/rooms/${encodeURIComponent(id)}`, { signal }),
-    refetchInterval: (q) => (gone(q.state.error) || finished(q.state.data?.state) ? false : pollDelay(q.state.fetchFailureCount)),
+    refetchInterval: (q) => (gone(q.state.error) || neverRead(q.state) || finished(q.state.data?.state) ? false : pollDelay(q.state.fetchFailureCount)),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: (count, err) => !gone(err) && count < 2,
@@ -44,8 +50,9 @@ export const roomListQuery = (id: string) =>
   queryOptions({
     queryKey: roomKeys.list(id),
     queryFn: ({ signal }) => api<ShoppingList>(`/rooms/${encodeURIComponent(id)}/list`, { signal }),
-    refetchInterval: (q) => (gone(q.state.error) ? false : pollDelay(q.state.fetchFailureCount, 4_000)),
+    refetchInterval: (q) => (gone(q.state.error) || neverRead(q.state) ? false : pollDelay(q.state.fetchFailureCount, 4_000)),
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     retry: (count, err) => !gone(err) && count < 2,
   });
 
