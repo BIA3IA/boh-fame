@@ -6326,3 +6326,22 @@ altro valore raggiunge tutto:
   grandi nasconderebbero una crescita.
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
+## «Pistacchi non salati» (23/12/2026)
+
+La proprietaria ha visto «Un ingrediente non è riconosciuto: «Pistacchi non salati»», ma i pistacchi sono nel catalogo.
+
+**Scelte** (deciso su delega della proprietaria, 23/12/2026, si può cambiare):
+
+- **Una regola, non un sinonimo.** «Non salato», «senza sale», «al naturale», «tostato» e simili si tolgono solo dalla
+  fine del nome e solo per gli alimenti in cui non cambiano niente. La tabella è in `algoritmi/alimenti.md` §4.1.
+- **«Salati» non si toglie.** «Pistacchi salati» resta non riconosciuto e «burro salato» resta il suo alimento.
+- **«Tostato» e «crudo» per tutta la frutta secca**: il catalogo lo faceva già per arachidi e nocciole.
+- **L'avviso dice l'allergene anche per una riga facoltativa** o con un'alternativa: prima c'era solo il nome
+  dell'alimento.
+
+L'abbinatore passa alla versione 2. Le ricette già salvate le corregge la rilettura della notte (§6.8), senza una
+revisione nuova. Il corpus ha 12 righe in più; la precisione resta al 100%.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Le righe già riconosciute tengono il loro alimento, ma la
+rilettura della versione vecchia le segna «da rivedere».

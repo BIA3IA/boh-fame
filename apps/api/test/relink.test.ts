@@ -1,6 +1,6 @@
 import type { RecipeDetail } from "@boh/contracts";
 import { relinkRecipeLines, RELINK_AUDIT_ACTION, schema as s, seedTags } from "@boh/db";
-import { parseIngredientsText, parseStepsText } from "@boh/domain";
+import { MATCHER_VERSION, parseIngredientsText, parseStepsText } from "@boh/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RELINK_JOB } from "../src/jobs/relink.ts";
@@ -108,7 +108,7 @@ describe("the re-reading job (alimenti.md §6.8)", () => {
     const applied = await relinkRecipeLines(ctx.db, { apply: true });
     expect(applied).toMatchObject({ linked: 1, marked: 0 });
     expect(await lineOf(recipe.id, "kwarzolo")).toMatchObject({
-      ingredientId: id.kwarzolo, resolutionStatus: "inferred", matchMethod: "alias", matcherVersion: 1, reviewCandidateIds: null,
+      ingredientId: id.kwarzolo, resolutionStatus: "inferred", matchMethod: "alias", matcherVersion: MATCHER_VERSION, reviewCandidateIds: null,
     });
     expect((await lineOf(recipe.id, "fenduglio")).ingredientId).toBeNull();
     const [audit] = await relinkAudits();
@@ -119,6 +119,30 @@ describe("the re-reading job (alimenti.md §6.8)", () => {
     const detail = (await owner.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail;
     expect(detail.versions).toHaveLength(1);
     expect(detail.ingredients[0]).toMatchObject({ ingredient: { id: id.kwarzolo }, resolutionStatus: "inferred", review: null });
+  });
+
+  it("links «Pistacchi non salati» saved before the matcher knew «non salati», and the allergy notice follows", async () => {
+    await ctx.db.execute(sql`
+      insert into ingredients (key, canonical_name, base_dimension, allergens)
+      values ('pistacchi', 'pistacchi', 'mass', '{frutta_a_guscio}'::allergen[]) on conflict do nothing`);
+    const c = await ctx.account();
+    recipe = await create(c, "Crema verde inventata", "60 g di Pistacchi non salati", "public");
+    // As version 1 of the matcher left it.
+    await ctx.db.execute(sql`
+      update recipe_ingredients set ingredient_id = null, resolution_status = 'unresolved', match_method = null, matcher_version = 1
+      where recipe_version_id = (select current_version_id from recipes where id = ${recipe.id})`);
+    const dietary = async (...allergens: string[]) => {
+      await c.req("PUT", "/me/dietary", { allergens });
+      return ((await c.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail).dietary;
+    };
+    expect(await dietary("crostacei")).toMatchObject({ status: "unverified" });
+    expect(await dietary("frutta_a_guscio")).toMatchObject({ status: "incompatible", contains: ["frutta a guscio"] });
+
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ linked: 1, marked: 0 });
+    expect(await lineOf(recipe.id, "Pistacchi non salati")).toMatchObject({ resolutionStatus: "inferred", matchMethod: "alias", matcherVersion: MATCHER_VERSION });
+    expect(await dietary("crostacei")).toEqual({ status: "compatible", contains: [], notes: [] });
+    expect(await dietary("frutta_a_guscio")).toMatchObject({ status: "incompatible", contains: ["frutta a guscio"] });
+    await ctx.db.execute(sql`delete from recipes where id = ${recipe.id}`);
   });
 
   it("never moves a recognised line: marks it «da rivedere» for the owner only, and clears the mark when the matcher agrees again", async () => {

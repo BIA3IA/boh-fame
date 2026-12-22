@@ -292,6 +292,23 @@ corpus.
 | di cocco, di soia, di mandorla, di arachidi | latte di cocco, olio di arachidi |
 | tritato, grattugiato | carne tritata, pane grattugiato |
 
+**Le parole neutre solo per certi alimenti** si tolgono dalla fine del nome, una alla volta, e solo
+se quello che resta è un sinonimo:
+
+| Parole | Alimenti |
+|---|---|
+| non salato, senza sale | frutta secca, semi, burro, margarina, ricotta, pane, cracker, grissini, brodo, dado, passata, polpa e pelati, acqua |
+| al naturale, naturale | frutta secca, semi, burro, margarina, yogurt; «naturale» anche per l'acqua |
+| tostato, crudo, sgusciato, pelato, spellato | frutta secca e semi |
+| non zuccherato, senza zucchero | cacao, yogurt, panna, burro di arachidi, latte vegetale |
+| non trattato | agrumi |
+| non affumicato | pancetta, scamorza, provola |
+| non piccante | salame, salsiccia, paprika |
+
+Fuori da questi alimenti cambiano quello che si compra: «lenticchie al naturale» sono in scatola,
+«latte condensato non zuccherato» è un altro latte. **«Salato» da solo non si toglie mai**: «burro
+salato» è un alimento a sé, «pistacchi salati» resta non riconosciuto.
+
 La lista delle parole neutre è corta, scritta a mano e provata nel corpus (§9). Una parola
 dubbia non entra.
 

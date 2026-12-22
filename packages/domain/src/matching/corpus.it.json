@@ -294,6 +294,18 @@
     {"id":"s291","type":"misure","text":"150 g di uova","food":"uovo","unit":"g","min":"150","max":"150","ask":false},
     {"id":"s292","type":"misure","text":"panna 200 ml","food":null,"unit":"ml","min":"200","max":"200","ask":true,"allergens":["latte"]},
     {"id":"s293","type":"trappole","text":"250 g di pasta senza glutine","food":null,"unit":"g","min":"250","max":"250","ask":true,"allergens":["glutine"]},
-    {"id":"s294","type":"trappole","text":"200 ml di latte senza lattosio","food":"latte-senza-lattosio","unit":"ml","min":"200","max":"200","ask":false,"allergens":["latte"]}
+    {"id":"s294","type":"trappole","text":"200 ml di latte senza lattosio","food":"latte-senza-lattosio","unit":"ml","min":"200","max":"200","ask":false,"allergens":["latte"]},
+    {"id":"s295","type":"misure","text":"60 g di pistacchi non salati","food":"pistacchi","unit":"g","min":"60","max":"60","note":"non salati","ask":false},
+    {"id":"s296","type":"misure","text":"100 g di burro non salato","food":"burro","unit":"g","min":"100","max":"100","note":"non salato","ask":false},
+    {"id":"s297","type":"misure","text":"80 g di mandorle tostate senza sale","food":"mandorle","unit":"g","min":"80","max":"80","note":"tostate, senza sale","ask":false},
+    {"id":"s298","type":"misure","text":"50 g di anacardi al naturale","food":"anacardi","unit":"g","min":"50","max":"50","note":"al naturale","ask":false},
+    {"id":"s299","type":"misure","text":"120 g di burro non salato a temperatura ambiente","food":"burro","unit":"g","min":"120","max":"120","note":"a temperatura ambiente, non salato","ask":false},
+    {"id":"s300","type":"misure","text":"30 g di cacao amaro non zuccherato","food":"cacao-amaro","unit":"g","min":"30","max":"30","note":"non zuccherato","ask":false},
+    {"id":"s301","type":"pezzi","text":"2 arance non trattate","food":"arancia","unit":"pezzo","min":"2","max":"2","note":"non trattate","ask":false},
+    {"id":"s302","type":"trappole","text":"100 g di burro salato","food":"burro-salato","unit":"g","min":"100","max":"100","ask":false},
+    {"id":"s303","type":"trappole","text":"50 g di pistacchi salati","food":null,"unit":"g","min":"50","max":"50","ask":false,"allergens":["frutta_a_guscio"]},
+    {"id":"s304","type":"trappole","text":"2 cucchiai di crema di pistacchio","food":"crema-pistacchio","unit":"cucchiaio","min":"2","max":"2","ask":false},
+    {"id":"s305","type":"trappole","text":"160 g di tonno al naturale","food":"tonno-naturale","unit":"g","min":"160","max":"160","ask":false},
+    {"id":"s306","type":"trappole","text":"200 g di lenticchie al naturale","food":null,"unit":"g","min":"200","max":"200","ask":false}
   ]
 }

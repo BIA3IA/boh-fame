@@ -13,14 +13,15 @@ import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../
  *
  * The steps, in order, each tried only when the ones before found nothing:
  * 1. the whole name among the aliases (names and plurals included, §6.2);
- * 2. the same name without neutral words and purposes («maturi», «per friggere»), §4.1;
+ * 2. the same name without neutral words and purposes («maturi», «per friggere»), then without the
+ *    qualifiers that are neutral only for that food («pistacchi non salati»), §4.1;
  * 3. a declared variety or provenance of a known ingredient (§6.3);
  * 4. an approximate search that only proposes (§6.4).
  * Then the allergen check (§6.5), which wins over all of them.
  */
 
 /** Bumped whenever the same line and catalogue can give a different result (§6.6). */
-export const MATCHER_VERSION = 1;
+export const MATCHER_VERSION = 2;
 
 export type MatchMethod = "alias" | "variety" | "fuzzy" | "person";
 /** §6.5: a level, not a percentage. «certa» is a person's choice, never the matcher's. */
@@ -254,6 +255,54 @@ const HARMLESS_PURPOSE_RE = new RegExp(
   "i",
 );
 
+/**
+ * Qualifiers at the end of the name that leave the food as it is only for some foods (§4.1):
+ * «pistacchi non salati» are pistachios, but «ceci al naturale» are a can and «latte condensato
+ * non zuccherato» is another milk. So each rule names its foods, a closed list written by hand,
+ * and the food that remains must be an alias by itself. «Salati» alone is never here: salted
+ * butter and salted pistachios are other foods, and the «non» is part of the qualifier.
+ * The patterns read the comparison key, where «di arachidi» is «d'arachidi».
+ */
+const NO_SALT = String.raw`non\s+salat[oaie]|senza\s+sale(?:\s+aggiunto)?`;
+const NO_SUGAR = String.raw`non\s+zuccherat[oaie]|senza\s+zuccher[oi](?:\s+aggiunt[oi])?`;
+const NUTS = String.raw`(?:granella\s+(?:di\s+|d'))?(?:noci|nocciole|noccioline|mandorle|pistacchi|anacardi|arachidi|pinoli|pecan|macadamia)(?!\s+(?:di\s|d'))`;
+const SEEDS = String.raw`semi\s+di\s+(?:zucca|girasole|sesamo|lino|papavero)|sesamo`;
+const FOOD_QUALIFIERS: ReadonlyArray<{ foods: RegExp; tail: RegExp }> = (
+  [
+    [`${NUTS}|${SEEDS}`, String.raw`${NO_SALT}|al\s+naturale|natural[ei]|tostat[ei]|non\s+tostat[ei]|crud[ei]|sgusciat[ei]|pelat[ei]|spellat[ei]`],
+    [String.raw`burro|margarina`, String.raw`${NO_SALT}|al\s+naturale`],
+    [String.raw`burro\s+d'arachidi|crema\s+d'arachidi`, NO_SUGAR],
+    [String.raw`ricotta|pane|crackers?|grissini|fette\s+biscottate|brodo|dado|passata|polpa\s+di\s+pomodoro|(?:pomodori\s+)?pelati`, NO_SALT],
+    [String.raw`acqua$`, String.raw`${NO_SALT}|naturale|non\s+(?:gassata|frizzante)`],
+    [String.raw`yogurt`, String.raw`${NO_SUGAR}|(?:al\s+)?naturale`],
+    [String.raw`cacao|panna|(?:latte|bevanda)\s+(?:di\s+|d')(?:soia|mandorla|riso|avena|cocco)`, NO_SUGAR],
+    [String.raw`limon[ei]|aranc[ei]|arancia|lime|pompelm[oi]|mandarin[oi]|clementin[ae]`, String.raw`non\s+trattat[oaie]`],
+    [String.raw`pancetta|scamorza|provola`, String.raw`non\s+affumicat[oa]`],
+    [String.raw`salame|salsicc(?:ia|e)|paprika`, String.raw`non\s+piccant[ei]`],
+  ] as const
+).map(([foods, tail]) => ({ foods: new RegExp(String.raw`^(?:${foods})(?=\s|$)`, "i"), tail: new RegExp(String.raw`\s+(?:e\s+)?(${tail})$`, "i") }));
+
+/** The food left when its harmless qualifiers go, one at a time from the end; null when no alias is left. */
+function withoutFoodQualifiers(index: MatcherIndex, key: string): { ids: readonly string[]; key: string; removed: string[] } | null {
+  const removed: string[] = [];
+  let rest = key;
+  for (;;) {
+    let cut: RegExpExecArray | null = null;
+    for (const { foods, tail } of FOOD_QUALIFIERS) {
+      const m = tail.exec(rest);
+      if (m && foods.test(rest.slice(0, m.index))) {
+        cut = m;
+        break;
+      }
+    }
+    if (!cut) return null;
+    removed.unshift(cut[1]!);
+    rest = rest.slice(0, cut.index);
+    const ids = lookup(index, rest);
+    if (ids.length) return { ids, key: rest, removed };
+  }
+}
+
 interface Found {
   ids: readonly string[];
   method: MatchMethod;
@@ -296,6 +345,8 @@ function findByAlias(index: MatcherIndex, name: string): Found | null {
     const ids = lookup(index, neutral.key);
     if (ids.length) return { ids, method: "alias", name: neutral.key, notes: [...neutral.removed, ...notes], weak };
   }
+  const qualified = withoutFoodQualifiers(index, neutral.key);
+  if (qualified) return { ids: qualified.ids, method: "alias", name: qualified.key, notes: [...neutral.removed, ...qualified.removed, ...notes], weak };
   return null;
 }
 
