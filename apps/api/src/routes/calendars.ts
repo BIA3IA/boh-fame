@@ -5,6 +5,7 @@ import {
   CalendarFillPreviewRequest,
   CalendarFillRequest,
   CalendarPatch,
+  CalendarRulePut,
   CalendarSettings,
   CalendarSuggestionsRequest,
   MealCopy,
@@ -15,6 +16,8 @@ import {
   MealUpdate,
   type Category,
   type CalendarDays,
+  type CalendarRule,
+  type CalendarRules,
   type CalendarSummary,
   type Meal,
   type MealSlot,
@@ -32,6 +35,7 @@ import { assertCookingOpen } from "../calendar/cooked.ts";
 import { fillCalendar, previewFill } from "../calendar/fill.ts";
 import { exportDraws } from "../calendar/draws.ts";
 import { calendarPantry, PANTRY_LEFT_HOUSE, requireCalendarPantry } from "../calendar/pantry.ts";
+import { deleteRule, loadRules, putRule } from "../calendar/rules.ts";
 import { calendarSuggestions } from "../calendar/suggestions.ts";
 import { keepLeftoversTitle, loadLeftovers, requireOrigin } from "../calendar/leftovers.ts";
 import { loadTables, syncTableServings } from "../calendar/table.ts";
@@ -89,10 +93,11 @@ function readSettings(raw: unknown): CalendarSummary["settings"] {
   return parsed.success ? parsed.data : { pinnedSlots: [], weekdayMaxMinutes: null };
 }
 
-const toSummary = (row: CalendarRow, houseName: string | null, pantry: CalendarSummary["pantry"]): CalendarSummary => ({
+const toSummary = (row: CalendarRow, houseName: string | null, pantry: CalendarSummary["pantry"], rules: CalendarRule[]): CalendarSummary => ({
   id: row.id,
   owner: row.houseId ? { kind: "house", houseId: row.houseId, houseName: houseName ?? "" } : { kind: "me" },
   settings: readSettings(row.settings),
+  rules,
   pantry,
   pantryNotice: pantry === null && row.notice === PANTRY_LEFT_HOUSE ? "left_house" : null,
   version: row.version,
@@ -100,9 +105,10 @@ const toSummary = (row: CalendarRow, houseName: string | null, pantry: CalendarS
 
 async function summaryOf(db: Db, principalId: string, row: CalendarRow): Promise<CalendarSummary> {
   const pantry = await calendarPantry(db, principalId, row);
-  if (!row.houseId) return toSummary(row, null, pantry);
+  const rules = await loadRules(db, row.id);
+  if (!row.houseId) return toSummary(row, null, pantry, rules);
   const [house] = await db.select({ name: s.houses.name }).from(s.houses).where(eq(s.houses.id, row.houseId));
-  return toSummary(row, house?.name ?? null, pantry);
+  return toSummary(row, house?.name ?? null, pantry, rules);
 }
 
 export async function requireCalendar(db: Db, principalId: string, id: string, lock = false): Promise<CalendarRow> {
@@ -443,6 +449,7 @@ export async function exportCalendar(db: Db, principalId: string) {
   if (!calendar) return null;
   return {
     settings: readSettings(calendar.settings),
+    rules: await loadRules(db, calendar.id),
     pantry: await calendarPantry(db, principalId, calendar),
     meals: await selectMeals(db, principalId, eq(s.meals.calendarId, calendar.id), calendar.id, new Date()),
     // Every option of every round, the discarded ones too (calendario-proposte.md §11).
@@ -499,7 +506,7 @@ export const calendarRoutes = new Hono<AppEnv>()
       .orderBy(sql`${s.calendars.houseId} is not null`, asc(me.joinedAt), asc(s.calendars.id));
     c.header("Cache-Control", "private, no-store");
     const { db } = c.get("deps");
-    const items = await Promise.all(rows.map(async (r) => toSummary(r.calendar, r.houseName, await calendarPantry(db, session.principalId, r.calendar))));
+    const items = await Promise.all(rows.map(async (r) => toSummary(r.calendar, r.houseName, await calendarPantry(db, session.principalId, r.calendar), await loadRules(db, r.calendar.id))));
     return c.json({ items });
   })
   .patch("/calendars/:id", async (c) => {
@@ -527,6 +534,36 @@ export const calendarRoutes = new Hono<AppEnv>()
       return updated!;
     });
     return c.json(await summaryOf(db, session.principalId, row));
+  })
+  /**
+   * «Regole dei pasti» (§14 step 10): one per place and day, so the same PUT twice is one rule.
+   * Meals already there and recipes put by hand don't look at them. Both answer all the rules.
+   */
+  .put("/calendars/:id/rules", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, CalendarRulePut);
+    const { db } = c.get("deps");
+    const result = await inTransaction(db, async (tx) => {
+      const calendar = await requireCalendar(tx, session.principalId, id, true);
+      return withIdempotency(c, session.principalId, `calendars.rules.put:${id}`, body, async () => {
+        await putRule(tx, calendar.id, body);
+        return { status: 200 as const, body: { rules: await loadRules(tx, calendar.id) } satisfies CalendarRules };
+      }, tx);
+    });
+    return c.json(result.body);
+  })
+  .delete("/calendars/:id/rules/:ruleId", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const ruleId = uuidParam(c, "ruleId");
+    const { db } = c.get("deps");
+    const rules = await inTransaction(db, async (tx) => {
+      const calendar = await requireCalendar(tx, session.principalId, id, true);
+      if (!(await deleteRule(tx, calendar.id, ruleId))) throw notFound();
+      return loadRules(tx, calendar.id);
+    });
+    return c.json({ rules } satisfies CalendarRules);
   })
   /** The days of the range with their meals, at most 42 days. The ETag is the body's own fingerprint (A.4). */
   .get("/calendars/:id/days", async (c) => {
@@ -557,6 +594,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const res = await calendarSuggestions(db, {
       calendar,
       settings: readSettings(calendar.settings),
+      rules: await loadRules(db, calendar.id),
       principalId: session.principalId,
       date: body.date,
       slot: body.slot,
@@ -585,7 +623,7 @@ export const calendarRoutes = new Hono<AppEnv>()
     const again = body.regenerate;
     if (again && (again.date < body.from || again.date > body.to || !body.slots.includes(again.slot))) throw invalid("regenerate", "Questo posto non è tra quelli scelti.");
     enforceLimit(c, LIMITS.planFill);
-    const res = await previewFill(db, { calendar, weekdayMaxMinutes: readSettings(calendar.settings).weekdayMaxMinutes, principalId: session.principalId, request: body, now, atMyHouseTables: atMyHouseTables(session.principalId) });
+    const res = await previewFill(db, { calendar, weekdayMaxMinutes: readSettings(calendar.settings).weekdayMaxMinutes, rules: await loadRules(db, calendar.id), principalId: session.principalId, request: body, now, atMyHouseTables: atMyHouseTables(session.principalId) });
     c.header("Cache-Control", "private, no-store");
     return c.json(res);
   })
