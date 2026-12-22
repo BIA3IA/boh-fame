@@ -2,7 +2,7 @@ import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListR
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import { buildListItems, departmentOf, listTotals, planRecalculation, type ExistingItem, type MealTag, type Need, type PantryEntry, type RecalculationOp } from "@boh/domain";
-import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError, notFound } from "../http/errors.ts";
@@ -173,6 +173,7 @@ export function toItem(r: ItemRow, names: HouseNames | null = null, entries: Pan
     addedBy: authorOf(r.createdByPrincipalId, names, r.origin === "manual"),
     state: r.state,
     topUp: (r.topUp as Quantity | null) ?? null,
+    toCheck: r.toCheck,
     ...(r.topUp ? { boughtInPantry: !entries || entries.has(r.id) } : {}),
     paidCents: r.paidCents,
     addedToPantry: r.addedToPantryAt ? { at: r.addedToPantryAt.toISOString(), by: authorOf(r.addedToPantryByPrincipalId, names, true) } : null,
@@ -482,6 +483,12 @@ export async function frozenItems(db: Db, items: readonly ItemRow[], selections:
   return new Set(items.filter((i) => refs(i).some((r) => !there.has(r.recipeId))).map((i) => i.id));
 }
 
+/**
+ * The rows of a list about to be written again, waiting for a tick on its way: read without it, the
+ * row just bought would be rewritten or taken away as one still to buy.
+ */
+export const lockItems = (tx: Tx, listId: string) => tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, listId)).orderBy(asc(s.shoppingItems.id)).for("update");
+
 /** What of each row went into a pantry, by row; a row that never did is not there. */
 export type PantryEntries = ReadonlyMap<string, readonly PantryEntry[]>;
 
@@ -539,6 +546,7 @@ export function existingOf(r: ItemRow, entered: readonly PantryEntry[] = []): Ex
     checked: r.checked || r.addedToPantryAt !== null || entered.length > 0,
     state: r.state,
     topUp: (r.topUp as Quantity | null) ?? null,
+    toCheck: r.toCheck,
     entered,
   };
 }
@@ -561,7 +569,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else if (op.op === "update")
       await tx
         .update(s.shoppingItems)
-        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .set({ content: op.item, name: op.item.name.slice(0, 300), department: op.item.department, state: "needed", topUp: null, toCheck: false, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
     // The snapshot of what was bought stays; only the top-up and the state move. A top-up is
     // something more to buy: a row already in a pantry can go in again, for the top-up only. The
@@ -572,6 +580,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .set({
           state: "needed",
           topUp: op.topUp,
+          toCheck: false,
           ...(op.topUp ? { addedToPantryAt: null, addedToPantryByPrincipalId: null } : backInPantry),
           version: sql`${s.shoppingItems.version} + 1`,
           updatedAt: sql`now()`,
@@ -580,12 +589,16 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
     else if (op.op === "settle")
       await tx
         .update(s.shoppingItems)
-        .set({ state: "needed", topUp: null, ...backInPantry, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .set({ state: "needed", topUp: null, toCheck: false, ...backInPantry, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingItems.id, op.itemId));
-    // Nobody knows what is missing: nothing changes, not even a top-up of before.
-    else if (op.op === "to_check") await tx.update(s.shoppingItems).set({ state: "needed" }).where(and(eq(s.shoppingItems.id, op.itemId), ne(s.shoppingItems.state, "needed")));
+    // Nobody knows what is missing: nothing changes, not even a top-up of before, and the row says so.
+    else if (op.op === "to_check")
+      await tx
+        .update(s.shoppingItems)
+        .set({ state: "needed", toCheck: true, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
+        .where(and(eq(s.shoppingItems.id, op.itemId), or(ne(s.shoppingItems.state, "needed"), eq(s.shoppingItems.toCheck, false))));
     else if (op.op === "not_needed")
-      await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
+      await tx.update(s.shoppingItems).set({ state: "not_needed", topUp: null, toCheck: false, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingItems.id, op.itemId));
     else await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, op.itemId));
   }
 }
@@ -621,6 +634,8 @@ export async function applyCheck(
     .update(s.shoppingItems)
     .set({
       checked: body.checked,
+      // Whoever ticks or unticks it has looked.
+      toCheck: false,
       checkedAt: body.checked ? sql`now()` : null,
       checkedByPrincipalId: principalId,
       checkVersion: sql`${s.shoppingItems.checkVersion} + 1`,

@@ -110,9 +110,21 @@ function judge<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, days
   // Eaten, whatever one writes about it now.
   if (isPast(meal.date, now.today)) return { kind: "same" };
   if (meal.recipe.id !== row.recipeId) return { kind: "recipe", meal };
-  // People only matter when the amounts follow them.
-  if (row.meal.servings !== null && meal.servings !== row.meal.servings && row.yield?.kind === "servings") return { kind: "servings", meal, before: row.meal.servings, row };
-  return { kind: "same" };
+  return otherPeople(row, meal) ? { kind: "servings", meal, before: row.meal.servings!, row } : { kind: "same" };
+}
+
+/** People only matter when the amounts follow them. */
+const otherPeople = (row: ListedRecipe<{ recipeVersionId: string }>, meal: RecipeMeal): boolean =>
+  !!row.meal && row.meal.servings !== null && meal.servings !== row.meal.servings && row.yield?.kind === "servings";
+
+/**
+ * What a meal gone by ate, for the sums only (spesa.md §8.1): the recipe and the people the calendar
+ * says now, which may have changed after the list was made. `meal`: undefined when it can't be read.
+ */
+export function eatenBy<I extends { recipeVersionId: string }>(row: ListedRecipe<I>, meal: ShoppingMeal | undefined): NextRecipe<I> {
+  if (!meal || !isToBuy(meal)) return { from: "list", row };
+  if (meal.recipe.id !== row.recipeId) return fromMeal(meal);
+  return otherPeople(row, meal) ? { from: "servings", row, targetYield: mealTarget(meal.servings, row.yield!), meal: tagOf(meal) } : { from: "list", row };
 }
 
 /** Recipe meals of the list's days that are not in it, though nobody left them out: those to come, or those gone by. */

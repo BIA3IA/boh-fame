@@ -32,6 +32,7 @@ import {
   listPantryCondition,
   listSummaries,
   loadList,
+  lockItems,
   planFor,
   recipeItemValues,
   requireList,
@@ -43,7 +44,7 @@ import {
 import { houseAccess, listVisible } from "../houses/access.ts";
 import { addPurchases } from "../lists/purchases.ts";
 import { NO_CALENDAR, storedRecipes, withCalendar } from "../lists/week-meals.ts";
-import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storeRecalculation } from "../lists/week.ts";
+import { assertNotTakenMeanwhile, freeEntriesNow, matchRecipes, proposeRecipes, storeRecalculation } from "../lists/week.ts";
 import { restockRows } from "../pantry/outlook.ts";
 import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
@@ -389,7 +390,7 @@ export const listRoutes = new Hono<AppEnv>()
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
     const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, body, { list, calendar, unclear }, now);
     // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
-    const plan = calendar ? { excludedMealIds } : { ...NO_CALENDAR, freeEntries: [] };
+    const plan = calendar ? { excludedMealIds, freeEntries: await freeEntriesNow(db, list, calendar) } : { ...NO_CALENDAR, freeEntries: [] };
     const out = await storeRecalculation(db, list, { ...computed, plan }, body, now);
     return c.json(out, 201);
   })
@@ -424,7 +425,7 @@ export const listRoutes = new Hono<AppEnv>()
       await assertPantryUnchanged(tx, proposal, "La dispensa è cambiata dopo l'anteprima. Ricalcola la lista: le tue spunte restano.", list.version);
       if (calendar) await assertNotTakenMeanwhile(tx, list, calendar, proposal);
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
-      const items = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, id));
+      const items = await lockItems(tx, id);
       await applyPlan(tx, id, (await planFor(tx, id, items, proposal)).ops);
       await writeSelections(tx, id, proposal);
       await tx

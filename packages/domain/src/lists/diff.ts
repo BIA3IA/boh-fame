@@ -9,6 +9,8 @@ export interface ExistingItem {
   checked: boolean;
   state: ItemState;
   topUp: Quantity | null;
+  /** The last answer was «controlla se basta». */
+  toCheck?: boolean;
   /**
    * What of this row went into a pantry, one entry per «Aggiungi gli acquisti alla dispensa»;
    * missing or empty: never. `here`: the pantry these sums are made with. `quantity` is what was
@@ -30,7 +32,7 @@ export type RecalculationOp =
   | { op: "keep_checked"; itemId: string; item: ProposedItem; topUp: Quantity | null }
   /** Bought row that did its job, nothing left to buy for it: an old top-up goes. */
   | { op: "settle"; itemId: string }
-  /** Bought row whose missing part can't be known: everything stays, the preview says to check. */
+  /** Bought row whose missing part can't be known: everything stays, and the row says to check. */
   | { op: "to_check"; itemId: string }
   /** Checked row no longer needed: kept in "già acquistato, non più necessario". */
   | { op: "not_needed"; itemId: string }
@@ -103,7 +105,9 @@ const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) 
  * number too small, and not zero.
  */
 function stillToBuy(e: ExistingItem, p: ProposedItem, all: Pick<ProposedItem, "required" | "missing"> | undefined): Quantity | null | "unknown" {
-  // «q.b.» asks for no amount.
+  // Some of it has no quantity, and what was bought was only for amounts one knew.
+  if (p.hasUnknownPart && !e.content!.hasUnknownPart) return "unknown";
+  // Bought for «q.b.», which asks for no amount.
   if (p.required === null && p.missing === null) return null;
   const entered = e.entered ?? [];
   const outside = entered.length ? entered.flatMap((x) => (x.here ? [] : [x.quantity])) : [amount(e.content)];
@@ -213,7 +217,7 @@ export function planRecalculation(existing: readonly ExistingItem[], proposed: r
     if (e.checked) {
       if (byPantry || byPast) {
         // Covered by the pantry, or eaten: nothing is missing, not even what was to top up.
-        if (e.topUp || (byPantry && e.state === "not_needed")) ops.push({ op: "settle", itemId: e.id });
+        if (e.topUp || e.toCheck || (byPantry && e.state === "not_needed")) ops.push({ op: "settle", itemId: e.id });
         changes.push(stays(e, amount(e.content)));
       } else if (e.state !== "not_needed") {
         ops.push({ op: "not_needed", itemId: e.id });

@@ -230,6 +230,17 @@ describe("«Fai la spesa» (§8.1)", () => {
     expect((await w.giulia.req("GET", `/houses/${w.house.id}/shopping-lists`)).json.items).toHaveLength(1);
   });
 
+  it("the same request twice at once makes one list, also for meals asked for on purpose", async () => {
+    const w = await house();
+    const mon = await put(w.bianca, w.cal.id, MON, "dinner", await recipe(w.bianca, input("Risotto", 2, "160 g di riso carnaroli"), "public"));
+    await shop(w.bianca, w.cal.id, { from: MON, to: MON });
+    const send = () => w.bianca.req("POST", `/calendars/${w.cal.id}/shopping-list`, { from: MON, to: MON, includeListedMealIds: [mon.id] }, { "idempotency-key": "k-doppia" });
+    const both = await Promise.all([send(), send()]);
+    expect(both.map((x) => x.status)).toEqual([201, 201]);
+    expect(both[0].json.id).toBe(both[1].json.id);
+    expect((await w.bianca.req("GET", `/houses/${w.house.id}/shopping-lists`)).json.items).toHaveLength(2);
+  });
+
   it("keeps the original amounts of a recipe whose yield is not in people", async () => {
     const c = await ctx.account();
     const cal = await calendarOf(c, "me");
@@ -291,6 +302,19 @@ describe("the calendar changes after the list (§8.3)", () => {
     ]);
     const { list: after } = await refresh(w.c, list.id);
     expect(after.selections.map((x) => x.title)).toEqual(["Carbonara"]);
+  });
+
+  it("«Non nella spesa» follows the calendar at every recalculation, also with nothing else to change", async () => {
+    const w = await house();
+    await put(w.bianca, w.cal.id, MON, "dinner", await recipe(w.bianca, input("Risotto", 2, "160 g di riso carnaroli"), "public"));
+    const made = await w.bianca.req("POST", `/calendars/${w.cal.id}/meals`, { kind: "undecided", date: WED, slot: "dinner", options: [{ kind: "free", text: "pizza fuori" }] });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const list = await shop(w.bianca, w.cal.id, { from: MON, to: SAT });
+    expect(list.freeEntries).toMatchObject([{ reason: "other" }]);
+    expect((await w.bianca.req("DELETE", `/meals/${made.json.id}?expectedVersion=${made.json.version}`)).status).toBe(204);
+    await put(w.bianca, w.cal.id, WED, "dinner", "pizza fuori");
+    const preview = (await w.bianca.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: list.selections.map((x) => ({ ...x.input, mealId: x.meal!.id })), pantryId: null, salesContextId: null })).json as Recalculation;
+    expect((await apply(w.bianca, list, preview)).freeEntries).toMatchObject([{ title: "pizza fuori", reason: "free" }]);
   });
 
   it("may end with no recipes at all", async () => {

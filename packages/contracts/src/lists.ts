@@ -157,6 +157,8 @@ export const ShoppingItem = z.object({
   state: ItemState,
   /** Bought already, but the need grew by this much (spec §15.3). */
   topUp: Quantity.nullable(),
+  /** Bought already, and whether it is enough for the meals of now is not known (spesa.md §8.1). Missing from an older server. */
+  toCheck: z.boolean().optional(),
   /** Only with a top-up: what was bought before it already went into a pantry, so only the top-up is left to add. */
   boughtInPantry: z.boolean().optional(),
   /** Optional purchase facts: never a silent correction of a price source (spec §15.2). */

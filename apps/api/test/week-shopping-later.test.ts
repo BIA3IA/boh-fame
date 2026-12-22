@@ -133,6 +133,27 @@ describe("what was bought is counted once (spec §15.3)", () => {
     expect(row(list, "spaghetti").addedToPantry).not.toBeNull();
   });
 
+  it("nobody knows whether it is enough: the row says so, until someone looks or the answer is known", async () => {
+    const w = await monday({ pantry: false });
+    await tick(w.c, w.list, "spaghetti");
+    await store(w.c, w.list, "spaghetti", w.pantry.id, null);
+    await put(w.c, w.cal.id, THU, "dinner", w.pasta, 6);
+    // «Fai la spesa» on an open list has no preview: the row is the only place to say it.
+    const list = await shop(w.c, w.cal.id, { from: THU, to: THU, listId: w.list.id }, 200);
+    expect(row(list, "spaghetti")).toMatchObject({ checked: true, topUp: null, toCheck: true });
+    await w.c.req("PUT", `/shopping-lists/${list.id}/items/${row(list, "spaghetti").id}/check`, { checked: false });
+    expect(row(await get(w.c, list.id), "spaghetti").toCheck).toBe(false);
+  });
+
+  it("a meal with no amount on a row bought by weight and never put away: to check", async () => {
+    const w = await monday({ pantry: false });
+    await tick(w.c, w.list, "spaghetti");
+    await put(w.c, w.cal.id, WED, "dinner", await recipe(w.c, input("Pasta a occhio", 2, "spaghetti")), 2);
+    const { preview, list } = await refresh(w.c, w.list.id);
+    expect(preview.changes).toMatchObject([{ kind: "to_check", after: null }]);
+    expect(row(list, "spaghetti")).toMatchObject({ checked: true, toCheck: true });
+  });
+
   it("a purchase corrected in the pantry: the pantry says what is there", async () => {
     const w = await monday();
     await tick(w.c, w.list, "spaghetti");
@@ -196,6 +217,26 @@ describe("bought and never put in a pantry, as the days go by", () => {
     const { preview, list: after } = await refresh(w.c, w.list.id);
     expect(preview.changes).toMatchObject([{ kind: "top_up", after: g("200") }]);
     expect(row(after, "spaghetti").topUp).toEqual(g("200"));
+  });
+
+  it.each([
+    ["more people than when it was bought", async (w: Awaited<ReturnType<typeof monday>>) => w.c.req("PATCH", `/meals/${w.mon.id}`, { expectedVersion: w.mon.version, servings: 4 })],
+    ["another recipe, with twice as much", async (w: Awaited<ReturnType<typeof monday>>) => w.c.req("PATCH", `/meals/${w.mon.id}`, { expectedVersion: w.mon.version, recipeId: (await recipe(w.c, input("Pasta doppia", 2, "400 g di spaghetti"))).id })],
+  ])("a meal gone by ate what the calendar says now: %s", async (_what, change) => {
+    const w = await monday({ pantry: false });
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    const { list } = await refresh(w.c, w.list.id);
+    await tick(w.c, list, "spaghetti");
+    const res = await change(w);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    clock = TUESDAY;
+    const again = (await w.c.req("POST", `/shopping-lists/${list.id}/recalculate`, same(list))).json as Recalculation;
+    expect(again.changes).toMatchObject([{ kind: "top_up", after: g("200") }]);
+    await put(w.c, w.cal.id, THU, "dinner", w.pasta, 2);
+    const { list: after } = await refresh(w.c, w.list.id);
+    expect(row(after, "spaghetti").topUp).toEqual(g("400"));
+    // The list still says what it was made for.
+    expect(after.selections[0]).toMatchObject({ title: "Pasta in bianco", meal: { id: w.mon.id }, input: { targetYield: null } });
   });
 
   it("also one that went by before the list took it", async () => {
@@ -434,6 +475,22 @@ describe("the version of before writes the list, then this one comes back (docs/
     expect(after.calendar!.changes).toEqual([]);
   });
 
+  it("one meal on purpose in two lists, both written by the old version: each still updates", async () => {
+    const w = await monday();
+    const other = await shop(w.c, w.cal.id, { from: MON, to: SAT, includeListedMealIds: [w.mon.id] });
+    await oldRecalculation(w.list.id);
+    await oldRecalculation(other.id);
+    // Both find it again; the first to be written takes it, and the other keeps its recipe on its own.
+    for (const id of [w.list.id, other.id]) expect((await get(w.c, id)).selections[0]!.meal?.id).toBe(w.mon.id);
+    for (const id of [w.list.id, other.id]) {
+      const list = await get(w.c, id);
+      const preview = (await w.c.req("POST", `/shopping-lists/${id}/recalculate`, same(list))).json as Recalculation;
+      const after = await apply(w.c, list, preview);
+      expect(after.selections.map((x) => x.meal?.id)).toEqual([id === w.list.id ? w.mon.id : undefined]);
+      expect(row(after, "spaghetti").content!.required).toEqual(g("200"));
+    }
+  });
+
   it("the meals of a list that lost them are not bought again by another list", async () => {
     const w = await monday();
     await oldRecalculation(w.list.id);
@@ -563,6 +620,19 @@ describe("two things at once", () => {
     await writing;
     const [after] = await ctx.db.select().from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, w.list.id));
     expect(after).toMatchObject({ mealId: null, mealVersion: 0 });
+  });
+
+  it("a tick on its way while the list is written: it is waited for, and what was bought is topped up", async () => {
+    const w = await monday({ pantry: false });
+    await put(w.c, w.cal.id, WED, "dinner", w.pasta, 2);
+    const spaghetti = row(w.list, "spaghetti").id;
+    let adding!: Promise<ShoppingList>;
+    await ctx.db.transaction(async (tx) => {
+      await tx.update(s.shoppingItems).set({ checked: true }).where(eq(s.shoppingItems.id, spaghetti));
+      adding = shop(w.c, w.cal.id, { from: MON, to: SAT, listId: w.list.id }, 200);
+      await new Promise((done) => setTimeout(done, 700));
+    });
+    expect(row(await adding, "spaghetti")).toMatchObject({ checked: true, topUp: g("200") });
   });
 
   it("adding meals while the pantry changes: 409, and the list stays as it was", async () => {

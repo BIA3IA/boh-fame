@@ -1223,6 +1223,8 @@ export const shoppingItems = pgTable(
     checkVersion: integer("check_version").notNull().default(0),
     state: itemState("state").notNull().default("needed"),
     topUp: jsonb("top_up"),
+    /** Bought, and nobody knows whether it is enough (docs/algoritmi/spesa.md §8.1); a tick, or the next answer, takes it away. */
+    toCheck: boolean("to_check").notNull().default(false),
     paidCents: integer("paid_cents"),
     /**
      * «Aggiungi gli acquisti alla dispensa» (docs/algoritmi/frigo.md §4.1, A.1): the row went

@@ -235,8 +235,10 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
         expect(plan.ops).toEqual([{ op: "to_check", itemId: "i-pasta" }]);
         expect(plan.changes).toMatchObject([{ kind: "to_check", after: null }]);
       }
-      // «q.b.» asks for no amount: nothing to check.
-      expect(topUp(bought([{ here: false, quantity: null }]), now(null, null))).toMatchObject({ op: "keep_checked", topUp: null });
+      // «q.b.» on a row bought for «q.b.» asks for nothing more; on one bought by weight, who knows.
+      const salt = existing("i-sale", item("sale", null), true, { entered: [{ here: false, quantity: null }] });
+      expect(topUp(salt, item("sale", null))).toMatchObject({ op: "keep_checked", topUp: null });
+      expect(topUp(bought([{ here: false, quantity: null }]), now(null, null))).toMatchObject({ op: "to_check" });
     });
   });
 
@@ -287,6 +289,15 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
     it("bought without knowing how much, and now a number is needed: to check", () => {
       expect(planRecalculation([existing("i-sale", item("sale", null), true)], [item("sale", "10")]).ops).toEqual([{ op: "to_check", itemId: "i-sale" }]);
       expect(planRecalculation([existing("i-sale", item("sale", null), true)], [item("sale", null)]).ops).toMatchObject([{ op: "keep_checked", topUp: null }]);
+    });
+
+    it("a new meal with no amount, on a row bought by amounts: to check, in a pantry or not", () => {
+      const more = item("pasta", "200", { hasUnknownPart: true });
+      for (const row of [bought("200"), bought("200", { entered: [{ here: false, quantity: g("200") }] })]) expect(planRecalculation([row], [more]).ops).toEqual([{ op: "to_check", itemId: "i-pasta" }]);
+      // Bought for that too: nothing new.
+      expect(planRecalculation([existing("i-pasta", more, true)], [more]).ops).toMatchObject([{ op: "keep_checked", topUp: null }]);
+      // Once the pantry covers it, there is nothing to check.
+      expect(planRecalculation([bought("200", { toCheck: true })], [], { covered: ["pasta"] }).ops).toEqual([{ op: "settle", itemId: "i-pasta" }]);
     });
 
     it("one product for two needs, and only one is left: the same row, not a second one", () => {

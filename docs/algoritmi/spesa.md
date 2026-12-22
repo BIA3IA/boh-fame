@@ -552,7 +552,13 @@ modi, secondo dove è finito il comprato:
 - **I passati si contano dal giorno in cui la riga è stata calcolata** (`countedFrom`): un pasto di prima
   non c'entra con quello che si è comprato dopo. Conta anche un pasto passato prima di entrare in lista.
 - **Mai troppo poco in silenzio.** Dove l'app non può sapere chi ha mangiato cosa, chiede di più o dice
-  «controlla se bastano». Una quantità sconosciuta è sempre «controlla»: né zero né un numero.
+  «controlla se bastano». Una quantità sconosciuta è sempre «controlla»: né zero né un numero. Vale anche
+  per un pasto nuovo senza quantità («spaghetti», «q.b.») su una riga comprata a peso.
+- **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una
+  lista aperta non c'è un'anteprima che lo dica. Se ne va quando qualcuno tocca la spunta, o quando il
+  ricalcolo dopo sa la risposta.
+- **Un pasto passato ha mangiato quello che dice il calendario adesso**, persone e ricetta, anche se la
+  lista era stata fatta per altri numeri. Nella lista resta com'era, come storia.
 - **«Da integrare» si rifà ogni volta**: quando non manca più niente se ne va, e l'anteprima lo dice.
 
 Lo controlla `packages/domain/src/lists/bought-once.test.ts`: 600 storie casuali con seme fisso (pasti

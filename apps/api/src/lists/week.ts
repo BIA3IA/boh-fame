@@ -7,8 +7,8 @@ import {
   type Recalculation,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, chooseMeals, daysFrom, fromMeal, isPast, mealRef, mergeDays, missedMeals, type MealTag, type Need, type NextRecipe, type ShoppingChoice, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
-import { and, asc, between, desc, eq, isNull } from "drizzle-orm";
+import { calendarChanges, chooseMeals, daysFrom, eatenBy, freeEntriesOf, fromMeal, isPast, mealRef, mergeDays, missedMeals, type MealTag, type Need, type NextRecipe, type ShoppingChoice, type ShoppingMeal, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
+import { and, asc, between, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError } from "../http/errors.ts";
@@ -95,8 +95,9 @@ export async function proposeRecipes(
   const { list, calendar, unclear } = before;
   const mine = stored.flatMap((r) => (r.meal?.id ? [r.meal.id] : []));
   const state = { ...(await calendarNow(db, calendar, list, mine, today)), unclear };
+  const meals = new Map(state.meals.map((m) => [m.id, m]));
   const past = [
-    ...recipes.flatMap((r) => pastOf(r) ?? []).map((r) => ({ date: r.place!.date, input: r.input })),
+    ...recipes.flatMap((r) => pastOf(r) ?? []).map((r) => ({ date: r.place!.date, input: asPlanned(eatenBy(r, meals.get(r.meal!.id!))).input })),
     ...missedMeals(stored, { days: list.planDays, excludedMealIds: list.excludedMealIds }, state).map((m) => ({ date: m.date, input: asPlanned(fromMeal(m)).input })),
   ];
   const withPast: Record<string, Need> = {};
@@ -288,17 +289,21 @@ export async function proposeFromCalendar(db: Database, config: Config, principa
   const known = rows.map((r) => (r.alone ? { ...r, lost: false } : r));
   const recipes = updatedFromCalendar(known, plan, state).map(asPlanned);
   const proposal = await proposeRecipes(db, config, principalId, recipes, rows, await contextOf(db, config, principalId, list), { list, calendar, unclear: stored.unclear }, now);
-  const days = new Set(list.planDays);
-  const { freeEntries } = chooseMeals(state.meals.filter((m) => days.has(m.date)), { inThisList: new Set(), listedElsewhere: new Set(), include: new Set() });
-  return { ...proposal, plan: { freeEntries } };
+  return { ...proposal, plan: { freeEntries: freeEntriesIn(list, state.meals) } };
 }
+
+const freeEntriesIn = (list: ListRow, meals: readonly ShoppingMeal[]) => freeEntriesOf(meals.filter((m) => list.planDays.includes(m.date)));
+
+/** «Non nella spesa» as the calendar says now: it can change with nothing to buy more or less (§8.1). */
+export const freeEntriesNow = async (db: Db, list: ListRow, calendar: CalendarRow) => (list.planDays.length ? freeEntriesIn(list, await loadShoppingMeals(db, calendar, inArray(s.meals.date, list.planDays))) : []);
 
 /**
  * Applying a preview that brings in meals: one that another open list took meanwhile would be
  * bought twice. The calendar is locked by the caller, like by every «Fai la spesa».
  */
 export async function assertNotTakenMeanwhile(tx: Tx, list: ListRow, calendar: CalendarRow, proposal: Proposal) {
-  const had = new Set((await tx.select({ mealId: s.listRecipeSelections.mealId }).from(s.listRecipeSelections).where(eq(s.listRecipeSelections.listId, list.id))).map((r) => r.mealId));
+  // As the preview read them: a meal the list found again (`relink`) was in it already.
+  const had = new Set((await storedRecipes(tx, list, calendar)).rows.map((r) => r.meal?.id));
   const added = proposal.selections.flatMap((x) => (x.meal?.id && !had.has(x.meal.id) ? [x.meal.id] : []));
   if (added.length === 0) return;
   if ((await listedElsewhere(tx, calendar, added, list.id)).sure.size > 0) {
