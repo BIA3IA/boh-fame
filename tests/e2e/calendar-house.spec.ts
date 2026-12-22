@@ -1,10 +1,11 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { openRow } from "./meal.ts";
 
 /**
  * The house calendar, step 2 of docs/algoritmi/calendario.md §14. Anna and Bruno share a
  * house. Anna puts next Monday's dinner in the house's week; Bruno, who has the house calendar open,
- * sees it arrive by itself, with who put it, and changes the people; Anna sees the change
+ * sees it arrive by itself, with who put it, and changes the portions; Anna sees the change
  * arrive the same way. In «Mie» the house dinner is there for both, but read-only, with a
  * link back to the house's week.
  */
@@ -74,7 +75,7 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   await expect(panel.getByRole("textbox", { name: "Persone" })).toHaveValue("2");
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
   await expect(panel).toHaveCount(0);
-  await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 persone" })).toBeVisible();
+  await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni" })).toBeVisible();
 
   // It reaches Bruno by itself, with who put it; he makes it for three.
   const brunoMeal = mondayCell(bruno, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
@@ -82,21 +83,22 @@ test("il calendario di casa: due persone, un pasto, i cambi arrivano da soli", a
   await brunoMeal.click();
   panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
   await expect(panel.getByText("Messo da Anna.")).toBeVisible();
-  await panel.getByRole("button", { name: "Persone: più" }).click();
+  await openRow(panel, "A tavola");
+  await panel.getByRole("button", { name: "Porzioni: più" }).click();
   await panel.getByRole("button", { name: "Salva" }).click();
   await expect(panel.getByRole("status")).toHaveText("Salvato.");
   await bruno.keyboard.press("Escape");
 
   // Anna sees the change arrive the same way.
-  await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 persone" })).toBeVisible(POLL);
+  await expect(mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible(POLL);
 
   // In «Mie» the house dinner is there, read-only, with the way back to the house's week.
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: "Mie" }).click();
-  const mine = mondayCell(bruno, "Cena").getByRole("button", { name: `Spaghetti alla carbonara, pasto di ${house}, 3 persone` });
+  const mine = mondayCell(bruno, "Cena").getByRole("button", { name: `Spaghetti alla carbonara, pasto di ${house}, 3 porzioni` });
   await expect(mine).toBeVisible();
   await mine.click();
   panel = bruno.getByRole("complementary", { name: /^Cena, lunedì/ });
-  await expect(panel.getByRole("button", { name: "Salva" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^Modifica/ })).toHaveCount(0);
   await panel.getByRole("link", { name: `Apri in ${house}` }).click();
   await expect(bruno).toHaveURL(/\/calendario\?casa=[0-9a-f-]{36}/);
   await expect(bruno.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();

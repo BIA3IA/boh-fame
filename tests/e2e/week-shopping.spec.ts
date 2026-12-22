@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openRow } from "./meal.ts";
 
 /**
  * «Fai la spesa», step 6 of docs/algoritmi/calendario.md §14 (§8, §13.5). Next week has a dinner
@@ -67,7 +68,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   // The meal says which list has it, and shopping again would leave it out.
   await page.goto(week);
   const meal = mondayCell(page, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
-  await expect(mondayCell(page, "Cena").getByText(`In lista: ${name}`)).toBeVisible();
+  await expect(mondayCell(page, "Cena").getByText("In lista", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Fai la spesa" }).click();
   await expect(dialog.getByRole("status")).toHaveText("0 pasti, 1 voce non nella spesa, 1 pasto già in un'altra lista");
   await expect(dialog.getByRole("button", { name: "Crea la lista" })).toBeDisabled();
@@ -77,10 +78,12 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(dialog).toHaveCount(0);
 
   // Two more people.
+  await expect(meal).toHaveAccessibleName(new RegExp(`in lista: ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   await meal.click();
   panel = page.getByRole("complementary", { name: /^Cena, lunedì/ });
-  await panel.getByRole("button", { name: "Persone: più" }).click();
-  await panel.getByRole("button", { name: "Persone: più" }).click();
+  await openRow(panel, "Porzioni");
+  await panel.getByRole("button", { name: "Porzioni: più" }).click();
+  await panel.getByRole("button", { name: "Porzioni: più" }).click();
   await panel.getByRole("button", { name: "Salva" }).click();
   await expect(panel.getByRole("status")).toHaveText("Salvato.");
 

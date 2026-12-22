@@ -39,7 +39,10 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   await expect(page.getByRole("heading", { level: 1, name: "Boh, calendario" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Spaghetti alla carbonara/ })).toBeVisible();
 
-  // Open Monday lunch and use «Proposte per questo posto» + «Altre tre».
+  // Open the lunch of a Monday ahead and use «Proposte per questo posto» + «Altre tre».
+  const week = page.url();
+  await page.getByRole("button", { name: "Settimana dopo" }).click();
+  await expect(page).not.toHaveURL(week);
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
   const addPanel = page.getByRole("complementary", { name: /^Aggiungi a pranzo/ });
   const suggestBtn = addPanel.getByRole("button", { name: "Proposte per questo posto" });

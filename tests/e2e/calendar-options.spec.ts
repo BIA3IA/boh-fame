@@ -1,6 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openRow } from "./meal.ts";
 
 /**
  * The meal to be decided, step 4a of docs/algoritmi/calendario-proposte.md §14 (no votes yet).
@@ -70,6 +71,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await openNextWeek(bruno, house);
   await mondayDinner(bruno).getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
   panel = dinnerPanel(bruno);
+  await openRow(panel, "Modifica");
   await panel.getByRole("button", { name: "Proponi un'alternativa" }).click();
   const sheet = panel.getByRole("region", { name: "Proponi un'alternativa" });
   await sheet.getByLabel("Voce libera").fill("Pizza fuori");
@@ -80,7 +82,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await expect(brunoOptions.getByRole("listitem").first()).toContainText("C'era già");
 
   // It reaches Anna by itself; she adds one, and what is there already is not added twice.
-  const undecided = mondayDinner(anna).getByRole("button", { name: /^Da decidere, 2 opzioni: Spaghetti alla carbonara · Pizza fuori/ });
+  const undecided = mondayDinner(anna).getByRole("button", { name: /^Da decidere, 2 proposte: Spaghetti alla carbonara · Pizza fuori/ });
   await expect(undecided).toBeVisible(POLL);
   await undecided.click();
   const annaPanel = dinnerPanel(anna);
@@ -112,6 +114,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await annaPanel.getByText("Opzioni scartate (2)").click();
   await annaPanel.getByRole("button", { name: "Riproponi: Sushi" }).click();
   await expect(annaPanel.getByRole("list", { name: "Opzioni (2)" })).toContainText("Sushi");
+  await openRow(annaPanel, "Commenti");
   await expect(annaPanel.getByRole("list", { name: "Commenti" })).toContainText("Bruno ha scelto: Pizza fuori.");
 
   await anna.context().close();
@@ -152,6 +155,7 @@ test.describe("telefono", () => {
 
     await panel.getByRole("button", { name: "Scegli questa: Spaghetti alla carbonara" }).click();
     await expect(panel.getByText("Scelto tra le tue opzioni.")).toBeVisible();
+    await openRow(panel, "Modifica");
     await expect(panel.getByRole("button", { name: "Aggiungi un'alternativa" })).toBeVisible();
     const { scrollWidth, screenWidth } = await width.widest();
     expect(scrollWidth).toBeLessThanOrEqual(screenWidth);
