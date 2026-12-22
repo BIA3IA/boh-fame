@@ -604,6 +604,10 @@ textarea.textarea {
   gap: var(--space-3);
 }
 
+.talk {
+  width: 100%;
+}
+
 .commentList {
   list-style: none;
   width: 100%;
