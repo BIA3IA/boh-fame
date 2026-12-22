@@ -242,7 +242,7 @@ describe.each(PAGES)("a tick that was not saved: $page", { timeout: 20_000 }, (p
     expect(box("Zucchero")).toHaveFocus();
   });
 
-  it("a row that is gone because it is already at home says that; the last of its section leaves the focus on the title", async () => {
+  it("a row that is gone because it is already at home says that; the last of its section leaves the focus on the row before, not on the title above them all", async () => {
     const user = userEvent.setup();
     const server = serve(page, three());
     await screen.findByRole("checkbox", { name: /^Zucchero/ }, LAZY);
@@ -252,7 +252,7 @@ describe.each(PAGES)("a tick that was not saved: $page", { timeout: 20_000 }, (p
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(`«Zucchero» non è più nella lista: ${page.inPantry}.`);
     await user.click(within(alert).getByRole("button", { name: /^Va bene/ }));
-    expect(screen.getByRole("heading", { level: 2, name: /^Dispensa/ })).toHaveFocus();
+    expect(box("Spaghetti")).toHaveFocus();
   });
 
   it("the only row of the list, gone: the notice stays, then the focus is on the page's title", async () => {
@@ -306,13 +306,27 @@ describe.each(PAGES)("a tick that was not saved: $page", { timeout: 20_000 }, (p
       const user = userEvent.setup();
       const server = serve(page, three());
       await screen.findByRole("checkbox", { name: /^Spaghetti/ }, LAZY);
-      server.items = server.items.map(amountTo("600 g"));
+      const spaghettiTo = (amount: string) => {
+        server.items = server.items.map((i) => (i.name === "spaghetti" ? amountTo(amount)(i) : i));
+      };
+      spaghettiTo("600 g");
+      const reading = deferred<void>();
+      server.holdList = reading.promise;
       await user.click(box("Spaghetti"));
       const alert = await within(rowOf("Spaghetti")).findByRole("alert");
-      expect(moved).toContain(alert);
-      top = window.innerHeight + 500;
+      expect(moved).toEqual([alert]);
+      // And once more when the list was read again.
+      await act(async () => reading.resolve());
+      await waitFor(() => expect(moved).toEqual([alert, alert]));
       moved.length = 0;
+      // The amount changes again: said there, the page stays.
+      spaghettiTo("900 g");
       server.refuse = () => apiError(403, "FORBIDDEN", "Questa lista ora è chiusa.");
+      await user.click(box("Zucchero"));
+      await waitFor(() => expect(plain(alert)).toContain("adesso è «900 g»"));
+      expect(moved).not.toContain(alert);
+      moved.length = 0;
+      top = window.innerHeight + 500;
       await user.click(box("Farina"));
       await within(rowOf("Farina")).findByRole("alert");
       expect(moved).toEqual([]);
@@ -358,6 +372,10 @@ describe.each(PAGES)("a tick that was not saved: $page", { timeout: 20_000 }, (p
     // A tick on another row reads the list again.
     await user.click(box("Farina"));
     await waitFor(() => expect(plain(alert)).toContain("Era «200 g», adesso è «900 g»: spunta non salvata."));
+    // Back to what it was: not the amount of the refusal.
+    server.items = server.items.map(amountTo("200 g"));
+    await user.click(box("Zucchero"));
+    await waitFor(() => expect(plain(alert)).toContain("La quantità è cambiata: spunta non salvata."));
   });
 
   it("a row not found that is still there: said once, and later readings of the list do not say it again", async () => {
@@ -417,8 +435,17 @@ describe("a room that is closed", { timeout: 20_000 }, () => {
   it("does not take ticks: the boxes say so", async () => {
     room.state = "closed";
     try {
-      serve(PAGES[1]!, [row(1, "farina")]);
-      expect(await screen.findByRole("checkbox", { name: /^Farina/ }, LAZY)).toBeDisabled();
+      const server = serve(PAGES[1]!, [row(1, "farina")]);
+      const user = userEvent.setup();
+      const farina = await screen.findByRole("checkbox", { name: /^Farina/ }, LAZY);
+      expect(farina).toHaveAttribute("aria-disabled", "true");
+      await user.click(farina);
+      // The focus stays on it: a `disabled` box would drop it.
+      expect(farina).toHaveFocus();
+      expect(farina).not.toBeChecked();
+      expect(server.sent).toEqual([]);
+      expect(screen.getByText(/^La stanza è chiusa: la lista si può solo leggere/)).toBeInTheDocument();
+      expect(screen.queryByText(/^Puoi spuntare/)).toBeNull();
     } finally {
       room.state = "decided";
     }

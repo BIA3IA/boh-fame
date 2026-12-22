@@ -1,4 +1,4 @@
-import type { ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { sameToBuy, seenOf } from "@boh/domain";
 import { type MouseEvent, type RefObject, useEffect, useRef } from "react";
 import { Button } from "../../components/ui/Button.tsx";
@@ -15,21 +15,21 @@ import type { TickNotice } from "./tickNotices.ts";
  */
 export function RowNotice({ notice, item, onReapply, onDismiss }: { notice: TickNotice; item: ShoppingItem; onReapply: (() => void) | null; onDismiss: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useKeptInView(box, item);
+  useKeptInView(box, notice);
   const name = cap(item.name);
   const text = notice.gone
     ? "Non siamo riusciti a salvare la spunta: riprova."
     : notice.failed
       ? `Spunta non salvata. ${notice.failed}`
       : notice.amount
-        ? amountChangedText(notice.amount.seen, amountNow(notice.amount, item))
+        ? amountChangedText(notice.amount.seen, amountNow(notice, item))
         : item.checkedBy
           ? `Mentre eri senza rete ${authorLabel(item.checkedBy)} ha ${item.checked ? `spuntato «${name}»` : `tolto la spunta a «${name}»`}: abbiamo tenuto la sua.`
           : `Mentre eri senza rete la spunta di «${name}» è cambiata altrove: abbiamo tenuto quella.`;
   const again = notice.wanted ? "Spunta di nuovo" : "Togli di nuovo la spunta";
   // The buttons go with the notice: the focus goes to the tick they were about.
   const then = (act: () => void) => (e: MouseEvent) => {
-    focusOn(e.currentTarget.closest("li")?.querySelector("input[type=checkbox]:enabled, button[aria-expanded]"));
+    focusOn(e.currentTarget.closest("li")?.querySelector("input[type=checkbox]"));
     act();
   };
   return (
@@ -52,7 +52,7 @@ export function RowNotice({ notice, item, onReapply, onDismiss }: { notice: Tick
 /** Where a row was that is no longer in the list, until the person has read it. `covered`: how this page calls what is in the pantry. */
 export function GoneRow({ notice, list, covered, onDismiss }: { notice: TickNotice; list: ShoppingList; covered: string; onDismiss: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  useKeptInView(box, null);
+  useKeptInView(box, notice);
   const name = notice.was?.item.name ?? null;
   return (
     <li className={styles.item}>
@@ -75,41 +75,52 @@ export function GoneRow({ notice, list, covered, onDismiss }: { notice: TickNoti
   );
 }
 
-/** What the row asks for now: it may have changed again since the refusal, or not have been read again yet. */
-function amountNow({ seen, now }: NonNullable<TickNotice["amount"]>, item: ShoppingItem) {
+/**
+ * What the row asks for now: it may have changed again since the refusal, even back to what it was.
+ * Until the row is read again the page still has the old one, and the server's answer is newer.
+ */
+function amountNow({ amount, was }: TickNotice, item: ShoppingItem): ItemSeen {
   const onScreen = seenOf(item);
-  return sameToBuy(seen, onScreen) ? now : onScreen;
+  return sameToBuy(amount!.seen, onScreen) && item.version === was?.item.version ? amount!.now : onScreen;
 }
 
 /**
  * A row at the bottom of the screen opens its notice below the edge, or under the bottom bar: it is
- * brought in view, again when the row is read again (the rows above may have grown). Only next to a row that is
- * on screen: a notice elsewhere, found when the network is back, does not move the page.
+ * brought in view, and once more when the list was read again (the rows above may have grown). Not
+ * later: if the amount changes again, whoever is reading elsewhere stays there. Only next to a row
+ * that is in sight, between the two bars: a notice found when the network is back does not move the page.
  */
-function useKeptInView(box: RefObject<HTMLElement | null>, item: ShoppingItem | null) {
+function useKeptInView(box: RefObject<HTMLElement | null>, notice: TickNotice) {
+  const { read } = notice;
   useEffect(() => {
+    const said = box.current?.getBoundingClientRect();
     const row = box.current?.closest("li")?.getBoundingClientRect();
-    if (row && row.bottom > 0 && row.top < window.innerHeight) box.current?.scrollIntoView?.({ block: "nearest" });
-  }, [box, item]);
+    if (!said || !row) return;
+    const bars = getComputedStyle(document.documentElement);
+    const top = Number.parseFloat(bars.scrollPaddingTop) || 0;
+    const bottom = window.innerHeight - (Number.parseFloat(bars.scrollPaddingBottom) || 0);
+    // Without the notice, that has just made the row taller; a row that is gone is only its notice.
+    const end = said.top > row.top + SAME_LINE_PX ? said.top : row.bottom;
+    if (end > top && row.top < bottom) box.current?.scrollIntoView?.({ block: "nearest" });
+  }, [box, read]);
 }
 
-/**
- * The next row; else the title of its section. When the section goes with this row, the nearest row
- * in the others: the title of the page, far above, only when no row is left.
- */
+/** The space above a notice that is alone in its row. */
+const SAME_LINE_PX = 20;
+
+/** The nearest row, so that the page does not move: the next or the one before, first in the same section. The title of the page only when no row is left. */
 function focusAfter(button: HTMLElement) {
   const row = button.closest("li");
   const page = row?.closest("article");
   if (!row || !page) return;
-  const next = row.nextElementSibling?.querySelector("input[type=checkbox], button");
-  const title = row.previousElementSibling ? row.closest("section")?.querySelector("h2") : null;
-  const others = [...page.querySelectorAll(`section.${styles.department} li input[type=checkbox]`)];
-  const after = others.find((el) => row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-  focusOn(next ?? title ?? after ?? others.at(-1) ?? page.querySelector("h1"));
+  const rows = [...page.querySelectorAll(`section.${styles.department} li.${styles.item}`)];
+  const at = rows.indexOf(row);
+  const near = row.nextElementSibling ?? row.previousElementSibling ?? rows[at + 1] ?? rows[at - 1];
+  focusOn(near?.querySelector("input[type=checkbox], button") ?? page.querySelector("h1"));
 }
 
 function focusOn(el: Element | null | undefined) {
   if (!(el instanceof HTMLElement)) return;
-  if (/^H\d$/.test(el.tagName)) el.tabIndex = -1;
+  if (el.tagName === "H1") el.tabIndex = -1;
   el.focus();
 }

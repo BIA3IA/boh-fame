@@ -66,8 +66,9 @@ export function ItemRow({
           type="checkbox"
           className={styles.checkbox}
           checked={checked}
-          disabled={locked}
-          onChange={(e) => onCheck(e.target.checked)}
+          // Not `disabled`: that would drop the focus of whoever is on it when the room closes.
+          aria-disabled={locked || undefined}
+          onChange={(e) => (locked ? undefined : onCheck(e.target.checked))}
           aria-describedby={`${id}-detail`}
         />
         <label htmlFor={`${id}-check`} className={styles.itemLabel}>

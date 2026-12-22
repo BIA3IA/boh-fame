@@ -302,7 +302,11 @@ export function RoomListPage() {
           {copied}
         </p>
       ) : null}
-      {!isHost ? <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p> : null}
+      {!open ? (
+        <p className={styles.listHint}>{room.data?.state === "expired" ? "La stanza è scaduta" : "La stanza è chiusa"}: la lista si può solo leggere e copiare.</p>
+      ) : !isHost ? (
+        <p className={styles.listHint}>Puoi spuntare, aggiungere righe e scrivere note. Reparti e righe da togliere li gestisce chi ha creato la stanza.</p>
+      ) : null}
       {tickError || deleteItem.isError || copyPrivate.isError ? (
         <p className={f.error} role="alert">
           {tickError ?? ((deleteItem.error ?? copyPrivate.error) as Error).message}

@@ -277,9 +277,13 @@
   transform: rotate(45deg);
 }
 
-.checkbox:disabled {
-  opacity: 0.5;
+.checkbox[aria-disabled="true"] {
+  opacity: 0.6;
   cursor: default;
+}
+
+.checkbox[aria-disabled="true"]:not(:checked) {
+  border-color: var(--border);
 }
 
 .itemLabel {

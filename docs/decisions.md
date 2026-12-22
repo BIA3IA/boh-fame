@@ -5588,13 +5588,15 @@ della proprietaria, 22/12/2026, si può cambiare:
   stanza, come il resto di quella pagina). Solo il nome che era già sullo schermo; di una riga in coda da
   prima di un ricaricamento il nome non si sa, e non si inventa. Se è sparita tutta la lista, come prima.
 - **L'avviso si deve vedere**: se la riga è sullo schermo e l'avviso finirebbe sotto il bordo o dietro la
-  barra in basso, la pagina scorre quel tanto. Se la riga non è sullo schermo, la pagina resta ferma.
+  barra in basso, la pagina scorre quel tanto. Se la riga non è in vista tra le due barre, o se la quantità
+  cambia ancora dopo, la pagina resta ferma.
 - **Anche gli altri errori stanno nella riga** («Spunta non salvata.» e il motivo), non più in cima. In una
-  stanza chiusa le caselle sono spente.
+  stanza chiusa le caselle sono spente (`aria-disabled`: chi ci sta sopra con la tastiera non perde il
+  posto) e la pagina dice che la lista si può solo leggere e copiare.
 - **Si dice una volta sola**: chi ha cambiato la spunta si sa solo dopo aver riletto la lista, quindi
   l'avviso aspetta quella lettura.
-- **Se la riga sparita era sola nel suo reparto**, dopo «Va bene» il focus va alla riga più vicina, non in
-  cima alla pagina.
+- **Dopo «Va bene» su una riga sparita** il focus va alla riga più vicina, non al titolo del reparto o della
+  pagina: con un reparto lungo il titolo è molto più su, e la pagina saltava.
 - **Più tocchi veloci su una riga vecchia**: dopo il rifiuto parte subito l'ultima scelta, senza i 5
   secondi del nuovo tentativo.
 - **La spunta blocca la riga mentre la guarda**: se un ricalcolo la sta riscrivendo aspetta e confronta
