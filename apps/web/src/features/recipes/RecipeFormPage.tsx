@@ -84,6 +84,8 @@ export interface RecipeFormControl {
   appendSteps(lines: string[]): number;
   /** Whether the form differs from what was last saved (or from what it opened with). */
   isDirty(): boolean;
+  /** What is written is dealt with: the page may be left without asking. Right before `navigate`. */
+  letGo(): void;
 }
 
 export interface RecipeFormProps {
@@ -94,8 +96,8 @@ export interface RecipeFormProps {
   onSave: (input: RecipeInput) => Promise<{ id: string; slug: string }>;
   /** Optional second action that keeps the user on the page (e.g. "save draft"). */
   secondary?: { label: string; pendingLabel: string; doneLabel: string; onSave: (input: RecipeInput) => Promise<void> };
-  /** A third, quieter action at the end of the bar. */
-  extraAction?: ReactNode;
+  /** A third, quieter action at the end of the bar; it leaves the page by itself, with `control.letGo` (import review: «Non la voglio»). */
+  tertiary?: { label: string; pendingLabel: string; onRun: (input: RecipeInput) => Promise<void> };
   /** One short line above the buttons; `details` open on request. */
   notice?: { text: string; details?: string } | null;
   /** Shown above the title (e.g. «Dal segnalibro: …»): what the form starts from. */
@@ -132,7 +134,7 @@ export function RecipeForm({
   pendingLabel = "Salvo…",
   onSave,
   secondary,
-  extraAction,
+  tertiary,
   notice,
   lead,
   conflictMessage,
@@ -174,6 +176,7 @@ export function RecipeForm({
       appendIngredients: (lines) => append("ingredients", false, lines),
       appendSteps: (lines) => append("steps", true, lines),
       isDirty: () => dirty,
+      letGo,
     };
   });
   const navigate = useNavigate();
@@ -202,6 +205,7 @@ export function RecipeForm({
     // What was sent, not what has been written meanwhile.
     onSuccess: () => setLastSaved(contentNow(sent.current)),
   });
+  const runTertiary = useMutation({ mutationFn: () => tertiary!.onRun(send()) });
 
   const formRef = useRef<HTMLFormElement>(null);
   // Saving without a required category: say it next to the choices and go there.
@@ -213,14 +217,16 @@ export function RecipeForm({
       // One reason at a time: an older error from the server would contradict this one.
       save.reset();
       saveSecondary.reset();
+      runTertiary.reset();
       setAskedCategory((n) => n + 1);
       // No scroll `behavior`: the CSS decides, and stays still for reduced motion (docs/design.md 19).
       requestAnimationFrame(() => goToField("categories"));
       return;
     }
+    runTertiary.reset();
     save.mutate();
   };
-  const lastError = save.error ?? saveSecondary.error;
+  const lastError = save.error ?? saveSecondary.error ?? runTertiary.error;
   const err = lastError instanceof ApiError ? lastError : null;
   const fieldErrors = err?.fieldErrors ?? {};
   // An error is about what was sent: once its field changes, it is gone.
@@ -261,7 +267,7 @@ export function RecipeForm({
   }
   const ingredientErrors = rowErrorsOf("ingredients");
   const stepErrors = rowErrorsOf("steps");
-  const busy = save.isPending || saveSecondary.isPending;
+  const busy = save.isPending || saveSecondary.isPending || runTertiary.isPending;
   const categoryError = missingCategory && (askedCategory > 0 || fieldError("categories")) ? (fieldError("categories") ?? CATEGORY_REQUIRED_MESSAGE) : null;
   const detailsError = descriptionError ?? (["difficulty", "occasions", "attributes"] as const).map((k) => (asSent(k) ? fieldError(k) : undefined)).find(Boolean);
   // «Alcuni campi non sono validi» is over once each of those fields has been changed.
@@ -427,15 +433,21 @@ export function RecipeForm({
           {save.isPending ? pendingLabel : submitLabel}
         </Button>
         {secondary ? (
-          <Button variant="secondary" disabled={busy} onClick={() => saveSecondary.mutate()}>
+          <Button variant="secondary" disabled={busy} onClick={() => { runTertiary.reset(); saveSecondary.mutate(); }}>
             {saveSecondary.isPending ? secondary.pendingLabel : secondary.label}
           </Button>
         ) : null}
-        {extraAction}
         {secondary && saveSecondary.isSuccess && !saveSecondary.isPending ? (
           <p className={f.hint} role="status">
             {secondary.doneLabel}
           </p>
+        ) : null}
+        {tertiary ? (
+          <div className={styles.apart}>
+            <Button variant="quiet" disabled={busy} onClick={() => { save.reset(); saveSecondary.reset(); runTertiary.mutate(); }}>
+              {runTertiary.isPending ? tertiary.pendingLabel : tertiary.label}
+            </Button>
+          </div>
         ) : null}
       </div>
     </form>

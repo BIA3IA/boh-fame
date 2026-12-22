@@ -595,7 +595,14 @@
 }
 
 .bar > p {
+  flex: 1 1 12rem;
   min-width: 0;
+}
+
+/* The third action, away from the two that keep the recipe: words only, at the far end of the row,
+   or centred under them on a phone (next to «Bozza salvata», when that is there). */
+.apart {
+  margin-inline-start: auto;
 }
 
 /* A field reached with Tab, or an error the page goes to, is never behind the bar. */
@@ -614,11 +621,19 @@ html:has(.bar) {
   }
 
   .bar > p {
-    flex-basis: 100%;
+    flex-basis: 55%;
+  }
+
+  .apart {
+    margin-inline: auto;
+  }
+
+  .apart > button {
+    padding-inline: var(--space-2);
   }
 
   html:has(.bar) {
-    scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 9rem);
+    scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 12rem);
   }
 
   /* The room for the phone's bar is under the footer already: here it would be a gap after the actions. */

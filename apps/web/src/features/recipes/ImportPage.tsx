@@ -1,8 +1,8 @@
-import { type ImportBatch, type ImportBatchSummary, type ImportItem, ImportLimits } from "@boh/contracts";
+import { type ImportBatch, type ImportBatchSummary, type ImportItem, ImportLimits, type RecipeDraft } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, Fragment, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
@@ -16,6 +16,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { DuplicateNotice, duplicateOf } from "./DuplicateNotice.tsx";
 import { type Outcome, outcomeOf, pastedLines, reportCounts, splitLinks } from "./importReport.ts";
 import { BookmarkActions } from "./Bookmarks.tsx";
+import { DISCARD_LABEL, type DiscardedState, DiscardNotice, Outcome as OutcomeNotice, restorableDay } from "./Discard.tsx";
 import { RecipeCard } from "./RecipeCard.tsx";
 
 /** Short readable form of a link: host + path, no protocol. */
@@ -66,6 +67,10 @@ function rowText(item: ImportItem, outcome: Outcome): { label: string; detail: s
       return { label: "Non riuscita", detail: item.message };
     case "cancelled":
       return { label: "Fermata", detail: null };
+    case "discarded": {
+      const day = restorableDay(item.restorableUntil);
+      return { label: "Scartata", detail: item.draftId ? (day ? `puoi rimetterla fino al ${day}` : "puoi ancora rimetterla") : null };
+    }
   }
 }
 
@@ -77,10 +82,27 @@ function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; 
   const { label, detail } = rowText(item, outcome);
   // A site we do not read, or a page with only title and image: save the link, or write it.
   const offersBookmark = outcome === "titleOnly" || outcome === "notImportable";
+  // «Non la voglio» and «Rimettila»: the answer is the row itself, which changes where it is and
+  // takes the focus its button had.
+  const qc = useQueryClient();
+  const body = useRef<HTMLDivElement>(null);
+  const decide = useMutation({
+    mutationFn: (action: "discard" | "restore") => api<RecipeDraft>(`/recipe-drafts/${item.draftId}/${action}`, { method: "POST", body: { expectedVersion: item.draftVersion } }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: queryKeys.imports });
+      body.current?.focus({ preventScroll: true });
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: queryKeys.imports }),
+  });
+  const discard = (
+    <Button variant="secondary" disabled={decide.isPending} onClick={() => decide.mutate("discard")} aria-label={`${DISCARD_LABEL}: ${title}`}>
+      {decide.isPending ? "La scarto…" : DISCARD_LABEL}
+    </Button>
+  );
   return (
     <li className={styles.item} data-status={item.status} data-outcome={outcome}>
       <span className={styles.dot} aria-hidden="true" />
-      <div className={styles.itemBody}>
+      <div ref={body} tabIndex={-1} className={styles.itemBody}>
         <p className={styles.itemTitle}>{title}</p>
         <p className={styles.itemMeta}>
           <span className={styles.statusText}>{label}</span>
@@ -93,12 +115,24 @@ function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; 
             </a>
           </p>
         ) : null}
+        {decide.isError ? (
+          <p className={f.error} role="alert">
+            {(decide.error as Error).message}
+          </p>
+        ) : null}
       </div>
       <div className={styles.itemAction}>
         {outcome === "ready" && item.draftId ? (
-          <ButtonLink to={`/importazioni/${item.draftId}`} aria-label={`Controlla e salva: ${title}`}>
-            Controlla
-          </ButtonLink>
+          <div className={styles.readyActions}>
+            <ButtonLink to={`/importazioni/${item.draftId}`} aria-label={`Controlla e salva: ${title}`}>
+              Controlla
+            </ButtonLink>
+            {discard}
+          </div>
+        ) : outcome === "discarded" && item.draftId ? (
+          <Button variant="secondary" disabled={decide.isPending} onClick={() => decide.mutate("restore")} aria-label={`Rimettila: ${title}`}>
+            {decide.isPending ? "La rimetto…" : "Rimettila"}
+          </Button>
         ) : (outcome === "imported" || outcome === "yours" || outcome === "inCatalog") && item.recipeId ? (
           <ButtonLink to={`/ricette/${item.recipeId}`} variant="secondary" aria-label={`Apri: ${title}`}>
             {outcome === "inCatalog" ? "Apri la ricetta" : "Apri"}
@@ -108,7 +142,7 @@ function ItemRow({ item, onRetry, retrying, onBookmarked }: { item: ImportItem; 
             Riprova
           </Button>
         ) : offersBookmark ? (
-          <BookmarkActions item={item} title={title} onSaved={onBookmarked} />
+          <BookmarkActions item={item} title={title} onSaved={onBookmarked} discard={outcome === "titleOnly" && item.draftId ? discard : null} />
         ) : outcome === "failed" ? (
           <ButtonLink to="/ricette/nuova" variant="secondary" aria-label={`Scrivila a mano: ${title}`}>
             Scrivila tu
@@ -134,6 +168,23 @@ function BatchProgress({ batchId }: { batchId: string }) {
   const cancel = useMutation({
     mutationFn: () => api<ImportBatch>(`/recipe-imports/${batchId}/cancel`, { method: "POST", body: {} }),
     onSuccess: update,
+  });
+  // «Scarta le N da controllare»: the ones on screen, at the version on screen.
+  const [together, setTogether] = useState<{ ids: string[]; kept: number; restored?: number } | null>(null);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  const decideAll = useMutation({
+    mutationFn: ({ action, items }: { action: "discard" | "restore"; items: ImportItem[] }) =>
+      api<ImportBatch>(`/recipe-imports/${batchId}/${action}`, { method: "POST", body: { drafts: items.map((i) => ({ id: i.draftId, expectedVersion: i.draftVersion })) } }),
+    onSuccess: (b, { action, items }) => {
+      update(b);
+      const ids = items.map((i) => i.draftId!);
+      const done = b.items.filter((i) => i.draftId && ids.includes(i.draftId) && outcomeOf(i) === (action === "discard" ? "discarded" : "ready")).length;
+      // All of them saved or changed in another tab: the list says how they are now.
+      if (!done) throw new Error("Nel frattempo sono cambiate tutte: guarda qui sopra come sono adesso.");
+      setTogether({ ids, kept: ids.length - done, ...(action === "restore" ? { restored: done } : {}) });
+      outcomeRef.current?.focus();
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: queryKeys.imports }),
   });
   const wasRunning = useRef(false);
   useEffect(() => {
@@ -162,6 +213,10 @@ function BatchProgress({ batchId }: { batchId: string }) {
   const retryable = b.items.filter((i) => i.status === "failed" && i.retryable).length;
   const pct = c.total === 0 ? 100 : Math.round((done / c.total) * 100);
   const actionError = (retry.error ?? cancel.error) as Error | null;
+  const toCheck = b.items.filter((i) => outcomeOf(i) === "ready" && i.draftId);
+  // Those still discarded: some may have been put back from their row.
+  const ofTogether = (o: Outcome) => b.items.filter((i) => i.draftId && together?.ids.includes(i.draftId) && outcomeOf(i) === o);
+  const undoable = ofTogether("discarded");
   const report = reportCounts(b.items);
 
   return (
@@ -234,6 +289,40 @@ function BatchProgress({ batchId }: { batchId: string }) {
           />
         ))}
       </ul>
+
+      {/* At the end, after every row's own answer: a way out, not the first thing to do. */}
+      {together?.restored && ofTogether("ready").length >= together.restored ? (
+        <OutcomeNotice focusRef={outcomeRef}>{together.restored === 1 ? "Rimessa una ricetta" : `Rimesse ${together.restored} ricette`} tra quelle da controllare.</OutcomeNotice>
+      ) : together && undoable.length ? (
+        <OutcomeNotice
+          focusRef={outcomeRef}
+          action={
+            <Button variant="secondary" disabled={decideAll.isPending} onClick={() => decideAll.mutate({ action: "restore", items: undoable })} aria-label="Annulla: rimettile tra quelle da controllare">
+              {decideAll.isPending ? "Le rimetto…" : "Annulla"}
+            </Button>
+          }
+        >
+          {undoable.length === 1 ? "Scartata una ricetta." : `Scartate ${undoable.length} ricette.`}
+          {together.kept ? (together.kept === 1 ? " Una nel frattempo è cambiata ed è rimasta com'è." : ` ${together.kept} nel frattempo sono cambiate e sono rimaste come sono.`) : null}
+        </OutcomeNotice>
+      ) : null}
+      {toCheck.length > 1 ? (
+        <Button
+          variant="quiet"
+          className={styles.discardAll}
+          disabled={decideAll.isPending}
+          onClick={() => {
+            if (window.confirm(`Scartare tutte le ${toCheck.length} ricette ancora da controllare? Per qualche giorno puoi rimetterle.`)) decideAll.mutate({ action: "discard", items: toCheck });
+          }}
+        >
+          {decideAll.isPending ? "Un attimo…" : `Scarta le ${toCheck.length} da controllare`}
+        </Button>
+      ) : null}
+      {decideAll.error ? (
+        <p className={f.error} role="alert">
+          {decideAll.error.message}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -508,6 +597,7 @@ function ImportPageContent() {
   const sources = useQuery(sourcesQuery);
   const batches = useQuery(importBatchesQuery);
   const progressRef = useRef<HTMLDivElement>(null);
+  const discarded = (useLocation().state as DiscardedState | null)?.discarded;
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchText, setBatchText] = useState("");
 
@@ -533,6 +623,9 @@ function ImportPageContent() {
         title="Boh, importa ricette"
         lead="Incolla un link: leggiamo la ricetta e te la prepariamo come bozza. La controlli, la sistemi e la salvi nel catalogo: la leggono tutti, con il link all'originale."
       />
+
+      {/* First on the page: on a phone «Annulla» must be there without scrolling. */}
+      {discarded ? <DiscardNotice discarded={discarded} batchId={validId} /> : null}
 
       <div className={styles.grid}>
         <div className={styles.main}>

@@ -376,6 +376,12 @@
   display: flex;
 }
 
+/* «Controlla» and «Non la voglio»: side by side, in equal halves on a phone. */
+.readyActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
 /* The bookmark's title field opens on its own line under the row's text, as wide as the text:
    squeezed next to it, a long title scrolled inside a 12rem box. */
 .itemAction:has(> form) {
@@ -393,6 +399,43 @@
   .itemAction {
     grid-column: 2;
   }
+  .readyActions {
+    flex: 1;
+  }
+  .readyActions > * {
+    flex: 1 1 0;
+  }
+}
+
+/* «Scartata: «Titolo».» with «Annulla» (Discard.tsx): on the page, where it happened. */
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+
+.outcome p {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Right above the title of the review page, or above the two columns of «Importa». */
+.back + .outcome,
+.outcome:has(+ .grid) {
+  margin-bottom: var(--space-4);
+}
+
+/* «Scarta le N da controllare»: under the rows, its words in line with them. */
+.discardAll {
+  align-self: start;
+  margin-inline-start: calc(-1 * var(--space-4));
 }
 
 /* Imports with work left: rows with thin rules, each a link back to its batch. */

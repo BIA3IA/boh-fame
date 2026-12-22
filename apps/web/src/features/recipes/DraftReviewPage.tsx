@@ -1,9 +1,9 @@
-import type { CommitDraftResponse, ImportItem, RecipeDraft, RecipeInput, ReviewNote } from "@boh/contracts";
+import type { CommitDraftResponse, ImportBatch, ImportItem, RecipeDraft, RecipeInput, ReviewNote } from "@boh/contracts";
 import { captionLines, localizeIngredientLine, parseRecipeCaption, stepsToText } from "@boh/domain";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Play } from "lucide-react";
 import { type MutableRefObject, type ReactNode, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -12,6 +12,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { draftQuery, importBatchQuery, queryKeys } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
+import { DISCARD_LABEL, type DiscardedState, DiscardNotice, AlreadyThere, Outcome, restorableDay, restoreDraft } from "./Discard.tsx";
 import styles from "./import.module.css";
 import fm from "./form.module.css";
 import { fromInput } from "./formState.ts";
@@ -214,6 +215,32 @@ function ReviewForm({
   afterTitle: (dealt: ReviewNote["field"][]) => ReactNode;
 }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  /**
+   * «Non la voglio»: at once, without asking, since «Annulla» is on the page that opens. Changes
+   * not saved go into the draft in the same request, so «Annulla» gives those back too.
+   */
+  const discard = async (recipe: RecipeInput) => {
+    const dirty = control.current?.isDirty() ?? false;
+    const send = (withChanges: boolean) =>
+      api<RecipeDraft>(`/recipe-drafts/${d.id}/discard`, { method: "POST", body: { expectedVersion: version.current, ...(withChanges ? { recipe } : {}) } });
+    let discarded: RecipeDraft;
+    try {
+      discarded = await send(dirty);
+    } catch (err) {
+      // Changes the draft cannot hold (a field too long): the only case where they would be lost.
+      const unsavable = dirty && err instanceof ApiError && err.status === 422;
+      if (!unsavable || !window.confirm("Le ultime modifiche non si possono salvare così come sono. Scartarla lo stesso, senza tenerle?")) throw err;
+      discarded = await send(false);
+    }
+    const title = recipe.title.trim() || (d.recipe as RecipeInput).title || "Ricetta senza titolo";
+    // The list as it is now: which one is next, and how many are left.
+    await qc.invalidateQueries({ queryKey: queryKeys.imports });
+    const items = d.batchId ? qc.getQueryData<ImportBatch>(queryKeys.importBatch(d.batchId))?.items : undefined;
+    const { next } = nextDraft(items ?? [], d.id);
+    control.current?.letGo();
+    void navigate(next ? `/importazioni/${next.draftId}` : backTo(d), { state: { discarded: { id: d.id, title, version: discarded.version } } satisfies DiscardedState });
+  };
   // Numbers heard in the video are never confirmed by themselves (docs/algoritmi/import.md §7.3).
   const [heardChecked, setHeardChecked] = useState(false);
   const needsCheck = d.transcript?.status === "applied" && d.transcript.needsCheck;
@@ -257,11 +284,12 @@ function ReviewForm({
         onSave: async (recipe) => {
           const next = await api<RecipeDraft>(`/recipe-drafts/${d.id}`, { method: "PATCH", body: { expectedVersion: version.current, recipe } });
           version.current = next.version;
-          // Coming back to the draft opens it as saved, with its version.
+          // The page holds the draft as saved: a form that starts again starts from there.
           qc.setQueryData(queryKeys.draft(d.id), next);
         },
       }}
-      conflictMessage="La bozza è stata modificata in un'altra scheda. Ricarica la pagina per vedere l'ultima versione; il testo qui sopra resta finché non ricarichi."
+      tertiary={{ label: DISCARD_LABEL, pendingLabel: "La scarto…", onRun: discard }}
+      conflictMessage="La bozza è stata modificata, salvata o scartata in un'altra scheda. Ricarica la pagina per vedere com'è adesso; il testo qui sopra resta finché non ricarichi."
       notice={{
         text: "Nel catalogo la leggono tutti",
         details: d.video
@@ -272,13 +300,19 @@ function ReviewForm({
   );
 }
 
+const backTo = (d: RecipeDraft) => (d.batchId ? `/importa?lotto=${d.batchId}` : "/importa");
+
 /** The next draft of the same import still to check: further down the list, else the first above. */
-function useNextDraft(batchId: string | null, draftId: string): { next: ImportItem | null; left: number } {
-  const batch = useQuery({ ...importBatchQuery(batchId ?? ""), enabled: !!batchId });
-  const items = batch.data?.items ?? [];
+function nextDraft(items: ImportItem[], draftId: string): { next: ImportItem | null; left: number } {
   const here = items.find((i) => i.draftId === draftId)?.position ?? -1;
   const others = items.filter((i) => i.status === "ready" && i.draftId && i.draftId !== draftId);
   return { next: others.find((i) => i.position > here) ?? others[0] ?? null, left: others.length };
+}
+
+function useNextDraft(batchId: string | null, draftId: string) {
+  const batch = useQuery({ ...importBatchQuery(batchId ?? ""), enabled: !!batchId });
+  const items = batch.data?.items ?? [];
+  return { here: items.find((i) => i.draftId === draftId), ...nextDraft(items, draftId) };
 }
 
 /** After «Salva nel catalogo» with more drafts to check, the next one opens with this. */
@@ -288,8 +322,8 @@ interface SavedState {
 
 /**
  * «Prossima da controllare» (docs/algoritmi/import.md §4.2): the drafts of a batch are checked
- * and saved one by one, never all together. Saving this one opens the next; this row says
- * which, and lets you skip to it (the form asks first, with changes not saved).
+ * and saved one by one, never all together. Saving or discarding this one opens the next; this row
+ * says which, and lets you skip to it (the form asks first, with changes not saved).
  */
 function NextDraft({ next, left }: { next: ImportItem; left: number }) {
   return (
@@ -298,7 +332,7 @@ function NextDraft({ next, left }: { next: ImportItem; left: number }) {
         <h2 id="next-draft-title" className={styles.sectionTitle}>
           {left === 1 ? "Ne resta un'altra da controllare" : `Ne restano altre ${left} da controllare`}
         </h2>
-        <p className={f.hint}>Salvando questa passi alla prossima{next.title ? `, «${next.title}»` : ""}.</p>
+        <p className={f.hint}>Salvandola o scartandola passi alla prossima{next.title ? `, «${next.title}»` : ""}.</p>
       </div>
       <ButtonLink to={`/importazioni/${next.draftId}`} variant="secondary">
         Salta, passa alla prossima
@@ -378,6 +412,36 @@ function ToCheck({ notes, dealt }: { notes: readonly ReviewNote[]; dealt: readon
   );
 }
 
+/** A draft discarded, opened again from a link or with the browser's «back». */
+function DiscardedDraft({ d, onRestored }: { d: RecipeDraft; onRestored: (d: RecipeDraft) => void }) {
+  const qc = useQueryClient();
+  const restore = useMutation({
+    mutationFn: () => restoreDraft(d.id, d.version),
+    onSuccess: async (restored) => {
+      // The row first: it says if the page was saved meanwhile from another import.
+      await qc.invalidateQueries({ queryKey: queryKeys.imports });
+      onRestored(restored);
+    },
+  });
+  const day = restorableDay(d.restorableUntil);
+  return (
+    <div className={fm.formPage}>
+      <Link to={backTo(d)} className={styles.back}>
+        Torna all'importazione
+      </Link>
+      <PageHeader title={(d.recipe as RecipeInput).title || "Bozza"} lead={`Questa bozza l'hai scartata${day ? `. La teniamo fino al ${day}, poi si cancella` : " e sta per essere cancellata"}: se ci ripensi, rimettila tra quelle da controllare.`} />
+      <Button disabled={restore.isPending} onClick={() => restore.mutate()}>
+        {restore.isPending ? "La rimetto…" : "Rimettila"}
+      </Button>
+      {restore.isError ? (
+        <p className={f.error} role="alert">
+          {(restore.error as Error).message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 const LISTENING = new Set(["queued", "running"]);
 const WAITING = new Set(["queued", "running", "ready"]);
 
@@ -395,8 +459,9 @@ function DraftReviewPageContent() {
   const control = useRef<RecipeFormControl | null>(null);
   // «Da TikTok · …», closed until asked for, unless the video waits for an answer.
   const [sourceOpen, setSourceOpen] = useState<boolean | null>(null);
-  const { next, left } = useNextDraft(draft.data?.batchId ?? null, draftId);
-  const saved = (useLocation().state as SavedState | null)?.saved;
+  const { here, next, left } = useNextDraft(draft.data?.batchId ?? null, draftId);
+  const { saved, discarded } = (useLocation().state as (SavedState & DiscardedState) | null) ?? {};
+  const [restoredHere, setRestoredHere] = useState(false);
 
   if (!/^[0-9a-f-]{36}$/i.test(draftId)) return <NotFoundPage />;
   if (draft.isPending) return <Loading label="Carico la bozza…" />;
@@ -407,9 +472,21 @@ function DraftReviewPageContent() {
   const d = draft.data;
   version.current ??= d.version;
   const versionRef = version as MutableRefObject<number>;
-  const back = d.batchId ? `/importa?lotto=${d.batchId}` : "/importa";
+  const back = backTo(d);
   const recipe = d.recipe as RecipeInput;
 
+  if (d.status === "discarded") {
+    return (
+      <DiscardedDraft
+        d={d}
+        onRestored={(restored) => {
+          version.current = restored.version;
+          setRestoredHere(true);
+          qc.setQueryData(queryKeys.draft(d.id), restored);
+        }}
+      />
+    );
+  }
   if (d.status !== "ready") {
     return (
       <div className={fm.formPage}>
@@ -432,6 +509,15 @@ function DraftReviewPageContent() {
           «{saved.title || "La ricetta"}» è salvata nel catalogo. <Link to={`/ricette/${saved.id}/${saved.slug}`}>Apri la ricetta salvata</Link>
         </p>
       ) : null}
+      {restoredHere ? (
+        here?.status === "duplicate" ? (
+          <AlreadyThere item={here} title={recipe.title || "Ricetta senza titolo"} />
+        ) : (
+          <Outcome>Rimessa tra quelle da controllare.</Outcome>
+        )
+      ) : discarded ? (
+        <DiscardNotice discarded={discarded} batchId={d.batchId} />
+      ) : null}
       <PageHeader title="Controlla e salva" lead="Correggi quello che non va, poi salvala: nel catalogo la leggono tutti." />
       {/* After «Sì, è questo» the form starts again from the merged draft. */}
       <ReviewForm
@@ -444,7 +530,7 @@ function DraftReviewPageContent() {
           <>
             {d.existingRecipeId ? (
               <p className={f.notice} role="note">
-                Hai già questa ricetta e sulla fonte è cambiata: salvando ne crei una nuova versione, quelle di prima restano.{" "}
+                Hai già questa ricetta: salvando ne crei una nuova versione, quelle di prima restano.{" "}
                 <Link to={`/ricette/${d.existingRecipeId}`}>Apri quella che hai</Link>
               </p>
             ) : null}

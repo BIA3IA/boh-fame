@@ -4903,6 +4903,40 @@ Scelte **deciso su delega della proprietaria, 21/12/2026, si può cambiare**:
 - Per questo passo build, e2e e screenshot telefono/desktop chiaro/scuro sono differiti a Drago
   Bianco su istruzione della proprietaria; la PR resta in MERGE-HOLD fino a tale verifica.
 
+## «Non la voglio»: scartare una ricetta importata (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026: «dopo aver controllato una ricetta da inserire, devi anche
+poter decidere di non inserirla, e annullarla e non tenerla on hold». Il comportamento è nel §4.3 di
+[algoritmi/import.md](algoritmi/import.md). Nessuna migrazione. Le scelte qui sotto sono **decise su
+delega, si può cambiare**:
+
+- **Le modifiche non salvate si salvano nella bozza**, nella stessa richiesta dello scarto, invece di
+  chiedere: chi scarta ha già deciso, e «Annulla» deve ridare la bozza come l'aveva davanti. La
+  pagina chiede solo se la bozza non le può tenere (un campo non valido).
+- **«Annulla» dopo la revisione non cambia pagina**: la rimette tra quelle da controllare e offre
+  «Aprila». Riportare subito indietro farebbe perdere quello che si è cominciato nella prossima.
+- **Dall'elenco la risposta è nella riga** («Scartata», con «Rimettila» al posto di «Non la
+  voglio»), non un avviso in cima: con venti righe l'avviso sarebbe fuori dallo schermo.
+- **«Scarta le N da controllare»** c'è da due in su, chiede conferma e scarta solo le bozze viste in
+  pagina, alla versione vista. Una diventata pronta, salvata o cambiata intanto resta. Non tocca
+  quelle «Solo titolo», che non sono tra le ricette da controllare.
+- **Il codice `DISCARDED`** sull'elemento `cancelled` invece di uno stato nuovo: un valore nuovo
+  dell'enum chiederebbe una migrazione. La versione del sito di prima lo legge come «Fermata», senza
+  rompersi, quindi il ritorno alla versione precedente funziona.
+- **L'audio in attesa si dimentica, le parole già sentite no**: stanno nella bozza e se ne vanno con
+  lei, come diceva già il §7.5. Il video caricato conta comunque tra i 10 del giorno.
+- **«Solo titolo»** non aveva un modo di dire no: ora ha «Non la voglio». **I segnalibri** in «Da
+  completare» ce l'avevano già («Togli») e restano così. Un sito non importabile non ha una bozza,
+  quindi non c'è niente da scartare.
+- **La bozza si rilegge ogni volta che si apre la pagina.** Prima, riaperta entro cinque minuti,
+  mostrava il testo di quando era stata aperta la prima volta, anche dopo «Salva la bozza per dopo».
+- **La data è l'ultimo giorno intero sicuro**, non il settimo: la pulizia passa di notte, o più tardi
+  se il server era spento. Le bozze scartate restano 7 giorni, come dice la specifica.
+- **«Rimettila» dopo aver salvato la stessa pagina da un'altra importazione** avvisa che la bozza
+  aggiorna quella ricetta. L'avviso non dice più «sulla fonte è cambiata»: qui può non esserlo.
+- **Gli e2e alzano il ritmo di lettura delle fonti nel loro database** (`tests/e2e/setup.ts`) e alla fine
+  lo rimettono: insieme superavano le 6 pagine al minuto. Il codice dell'app non cambia.
+
 ## Il modulo della ricetta come un foglio (22/12/2026)
 
 Richiesta della proprietaria, 22/12/2026, guardando «Controlla e salva» online: «anche qui, una serie
@@ -4947,6 +4981,9 @@ può cambiare**:
   lo dice una riga, con il resto a richiesta.
 - **Uscire con modifiche non salvate** chiede conferma, in tutte e tre le pagine: un link, «indietro», la
   scheda chiusa. Mai dopo un salvataggio riuscito; dopo «Salva per dopo» contano solo le modifiche nuove.
+  Nemmeno dopo «Non la voglio»: le modifiche sono nella bozza scartata, e «Annulla» le ridà.
+- **«Non la voglio»** è la terza azione della barra, solo parole: in fondo alla riga, o sotto i due
+  pulsanti sul telefono.
 - **Invio** nelle persone e nei minuti passa al campo dopo, come nel titolo: salva solo il pulsante.
 - **Gli errori** del server spariscono quando si cambia il loro campo, e «Da controllare (N)» scende.
 - **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
