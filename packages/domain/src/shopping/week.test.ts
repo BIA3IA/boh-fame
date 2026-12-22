@@ -328,7 +328,7 @@ describe("relink: recipes a version of before the calendar wrote without their m
     const meals = [...WEEK, thursday];
     expect(run(rows, meals)).toEqual({ meals: [null, "m-wed", "m-fri"], unclear: ["m-mon", "m-thu"] });
     for (const answer of [[], ["m-mon"], ["m-thu"]]) {
-      const { rows: after } = relink(rows, PLAN, now(meals), new Set(answer))!;
+      const after: ListedRecipe<Input>[] = relink<ListedRecipe<Input>>(rows, PLAN, now(meals), new Set(answer))!.rows;
       expect(after.map((x) => x.meal?.id ?? null)).toEqual([answer[0] ?? null, "m-wed", "m-fri"]);
       // Only the meals of the unclear recipe not said to be there go in.
       const settled = after.map((r) => ({ ...r, lost: false }));
