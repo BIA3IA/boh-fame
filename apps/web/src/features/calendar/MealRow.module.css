@@ -73,10 +73,6 @@
   color: var(--text-muted);
 }
 
-.toggle[aria-expanded="true"] .chevron {
-  transform: rotate(180deg);
-}
-
 .content {
   padding: 0 var(--pad, 0px) var(--space-4);
 }

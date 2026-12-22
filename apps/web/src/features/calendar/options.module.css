@@ -127,13 +127,6 @@
   font-size: var(--text-s);
 }
 
-.discarded summary {
-  min-height: var(--tap);
-  align-content: center;
-  cursor: pointer;
-  font-weight: 600;
-}
-
 .historyRound {
   padding: var(--space-2) 0;
 }
