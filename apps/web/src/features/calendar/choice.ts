@@ -142,10 +142,13 @@ export function wheelFor(meal: Meal): "ready" | "limit" | "none" {
   return (meal.wheel?.draws ?? 0) >= CALENDAR_LIMITS.wheelDrawsPerMeal ? "limit" : "ready";
 }
 
-/** «Girata da Bianca, tra Gricia e Vellutata»; in one's own calendar there is nobody to name. */
-export function drawLine(d: MealWheelDraw): string {
+/**
+ * «Girata da Bianca, tra Gricia e Vellutata»; in one's own calendar there is nobody to name. `brief`,
+ * under the wheel whose legend has the names already: «tra 6 opzioni» when they are more than two.
+ */
+export function drawLine(d: MealWheelDraw, { brief = false }: { brief?: boolean } = {}): string {
   const who = d.automatic ? "Girata alla scadenza" : d.drawnBy ? `Girata da ${authorLabel(d.drawnBy)}` : "Girata";
-  return `${who}${d.automatic || d.drawnBy ? "," : ""} tra ${namesList(d.entries.map((e) => e.title))}`;
+  return `${who}${d.automatic || d.drawnBy ? "," : ""} tra ${brief && d.entries.length > 2 ? `${d.entries.length} opzioni` : namesList(d.entries.map((e) => e.title))}`;
 }
 
 /** «Si decide da solo mercoledì 23 alle 20:00.» (§12.2); null where there is no deadline to speak of. */

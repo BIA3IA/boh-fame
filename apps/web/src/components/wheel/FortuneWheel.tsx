@@ -146,18 +146,26 @@ export function FortuneWheel({
               const mid = count === 1 ? 0 : (i + 0.5) * slice;
               // Labels on the left half are turned the other way round, so no slice reads upside down.
               const flip = mid > 180;
+              const x = flip ? R - LABEL_OUTER : R + LABEL_OUTER;
+              const lines = count >= 2 && count <= 4 ? twoLines(entry.label, maxChars) : [shorten(entry.label, maxChars)];
               return (
                 <text
                   key={entry.id}
                   className={`${styles.label} ${styles[`text${fillIndex(i, count)}`]}`}
                   transform={`rotate(${flip ? mid + 90 : mid - 90} ${R} ${R})`}
-                  x={flip ? R - LABEL_OUTER : R + LABEL_OUTER}
+                  x={x}
                   y={R}
                   fontSize={fontSize}
                   textAnchor={flip ? "start" : "end"}
                   dominantBaseline="middle"
                 >
-                  {shorten(entry.label, maxChars)}
+                  {lines.length === 1
+                    ? lines[0]
+                    : lines.map((line, n) => (
+                        <tspan key={n} x={x} dy={n === 0 ? "-0.55em" : "1.1em"}>
+                          {line}
+                        </tspan>
+                      ))}
                 </text>
               );
             })}
@@ -222,6 +230,14 @@ function round(n: number): number {
 function shorten(label: string, max: number): string {
   const clean = label.trim();
   return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** With few slices there is room for a second line: broken between words, only the second one shortened. */
+function twoLines(label: string, max: number): string[] {
+  const clean = label.trim().replace(/\s+/g, " ");
+  // The last space that leaves a first line of at most `max` characters.
+  const at = clean.length <= max ? -1 : clean.lastIndexOf(" ", max);
+  return at < 1 ? [shorten(clean, max)] : [clean.slice(0, at), shorten(clean.slice(at + 1), max)];
 }
 
 /** Stable pseudo-random jitter in [-0.6, 0.6] from a string (FNV-1a). */

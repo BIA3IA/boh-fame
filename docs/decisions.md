@@ -5113,6 +5113,9 @@ proprietaria, 22/12/2026, si può cambiare**:
 - **La tendina «Opzioni scartate» c'è anche con soli giri annullati**: i giri del voto ancora aperto (`currentDraws`)
   si leggono subito, senza aspettare la decisione. Un risultato annullato di nascosto è proprio quello che il §6.4
   vuole evitare.
+- **Sotto il risultato, più di due opzioni si contano** («Girata da Bruno, tra 6 opzioni.»): i nomi sono già nella
+  legenda, e su un telefono piccolo il riquadro copriva mezza ruota. Per intero restano in «I giri della ruota». Su
+  tutte le ruote, con 2, 3 o 4 spicchi un nome lungo va su due righe invece di fermarsi a 11 caratteri.
 - **La riga nei commenti salva su quanti spicchi si è girato** (`slices`): «Pari tra 2 opzioni» resta vero anche
   quando le opzioni cambiano.
 

@@ -422,6 +422,17 @@ describe("a wheel turned by someone else", () => {
     expect(panel).toHaveTextContent("Girata alla scadenza, tra Gricia e Vellutata.");
   });
 
+  it("among more than two options counts them, because the legend has the names", async () => {
+    const { user, week } = open([undecided(three)]);
+    const panel = await panelOf(user);
+    week.meals = [decidedBy(draw({ drawnBy: { name: "Giulia", inHouse: true }, entries: three.map((o) => ({ optionId: o.id, kind: "free" as const, title: o.title })) }))];
+    await poll();
+    await pass(TURN);
+    expect(panel).toHaveTextContent("Girata da Giulia, tra 3 opzioni.");
+    expect(panel).not.toHaveTextContent("tra Gricia");
+    expect(within(panel).getByRole("list", { name: "Piatti sulla ruota" })).toHaveTextContent("Pizza fuori");
+  });
+
   it("already decided when the panel opens is only told", async () => {
     const { user } = open([decidedBy(draw())]);
     await user.click(await screen.findByRole("button", { name: /Vellutata/ }, LAZY));
@@ -685,5 +696,12 @@ describe("«Opzioni scartate» and the comments", () => {
 
   it("name who turned it as the house knows them", () => {
     expect(drawLine(draw({ drawnBy: { name: "Luca", inHouse: false } }))).toMatch(/^Girata da .*Luca.*, tra Gricia e Vellutata$/);
+  });
+
+  it("name every option of a spin in the history, and count them under the wheel only when more than two", () => {
+    const of = (...titles: string[]) => draw({ drawnBy: null, entries: titles.map((title, i) => ({ optionId: [O1, O2, O3][i]!, kind: "free" as const, title })) });
+    expect(drawLine(of("Gricia", "Vellutata", "Pizza"))).toBe("Girata tra Gricia, Vellutata e Pizza");
+    expect(drawLine(of("Gricia", "Vellutata", "Pizza"), { brief: true })).toBe("Girata tra 3 opzioni");
+    expect(drawLine(of("Gricia", "Vellutata"), { brief: true })).toBe("Girata tra Gricia e Vellutata");
   });
 });

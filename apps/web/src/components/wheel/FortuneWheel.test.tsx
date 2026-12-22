@@ -71,6 +71,22 @@ describe("FortuneWheel", () => {
     expect(screen.getByRole("status")).toHaveClass("visually-hidden");
   });
 
+  it("writes a long name on two lines when the slices are few, and on one when they are many", () => {
+    const labels = ["Zuppa di ceci", "Frittata di patate e cipolle", "Gricia", "Cheeseburger con patatine", "Pane"];
+    /** The lines on the slices, not in the legend. */
+    const slices = (count: number) => {
+      const { container, unmount } = render(<FortuneWheel entries={labels.slice(0, count).map((label, i) => ({ id: String(i), label }))} winnerIndex={null} />);
+      const lines = [...container.querySelectorAll("svg text")].map((t) => (t.children.length ? [...t.children].map((line) => line.textContent) : [t.textContent]));
+      unmount();
+      return lines;
+    };
+    expect(slices(2)).toEqual([["Zuppa di", "ceci"], ["Frittata di", "patate e c…"]]);
+    // A short name stays on one line, and so does one whose first word is already too long.
+    expect(slices(4).slice(2)).toEqual([["Gricia"], ["Cheeseburg…"]]);
+    expect(slices(5).map((lines) => lines.length)).toEqual([1, 1, 1, 1, 1]);
+    expect(slices(1)).toEqual([["Zuppa di c…"]]);
+  });
+
   it("never gives neighbouring slices the same colour, across the seam too", () => {
     for (let count = 2; count <= 24; count++) {
       for (let i = 0; i < count; i++) {

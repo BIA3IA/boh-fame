@@ -302,6 +302,18 @@
   --side-by-side: 14rem;
 }
 
+/* There they take half the row each, with the edges of the result above; one alone fills it
+   (`fill-rows`). In a wide column, and in the drawer, they are as wide as their words. */
+@media (max-width: 1023.98px) {
+  :root .wheelActions > :not(:only-child) {
+    min-width: max(
+      var(--tap),
+      min(100%, calc((var(--side-by-side) - 100%) * 999)),
+      min(calc((100% - var(--space-2)) / 2), calc((28rem - 100%) * 999))
+    );
+  }
+}
+
 /* One per discarded option: smaller words, same height for the finger. */
 .repropose {
   padding-inline: var(--space-3);

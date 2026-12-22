@@ -92,7 +92,7 @@ export function MealWheel({ meal, show, asked, full, spinning, message, undoing,
             <p ref={titleRef} tabIndex={-1} className={own.wheelTitle}>
               {winner.title}
             </p>
-            <p className={own.wheelBy}>{drawLine(draw!)}.</p>
+            <p className={own.wheelBy}>{drawLine(draw!, { brief: true })}.</p>
           </div>
         ) : slices.length === 0 && draw === null ? (
           <p className={f.hint}>Per la ruota servono almeno due opzioni.</p>
