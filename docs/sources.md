@@ -167,10 +167,11 @@ Per le ricette, dal 22/12/2026 vale anche per i siti senza una voce loro: [web](
   della parte principale (al massimo 12.000 caratteri) va ad Anthropic con quella chiave. Mai l'HTML, le
   immagini, i commenti o dati di chi importa; il testo non si conserva e non va nei log. Mai se il
   `robots.txt` esclude la pagina per un agente AI, o se non si è potuto leggere; mai per
-  `giallozafferano.it` e i suoi sottodomini. Le condizioni d'uso dei singoli siti sull'AI non le ha lette
+  `giallozafferano.it`, `giallozafferano.com` e i loro sottodomini. Le condizioni d'uso dei singoli siti sull'AI non le ha lette
   nessuno, come il resto (sopra).
 - Per fermare un sito si aggiunge la sua voce, `disabled`, con i suoi host. Per fermarli tutti si
-  spegne `web`: i link tornano a offrire il segnalibro.
+  spegne `web`: i link tornano a offrire il segnalibro. Si fa in `packages/db/src/seed/registry.ts`: una
+  modifica nel database dura fino al prossimo avvio, che riscrive il registro.
 
 ## Prezzi
 

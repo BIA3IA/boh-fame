@@ -5,7 +5,7 @@ import { type SafeFetcher, SafeFetchError } from "./safe-fetch.ts";
  * rules beforehand, so the import does, each time. We only open the page a person asks for, but a
  * site that keeps programs out of it is left alone. RFC 9309: the group for our name, else «*»; the
  * longest rule wins, «Allow» on a tie; no file forbids nothing. In one thing we are less strict than the
- * RFC: a file we cannot get (a server error, no answer) forbids nothing either, because the person asked
+ * RFC: a file we cannot get (a server error, a refusal, no answer) forbids nothing either, because the person asked
  * for that one page, and its own answer says whether the site is there.
  */
 
@@ -17,6 +17,8 @@ const OUR_NAME = "bohfame";
 const AI_NAMES = [
   "claudebot", "claude-user", "claude-searchbot", "claude-web", "anthropic-ai",
   "gptbot", "chatgpt-user", "oai-searchbot", "google-extended", "ccbot",
+  "perplexitybot", "perplexity-user", "applebot-extended", "bytespider", "meta-externalagent", "meta-externalfetcher",
+  "amazonbot", "cohere-ai", "mistralai-user", "duckassistbot",
 ];
 const MAX_BYTES = 512 * 1024;
 const MAX_MS = 5_000;
@@ -153,7 +155,9 @@ export class RobotsCache {
       });
       // Of a file too long only the beginning is read: its last line may be half a rule.
       const text = Buffer.byteLength(res.body) < MAX_BYTES ? res.body : res.body.slice(0, res.body.lastIndexOf("\n") + 1);
-      return res.status === 200 ? robotsRules(text) : res.status < 500 ? NO_RULES : null;
+      if (res.status === 200) return robotsRules(text);
+      // Only a missing file says there are no rules: a refusal (401, 403, 429) hides them.
+      return res.status === 404 || res.status === 410 ? NO_RULES : null;
     } catch (err) {
       // We cut the wait short, for the time left to this import: it says nothing about the site, nor for the next one.
       if (timeoutMs < MAX_MS && err instanceof SafeFetchError && err.reason === "timeout") throw err;

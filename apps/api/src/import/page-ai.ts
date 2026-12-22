@@ -47,6 +47,13 @@ export function buildPageAIDraft(answer: CaptionRecipeExtraction, text: string, 
       message: `La pagina è in ${LANGUAGE_NAMES_IT[language]}: l'AI l'ha tradotta in italiano. Confronta i nomi degli ingredienti con l'originale.`,
     });
   }
+  if (!language) {
+    notes.unshift({
+      field: "ingredients",
+      level: "warning",
+      message: "Non abbiamo riconosciuto la lingua della pagina: se non è in italiano, l'AI l'ha tradotta. Confronta i nomi degli ingredienti con l'originale.",
+    });
+  }
   // «Per quante persone» and the time are already said by the check, when it took them away.
   const said = new Set<string>(notes.map((n) => n.field).filter((f) => f === "yield" || f === "times"));
   draft.notes = [...notes, ...draft.notes.filter((n) => !said.has(n.field))];

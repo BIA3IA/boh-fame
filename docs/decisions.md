@@ -6058,5 +6058,6 @@ bozza (`docs/algoritmi/import.md` §3.2). Deciso su delega della proprietaria, 2
   non si riesce a leggere, la pagina si apre ma il testo non va all'AI: qui nel dubbio è no.
 - **GialloZafferano mai**, con tutti i suoi sottodomini: è scritto nel codice, non solo nel registro.
 - **Si paga una volta.** Se il server si ferma mentre l'AI risponde non chiediamo di nuovo: lo decide la persona,
-  incollando ancora il link. E non si chiede per una ricetta che qualcuno ha già reso pubblica.
+  incollando ancora il link. E non si chiede per una ricetta che un altro ha già reso pubblica. Una
+  pagina propria incollata di nuovo invece si rilegge, e si paga: è il modo per riprovare.
 - **Se l'AI non riesce**, il messaggio dice perché e restano titolo e foto.

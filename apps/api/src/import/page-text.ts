@@ -47,7 +47,8 @@ function isLeftOut(el: El, inMain: boolean): boolean {
   // Some old sites wrap the whole page in a form.
   if (el.tag === "form") return find(el, (x) => isMain(x) || x.tag === "article" || x.tag === "h1").length === 0;
   const names = `${el.attrs.get("class") ?? ""} ${el.attrs.get("id") ?? ""}`.split(/\s+/);
-  return names.some((n) => NOT_TEXT_NAMES.test(n));
+  // A theme may name the whole page after its layout («sidebar»): what holds the main part is not a sidebar.
+  return names.some((n) => NOT_TEXT_NAMES.test(n)) && !isMain(el) && el.tag !== "body" && find(el, isMain).length === 0;
 }
 
 function visible(el: El, inMain: boolean): El {
@@ -59,8 +60,34 @@ function visible(el: El, inMain: boolean): El {
   return { ...el, children };
 }
 
+/**
+ * Pieces the page keeps apart only with its style («<span>4</span><span>30 min</span>») get a space, or
+ * «4» and «30» would read as a 430 the page never says. Next to a digit always; between two letters
+ * only from one element to another, so that «<b>F</b>arina» stays a word.
+ */
+function spaced(root: El): El {
+  let last = "";
+  let closed = false;
+  let opened = false;
+  const walk = (el: El): El => {
+    opened = true;
+    const children = el.children.map((c) => {
+      if (typeof c !== "string") return walk(c);
+      if (!c) return c;
+      const first = c[0]!;
+      const apart = (closed || opened) && /[\p{L}\p{N}]/u.test(last) && /[\p{L}\p{N}]/u.test(first) && ((closed && opened) || /\d/.test(last + first));
+      last = c.at(-1)!;
+      closed = opened = false;
+      return apart ? ` ${c}` : c;
+    });
+    closed = true;
+    return { ...el, children };
+  };
+  return walk(root);
+}
+
 const read = (el: El) =>
-  decodeEntities(textOf(el))
+  decodeEntities(textOf(spaced(el)))
     .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "")
     .replace(/[^\S\n]+/g, " ")
     .replace(/ *\n[ \n]*/g, "\n")

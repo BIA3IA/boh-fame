@@ -48,6 +48,8 @@ describe("the draft from the AI's answer about a page", () => {
     const draft = buildPageAIDraft(answer({ title: null }), TEXT, "en", "Titolo della pagina")!;
     expect(draft.recipe.title).toBe("Titolo della pagina");
     expect(draft.notes[0]!.message).toMatch(/La pagina è in inglese/);
+    expect(buildPageAIDraft(answer({}), TEXT, null, "x")!.notes[0]!.message).toMatch(/Non abbiamo riconosciuto la lingua/);
+    expect(buildPageAIDraft(answer({}), TEXT, "it", "x")!.notes.map((n) => n.message).join()).not.toMatch(/lingua|tradotta/);
   });
 });
 

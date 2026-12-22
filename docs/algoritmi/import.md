@@ -116,17 +116,18 @@ niente: titolo e immagine (3.3). Il codice sta in `page-text.ts` (il testo), `pa
   «Letta dall'AI: controlla dosi e tempi con la pagina originale».
 - **Se il sito non vuole, no**: il testo non parte se il `robots.txt` esclude quella pagina per almeno
   un agente AI che nomina (`ClaudeBot`, `Claude-User`, `anthropic-ai`, `GPTBot`, `ChatGPT-User`,
-  `OAI-SearchBot`, `Google-Extended`, `CCBot` e simili, in `robots.ts`). Vale per ogni indirizzo di un
-  redirect e per quello canonico. Se il `robots.txt` non si è potuto leggere la pagina si apre lo stesso
-  (3.4), ma all'AI non va: non sappiamo cosa chiede il sito. Un file che non c'è (404) non esclude niente.
+  `OAI-SearchBot`, `Google-Extended`, `CCBot`, `PerplexityBot` e simili, elenco in `robots.ts`). Vale per ogni indirizzo di un
+  redirect e per quello canonico. Se il `robots.txt` non si è potuto leggere (errore, 401, 403, 429) la pagina si apre lo stesso
+  (3.4), ma all'AI non va: non sappiamo cosa chiede il sito. Un file che non c'è (404, 410) non esclude niente.
 - **Si paga una volta**: come per TikTok (`chiavi-ai.md` §5). E non si chiede se la ricetta è già
-  pubblica da un'importazione di altri.
+  pubblica da un'importazione di altri. Incollare di nuovo una pagina **propria**, già salvata o ancora in
+  bozza, è chiedere una lettura nuova: si paga di nuovo, come per TikTok.
 - **Se non è una ricetta**, o se l'AI non risponde, resta solo titolo e immagine. Nel secondo caso il
   messaggio dice prima perché.
 
 **GialloZafferano non ci passa mai**: le sue condizioni hanno una clausola sull'estrazione per i
-sistemi AI (spec §8.2), e `sendToAIAllowed` resta `false`. Il codice lo ripete per `giallozafferano.it` e
-tutti i suoi sottodomini (`mayGoToAI`), qualunque cosa dica il registro.
+sistemi AI (spec §8.2), e `sendToAIAllowed` resta `false`. Il codice lo ripete per `giallozafferano.it`,
+`giallozafferano.com` e tutti i loro sottodomini (`mayGoToAI`), qualunque cosa dica il registro.
 
 ### 3.3 Il segnalibro
 

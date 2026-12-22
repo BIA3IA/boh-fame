@@ -54,4 +54,18 @@ describe("the text of a page for the AI", () => {
   it("decodes entities, and drops characters nobody sees", () => {
     expect(pageText(`<main>${RECIPE}<p>Caff&egrave; &lt;b&gt; zuc\u200bchero</p></main>`)).toContain("Caffè <b> zucchero");
   });
+
+  it("keeps apart the numbers and words that only the page's style separates", () => {
+    const of = (html: string) => pageText(`<main>${RECIPE}<p>Fine</p>${html}</main>`)!.split("Fine\n")[1];
+    expect(of("<div><span>4</span><span>30 min</span></div>")).toBe("4 30 min");
+    expect(of("<p>1<sup>1</sup>/<sub>2</sub> tazza</p>")).toBe("1 1/2 tazza");
+    expect(of("<p><span>200</span><span>g</span><span>farina</span></p>")).toBe("200 g farina");
+    expect(of("<div>Dosi 4<div>30 min</div></div>")).toBe("Dosi 4 30 min");
+    expect(of("<p><b>F</b>arina <i>00</i>, 2<b>,5</b> kg</p>")).toBe("Farina 00, 2,5 kg");
+  });
+
+  it("does not drop the whole page for the name of its layout", () => {
+    expect(pageText(`<body class="sidebar"><div>${RECIPE}</div></body>`)).toContain("200 g di farina");
+    expect(pageText(`<body><div class="navigation"><main>${RECIPE}</main></div></body>`)).toContain("200 g di farina");
+  });
 });
