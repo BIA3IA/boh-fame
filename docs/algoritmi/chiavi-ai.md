@@ -120,11 +120,13 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
   «un paio» è 2) e le ore valgono solo se sono dette come ore: «mezz'ora» è 30 minuti, «1,5 ore»
   sono 90, «2 ore e ½» 150, «3 uova» non sono 180. Le ore scritte in cifre si leggono così:
   - due cifre fino a 59 dopo punto, virgola o due punti sono minuti: «1.30 h», «1,30 ore» e «1:30 h»
-    sono 90. Con «,25» e «,50» (o il punto) valgono tutte e due le letture («1.25 hours» è 75 o 85);
+    sono 90. Con «,25» e «,50» (o il punto) valgono tutte e due le letture («1.25 hours» è 75 o 85), e
+    così dopo i due punti se non sono 00, 15, 30 o 45 («giorno 1:12 ore» sono anche 12 ore);
   - una cifra sola è un decimale: «1.3 ore» sono 78 minuti, come «1,5 ore» sono 90. Se l'AI scrive 90
     per «1.3 ore», il tempo si toglie e lo decide la persona;
-  - una virgola senza spazio e una cifra sola sono un elenco («uova 3,1 ora» è un'ora), tranne «,5» e
-    dopo uno zero («1,5 ore», «0,3 h»). Resta ambiguo «uova 3,5 ore»: si legge tre ore e mezza.
+  - una virgola senza spazio e una cifra sola possono essere un elenco o un decimale («uova 3,1 ora» è
+    un'ora, «per 1,2 ore» sono 72 minuti): valgono tutte e due le letture, tranne «,5» e dopo uno
+    zero, che sono decimali («1,5 ore», «0,3 h»). Resta ambiguo «uova 3,5 ore»: si legge tre ore e mezza.
 - **La chiave si rilegge subito prima di usarla**: tolta mentre TikTok rispondeva, non si usa più e
   il link si ferma come senza chiave.
 - **Una risposta si paga una volta sola.** Subito prima di chiamare l'AI il lavoro in coda si segna

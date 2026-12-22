@@ -119,8 +119,12 @@ describe("numbers an AI writes must be in its source (import.md §5.3)", () => {
     ["pronta in mezz'oretta", "it", [0.5]],
     ["un'oretta di forno", "it", [1]],
     ["due orette", "it", [2]],
-    ["uova 3,1 ora", "it", [1]],
-    ["uova 3,2 ore", "it", [2]],
+    // A list or a decimal, a label or minutes: both.
+    ["uova 3,1 ora", "it", [3.1, 1]],
+    ["uova 3,2 ore", "it", [3.2, 2]],
+    ["nel forno per 1,2 ore", "it", [1.2, 2]],
+    ["giorno 1:12 ore di lievitazione", "it", [1.2, 12]],
+    ["passo 3:24 ore in frigo", "it", [3.4, 24]],
   ])("reads only those of «%s»", (source, language, hours) => {
     expect([...hoursInText(source, language)]).toEqual(hours);
   });

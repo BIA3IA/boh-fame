@@ -149,9 +149,10 @@ const HOUR_WORD = String.raw`(?:ore|ora|orett[ae]|h|hrs?|hours?)(?!\p{L})`;
 const HOUR = new RegExp(String.raw`(?<!\p{L})${HOUR_WORD}`, "gu");
 /**
  * «Uova 3,1 ora» is a list: 3 eggs, 1 hour. Before the hours a comma and one digit are a decimal only
- * for the half («1,5 ore») and after a zero («0,3 h»).
+ * for the half («1,5 ore») and after a zero («0,3 h»). Otherwise both readings stay («1,2 ore»).
  */
 const LIST_COMMA = new RegExp(String.raw`(?<=\d)(?<!(?<!\d)0),(?=[0-46-9][^\S\n]*${HOUR_WORD})`, "gu");
+const COMMA_HOURS = new RegExp(String.raw`(?<![\d.,])(\d{1,2}),([0-46-9])(?=[^\S\n]*${HOUR_WORD})`, "gu");
 const HOUR_PART = /^\s*(?:e|and|si)\s+(?:(?:a|un|o)\s+)?(?:mezz[oa]|half|jumatate|quarto|quarter|sfert)(?!\p{L})/u;
 /** «2 ore e 1/2», «2 ore e ½», «un'ora e tre quarti»: a fraction of an hour said after the word. */
 const HOUR_FRACTION = /^[^\S\n]*(?:e|and|si)[^\S\n]+(?:([½¼¾⅓⅔⅛])|([1-3])[^\S\n]*\/[^\S\n]*([234])(?!\d)|(?:tre|three|trei)[^\S\n]+(?:quarti|quarters|sferturi)(?!\p{L}))/u;
@@ -167,8 +168,10 @@ const HOURS_AND_MINUTES = /(?<![\d.,:])(\d{1,2})([.,:])([0-5]\d)(?=[^\S\n]*(?:[-
 
 /** The numbers said right before a word for hours: «1.5 hours», «mezz'ora», «un'ora e mezza», «tre quarti d'ora». */
 export function hoursInText(source: string, language: CaptionLanguage | null = null): Set<number> {
-  const text = plain(source).replace(LIST_COMMA, ", ");
+  const said = plain(source);
+  const text = said.replace(LIST_COMMA, ", ");
   const found = new Set<number>();
+  for (const m of said.matchAll(COMMA_HOURS)) found.add(+`${m[1]}.${m[2]}`);
   for (const m of text.matchAll(HOUR)) {
     const head = text.slice(Math.max(0, m.index - 60), m.index);
     const tail = text.slice(m.index + m[0].length);
@@ -187,14 +190,16 @@ export function hoursInText(source: string, language: CaptionLanguage | null = n
     const before = (BEFORE_HOUR.exec(head)?.[0] ?? "").replace(HOURS_AND_MINUTES, (all, hours: string, mark: string, minutes: string) => {
       found.add(round(+hours + +minutes / 60));
       // «1.25 hours» and «1,50 ore» are as often a quarter and a half: both readings stay.
-      return mark !== ":" && (minutes === "25" || minutes === "50") ? all : " ";
+      if (mark !== ":") return minutes === "25" || minutes === "50" ? all : " ";
+      // «Giorno 1:12 ore di lievitazione» is a label and 12 hours: only the usual quarters are surely minutes.
+      return /^(?:00|15|30|45)$/.test(minutes) ? " " : ` ${minutes}`;
     });
-    const said = numbersInText(before + m[0] + (HOUR_PART.exec(tail)?.[0] ?? ""), language);
-    for (const n of said) found.add(n);
+    const numbers = numbersInText(before + m[0] + (HOUR_PART.exec(tail)?.[0] ?? ""), language);
+    for (const n of numbers) found.add(n);
     const more = HOUR_FRACTION.exec(tail);
     if (more) {
       const part = more[1] ? FRACTIONS[more[1]]! : more[2] ? +more[2] / +more[3]! : 0.75;
-      for (const n of said) found.add(round(n + part));
+      for (const n of numbers) found.add(round(n + part));
     }
   }
   return found;
