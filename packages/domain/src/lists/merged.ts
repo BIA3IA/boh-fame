@@ -125,7 +125,8 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
     if (!line && c.requirementIds.every((id) => to.get(id) === id)) return checkedFor === e.checkedFor ? e : { ...e, checkedFor, stored: e };
     // The words of the row follow, or what the pantry covers now would not be found in it.
     const names = new Map(c.requirementIds.flatMap(foodsOfRequirement).flatMap((id) => {
-      const [before, after] = [foods.nameOf.get(id), foods.nameOf.get(readsAs(id))];
+      // One that is no more has no name but the one the row says.
+      const [before, after] = [foods.nameOf.get(id) ?? (id === said ? c.name : undefined), foods.nameOf.get(readsAs(id))];
       return before && after && before !== after ? [[before, after] as const] : [];
     }));
     const dimensionOf = (id: string) => parse(id)?.dimension;

@@ -576,6 +576,24 @@ const foodRows = (db: Db, ids: readonly string[]) =>
     .from(s.ingredients)
     .where(inArray(s.ingredients.id, [...ids]));
 
+/**
+ * Where foods that are no more had been merged: a private one goes with the account of who proposed
+ * it, and its redirect with it, but the rows of a house keep its id. The register of the operators
+ * remembers the two ids, and nothing of whose it was.
+ */
+async function redirectsOfGone(db: Db, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const last = await db
+    .selectDistinctOn([s.auditEvents.resourceId], { id: s.auditEvents.resourceId, action: s.auditEvents.action, into: sql<string | null>`${s.auditEvents.diff}->>'into'` })
+    .from(s.auditEvents)
+    .where(and(eq(s.auditEvents.resourceType, "ingredients"), inArray(s.auditEvents.resourceId, [...ids]), inArray(s.auditEvents.action, [MERGE_ACTION, UNMERGE_ACTION])))
+    .orderBy(asc(s.auditEvents.resourceId), desc(s.auditEvents.createdAt), desc(s.auditEvents.id));
+  const merged = new Map(last.flatMap((e) => (e.id && e.into && e.action === MERGE_ACTION ? [[e.id, e.into] as const] : [])));
+  // The one it went into may have been merged since.
+  const further = await loadRedirects(db, merged.values());
+  return new Map([...merged].map(([id, into]) => [id, further.get(into) ?? into]));
+}
+
 /** What a recalculation needs to know of the catalogue to read rows written before a merge, or its undo (alimenti.md §3.6). */
 export async function foodsNow(db: Db, items: readonly ItemRow[], proposal: Pick<Proposal, "items" | "withPast">): Promise<FoodsNow> {
   const ofRows = items.flatMap(needsOfRow);
@@ -583,9 +601,12 @@ export async function foodsNow(db: Db, items: readonly ItemRow[], proposal: Pick
   const needs = [...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)];
   const ids = [...new Set([...ofRows.flatMap(foodsOfRequirement), ...foodsIn(needs), ...lines.values()])];
   if (ids.length === 0) return NO_MERGES;
-  const into = await loadRedirects(db, ids);
+  const redirects = await loadRedirects(db, ids);
+  const there = await foodRows(db, [...ids, ...redirects.values()]);
+  const gone = await redirectsOfGone(db, ids.filter((id) => !there.some((f) => f.id === id)));
+  const into = new Map([...redirects, ...gone]);
+  const foods = gone.size ? [...there, ...(await foodRows(db, [...gone.values()]))] : there;
   const read = [...new Set([...ids, ...into.values()])];
-  const foods = await foodRows(db, read);
   // Only a food of the public catalogue: the private one of whoever wrote the recipe stays a line, with no name.
   const catalogue = new Set(foods.filter((f) => f.isPublic).map((f) => f.id));
   const lineFood = new Map([...lines].map(([line, food]) => [line, into.get(food) ?? food] as const).filter(([, food]) => catalogue.has(food)));

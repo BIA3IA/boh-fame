@@ -52,6 +52,11 @@ describe("one row", () => {
     expect(plan([bought("i", of(["s"], 200, { requirementIds: [need("s"), need("x")], key: `${need("s")}|${need("x")}`, ingredientId: null, name: "Datterino, Basilico" }))], [], { covered: ["Pomodoro", "Basilico"] }).ops).toEqual([]);
   });
 
+  it("the food that went is no more, with the account of who proposed it: the row says its name", () => {
+    const gone: FoodsNow = { ...MERGED, nameOf: new Map([["t", "Pomodoro"]]) };
+    expect(plan([bought("i", of(["s"], 200))], [], { covered: ["Pomodoro"] }, gone).ops).toEqual([]);
+  });
+
   it("one product for the food and another: still that row", () => {
     const shared = (food: string) => of([food], 300, { key: [need(food), need("x")].sort().join("|"), requirementIds: [need(food), need("x")].sort(), ingredientId: null });
     expect(plan([bought("i", shared("s"))], [shared("t")]).ops).toMatchObject([{ op: "keep_checked", itemId: "i", topUp: null }]);

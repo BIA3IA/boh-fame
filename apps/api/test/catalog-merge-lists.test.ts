@@ -345,6 +345,34 @@ describe("a food only its owner sees, in a recipe shared with the house", () => 
   });
 });
 
+describe("the account of who proposed the food is deleted after the merge", () => {
+  it("the row of the house keeps its place: the food is asked for once", async () => {
+    const f = await pair();
+    const w = await houseOf(await ctx.account(), await ctx.account());
+    const [alice, bob] = [w.bianca, w.giulia];
+    const name = `segretino${f.sName}`;
+    const s = (await alice.req("POST", "/ingredients/proposals", { name, baseDimension: "mass" })).json.id as string;
+    const ofS = await recipe(alice, input("Della nonna", 2, `200 g di ${name}`));
+    const ofT = await recipe(bob, input("Con il secondo", 2, `300 g di ${f.tName}`));
+    for (const [c, r] of [[alice, ofS], [bob, ofT]] as const) expect((await c.req("PUT", `/houses/${w.house.id}/recipe-shares/${r.id}`)).status).toBe(200);
+    await put(alice, w.cal.id, MON, "dinner", ofS, 2);
+    const list = await shop(alice, w.cal.id, { from: MON, to: SAT, pantryId: null });
+    expect(list.items).toMatchObject([{ content: { ingredientId: s } }]);
+    await tick(alice, list, name);
+    const { id } = list.items[0]!;
+    await merge(s, f.t);
+    await put(bob, w.cal.id, WED, "dinner", ofT, 2);
+    expect(rows((await refresh(bob, list.id)).list)).toEqual([bought(id, "300")]);
+
+    expect((await alice.req("DELETE", "/me/data", { confirm: true })).status).toBe(204);
+    expect(await ctx.db.execute(sql`select 1 from ingredients where id = ${s}`)).toHaveLength(0);
+    await put(bob, w.cal.id, THU, "dinner", ofT, 2);
+    const after = (await refresh(bob, list.id)).list;
+    // 600 g for the two meals, and the 200 g bought are there: as for a row of any other food.
+    expect(rows(after)).toEqual([bought(id, "400")]);
+  });
+});
+
 describe("a preview made before", () => {
   it("is not applied after a merge of its foods, nor after the undo; one that has none of them is", async () => {
     const w = await week();
