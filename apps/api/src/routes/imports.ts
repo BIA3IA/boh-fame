@@ -30,7 +30,7 @@ import {
   type SourceLimits,
 } from "@boh/contracts";
 import { getImportSelection, IMPORT_SELECTIONS, recipeContentHash, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, type Database, type Tx } from "@boh/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, not, type SQL, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { assertSameDiscard, closedDraft, committedAlready, discardDraft, lockRecipesOf, restorableUntil, restoreDraft } from "../import/discard.ts";
 import { IMPORT_JOB_TYPE, sourceAllowsImport, sourceForHost } from "../import/pipeline.ts";
@@ -175,7 +175,7 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
     // Yours, or the public one an item links to ("già nel catalogo").
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), recipeVisibleTo(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-    .where(eq(s.importItems.batchId, batchId))
+    .where(and(eq(s.importItems.batchId, batchId), not(superseded(principalId))))
     .orderBy(s.importItems.position);
   const items = rows.map((r) => toItem(r, batch.createdAt));
   const counts = countItems(items.map((i) => i.status));
@@ -190,25 +190,62 @@ export async function loadBatch(db: Database, batchId: string, principalId: stri
 }
 
 /**
+ * A failure answered by a later import of the same page, which says how it is going: it leaves the
+ * lists, the report and its counts, and is not tried again. Same page: the same link, or the address
+ * the page gave for itself. The lines that repeated the failed one in its paste leave with it.
+ */
+const superseded = (principalId: string): SQL =>
+  sql`((${s.importItems.status} = 'failed' or (${s.importItems.errorCode} is not distinct from 'DUPLICATE_IN_BATCH' and exists (
+      select 1 from ${s.importItems} first where first.batch_id = ${s.importItems.batchId} and first.input_url = ${s.importItems.inputUrl} and first.status = 'failed')))
+    and exists (select 1 from ${s.importItems} later
+      left join ${s.recipeDrafts} read on read.id = later.draft_id
+      left join ${s.recipes} saved on saved.id = later.recipe_id
+      where later.owner_principal_id = ${principalId} and later.created_at > ${s.importItems.createdAt}
+        and (${s.importItems.inputUrl} in (later.input_url, read.canonical_url, saved.canonical_url)
+          or (select own.canonical_url from ${s.recipeDrafts} own where own.id = ${s.importItems.draftId}) in (later.input_url, read.canonical_url, saved.canonical_url))))`;
+
+/**
  * What still waits for the person, from every import: drafts ready, pages queued or being read, and
- * failures. A failure leaves when it is answered: put away, kept as a bookmark, or the same link
- * sent again later (that newer row says how it is going).
+ * failures. A failure leaves when it is answered: put away, kept as a bookmark, or imported again.
  */
 const stillToCheck = (principalId: string): SQL =>
   and(
     eq(s.importItems.ownerPrincipalId, principalId),
     sql`(${s.importItems.status} in ('queued', 'running')
       or (${s.importItems.status} = 'ready' and ${s.recipeDrafts.status} = 'ready')
-      or (${s.importItems.status} = 'failed'
-        and not exists (select 1 ${bookmarkOf(principalId)})
-        and not exists (select 1 from ${s.importItems} later where later.owner_principal_id = ${principalId}
-          and later.input_url = ${s.importItems.inputUrl} and later.created_at > ${s.importItems.createdAt})))`,
+      or (${s.importItems.status} = 'failed' and not exists (select 1 ${bookmarkOf(principalId)}) and not ${superseded(principalId)}))`,
   )!;
+
+/**
+ * The place of each of those rows: by what the person can do (drafts, then the queue, then failures),
+ * and inside each group the order the page shows. The page sorts the same way (web, ToCheck.tsx).
+ */
+const placesToCheck = (db: Database, principalId: string) => {
+  const group = sql`case ${s.importItems.status} when 'ready' then 1 when 'failed' then 3 else 2 end`;
+  const time = sql`extract(epoch from ${s.importBatches.createdAt})`;
+  const inGroup = (status: string) => sql<number>`(count(*) filter (where ${group} = ${sql.raw(status)}) over ())::int`;
+  return db
+    .select({
+      id: s.importItems.id,
+      group: sql<number>`${group}`.as("grp"),
+      place: sql<number>`row_number() over (partition by ${group} order by (${s.importItems.status} = 'running') desc,
+        case when ${group} = 2 then ${time} else -${time} end, ${s.importBatches.id}, ${s.importItems.position})`.as("place"),
+      ready: inGroup("1").as("ready"),
+      pending: inGroup("2").as("pending"),
+      failed: inGroup("3").as("failed"),
+    })
+    .from(s.importItems)
+    .innerJoin(s.importBatches, eq(s.importBatches.id, s.importItems.batchId))
+    .leftJoin(s.recipeDrafts, eq(s.recipeDrafts.id, s.importItems.draftId))
+    .where(stillToCheck(principalId))
+    .as("waiting");
+};
 
 type DraftLine = { name?: string | null; rawText?: string | null; ingredientId?: string | null };
 
 /** «Da controllare» in one query for the rows and one reading of the catalogue for all their ingredients. */
 async function loadToCheck(db: Database, principalId: string, limit: number): Promise<ImportToCheckList> {
+  const waiting = placesToCheck(db, principalId);
   const rows = await db
     .select({
       ...itemColumns(principalId),
@@ -216,19 +253,20 @@ async function loadToCheck(db: Database, principalId: string, limit: number): Pr
       author: s.recipeDrafts.author,
       imageUrl: sql<string | null>`coalesce(${s.recipeDrafts.imageUrl}, ${s.recipeDrafts.extracted}->'video'->>'thumbnailUrl')`,
       lines: sql<DraftLine[] | null>`${s.recipeDrafts.recipe}->'ingredients'`,
-      total: sql<number>`(count(*) over ())::int`,
-      ready: sql<number>`(count(*) filter (where ${s.importItems.status} = 'ready') over ())::int`,
-      pending: sql<number>`(count(*) filter (where ${s.importItems.status} in ('queued', 'running')) over ())::int`,
+      ready: waiting.ready,
+      pending: waiting.pending,
+      failed: waiting.failed,
     })
-    .from(s.importItems)
+    .from(waiting)
+    .innerJoin(s.importItems, eq(s.importItems.id, waiting.id))
     .innerJoin(s.importBatches, eq(s.importBatches.id, s.importItems.batchId))
     .leftJoin(s.recipeSources, eq(s.recipeSources.id, s.importItems.sourceId))
     .leftJoin(s.recipeDrafts, and(eq(s.recipeDrafts.id, s.importItems.draftId), eq(s.recipeDrafts.ownerPrincipalId, principalId)))
     .leftJoin(s.recipes, and(eq(s.recipes.id, s.importItems.recipeId), recipeVisibleTo(principalId)))
     .leftJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
-    .where(stillToCheck(principalId))
-    .orderBy(desc(s.importBatches.createdAt), asc(s.importBatches.id), asc(s.importItems.position))
-    .limit(limit);
+    // Each group has the limit to itself: a queue of 40 never leaves a draft out.
+    .where(lte(waiting.place, limit))
+    .orderBy(asc(waiting.group), asc(waiting.place));
   // The same question the review page asks (IngredientRows): a line is open when nobody picked its
   // ingredient and the catalogue finds none, or more than one.
   const nameOf = (l: DraftLine) => l.name ?? l.rawText ?? "";
@@ -244,9 +282,9 @@ async function loadToCheck(db: Database, principalId: string, limit: number): Pr
       ingredientLines: r.lines ? r.lines.length : null,
       ingredientsToConfirm: r.lines ? r.lines.filter((l) => !l.ingredientId && open.has(nameOf(l))).length : null,
     })),
-    total: rows[0]?.total ?? 0,
     ready: rows[0]?.ready ?? 0,
     pending: rows[0]?.pending ?? 0,
+    failed: rows[0]?.failed ?? 0,
   };
 }
 
@@ -452,7 +490,7 @@ export const importRoutes = new Hono<AppEnv>()
       .limit(10);
     const ids = batches.map((b) => b.id);
     const statuses = ids.length
-      ? await db.select({ batchId: s.importItems.batchId, status: s.importItems.status }).from(s.importItems).where(inArray(s.importItems.batchId, ids))
+      ? await db.select({ batchId: s.importItems.batchId, status: s.importItems.status }).from(s.importItems).where(and(inArray(s.importItems.batchId, ids), not(superseded(session.principalId))))
       : [];
     const body: ImportBatchList = {
       items: batches.map((b) => {
@@ -657,7 +695,7 @@ export const importRoutes = new Hono<AppEnv>()
     if (!(await loadBatch(db, id, session.principalId))) throw notFound();
     // Selective retry (AC-07): only failed items whose failure a retry can fix; successes are untouched.
     await db.transaction(async (tx) => {
-      const where = [eq(s.importItems.batchId, id), eq(s.importItems.status, "failed"), eq(s.importItems.retryable, true)];
+      const where = [eq(s.importItems.batchId, id), eq(s.importItems.status, "failed"), eq(s.importItems.retryable, true), not(superseded(session.principalId))];
       if (body.itemIds?.length) where.push(inArray(s.importItems.id, body.itemIds));
       const reset = await tx
         .update(s.importItems)

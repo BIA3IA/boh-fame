@@ -20,7 +20,7 @@ import styles from "./import.module.css";
 import { ImportReport, settledRows } from "./ImportReport.tsx";
 import { type Outcome, outcomeOf, rowTitle } from "./importReport.ts";
 import { keepPastedLinks, readPastedLinks } from "./pastedLinks.ts";
-import { nextLimit, ToCheck, withAnswered } from "./ToCheck.tsx";
+import { type Answered, groupHeading, type PlacedRow, ToCheck, withAnswered } from "./ToCheck.tsx";
 
 /** The account's last imported recipes: photo, name, time and servings; the rest is on their page. */
 function RecentImports() {
@@ -91,7 +91,7 @@ function ImportPageContent() {
   const [limit, setLimit] = useState<number>(ImportLimits.toCheckPage);
   const list = useQuery(importsToCheckQuery(limit));
   const batch = useQuery({ ...importBatchQuery(batchId ?? ""), enabled: !!batchId });
-  const [answered, setAnswered] = useState<ReadonlyMap<string, ImportToCheck>>(new Map());
+  const [answered, setAnswered] = useState<Answered>(new Map());
   // Put in the address only so that «Rimettila» is still there after a reload: its report would
   // repeat what the row above already says.
   const [quiet, setQuiet] = useState<string | null>(null);
@@ -99,7 +99,6 @@ function ImportPageContent() {
   const [started, setStarted] = useState<string | null>(null);
 
   const reportHeading = useRef<HTMLHeadingElement>(null);
-  const listHeading = useRef<HTMLHeadingElement>(null);
   const top = useRef<HTMLDivElement>(null);
   /** After the next paint: what has to take the focus may be appearing now. */
   const goTo = (scroll: boolean, ...targets: Array<() => HTMLElement | null | undefined>) =>
@@ -109,8 +108,14 @@ function ImportPageContent() {
       to?.focus({ preventScroll: true });
     });
   const field = () => top.current?.querySelector("textarea");
+  const listHeading = () => groupHeading("ready") ?? groupHeading("pending") ?? groupHeading("failed");
 
   const rows = withAnswered(list.data?.items ?? [], answered);
+  const totalOf = (group: "ready" | "pending" | "failed") => ({
+    all: list.data?.[group] ?? 0,
+    listed: (list.data?.items ?? []).filter((i) => (isPending(i) ? "pending" : i.status) === group).length,
+  });
+  const totals = { ready: totalOf("ready"), pending: totalOf("pending"), failed: totalOf("failed") };
   // TikTok rows stopped by the AI key: Settings first, then «Riprova».
   const keyRows = rows.filter((i) => i.status === "failed" && needsAiKey(i.errorCode)).length;
   const keyWorks = aiKeyWorks(useQuery({ ...aiKeyQuery, enabled: keyRows > 0 }).data);
@@ -164,10 +169,11 @@ function ImportPageContent() {
   useEffect(() => {
     if (!started || started !== batchId) return;
     setStarted(null);
-    goTo(true, () => reportHeading.current, () => listHeading.current);
-  }, [started, batchId]);
+    const mine = rows.find((row) => row.batchId === started);
+    goTo(true, () => reportHeading.current, () => mine && groupHeading(mine.group), listHeading);
+  }, [started, batchId, rows]);
 
-  const onAnswered = (id: string, row: ImportToCheck | null) => {
+  const onAnswered = (id: string, row: PlacedRow | null) => {
     setAnswered((prev) => {
       const next = new Map(prev);
       if (row) next.set(id, row);
@@ -220,7 +226,7 @@ function ImportPageContent() {
           headingRef={reportHeading}
           onRestored={(title) => {
             setSaid(`Rimessa tra quelle da controllare: ${title}.`);
-            goTo(false, () => listHeading.current);
+            goTo(false, listHeading);
           }}
         />
       ) : batch.isError ? (
@@ -243,15 +249,15 @@ function ImportPageContent() {
       ) : rows.length ? (
         <ToCheck
           rows={rows}
-          ready={list.data?.ready ?? 0}
-          more={list.data && list.data.total > list.data.items.length && limit < ImportLimits.toCheckMax ? { ask: () => setLimit(nextLimit), pending: list.isPlaceholderData } : null}
-          headingRef={listHeading}
+          totals={totals}
+          more={{ limit, ask: setLimit, pending: list.isPlaceholderData }}
           keyWorks={keyWorks}
           batchId={batchId}
           onAnswered={onAnswered}
+          onRetried={(title) => setSaid(`Di nuovo in coda: ${title}.`)}
           onDismissed={(title) => {
             setSaid(`Tolta: ${title}.`);
-            goTo(false, () => listHeading.current, field);
+            goTo(false, () => groupHeading("failed"), listHeading, field);
           }}
         />
       ) : null}

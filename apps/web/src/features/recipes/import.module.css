@@ -175,6 +175,44 @@
   line-height: 1.2;
 }
 
+/* What waits, by what can be done about it: the ones after the first are quieter and
+   closer. */
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-6);
+}
+
+@media (min-width: 640px) {
+  .groups {
+    margin-top: 44px;
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.group + .group > .heading {
+  font-size: 1.125rem;
+}
+
+/* The page being read and the fold with the others are one list: a line between them, no gap. */
+.queue > details {
+  border-top: 0;
+}
+
+.queue > details:last-child {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.queue details .rows:last-child > :last-child {
+  border-bottom: 0;
+}
+
 .count {
   color: var(--accent);
 }
@@ -286,6 +324,33 @@
 @media (max-width: 719.98px) {
   .rowActions:has(> :nth-child(3)) > * {
     flex-basis: 100%;
+  }
+}
+
+/* A page to be read has one small button and no photo yet: they fit beside its text. */
+@media (max-width: 719.98px) {
+  .row:is([data-outcome="queued"], [data-outcome="running"]) {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .row:is([data-outcome="queued"], [data-outcome="running"]) .photo {
+    width: 56px;
+    height: 56px;
+  }
+
+  .row:is([data-outcome="queued"], [data-outcome="running"]) .rowActions {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .row:is([data-outcome="queued"], [data-outcome="running"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .row:is([data-outcome="queued"], [data-outcome="running"]) .photo {
+    display: none;
   }
 }
 

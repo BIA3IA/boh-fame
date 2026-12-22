@@ -11,6 +11,8 @@ const RECIPE = `https://ricette.giallozafferano.it/E2E-Pasta-al-pomodoro-${Date.
 const FIELD = "Il link della ricetta";
 /** What waits for an answer, from every import (docs/algoritmi/import.md §4.2). */
 const toCheck = (page: Page) => page.getByRole("region", { name: /^Da controllare/ });
+/** The links that could not be read: a group of their own, under the drafts. */
+const failures = (page: Page) => page.getByRole("region", { name: /^Non riuscite/ });
 
 test("import → review → commit: an imported recipe is public, credits its source, and is not imported twice", async ({ page, browser }) => {
   await signIn(page, "/importa");
@@ -24,7 +26,7 @@ test("import → review → commit: an imported recipe is public, credits its so
   await field.fill("https://www.sito-non-supportato.it/ricetta");
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   await expect(page).toHaveURL(/lotto=/);
-  await expect(toCheck(page).getByText("Questo sito non è ancora importabile", { exact: false })).toBeVisible();
+  await expect(failures(page).getByText("Questo sito non è ancora importabile", { exact: false })).toBeVisible();
   const firstBatch = page.url();
 
   await field.fill(RECIPE);
@@ -33,17 +35,20 @@ test("import → review → commit: an imported recipe is public, credits its so
   const review = toCheck(page).getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" });
   await expect(review).toBeVisible({ timeout: 15_000 });
   const batchUrl = page.url();
-  // Without ?lotto= too: the list has every import's, the newest first.
+  // Without ?lotto= too: the list has every import's, what is ready apart from what did not work.
   await page.goto("/importa");
   const rows = toCheck(page).getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("Pasta al pomodoro E2E");
-  await expect(rows.nth(1)).toContainText("Questo sito non è ancora importabile");
-  // «Toglila» is for good: not back after a reload.
-  await rows.nth(1).getByRole("button", { name: /^Toglila/ }).click();
   await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Pasta al pomodoro E2E");
+  const failed = failures(page).getByRole("listitem");
+  await expect(failed).toHaveCount(1);
+  await expect(failed).toContainText("Questo sito non è ancora importabile");
+  // «Toglila» is for good: not back after a reload.
+  await failed.getByRole("button", { name: /^Toglila/ }).click();
+  await expect(failures(page)).toHaveCount(0);
   await page.reload();
   await expect(review).toBeVisible();
+  await expect(failures(page)).toHaveCount(0);
   await expect(rows).toHaveCount(1);
   await review.click();
 
@@ -112,12 +117,14 @@ test("many links in the same field: each line has its row, repeats and non-links
   await page.getByRole("button", { name: "Importa tutte (4)" }).click();
   await expect(page).toHaveURL(/lotto=/);
   const report = page.getByRole("region", { name: "La tua importazione" });
-  // What waits for an answer in the list, in the order pasted; what does not, under the count.
+  // The draft first, then what could not be read in the order pasted; what is settled, under the count.
   const rows = toCheck(page).getByRole("listitem");
-  await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0).getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" })).toBeVisible({ timeout: 15_000 });
-  await expect(rows.nth(1)).toContainText("Questa riga non è un link");
-  await expect(rows.nth(2)).toContainText("Questo sito non è ancora importabile");
+  await expect(rows).toHaveCount(1, { timeout: 15_000 });
+  await expect(rows.getByRole("link", { name: "Controlla e salva: Pasta al pomodoro E2E" })).toBeVisible({ timeout: 15_000 });
+  const failed = failures(page).getByRole("listitem");
+  await expect(failed).toHaveCount(2);
+  await expect(failed.nth(0)).toContainText("Questa riga non è un link");
+  await expect(failed.nth(1)).toContainText("Questo sito non è ancora importabile");
   await expect(report.getByRole("listitem")).toHaveCount(1);
   await expect(report.getByRole("listitem")).toContainText("Questo link c'è già più su", { ignoreCase: true });
   await expect(report).toContainText("4 link: 1 pronta, 1 ripetuta, 1 non è un link, 1 non importabile");
@@ -146,9 +153,9 @@ test("only title and image: saved as a bookmark, completed with «Scrivila tu»,
   await signIn(page, "/importa");
   await page.getByLabel(FIELD).fill(url);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
-  const row = toCheck(page).getByRole("listitem").first();
+  const row = failures(page).getByRole("listitem").first();
   await expect(row).toContainText("Abbiamo trovato solo titolo e foto", { timeout: 15_000 });
-  await row.getByRole("button", { name: "Salva come segnalibro: Gnocchi di zucca E2E" }).click();
+  await row.getByRole("button", { name: "Salva il link tra i segnalibri: Gnocchi di zucca E2E" }).click();
   await expect(row.getByLabel("Titolo del segnalibro")).toHaveValue("Gnocchi di zucca E2E");
   await row.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(row.getByText("Tra i segnalibri")).toBeVisible();
@@ -189,16 +196,16 @@ test("a site we do not read: bookmarked with a title written by hand, never open
   await signIn(page, "/importa");
   await page.getByLabel(FIELD).fill(`https://www.sito-non-supportato.it/ricetta-${Date.now()}`);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
-  const row = toCheck(page).getByRole("listitem").first();
+  const row = failures(page).getByRole("listitem").first();
   await expect(row).toContainText("Questo sito non è ancora importabile");
-  await row.getByRole("button", { name: /Salva come segnalibro/ }).click();
+  await row.getByRole("button", { name: /^Salva il link/ }).click();
   await row.getByLabel("Titolo del segnalibro").fill("Torta della vicina E2E");
   await row.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(row.getByText("Tra i segnalibri")).toBeVisible();
   // The row takes the title written, and no longer offers what is done.
   await expect(row).toContainText("Torta della vicina E2E");
   await expect(row).not.toContainText("Puoi salvare il link");
-  await expect(row.getByRole("button", { name: /Salva come segnalibro/ })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /^Salva il link/ })).toHaveCount(0);
   await page.goto("/ricette?mie=1");
   await expect(page.getByRole("region", { name: "Da completare" }).getByText("Torta della vicina E2E")).toBeVisible();
 });

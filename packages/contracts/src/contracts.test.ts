@@ -266,7 +266,7 @@ describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8
 });
 
 describe("imports to check (docs/algoritmi/import.md §4.2)", () => {
-  it("bounds the list: 20 rows unless asked, never more than 100", () => {
+  it("bounds each group of the list: 20 rows unless asked, never more than 100", () => {
     expect(ImportsToCheckQuery.parse({})).toEqual({ limit: ImportLimits.toCheckPage });
     expect(ImportsToCheckQuery.parse({ limit: "100" }).limit).toBe(ImportLimits.toCheckMax);
     for (const bad of ["0", "101", "1.5", "tutte"]) expect(ImportsToCheckQuery.safeParse({ limit: bad }).success).toBe(false);

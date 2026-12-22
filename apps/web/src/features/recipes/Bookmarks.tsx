@@ -22,10 +22,10 @@ export const writeFromBookmark = (id: string) => `/ricette/nuova?segnalibro=${id
 export const writeFromTitle = (title: string | null) => (title ? `/ricette/nuova?titolo=${encodeURIComponent(title)}` : "/ricette/nuova");
 
 /**
- * The actions of a report row that offers a bookmark: «Salva come segnalibro» opens a title field
+ * The actions of a report row that offers a bookmark: «Salva il link» opens a title field
  * (the title found on the page, or empty for a site we do not read), «Scrivila tu» the form.
  * Once saved, the row's status says «Tra i segnalibri» and «Scrivila tu» brings the link along.
- * On a phone the buttons share one row in equal halves, under the field when it is open.
+ * On a phone the three buttons share one row in equal parts (two rows under 360 px), under the field when it is open.
  * `discard`: «Non la voglio» or «Toglila», the way to answer no.
  */
 export function BookmarkActions({ item, title, onSaved, discard }: { item: ImportItem; title: string; onSaved: (b: RecipeBookmark) => void; discard?: ReactNode }) {
@@ -90,8 +90,8 @@ export function BookmarkActions({ item, title, onSaved, discard }: { item: Impor
   }
   return (
     <div className={styles.rowActions}>
-      <Button variant="secondary" onClick={() => setOpen(true)} aria-label={`Salva come segnalibro: ${title}`}>
-        Salva come segnalibro
+      <Button variant="secondary" onClick={() => setOpen(true)} aria-label={`Salva il link tra i segnalibri: ${title}`}>
+        Salva il link
       </Button>
       <ButtonLink to={writeFromTitle(item.title)} variant="secondary" aria-label={`Scrivila tu: ${title}`}>
         Scrivila tu

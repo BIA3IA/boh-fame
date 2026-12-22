@@ -108,7 +108,9 @@ export type ImportBatchList = z.infer<typeof ImportBatchList>;
 
 /**
  * GET /recipe-imports/to-check: «Da controllare», from every import of the account and not only the
- * last one (docs/algoritmi/import.md §4.2). Newest import first, then the order of the paste.
+ * last one (docs/algoritmi/import.md §4.2), in three groups by what the person can do: drafts ready,
+ * pages still to be read, failures. `limit` is for each group, so a long queue never pushes out the
+ * drafts: at most three times as many rows.
  */
 export const ImportsToCheckQuery = z.object({
   limit: z.coerce.number().int().min(1).max(ImportLimits.toCheckMax).default(ImportLimits.toCheckPage),
@@ -130,13 +132,16 @@ export const ImportToCheck = ImportItem.extend({
 export type ImportToCheck = z.infer<typeof ImportToCheck>;
 
 export const ImportToCheckList = z.object({
+  /**
+   * Group after group. Ready and failed: the newest import first, then the order of the paste.
+   * Pending: the page being read, then the queue as it will be read (the oldest import first).
+   */
   items: z.array(ImportToCheck),
-  /** All the rows, also those over the limit. */
-  total: z.int().nonnegative(),
-  /** Drafts ready to be checked: the number next to the title. */
+  /** Every row of each group, also those over the limit. Drafts ready to be checked. */
   ready: z.int().nonnegative(),
   /** Pages in the queue or being read: while there are any, the page asks again. */
   pending: z.int().nonnegative(),
+  failed: z.int().nonnegative(),
 });
 export type ImportToCheckList = z.infer<typeof ImportToCheckList>;
 

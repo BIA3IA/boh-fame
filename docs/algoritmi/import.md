@@ -170,19 +170,25 @@ numero delle righe.
 
 Ogni riga incollata ha una risposta sola, in uno di due posti.
 
-**«Da controllare»** è l'elenco di quello che aspetta te, da *tutte* le importazioni e non solo dall'ultima:
-prima l'importazione più recente, e dentro l'ordine in cui l'hai incollata. Il numero accanto al titolo conta
-le bozze pronte. Se non c'è niente, la sezione non c'è.
+**L'elenco** è quello che aspetta te, da *tutte* le importazioni e non solo dall'ultima, in tre gruppi secondo
+quello che puoi farci. Un gruppo vuoto non c'è.
+
+1. **«Da controllare 3»**: le bozze pronte, e solo quelle. Prima l'importazione più recente, e dentro l'ordine in
+   cui l'hai incollata. Il numero è quello delle bozze sotto il titolo.
+2. **«In lettura 6»**: la pagina che si sta leggendo, poi la coda nell'ordine in cui verrà letta (prima
+   l'importazione più vecchia). Con più di 3 pagine si vede solo la prima; le altre stanno in una tendina chiusa,
+   «Altre 5 in coda», che dice quante ne legge il sito al minuto.
+3. **«Non riuscite 2»**: i link da cui non è venuta una ricetta, dai più recenti.
 
 | Esito | Cosa dice | Cosa puoi fare |
 |---|---|---|
 | in coda | «In coda · GialloZafferano ne legge 6 al minuto» | Ferma |
 | in lettura | «La sto leggendo…» | Ferma |
 | pronta | «2 ingredienti da confermare», «Mancano gli ingredienti» o «Ingredienti tutti riconosciuti» | Controlla, Non la voglio |
-| solo titolo | «Abbiamo trovato solo titolo e foto» | Salva come segnalibro, Scrivila tu, Non la voglio |
-| sito non importabile | «Questo sito non è ancora importabile» | Salva come segnalibro, Scrivila tu, Toglila |
+| solo titolo | «Abbiamo trovato solo titolo e foto» | Salva il link, Scrivila tu, Non la voglio |
+| sito non importabile | «Questo sito non è ancora importabile» | Salva il link, Scrivila tu, Toglila |
 | non un link | «Questa riga non è un link» | Toglila |
-| non riuscita | il messaggio del server (`IMPORT_MESSAGES`) | Riprova se ha senso, o Aggiungi la chiave, o Scrivila tu; e Toglila |
+| non riuscita | il messaggio del server (`IMPORT_MESSAGES`), senza la parte che ripete i pulsanti | Riprova se ha senso, o Aggiungi la chiave, o Scrivila tu; e Toglila |
 
 **«La tua importazione»** è il resoconto di una sola (`?lotto=`), sopra l'elenco. C'è quando i link erano più di
 uno, o quando di uno solo non resta niente da controllare. Ha i conti («12 link: 8 pronte, 2 già nel catalogo,
@@ -201,10 +207,16 @@ uno, o quando di uno solo non resta niente da controllare. Ha i conti («12 link
 - **«Toglila»** toglie dall'elenco per sempre una riga non riuscita: l'elemento diventa `cancelled` con il codice
   `DISMISSED`. Una riga con una bozza («solo titolo») ha «Non la voglio», che si annulla.
 - **Una riga a cui hai appena risposto resta al suo posto** finché non lasci la pagina, e dice com'è andata.
-- **Non compaiono** le non riuscite già tra i segnalibri, né quelle il cui link è stato importato di nuovo dopo.
+- **Non compaiono** le non riuscite già tra i segnalibri, né quelle la cui pagina è stata importata di nuovo dopo:
+  parla la riga nuova. Queste ultime spariscono anche dal resoconto e dai suoi conti, e «Riprova» non le tocca. La
+  pagina è la stessa se è uguale il link incollato o l'indirizzo canonico. Un link corto che non si era mai aperto
+  non ha un indirizzo canonico: se poi importi lo stesso video con il link lungo, la riga vecchia resta, e si
+  toglie con «Toglila».
 - **Riprova le non riuscite** (da due in su) riprova solo quelle che hanno senso (`retryable`).
-- **L'API**: `GET /recipe-imports/to-check?limit=` (20 righe, al massimo 100; «Mostra le altre» ne chiede altre
-  20) risponde `ImportToCheckList`: le righe, quante sono in tutto, quante pronte, quante ancora da leggere.
+- **L'API**: `GET /recipe-imports/to-check?limit=` risponde `ImportToCheckList`: le righe, già in quest'ordine, e
+  quante sono in tutto quelle di ogni gruppo. Il limite (20, al massimo 100) vale **per ogni gruppo**: una coda
+  lunga non toglie mai il posto a una bozza. Sotto il gruppo che ne ha di più c'è «Mostra le altre 12», che ne
+  chiede altre 20; oltre 100 la pagina dice quante ne restano, e compaiono quando rispondi a quelle che vedi.
   `POST /recipe-imports/items/:itemId/stop` e `/dismiss` rispondono con l'importazione aggiornata; ripeterle non
   cambia niente. La pagina richiede l'elenco ogni 2 secondi solo finché c'è qualcosa da leggere. Con 20 bozze e
   il catalogo di prova (461 alimenti) la risposta arriva in circa 25 ms.

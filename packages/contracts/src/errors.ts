@@ -29,7 +29,7 @@ export const ErrorCode = z.enum([
   "DUPLICATE_IN_BATCH",
   /**
    * Batch item only: the page has no recipe we can read, only a title (and maybe an image) in
-   * its metadata (docs/algoritmi/import.md §3.1, step 5). The item offers «Salva come segnalibro».
+   * its metadata (docs/algoritmi/import.md §3.1, step 5). The item offers «Salva il link».
    */
   "TITLE_ONLY",
   /**

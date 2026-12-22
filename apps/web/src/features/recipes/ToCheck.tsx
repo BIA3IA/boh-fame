@@ -1,8 +1,9 @@
 import { type ImportBatch, type ImportItem, ImportLimits, type ImportToCheck, type RecipeBookmark, type RecipeDraft } from "@boh/contracts";
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { api } from "../../lib/api.ts";
@@ -13,25 +14,50 @@ import { AiKeyLink, needsAiKey } from "../settings/aiKey.tsx";
 import { BookmarkActions } from "./Bookmarks.tsx";
 import { DISCARD_LABEL, restorableDay } from "./Discard.tsx";
 import styles from "./import.module.css";
-import { draftState, outcomeOf, rowSource, rowTitle } from "./importReport.ts";
+import { draftState, outcomeOf, rowSource, rowTitle, withoutWaysOut } from "./importReport.ts";
 
 /**
- * «Da controllare» (docs/algoritmi/import.md §4.2): what waits for an answer, from every import.
- * A row just answered stays where it is for this visit, saying what happened («Rimettila» is there).
+ * «Da controllare», «In lettura», «Non riuscite» (docs/algoritmi/import.md §4.2): what waits, from
+ * every import, by what the person can do about it. A row just answered stays where it is for this
+ * visit, saying what happened («Rimettila» is there).
  */
 
-/** Rows answered during this visit: the server no longer lists them. By item id. */
-export type Answered = ReadonlyMap<string, ImportToCheck>;
+const GROUPS = ["ready", "pending", "failed"] as const;
+export type Group = (typeof GROUPS)[number];
 
-/** The server's rows and the ones just answered, in the same order; the newer of the two wins. */
-export function withAnswered(rows: ImportToCheck[], answered: Answered): ImportToCheck[] {
+/** A row and its place, kept once answered: a discarded draft stays among the ones to check. */
+export type PlacedRow = ImportToCheck & { group: Group; reading: boolean };
+
+const isPending = (row: Pick<ImportItem, "status">) => row.status === "queued" || row.status === "running";
+const placed = (row: ImportToCheck): PlacedRow => ({ ...row, group: isPending(row) ? "pending" : row.status === "failed" ? "failed" : "ready", reading: row.status === "running" });
+
+/** Rows answered during this visit: the server no longer lists them. By item id. */
+export type Answered = ReadonlyMap<string, PlacedRow>;
+
+/** The server's rows and the ones just answered, in the server's order (api, `placesToCheck`); the newer of the two wins. */
+export function withAnswered(rows: ImportToCheck[], answered: Answered): PlacedRow[] {
   const newer = (row: ImportToCheck, mine: ImportToCheck) => (row.draftVersion ?? -1) > (mine.draftVersion ?? -1) || Date.parse(row.updatedAt) > Date.parse(mine.updatedAt);
   const byId = new Map(answered);
   for (const row of rows) {
     const mine = byId.get(row.id);
-    if (!mine || newer(row, mine)) byId.set(row.id, row);
+    if (!mine || newer(row, mine)) byId.set(row.id, placed(row));
   }
-  return [...byId.values()].sort((a, b) => Date.parse(b.batchCreatedAt) - Date.parse(a.batchCreatedAt) || a.batchId.localeCompare(b.batchId) || a.position - b.position);
+  // The queue as it will be read, the oldest import first; the others from the newest.
+  const byTime = (a: PlacedRow, b: PlacedRow) => (Date.parse(a.batchCreatedAt) - Date.parse(b.batchCreatedAt)) * (a.group === "pending" ? 1 : -1);
+  return [...byId.values()].sort(
+    (a, b) =>
+      GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || Number(b.reading) - Number(a.reading) || byTime(a, b) || a.batchId.localeCompare(b.batchId) || a.position - b.position,
+  );
+}
+
+export const groupHeading = (group: Group) => document.getElementById(`to-check-${group}`);
+
+/** The focus on a row; on the fold that hides it, if it is closed. False when the row is not here. */
+function focusRow(id: string): boolean {
+  const row = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+  const to = row?.closest("details:not([open])")?.querySelector("summary") ?? row;
+  to?.focus({ preventScroll: true });
+  return !!to;
 }
 
 /** An import as the server just answered it, and everything that depends on it. */
@@ -43,7 +69,7 @@ export function refreshImport(qc: QueryClient, b: ImportBatch) {
 /** The source's own picture, linked and never copied; plain while the page is still to be read. */
 function RowPhoto({ row }: { row: ImportToCheck }) {
   const [failed, setFailed] = useState<string | null>(null);
-  if (row.status === "queued" || row.status === "running") return <span className={styles.photo} aria-hidden="true" />;
+  if (isPending(row)) return <span className={styles.photo} aria-hidden="true" />;
   if (!row.imageUrl || failed === row.imageUrl) return <RecipeArt categories={[]} size="small" className={styles.photo} seed={row.id} />;
   return <img className={styles.photo} src={row.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(row.imageUrl)} />;
 }
@@ -65,16 +91,25 @@ export function RowSource({ item, title }: { item: ImportItem | ImportToCheck; t
 
 type Tone = "muted" | "warning" | "danger";
 
+/** «GialloZafferano ne legge 3 al minuto»: why a page waits. */
+const pace = (row: ImportToCheck) => (row.sourceName && row.sourceRatePerMinute ? `${row.sourceName} ne legge ${row.sourceRatePerMinute} al minuto` : null);
+
+/** The buttons of a page we could not read: they are the ways out its message ends with. */
+const offersBookmark = (row: ImportToCheck) => ["titleOnly", "notImportable"].includes(outcomeOf(row));
+const needsKey = (row: ImportToCheck, keyWorks: boolean) => needsAiKey(row.errorCode) && !keyWorks;
+const offersWriting = (row: ImportToCheck, keyWorks: boolean) => offersBookmark(row) || (outcomeOf(row) === "failed" && !row.retryable && !needsKey(row, keyWorks));
+
 /** The line under the source: what is missing, how it is going, or why it did not work. */
-function stateOf(row: ImportToCheck, undoDay: boolean): { text: string; tone: Tone } {
+function stateOf(row: ImportToCheck, { undoDay, keyWorks, paceTold }: RowContext): { text: string; tone: Tone } {
   if (row.bookmarkId) return { text: "Tra i segnalibri: la trovi in «Da completare», tra le tue ricette", tone: "muted" };
+  const why = row.message && offersWriting(row, keyWorks) ? withoutWaysOut(row.message) : row.message;
   switch (outcomeOf(row)) {
     case "running":
       return { text: row.message ?? "Ci vuole circa un minuto", tone: "muted" };
     case "queued": {
       // «Il sito non ha risposto: riproviamo tra poco» when the worker put it back in the queue.
-      const why = row.message ?? (row.sourceName && row.sourceRatePerMinute ? `${row.sourceName} ne legge ${row.sourceRatePerMinute} al minuto` : null);
-      return { text: why ? `In coda · ${why}` : "In coda", tone: "muted" };
+      const wait = why ?? (paceTold ? null : pace(row));
+      return { text: wait ? `In coda · ${wait}` : "In coda", tone: "muted" };
     }
     case "ready": {
       const { text, open } = draftState(row);
@@ -91,27 +126,37 @@ function stateOf(row: ImportToCheck, undoDay: boolean): { text: string; tone: To
     // Nothing went wrong: the page has no recipe, or the site is one we do not read.
     case "titleOnly":
     case "notImportable":
-      return { text: row.message ?? "Non importabile", tone: "muted" };
+      return { text: why ?? "Non importabile", tone: "muted" };
     default:
-      return { text: row.message ?? "Non riuscita", tone: "danger" };
+      return { text: why ?? "Non riuscita", tone: "danger" };
   }
+}
+
+interface RowContext {
+  keyWorks: boolean;
+  /** A discarded row says until when it can come back: only where it is still here after a reload. */
+  undoDay: boolean;
+  /** The fold of the queue says how fast each site is read: its rows do not repeat it. */
+  paceTold: boolean;
 }
 
 export interface RowEvents {
   /** The answer to a row, to keep on screen. null: the row is back as the server says. */
-  onAnswered: (id: string, row: ImportToCheck | null) => void;
+  onAnswered: (id: string, row: PlacedRow | null) => void;
+  /** «Riprova» was pressed: the row is in the queue again, in another place. */
+  onRetried: (title: string) => void;
   /** «Toglila» was pressed: the row is gone, and the focus with it. */
   onDismissed: (title: string) => void;
 }
 
-function Row({ row, keyWorks, undoDay, onAnswered, onDismissed }: { row: ImportToCheck; keyWorks: boolean; undoDay: boolean } & RowEvents) {
+function Row({ row, context, onAnswered, onRetried, onDismissed }: { row: PlacedRow; context: RowContext } & RowEvents) {
   const qc = useQueryClient();
-  const body = useRef<HTMLDivElement>(null);
   const outcome = outcomeOf(row);
   const title = rowTitle(row);
-  const state = stateOf(row, undoDay);
-  // The button that was pressed is gone: its row, which says what happened, takes the focus.
-  const settle = () => body.current?.focus({ preventScroll: true });
+  const state = stateOf(row, context);
+  // The button that was pressed is gone: its row, which says what happened, takes the focus. After
+  // the next paint, because the row may be moving to another group.
+  const settle = () => requestAnimationFrame(() => focusRow(row.id));
   const refresh = () => void qc.invalidateQueries({ queryKey: queryKeys.imports });
 
   const discard = useMutation({
@@ -142,8 +187,9 @@ function Row({ row, keyWorks, undoDay, onAnswered, onDismissed }: { row: ImportT
       // Read in the meantime: then there is nothing to stop, and the list says how it ended.
       if (what === "stop" && now?.status === "cancelled") onAnswered(row.id, { ...row, ...now });
       await refreshImport(qc, b);
-      if (what === "dismiss") onDismissed(title);
-      else settle();
+      if (what === "dismiss") return onDismissed(title);
+      if (what === "retry") onRetried(title);
+      settle();
     },
     onError: refresh,
   });
@@ -189,7 +235,7 @@ function Row({ row, keyWorks, undoDay, onAnswered, onDismissed }: { row: ImportT
       case "failed":
         return (
           <>
-            {needsAiKey(row.errorCode) && !keyWorks ? (
+            {needsKey(row, context.keyWorks) ? (
               <AiKeyLink label={`Aggiungi la chiave AI per: ${title}`} className="">
                 Aggiungi la chiave
               </AiKeyLink>
@@ -209,11 +255,10 @@ function Row({ row, keyWorks, undoDay, onAnswered, onDismissed }: { row: ImportT
         return null;
     }
   };
-  const offersBookmark = outcome === "titleOnly" || outcome === "notImportable";
   return (
     <li className={styles.row} data-outcome={outcome}>
       <RowPhoto row={row} />
-      <div ref={body} tabIndex={-1} className={styles.rowBody}>
+      <div data-row={row.id} tabIndex={-1} className={styles.rowBody}>
         <p className={styles.rowTitle}>{outcome === "running" ? "La sto leggendo…" : title}</p>
         <RowSource item={row} title={title} />
         <p className={styles.rowState} data-tone={state.tone}>
@@ -226,7 +271,7 @@ function Row({ row, keyWorks, undoDay, onAnswered, onDismissed }: { row: ImportT
         ) : null}
       </div>
       <div className={styles.rowActions}>
-        {offersBookmark ? (
+        {offersBookmark(row) ? (
           <BookmarkActions
             item={row}
             title={title}
@@ -245,41 +290,136 @@ function Row({ row, keyWorks, undoDay, onAnswered, onDismissed }: { row: ImportT
   );
 }
 
+/** More than these in the queue and the ones after the page being read are folded away. */
+const QUEUE_SHOWN = 3;
+
+const TITLES: Record<Group, string> = { ready: "Da controllare", pending: "In lettura", failed: "Non riuscite" };
+
+export interface More {
+  /** The rows asked for so far, in each group. */
+  limit: number;
+  ask: (limit: number) => void;
+  pending: boolean;
+}
+
+/** Under a group longer than what was asked: the rest, or as many as the page can hold. */
+function MoreRows({ over, listed, lastId, more }: { over: number; listed: number; lastId: string | undefined; more: More }) {
+  if (over <= 0) return null;
+  const next = Math.min(over, ImportLimits.toCheckMax - listed);
+  if (next <= 0) return <p className={f.hint}>{over === 1 ? "Ce n'è un'altra: compare" : `Ce ne sono altre ${over}: compaiono`} quando hai risposto a queste.</p>;
+  return (
+    <Button
+      variant="secondary"
+      className={`${styles.more} fill-narrow`}
+      disabled={more.pending}
+      onClick={() => {
+        // The button goes away or moves: from the last row, the next step is the first new one.
+        if (lastId) focusRow(lastId);
+        more.ask(Math.min(ImportLimits.toCheckMax, Math.max(more.limit + ImportLimits.toCheckPage, listed + next)));
+      }}
+    >
+      {more.pending ? "Un attimo…" : next < over ? `Mostrane altre ${next}` : over === 1 ? "Mostra l'altra" : `Mostra le altre ${over}`}
+    </Button>
+  );
+}
+
 export function ToCheck({
   rows,
-  ready,
+  totals,
   more,
-  headingRef,
   keyWorks,
   batchId,
   ...events
 }: {
-  rows: ImportToCheck[];
-  ready: number;
-  /** Asks for the rows after these; null when they are all here. */
-  more: { ask: () => void; pending: boolean } | null;
-  headingRef: RefObject<HTMLHeadingElement | null>;
+  rows: PlacedRow[];
+  /** The rows the server has in each group, and how many of them it sent. */
+  totals: Record<Group, { all: number; listed: number }>;
+  more: More;
   keyWorks: boolean;
   /** The import in the address: only its discarded rows are still here after a reload. */
   batchId: string | null;
 } & RowEvents) {
-  return (
-    <section className={styles.section} aria-labelledby="to-check-title">
-      <h2 id="to-check-title" ref={headingRef} tabIndex={-1} className={styles.heading}>
-        Da controllare{ready ? <span className={styles.count}> {ready}</span> : null}
+  // A row that changes group, or leaves the fold, is drawn anew: the focus that was in it follows it.
+  const held = useRef<string | null>(null);
+  useEffect(() => {
+    if (held.current && document.activeElement === document.body && !focusRow(held.current)) held.current = null;
+  });
+
+  const of = (group: Group) => rows.filter((row) => row.group === group);
+  const pending = of("pending");
+  // Shown: what is being read, else the next one, with the rows stopped before it.
+  const shown = Math.max(pending.findIndex(isPending), pending.findLastIndex((row) => row.status === "running")) + 1;
+  const waiting = totals.pending.all - pending.slice(0, shown).filter(isPending).length;
+  // Once folded it stays so while it empties: the list does not open by itself at the third row.
+  const [folded, setFolded] = useState(false);
+  const fold = waiting > 0 && (folded || pending.length > QUEUE_SHOWN);
+  if (fold !== folded) setFolded(fold);
+
+  const list = (some: PlacedRow[]) => (
+    <ul className={styles.rows}>
+      {some.map((row) => (
+        <Row key={row.id} row={row} context={{ keyWorks, undoDay: row.batchId === batchId, paceTold: fold }} {...events} />
+      ))}
+    </ul>
+  );
+  const moreOf = (group: Group, some: PlacedRow[]) => <MoreRows over={totals[group].all - totals[group].listed} listed={totals[group].listed} lastId={some.at(-1)?.id} more={more} />;
+
+  const section = (group: Group, count: number, children: ReactNode) => (
+    <section className={styles.group} aria-labelledby={`to-check-${group}`}>
+      <h2 id={`to-check-${group}`} tabIndex={-1} className={styles.heading}>
+        {TITLES[group]}
+        {count ? " " : null}
+        {count ? <span className={styles.count}>{count}</span> : null}
       </h2>
-      <ul className={styles.rows}>
-        {rows.map((row) => (
-          <Row key={row.id} row={row} keyWorks={keyWorks} undoDay={row.batchId === batchId} {...events} />
-        ))}
-      </ul>
-      {more ? (
-        <Button variant="secondary" className={`${styles.more} fill-narrow`} disabled={more.pending} onClick={more.ask}>
-          {more.pending ? "Un attimo…" : "Mostra le altre"}
-        </Button>
-      ) : null}
+      {children}
     </section>
   );
-}
+  const plain = (group: "ready" | "failed", counts: (row: PlacedRow) => boolean) => {
+    const some = of(group);
+    if (!some.length) return null;
+    return section(
+      group,
+      some.filter(counts).length,
+      <>
+        {list(some)}
+        {moreOf(group, some)}
+      </>,
+    );
+  };
+  const paces = [...new Set(pending.filter(isPending).map(pace))].filter((p) => p !== null);
 
-export const nextLimit = (limit: number) => Math.min(limit + ImportLimits.toCheckPage, ImportLimits.toCheckMax);
+  return (
+    <div
+      className={styles.groups}
+      onFocus={(e) => {
+        held.current = e.target.closest("li")?.querySelector<HTMLElement>("[data-row]")?.dataset.row ?? null;
+      }}
+      onBlur={() => {
+        held.current = null;
+      }}
+    >
+      {plain("ready", (row) => outcomeOf(row) === "ready")}
+      {pending.length
+        ? section(
+            "pending",
+            totals.pending.all,
+            fold ? (
+              <div className={styles.queue}>
+                {list(pending.slice(0, shown))}
+                <Disclosure title={waiting === 1 ? "Un'altra in coda" : `Altre ${waiting} in coda`} hint={paces.length ? paces.join(DOT) : undefined}>
+                  {list(pending.slice(shown))}
+                  {moreOf("pending", pending)}
+                </Disclosure>
+              </div>
+            ) : (
+              <>
+                {list(pending)}
+                {moreOf("pending", pending)}
+              </>
+            ),
+          )
+        : null}
+      {plain("failed", (row) => !row.bookmarkId)}
+    </div>
+  );
+}

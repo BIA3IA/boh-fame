@@ -70,7 +70,7 @@ const batch: ImportBatch = {
 };
 
 const pendingRows = batch.items.map((i) => ({ ...i, batchId: BATCH, batchCreatedAt: batch.createdAt, imageUrl: null, author: null, ingredientLines: i.draftId ? 3 : null, ingredientsToConfirm: i.draftId ? 0 : null }));
-const toCheck: ImportToCheckList = { items: pendingRows, total: 2, ready: 1, pending: 0 };
+const toCheck: ImportToCheckList = { items: pendingRows, ready: 1, pending: 0, failed: 1 };
 
 function open(path: string, handlers: Record<string, Handler>, sources = registry("giallozafferano", "tiktok")) {
   const fetched = stubApi({
@@ -108,7 +108,7 @@ describe("«Importa» without an AI key", () => {
     expect(screen.getByText("Il video, con la tua chiave AI")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Aggiungi la chiave" })).toBeNull();
     first.unmount();
-    const empty = { items: [], total: 0, ready: 0, pending: 0 } satisfies ImportToCheckList;
+    const empty = { items: [], ready: 0, pending: 0, failed: 0 } satisfies ImportToCheckList;
     const off = open("/importa", { "GET /me/ai-key": () => json(none), "GET /recipe-imports/to-check": () => json(empty) }, registry("giallozafferano"));
     await screen.findByRole("heading", { name: "GialloZafferano" }, slow);
     expect(within(screen.getByRole("region", { name: "Da dove si importa" })).queryByText(/chiave AI/)).toBeNull();

@@ -116,6 +116,12 @@ export function rowSource(item: Pick<ImportItem, "url" | "sourceName"> & Partial
   return [item.sourceName ?? u.hostname.replace(/^www\./, ""), ...(by ? [by] : [])];
 }
 
+/**
+ * Why a page was not read, without the ways out at the end of the sentence («…Puoi inserirla a
+ * mano.»): for a row whose buttons are those ways out.
+ */
+export const withoutWaysOut = (message: string): string => message.replace(/(?:[.:]|, e) puoi [^.]*\.$/i, ".");
+
 /** «2 ingredienti da confermare»: what a draft still needs, or that nothing is missing. */
 export function draftState(row: Pick<ImportToCheck, "ingredientLines" | "ingredientsToConfirm" | "updatesExisting">): { text: string; open: boolean } {
   const n = row.ingredientsToConfirm;

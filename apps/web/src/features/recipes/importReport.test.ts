@@ -1,6 +1,6 @@
 import type { ImportItem } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { draftState, linesToPaste, outcomeOf, pastedLines, reportCounts, rowSource, rowTitle, splitLinks } from "./importReport.ts";
+import { draftState, linesToPaste, outcomeOf, pastedLines, reportCounts, rowSource, rowTitle, splitLinks, withoutWaysOut } from "./importReport.ts";
 
 const it_ = (status: ImportItem["status"], errorCode: ImportItem["errorCode"] = null, sourceName: string | null = "GialloZafferano") => ({ status, errorCode, sourceName });
 
@@ -103,6 +103,13 @@ describe("draftState", () => {
     expect(state(8, 1).text).toBe("1 ingrediente da confermare");
     expect(state(0, 0)).toEqual({ text: "Mancano gli ingredienti", open: true });
     expect(state(8, 0)).toEqual({ text: "Ingredienti tutti riconosciuti", open: false });
+  });
+
+  it("leaves out the ways out a message ends with, and nothing else", () => {
+    expect(withoutWaysOut("Questo sito non è ancora importabile. Puoi salvare il link o inserire una tua ricetta.")).toBe("Questo sito non è ancora importabile.");
+    expect(withoutWaysOut("Abbiamo trovato solo titolo e foto: puoi salvarla come segnalibro o scriverla tu.")).toBe("Abbiamo trovato solo titolo e foto.");
+    expect(withoutWaysOut("Gli altri siti funzionano, e puoi inserire la ricetta a mano.")).toBe("Gli altri siti funzionano.");
+    expect(withoutWaysOut("Il sito non ha risposto in tempo. Riprova tra poco.")).toBe("Il sito non ha risposto in tempo. Riprova tra poco.");
   });
 
   it("does not claim what it does not know", () => {
