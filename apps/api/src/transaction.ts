@@ -46,9 +46,10 @@ export async function holdInOrder(tx: Tx, rows: { [T in (typeof LOCK_ORDER)[numb
 
 /**
  * The recipes a write is about to put on a meal, an option or a list, kept from being deleted until
- * it ends; the ones still there come back. Deleting a recipe takes the recipe and then every row that
- * points to it: so who writes takes them before those rows, all together and by id. Editing a recipe
- * waits for nobody here. What is read before this call may be about a recipe that has just gone.
+ * it ends; the ones still there come back. Deleting a recipe takes the pantries and lists that use it
+ * first, then the recipe, then the meals, options and list lines that point to it: so who writes has
+ * its pantry, calendar and list before this call, and takes the recipes before those lines, all
+ * together and by id. Editing a recipe waits for nobody here. What is read before this call may be about a recipe that has just gone.
  */
 export async function holdRecipes(tx: Tx, ids: readonly (string | null | undefined)[]): Promise<Set<string>> {
   const wanted = [...new Set(ids.filter((id): id is string => !!id))];

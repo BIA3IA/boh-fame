@@ -171,12 +171,18 @@ export const cookingRoutes = new Hono<AppEnv>()
         if (adjustments.some((a) => !names.has(a.ingredientId))) throw new AppError(422, "VALIDATION_FAILED", "Un ingrediente non esiste.");
         const nameOf = new Map([...names].map(([id, i]) => [id, i.canonicalName]));
         let notSubtracted: StoredConsumption["notSubtracted"] = [];
+        // The pantry comes before the recipe (condivisione.md A.4). Applying lines takes it; with none the
+        // record only points to it, and that is a key share, taken here and not by the insert below.
+        const visible = tx.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, pantryId), pantryVisible(session.principalId)));
+        let pantry: { name: string } | undefined;
         if (adjustments.length) {
           const applied = await applyInventoryEvent(tx, session.principalId, pantryId, { operationId: `cook:${body.operationId}`, type: "consumption", adjustments }, nowOf(c));
           eventId = applied.eventId;
           notSubtracted = applied.notSubtracted;
+          [pantry] = await visible;
+        } else {
+          [pantry] = await visible.for("key share");
         }
-        const [pantry] = await tx.select({ name: s.pantries.name }).from(s.pantries).where(and(eq(s.pantries.id, pantryId), pantryVisible(session.principalId)));
         if (!pantry) throw notFound();
         consumption = { pantryId, pantryName: pantry.name, adjustments: adjustments.map((a) => ({ ...a, name: nameOf.get(a.ingredientId)! })), notSubtracted };
       }

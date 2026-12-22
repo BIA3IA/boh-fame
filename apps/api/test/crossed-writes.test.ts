@@ -256,6 +256,15 @@ describe("one order for the locks (condivisione.md A.4)", () => {
     expect(res.status, JSON.stringify(res.json)).toBe(204);
   });
 
+  it("«Ho cucinato» with no lines to subtract waits for the pantry before taking the recipe", async () => {
+    const h = await home();
+    const write = () =>
+      h.bianca.req("POST", "/cooking-records", { operationId: crypto.randomUUID(), recipeVersionId: h.pasta.shownVersion.id, servings: 2, feedback: null, note: null, consumption: { pantryId: h.pantry.id, adjustments: [] } });
+    const res = await whileItWaits({ table: "pantries", id: h.pantry.id }, write, async (tx) => expect(await taken(tx, { table: "recipes", id: h.pasta.id })).toBe(false));
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    expect(res.json.record.consumption.pantryId).toBe(h.pantry.id);
+  });
+
   it("making a recipe public does not wait for who is putting it on a meal", async () => {
     const h = await home();
     const mine = await recipe(h.bianca, input("Torta di mele", 2, "200 g di farina"));
