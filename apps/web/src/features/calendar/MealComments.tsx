@@ -6,15 +6,17 @@ import { Button } from "../../components/ui/Button.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
+import { Initial } from "./Initial.tsx";
 import { calendarKeys, commentsQuery, commentTime, systemLine } from "./data.ts";
 import styles from "./calendar.module.css";
 
 /**
- * The comments of a house meal, or the private notes on a personal one, under its panel
- * (docs/algoritmi/calendario.md §7, §13.4; calendario-giornaliero.md, step C): oldest
+ * The comments of a house meal, or the private notes on a personal one, inside their row
+ * (docs/algoritmi/calendario.md §7, §13.4; calendario-giornaliero.md §6): oldest
  * first, each signed with the name in the house and the time; «Modifica» and «Elimina» on one's
  * own, «Togli» on the others' for who manages the house; the lines of the system in italics.
- * Opening them marks them read for me only; the new ones keep a plum rule until the panel closes.
+ * They are asked for and marked read, for me only, while the row is open (`active`); the new ones
+ * keep a plum rule until it closes.
  * Text stays text: no links, no formatting.
  */
 
@@ -25,12 +27,16 @@ function problem(err: unknown): string {
   return "Non salvato. Riprova tra poco.";
 }
 
-export function MealComments({ meal, today, onChanged }: { meal: Meal; today: string; onChanged: () => void }) {
+/** The last ones on screen at first; the new ones always are (§6.1). */
+const SHOWN = 10;
+
+export function MealComments({ meal, today, active, onChanged }: { meal: Meal; today: string; active: boolean; onChanged: () => void }) {
   const qc = useQueryClient();
-  const list = useQuery(commentsQuery(meal.id));
-  const headingId = useId();
+  const list = useQuery({ ...commentsQuery(meal.id), enabled: active });
   const [notice, setNotice] = useState<Notice>(null);
-  // New when they were shown: the rule stays until the panel closes, even once marked read (§13.4).
+  const [all, setAll] = useState(false);
+  const listRef = useRef<HTMLOListElement>(null);
+  // New when they were shown: the rule stays until the row closes, even once marked read (§13.4).
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   // One's own just deleted, kept in its place with «Annulla» for a few seconds: nothing below moves.
   const [undo, setUndo] = useState<{ comment: MealComment; index: number } | null>(null);
@@ -46,16 +52,19 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
     mutationFn: (lastCommentId: string) => api(`/meals/${encodeURIComponent(meal.id)}/comments/read`, { method: "PUT", body: { lastCommentId } }),
     // The counters of the week and of the page Casa go down; a personal meal has none.
     onSuccess: () => {
+      // Opened again before the list is asked anew, nothing in it is new any more.
+      qc.setQueryData<MealCommentList>(calendarKeys.comments(meal.id), (d) => d && { ...d, items: d.items.map((c) => (c.unread ? { ...c, unread: false } : c)) });
       if (meal.houseId) onChanged();
     },
   });
   const unreadKey = unreadIds.join(",");
   useEffect(() => {
+    if (!active) return setFresh(new Set());
     if ((!unreadKey && meal.houseId) || !lastId) return;
     setFresh((prev) => new Set([...prev, ...unreadKey.split(",").filter(Boolean)]));
     // Only a new set of unread comments marks again.
     markRead.mutate(lastId);
-  }, [unreadKey, lastId]);
+  }, [active, unreadKey, lastId]);
 
   useEffect(() => {
     if (!undo) return;
@@ -81,11 +90,14 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
   const shown: Array<{ comment: MealComment; deleted: boolean }> = items.map((comment) => ({ comment, deleted: false }));
   if (undo && !items.some((c) => c.id === undo.comment.id)) shown.splice(Math.min(undo.index, shown.length), 0, { comment: undo.comment, deleted: true });
 
+  const firstNew = shown.findIndex(({ comment }) => fresh.has(comment.id));
+  // Only ever earlier: a comment arriving while one edits the first on screen doesn't push it out.
+  const start = useRef(Number.POSITIVE_INFINITY);
+  if (data) start.current = Math.min(start.current, Math.max(0, Math.min(shown.length - SHOWN, firstNew < 0 ? shown.length : firstNew)));
+  const from = all || !data ? 0 : start.current;
+
   return (
-    <section className={styles.comments} aria-labelledby={headingId}>
-      <h3 id={headingId} className={styles.sectionTitle}>
-        {data ? `Commenti (${data.count})` : "Commenti"}
-      </h3>
+    <div className={styles.comments}>
       {notice ? (
         <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
           {notice.text}
@@ -103,36 +115,51 @@ export function MealComments({ meal, today, onChanged }: { meal: Meal; today: st
       ) : shown.length === 0 ? (
         <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
       ) : (
-        <ol className={styles.commentList} aria-label="Commenti">
-          {shown.map(({ comment, deleted }, index) =>
-            deleted ? (
-              <li key={comment.id} className={styles.comment}>
-                <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
-                <div className={styles.commentActions}>
-                  <Button variant="secondary" onClick={() => restore.mutate(comment)} disabled={restore.isPending}>
-                    Annulla
-                  </Button>
-                </div>
-              </li>
-            ) : (
-              <CommentRow
-                key={comment.id}
-                comment={comment}
-                today={today}
-                fresh={fresh.has(comment.id)}
-                onDeleted={(c) => {
-                  setUndo({ comment: c, index });
-                  refresh();
-                }}
-                onNotice={setNotice}
-                onChanged={refresh}
-              />
-            ),
-          )}
-        </ol>
+        <>
+          {from > 0 ? (
+            <button
+              type="button"
+              className={styles.linkButton}
+              onClick={() => {
+                setAll(true);
+                listRef.current?.focus();
+              }}
+            >
+              Mostra tutti i commenti ({shown.length})
+            </button>
+          ) : null}
+          <ol ref={listRef} tabIndex={-1} className={styles.commentList} aria-label="Commenti">
+            {shown.map(({ comment, deleted }, index) =>
+              index < from ? null : deleted ? (
+                <li key={comment.id} className={styles.comment}>
+                  <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
+                  <div className={styles.commentActions}>
+                    <Button variant="secondary" onClick={() => restore.mutate(comment)} disabled={restore.isPending}>
+                      Annulla
+                    </Button>
+                  </div>
+                </li>
+              ) : (
+                <CommentRow
+                  key={comment.id}
+                  comment={comment}
+                  today={today}
+                  fresh={fresh.has(comment.id)}
+                  firstNew={index === firstNew && meal.houseId !== null}
+                  onDeleted={(c) => {
+                    setUndo({ comment: c, index });
+                    refresh();
+                  }}
+                  onNotice={setNotice}
+                  onChanged={refresh}
+                />
+              ),
+            )}
+          </ol>
+        </>
       )}
       {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} /> : null}
-    </section>
+    </div>
   );
 }
 
@@ -140,6 +167,7 @@ function CommentRow({
   comment: c,
   today,
   fresh,
+  firstNew,
   onDeleted,
   onNotice,
   onChanged,
@@ -147,6 +175,8 @@ function CommentRow({
   comment: MealComment;
   today: string;
   fresh: boolean;
+  /** The first of the new ones: «Nuovi da qui» goes above it. */
+  firstNew: boolean;
   onDeleted: (c: MealComment) => void;
   onNotice: (n: Notice) => void;
   onChanged: () => void;
@@ -155,6 +185,7 @@ function CommentRow({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [draft, setDraft] = useState(c.body ?? "");
   const fieldId = useId();
+  const newFrom = firstNew ? <p className={styles.newFrom}>Nuovi da qui</p> : null;
   const time = <time dateTime={c.createdAt}>{commentTime(c.createdAt, today)}</time>;
 
   const save = useMutation({
@@ -182,6 +213,7 @@ function CommentRow({
   if (c.kind !== "text") {
     return (
       <li className={styles.comment} data-fresh={fresh || undefined}>
+        {newFrom}
         <p className={styles.commentSystem}>
           {systemLine(c)} <span className={styles.commentTime}>{time}</span>
         </p>
@@ -201,76 +233,82 @@ function CommentRow({
   const normalized = normalizeCommentBody(draft);
   return (
     <li className={styles.comment} data-fresh={fresh || undefined}>
-      <p className={styles.commentHead}>
-        <span className={styles.commentAuthor}>{name.charAt(0).toUpperCase() + name.slice(1)}</span> <span className={styles.commentTime}>{time}</span>
-        {c.edited ? <span className={styles.commentTime}> · modificato</span> : null}
-        {fresh ? <span className="visually-hidden">, nuovo</span> : null}
-      </p>
-      {editing ? (
-        <form
-          className={styles.commentForm}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (normalized && normalized.length <= CALENDAR_LIMITS.commentLength) save.mutate();
-          }}
-          noValidate
-        >
-          <div className={`${f.field} ${styles.commentField}`}>
-            <label htmlFor={fieldId} className={f.label}>
-              Modifica il commento
-            </label>
-            <textarea id={fieldId} className={`${f.input} ${styles.textarea}`} value={draft} rows={3} maxLength={CALENDAR_LIMITS.commentLength} onChange={(e) => setDraft(e.target.value)} />
-            <Counter length={draft.length} />
-          </div>
-          <div className={styles.commentActions}>
-            <Button type="submit" variant="secondary" disabled={!normalized || save.isPending}>
-              {save.isPending ? "Salvo…" : "Salva"}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setEditing(false);
-                setDraft(c.body ?? "");
+      {newFrom}
+      <div className={styles.commentText}>
+        <Initial name={c.author?.name ?? null} />
+        <div className={styles.commentMain}>
+          <p className={styles.commentHead}>
+            <span className={styles.commentAuthor}>{name.charAt(0).toUpperCase() + name.slice(1)}</span> <span className={styles.commentTime}>{time}</span>
+            {c.edited ? <span className={styles.commentTime}> · modificato</span> : null}
+            {fresh ? <span className="visually-hidden">, nuovo</span> : null}
+          </p>
+          {editing ? (
+            <form
+              className={styles.commentForm}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (normalized && normalized.length <= CALENDAR_LIMITS.commentLength) save.mutate();
               }}
+              noValidate
             >
-              Lascia stare
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <p className={styles.commentBody}>{c.body}</p>
-      )}
-      {confirmRemove ? (
-        <div className={styles.commentConfirm} role="group" aria-label="Togliere il commento">
-          <p className={styles.commentSystem}>Togliere il commento di {name}? Al suo posto resta «Commento tolto da te».</p>
-          <div className={styles.commentActions}>
-            <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-              Togli
-            </Button>
-            <Button variant="secondary" onClick={() => setConfirmRemove(false)}>
-              Lascia stare
-            </Button>
-          </div>
+              <div className={`${f.field} ${styles.commentField}`}>
+                <label htmlFor={fieldId} className={f.label}>
+                  Modifica il commento
+                </label>
+                <textarea id={fieldId} className={`${f.input} ${styles.textarea}`} value={draft} rows={3} maxLength={CALENDAR_LIMITS.commentLength} onChange={(e) => setDraft(e.target.value)} />
+                <Counter length={draft.length} />
+              </div>
+              <div className={styles.commentActions}>
+                <Button type="submit" variant="secondary" disabled={!normalized || save.isPending}>
+                  {save.isPending ? "Salvo…" : "Salva"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setEditing(false);
+                    setDraft(c.body ?? "");
+                  }}
+                >
+                  Lascia stare
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <p className={styles.commentBody}>{c.body}</p>
+          )}
+          {confirmRemove ? (
+            <div className={styles.commentConfirm} role="group" aria-label="Togliere il commento">
+              <p className={styles.commentSystem}>Togliere il commento di {name}? Al suo posto resta «Commento tolto da te».</p>
+              <div className={styles.commentActions}>
+                <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+                  Togli
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirmRemove(false)}>
+                  Lascia stare
+                </Button>
+              </div>
+            </div>
+          ) : !editing && (c.canEdit || c.canDelete || c.canRemove) ? (
+            <div className={styles.commentActions}>
+              {c.canEdit ? (
+                <button type="button" className={styles.linkButton} onClick={() => setEditing(true)}>
+                  Modifica
+                </button>
+              ) : null}
+              {c.canDelete ? (
+                <button type="button" className={styles.linkButton} onClick={() => remove.mutate()} disabled={remove.isPending}>
+                  Elimina
+                </button>
+              ) : null}
+              {c.canRemove ? (
+                <button type="button" className={styles.linkButton} onClick={() => setConfirmRemove(true)}>
+                  Togli
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-      ) : !editing && (c.canEdit || c.canDelete || c.canRemove) ? (
-        <div className={styles.commentActions}>
-          {c.canEdit ? (
-            <button type="button" className={styles.linkButton} onClick={() => setEditing(true)}>
-              Modifica
-            </button>
-          ) : null}
-          {c.canDelete ? (
-            <button type="button" className={styles.linkButton} onClick={() => remove.mutate()} disabled={remove.isPending}>
-              Elimina
-            </button>
-          ) : null}
-          {c.canRemove ? (
-            <button type="button" className={styles.linkButton} onClick={() => setConfirmRemove(true)}>
-              Togli
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      </div>
     </li>
   );
 }
@@ -326,7 +364,7 @@ function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: str
           id={fieldId}
           className={`${f.input} ${styles.textarea}`}
           value={text}
-          rows={3}
+          rows={2}
           maxLength={CALENDAR_LIMITS.commentLength}
           aria-describedby={personal ? undefined : hintId}
           placeholder={personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
@@ -341,7 +379,7 @@ function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: str
         )}
       </div>
       <div className={styles.commentActions}>
-        <Button type="submit" variant="secondary" disabled={!body || send.isPending}>
+        <Button type="submit" variant="accent" disabled={!body || send.isPending}>
           {send.isPending ? "Invio…" : "Invia"}
         </Button>
       </div>

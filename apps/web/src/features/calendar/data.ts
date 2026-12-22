@@ -154,6 +154,8 @@ export function weekLabel(monday: string): string {
 }
 
 export const peopleLabel = (n: number) => (n === 1 ? "1 persona" : `${n} persone`);
+/** What a meal already in the calendar is cooked for: next to «2 a tavola» these are not people. */
+export const portionsLabel = (n: number) => (n === 1 ? "1 porzione" : `${n} porzioni`);
 
 /**
  * The places shown in a week: lunch and dinner always, the pinned ones, any optional place
@@ -190,6 +192,12 @@ export const newLabel = (c: { unread: number; unreadWritten: number }) => (c.unr
 export const newsLabel = (total: number, written: number) => (total !== written ? `${total} novità` : total === 1 ? "1 commento nuovo" : `${total} commenti nuovi`);
 /** «1 commento», «3 commenti». */
 export const commentsLabel = (n: number) => (n === 1 ? "1 commento" : `${n} commenti`);
+
+/** «Marco: compro io il guanciale», on the closed row of the comments (calendario-giornaliero.md §6.1). */
+export function lastCommentLabel(c: NonNullable<Meal["comments"]>): string {
+  if (c.last) return `${c.last.author.me ? "Tu" : (c.last.author.name ?? "Una persona che non è più in casa")}: ${c.last.body}`;
+  return c.count > 0 ? commentsLabel(c.count) : "nessuno";
+}
 
 const TIME = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
 

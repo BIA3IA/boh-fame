@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { openRow } from "./test-rows.ts";
 
 const CAL_ME = "11111111-1111-4111-8111-111111111111";
 const CAL_HOUSE = "22222222-2222-4222-8222-222222222222";
@@ -298,7 +299,7 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     expect(created).toEqual([{ date: monday, slot: "dinner", kind: "recipe", recipeId: RECIPE_D, servings: 2 }]);
   });
 
-  it("con «Cambia» su un pasto passa mealId e aggiorna la ricetta del pasto", async () => {
+  it("con «Cambia ricetta» su un pasto passa mealId e aggiorna la ricetta del pasto", async () => {
     const user = userEvent.setup();
     const mealId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const suggestBodies: unknown[] = [];
@@ -333,7 +334,8 @@ describe("«Proposte per questo posto» nel calendario", { timeout: 20_000 }, ()
     renderRoutes(routes, "/calendario");
     await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
-    await user.click(within(panel).getByRole("button", { name: "Cambia" }));
+    await openRow(user, panel, "Modifica");
+    await user.click(within(panel).getByRole("button", { name: "Cambia ricetta" }));
 
     expect(await within(panel).findByText("Amatriciana")).toBeInTheDocument();
     expect(within(panel).getByText("Tra i tuoi preferiti")).toBeInTheDocument();

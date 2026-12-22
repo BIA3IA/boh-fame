@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { commentsQuery, commentTime, systemLine } from "./data.ts";
+import { openRow } from "./test-rows.ts";
 
 /**
  * The comments on the meals of a house calendar (docs/algoritmi/calendario.md §7, §13.4): the
@@ -144,6 +145,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
       handlers: { [`GET /calendars/${MINE}/days`]: (_init, url) => json(daysFor(calendars[0]!, url, [personal], null)) },
     });
     await user.click(await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 1 commento" }, LAZY));
+    await openRow(user, await screen.findByRole("dialog"), "Commenti");
     const list = await screen.findByRole("list", { name: "Commenti" });
     expect(within(list).getByText("Tu", { exact: true })).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "Togli" })).toBeNull();
@@ -194,7 +196,11 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Compro io il guanciale"), expect.stringContaining("E il pecorino")]);
-    expect(within(panel).getByRole("heading", { name: "Commenti (2)" })).toBeInTheDocument();
+    // «Vedi» goes to the comments: their row is open and has the focus.
+    const row2 = within(within(panel).getByRole("heading", { name: /^Commenti \(2\)/ })).getByRole("button");
+    expect(row2).toHaveAttribute("aria-expanded", "true");
+    expect(row2).toHaveFocus();
+    expect(within(list).getAllByText("Nuovi da qui")).toHaveLength(1);
     // Marked read up to the last one shown, and the new ones keep their rule while the panel is open.
     await waitFor(() => expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
     expect(bodyOf(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)[0]!)).toEqual({ lastCommentId: C2 });
@@ -221,6 +227,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText(/Ancora nessun commento/)).toBeInTheDocument();
     const field = within(panel).getByLabelText("Scrivi un commento");
     expect(within(panel).getByText(/Allergie e cibi che non mangi non scriverli qui/)).toBeInTheDocument();
@@ -270,6 +277,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     let restoreTo: MealComment | null = null;
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     await user.click(within(list).getByRole("button", { name: "Elimina" }));
     expect(await within(list).findByText("Hai eliminato il tuo commento.")).toBeInTheDocument();
@@ -304,6 +312,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     await user.click(within(list).getByRole("button", { name: "Togli" }));
     expect(within(list).getByText(/Togliere il commento di Giulia\?/)).toBeInTheDocument();
@@ -323,6 +332,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText("Non si commenta più: il pasto è di più di una settimana fa.")).toBeInTheDocument();
     expect(within(panel).queryByLabelText("Scrivi un commento")).toBeNull();
   });
@@ -337,6 +347,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
     const field = await within(panel).findByLabelText("Scrivi un commento");
     await user.type(field, "Ciao");
     await user.click(within(panel).getByRole("button", { name: "Invia" }));
@@ -354,6 +365,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Modifica");
     await user.click(within(panel).getByRole("button", { name: "Elimina" }));
     expect(within(panel).getByText(/Ci sono 3 commenti: spariscono con il pasto/)).toBeInTheDocument();
     expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(0);
@@ -367,6 +379,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     render({ meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items, count: items.length, open: true, full: false }) });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     let panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText("Compro io il guanciale")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -374,9 +387,62 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     items = [...items, comment(C2, { body: "Allora io porto il vino" })];
     await user.click(screen.getByRole("button", { name: /^Amatriciana/ }));
     panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText("Allora io porto il vino")).toBeInTheDocument();
     // The app's client keeps queries fresh for 30 s (main.tsx); this one has to opt out of that.
     expect(commentsQuery(MEAL).staleTime).toBe(0);
+  });
+
+  it("shows the last comment on the closed row, and reads and marks nothing until it opens", async () => {
+    const user = userEvent.setup();
+    const last = { author: { name: "Giulia", me: false, inHouse: true }, body: "Compro io il guanciale" };
+    render({
+      meals: [meal({ comments: { count: 2, unread: 1, unreadWritten: 1, open: true, last } })],
+      // New until it is marked read, as the server does.
+      list: () => ({ items: [comment(C1, { unread: false }), comment(C2, { unread: !vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT") })], count: 2, open: true, full: false }),
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    const calls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes(`/meals/${MEAL}/comments`)).length;
+    expect(within(panel).getByRole("button", { name: "Commenti (2), 1 nuovo, Giulia: Compro io il guanciale" })).toHaveAttribute("aria-expanded", "false");
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(calls()).toBe(0);
+    const { toggle, content } = await openRow(user, panel, "Commenti");
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PUT")).toBe(true));
+    expect(within(content).getAllByRole("listitem")[1]).toHaveAttribute("data-fresh", "true");
+    // Half a comment stays through closing; what was new no longer is.
+    await user.type(within(content).getByLabelText("Scrivi un commento"), "Arrivo");
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(within(content).getByLabelText("Scrivi un commento")).toHaveValue("Arrivo");
+    await waitFor(() => expect(within(content).queryByText("Nuovi da qui")).toBeNull());
+  });
+
+  it("shows the last ten, and all of them when asked", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 13 }, (_, i) => comment(`c${String(i).padStart(7, "0")}-c1c1-4c1c-8c1c-c1c1c1c1c1c1`, { body: `Commento ${i + 1}`, unread: false }));
+    render({ meals: [meal({ comments: { count: 13, unread: 0, unreadWritten: 0, open: true } })], unread: { total: 0, written: 0, first: null }, list: () => ({ items: many, count: 13, open: true, full: false }) });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const { content } = await openRow(user, await screen.findByRole("dialog"), "Commenti");
+    const list = await within(content).findByRole("list", { name: "Commenti" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+    expect(within(list).queryByText("Commento 3")).toBeNull();
+    await user.click(within(content).getByRole("button", { name: "Mostra tutti i commenti (13)" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(13);
+    expect(list).toHaveFocus();
+  });
+
+  it("«Vedi» in the day stays in the day, on the comments", async () => {
+    const user = userEvent.setup();
+    const mock = render({ list: () => ({ items: [comment(C1)], count: 1, open: true, full: false }) });
+    await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
+    const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
+    await user.click(screen.getByRole("button", { name: "Vedi" }));
+    expect(mock.router.state.location.search).toContain("vista=giorno");
+    const toggle = within(card).getByRole("button", { name: /^Commenti/ });
+    await waitFor(() => expect(toggle).toHaveFocus());
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await within(card).findByText("Compro io il guanciale")).toBeInTheDocument();
   });
 
   it("points to another week when the new comments are there", async () => {

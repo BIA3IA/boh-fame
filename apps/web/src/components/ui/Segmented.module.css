@@ -1,0 +1,73 @@
+.segmented {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.segmented[data-fill] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.option {
+  position: relative;
+  display: flex;
+}
+
+.option input {
+  position: absolute;
+  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
+  width: auto;
+  height: auto;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segment {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.segmented[data-fill] .segment {
+  padding-inline: var(--space-2);
+}
+
+.segment:hover,
+.option:hover .segment {
+  color: var(--text);
+}
+
+.segment[aria-pressed="true"],
+.option input:checked + .segment {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.segment:focus-visible,
+.option input:focus-visible + .segment {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

@@ -1,0 +1,11 @@
+import { within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
+import { expect } from "vitest";
+
+/** Opens a row of a meal («A tavola», «Commenti», «Modifica») if it is closed, and gives what is in it. */
+export async function openRow(user: UserEvent, meal: HTMLElement, title: "A tavola" | "Porzioni" | "Commenti" | "Modifica") {
+  const toggle = within(meal).getByRole("button", { name: new RegExp(`^${title}( \\(\\d+\\))?(,|$)`) });
+  if (toggle.getAttribute("aria-expanded") === "false") await user.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return { toggle, content: document.getElementById(toggle.getAttribute("aria-controls")!)! };
+}

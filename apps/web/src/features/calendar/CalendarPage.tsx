@@ -53,7 +53,8 @@ import own from "./options.module.css";
  * (§7): a count and «2 nuovi» on the row, «3 commenti nuovi questa settimana» on top.
  */
 
-type Selection = { kind: "meal"; id: string } | { kind: "add"; date: string; slot: MealSlot } | null;
+/** `comments`: «Vedi» asked for its comments; a new number each time. */
+type Selection = { kind: "meal"; id: string; comments?: number } | { kind: "add"; date: string; slot: MealSlot } | null;
 type Undo = { meal: Meal } | null;
 
 const todayInRome = () => zonedDate(new Date());
@@ -351,8 +352,8 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
     setMonday(next);
   };
 
-  // «3 commenti nuovi questa settimana» (§7.6): «Vedi» opens the first meal with new ones, in this
-  // week or, when there are none here, in the week that has it.
+  // «3 commenti nuovi questa settimana» (§7.6): «Vedi» opens the comments of the first meal with new
+  // ones, here or, when there are none here, in the day or the week that has it.
   const newHere = meals.filter((m) => !m.readOnly && (m.comments?.unread ?? 0) > 0);
   const newHereCount = newHere.reduce((n, m) => n + (m.comments?.unread ?? 0), 0);
   const newHereWritten = newHere.reduce((n, m) => n + (m.comments?.unreadWritten ?? 0), 0);
@@ -364,16 +365,18 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
   useEffect(() => {
     if (hasNews && !stale) setNewsWeek(monday);
   }, [hasNews, stale, monday]);
+  const asks = useRef(0);
   const seeNew = (el: HTMLElement) => {
+    const comments = (asks.current += 1);
     const here = newHere[0];
-    if (here) { if (daily) navigateView(here.date, false); return open({ kind: "meal", id: here.id }, el); }
+    if (here) return open({ kind: "meal", id: here.id, comments }, el);
     const first = newElsewhere?.first;
     if (!first) return;
     returnFocus.current = null;
     setNotice(null);
-    if (daily) navigateView(first.date, false);
+    if (daily) navigateView(first.date, true);
     else setMonday(mondayOf(first.date));
-    setSelection({ kind: "meal", id: first.mealId });
+    setSelection({ kind: "meal", id: first.mealId, comments });
   };
   const prevWeek = () => goTo(addDays(monday, -7));
   const nextWeek = () => goTo(addDays(monday, 7));
@@ -489,7 +492,8 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
               panelProps={(meal) => ({ meal, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
                 window: { from: data.writableFrom, to: data.writableTo }, today: data.today, wide,
                 notice: selectedMeal?.id === meal.id ? notice : null, onNotice: (n) => { setSelection({ kind: "meal", id: meal.id }); setNotice(n); },
-                onClose: close, onChanged: () => void refresh(),
+                showComments: selection?.kind === "meal" && selection.id === meal.id ? selection.comments : undefined,
+                onClose: close, onChanged: refresh,
                 onDeleted: (deleted) => { setUndo({ meal: deleted }); setSelection(null); setFocusTarget("undo"); void refresh(); },
                 onSwap: (from) => { setSwapFrom(from); setSelection(null); setFocusTarget("swap"); },
                 ownInSlot: meal.readOnly && meals.some((m) => m.slot === meal.slot && !m.readOnly),
@@ -539,7 +543,8 @@ function Week({ calendar, house, poll, onGone, scopePicker }: { calendar: Calend
           notice={notice}
           onNotice={setNotice}
           onClose={close}
-          onChanged={() => void refresh()}
+          onChanged={refresh}
+          showComments={selection.comments}
           onDeleted={(meal) => {
             setUndo({ meal });
             setSelection(null);

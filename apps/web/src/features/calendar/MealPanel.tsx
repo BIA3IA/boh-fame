@@ -1,34 +1,33 @@
 import type { HouseSummary, Meal, MealSlot } from "@boh/contracts";
-import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
+import { CALENDAR_LIMITS } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles, X } from "lucide-react";
-import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
-import { DateField } from "../../components/ui/DateField.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
-import { Select } from "../../components/ui/Select.tsx";
+import { Switch } from "../../components/ui/Switch.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
+import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
-import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, peopleLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
-import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
-import { CopyOptions } from "./CopyOptions.tsx";
+import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, peopleLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { canProposeAlternative } from "./choice.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
+import { type EditAction, MealActions } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
 import { InLists } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
-import { TableSection, warningLines } from "./TableSection.tsx";
+import { TableSection, tableSummary, warningLines } from "./TableSection.tsx";
 import { MealComments } from "./MealComments.tsx";
 import styles from "./calendar.module.css";
 
 export { noticeOf, type PanelNotice } from "./notice.ts";
-
-const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
 
 /**
  * The panel of a meal or of an empty place: a sheet from the bottom on phones, a column
@@ -102,17 +101,14 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
   );
 }
 
-/** «Marco e Sara», «Luca e un ospite», «2 ospiti»: the guests a move takes along (§4.4). */
-export function guestsPhrase(guests: ReadonlyArray<{ name: string | null }>): string {
-  const named = guests.flatMap((g) => (g.name ? [g.name] : []));
-  const unnamed = guests.length - named.length;
-  const parts = [...named, ...(unnamed === 1 ? ["un ospite"] : unnamed > 1 ? [`${unnamed} ospiti`] : [])];
-  const phrase = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}` : (parts[0] ?? "");
-  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
-}
+type Row = "table" | "comments" | "edit";
 
-type Move = "move" | "copy" | null;
-
+/**
+ * A meal, the same in the day (`inline`, a card with its photo) and in the week (a panel, without):
+ * on top what it is, always in sight; below, rows that open on one thing each, all closed at the
+ * start (docs/algoritmi/calendario-giornaliero.md §4). The rows stay mounted when closed, and an
+ * edit not saved yet stays with them.
+ */
 export function MealPanel({
   meal,
   slotSize,
@@ -127,6 +123,9 @@ export function MealPanel({
   onSwap,
   ownInSlot = false,
   inline = false,
+  photo,
+  headAction,
+  showComments,
 }: {
   meal: Meal;
   /** How many meals share its place, for «Prima» and «Dopo». */
@@ -138,37 +137,62 @@ export function MealPanel({
   notice: PanelNotice | null;
   onNotice: (n: PanelNotice | null) => void;
   onClose: () => void;
-  onChanged: () => void;
+  /** Reads the meals again; resolves once the page has them. */
+  onChanged: () => Promise<unknown>;
   onDeleted: (meal: Meal) => void;
   onSwap: (meal: Meal) => void;
   /** In «Mie», a house meal in a place where one has a meal of one's own too (§3.1). */
   ownInSlot?: boolean;
   inline?: boolean;
+  photo?: ReactNode;
+  /** While choosing what to swap with: the button that chooses this one. */
+  headAction?: ReactNode;
+  /** «Vedi» asked for the comments: a new number opens their row and goes there. */
+  showComments?: number | undefined;
 }) {
-  const [servings, setServings] = useState(meal.servings ?? 2);
-  const [text, setText] = useState(meal.kind === "free" ? meal.title : "");
-  const [note, setNote] = useState(meal.note ?? "");
-  const [move, setMove] = useState<Move>(null);
-  // A meal with comments asks before going: they go with it (§4.4).
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [changing, setChanging] = useState(false);
-  const noteId = useId();
-  const textId = useId();
+  const saved = { version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" };
+  const [servings, setServings] = useState(saved.servings);
+  const [text, setText] = useState(saved.text);
+  const [note, setNote] = useState(saved.note);
+  const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
+  const [action, setAction] = useState<EditAction | null>(null);
+  const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const tableToggle = useRef<HTMLButtonElement>(null);
+  const commentsToggle = useRef<HTMLButtonElement>(null);
+  const editToggle = useRef<HTMLButtonElement>(null);
+  // After the form that had the focus is gone from the page, not before.
+  const [toTitle, setToTitle] = useState(false);
+  useEffect(() => {
+    if (!toTitle) return;
+    title.current?.focus();
+    setToTitle(false);
+  }, [toTitle]);
   const undecided = meal.kind === "undecided";
   const inWindow = meal.date >= window.from && meal.date <= window.to;
   const writable = inWindow && !meal.readOnly;
   // A meal to be decided has its people from the start: whatever recipe is chosen takes them (§3.1).
   const hasPeople = meal.kind === "recipe" || (undecided && meal.servings !== null);
-  // Comments and options go with the meal: it asks before (§7.3).
-  const goesWithIt = deleteLines(meal);
+  const toggle = (row: Row) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(row)) next.add(row);
+      return next;
+    });
 
-  // The meal changed on the server (a move, a save, another tab, or `Non ci sarò`, which changes
-  // the people without the version): each field follows it, unless it holds an edit not saved
-  // yet, which stays.
-  const server = useRef({ version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" });
+  useEffect(() => {
+    if (!showComments) return;
+    setOpen((prev) => new Set(prev).add("comments"));
+    commentsToggle.current?.focus();
+  }, [showComments]);
+
+  // The meal changed on the server (a move, a save, another tab, or someone at the table, which
+  // changes the people without the version): each field follows it, unless it holds an edit not
+  // saved yet, which stays.
+  const server = useRef(saved);
   useEffect(() => {
     const before = server.current;
-    const next = { version: meal.version, servings: meal.servings ?? 2, text: meal.kind === "free" ? meal.title : "", note: meal.note ?? "" };
+    const next = saved;
     if (next.version === before.version && next.servings === before.servings && next.text === before.text && next.note === before.note) return;
     server.current = next;
     setServings((v) => (v === before.servings ? next.servings : v));
@@ -176,140 +200,114 @@ export function MealPanel({
     setNote((v) => (v === before.note ? next.note : v));
   }, [meal]);
 
+  // What an open form was about is gone when the meal becomes to be decided, or is decided.
+  const kind = useRef(meal.kind);
+  useEffect(() => {
+    if (kind.current === meal.kind) return;
+    kind.current = meal.kind;
+    setAction(null);
+  }, [meal.kind]);
+
+  const patch = (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } });
   const save = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } }),
+    mutationFn: patch,
     onSuccess: () => onNotice({ tone: "success", text: "Salvato." }),
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
-  const reorder = useMutation({
-    mutationFn: (position: number) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, position } }),
-    onSuccess: (_, position) => onNotice({ tone: "success", text: position < meal.position ? "Spostato prima." : "Spostato dopo." }),
-    onError: (err) => onNotice(noticeOf(err)),
-    onSettled: onChanged,
-  });
   const follow = useMutation({
-    mutationFn: () => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, followTable: true } }),
-    onSuccess: () => onNotice({ tone: "success", text: "Le persone seguono chi è a tavola." }),
-    onError: (err) => onNotice(noticeOf(err)),
-    onSettled: onChanged,
-  });
-  const changeRecipe = useMutation({
-    mutationFn: (recipeId: string) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, recipeId } }),
-    onSuccess: () => {
-      setChanging(false);
-      onNotice({ tone: "success", text: "Ricetta cambiata." });
+    mutationFn: (followTable: boolean) => patch({ followTable }),
+    onSuccess: (now) => {
+      onNotice(null);
+      // The people chosen by hand give way to who is at the table.
+      if (now.servings !== null) setServings(now.servings);
     },
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
-  const remove = useMutation({
-    mutationFn: () => api(`/meals/${meal.id}?expectedVersion=${meal.version}`, { method: "DELETE" }),
-    onSuccess: () => onDeleted(meal),
-    onError: (err) => {
-      onNotice(noticeOf(err));
-      onChanged();
-    },
-  });
 
-  const dirty =
-    (hasPeople && servings !== meal.servings) || (meal.kind === "free" && text.trim() !== meal.title) || (note.trim() || null) !== meal.note;
-  const onSave = (e: FormEvent) => {
-    e.preventDefault();
-    const body: Record<string, unknown> = {};
-    if (hasPeople && servings !== meal.servings) body.servings = servings;
-    if (meal.kind === "free" && text.trim() !== meal.title) body.text = text.trim();
-    if ((note.trim() || null) !== meal.note) body.note = note.trim() || null;
-    if (Object.keys(body).length) save.mutate(body);
-  };
-
-  const title = `${SLOT_LABEL[meal.slot]}, ${dayLong(meal.date)}`;
   const table = meal.table;
-  const warnings = warningLines(meal);
-  // §3.3: a house recipe meal follows the table, or says how many are at it when it doesn't.
-  const peopleNote =
-    table && hasPeople && meal.servings !== null
-      ? meal.followTable
-        ? table.size === 0
-          ? `Nessuno a tavola: restano ${peopleLabel(meal.servings)}.`
-          : "Le persone seguono chi è a tavola."
-        : table.size > 0 && table.size !== meal.servings
-          ? `${peopleLabel(meal.servings)}, a tavola siete in ${table.size}.`
-          : null
-      : null;
-  const canFollow = writable && table !== null && hasPeople && !meal.followTable;
-  return (
-    <MealFrame title={title} wide={wide} onClose={onClose} inline={inline}>
-      <Notice notice={notice} />
-      {warnings.length ? (
-        <div className={styles.warningBox} role="note">
-          {warnings.map((w) => (
-            <p key={w} className={styles.warn}>
-              {w}
-            </p>
-          ))}
-          {writable ? <p className={f.hint}>Puoi togliere qualcuno da «A tavola» o cambiare ricetta.</p> : null}
-        </div>
-      ) : null}
-      {meal.kind === "recipe" ? (
-        <div className={styles.recipeLine}>
-          {!inline ? <p className={styles.mealName}>{meal.title}</p> : null}
-          {meal.recipe?.available && meal.recipe.id ? (
-            <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`} className={styles.textLink}>
-              Apri la ricetta
-            </Link>
-          ) : meal.recipe?.unavailable === "not_shared" ? (
-            <p className={styles.warn}>Ricetta non più condivisa con la casa: resta il titolo, e il pasto non entra nella spesa.</p>
-          ) : (
-            <p className={styles.warn}>Ricetta non più disponibile: resta il titolo, e il pasto non entra nella spesa.</p>
-          )}
-          <InLists meal={meal} />
-          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
-        </div>
-      ) : null}
+  const servingsDirty = hasPeople && servings !== meal.servings && !follow.isPending;
+  const textDirty = meal.kind === "free" && text.trim() !== meal.title;
+  const noteDirty = (note.trim() || null) !== meal.note;
+  const saving = (key: "servings" | "words") => save.isPending && ("servings" in save.variables ? "servings" : "words") === key;
+  // «Salva» goes once saved: the row it was in takes the focus it had.
+  useFocusWhenGone(servingsDirty, tableToggle);
+  useFocusWhenGone(textDirty || noteDirty, editToggle);
 
-      <MealChoice meal={meal} writable={writable} today={today} inline={inline} onNotice={onNotice} onChanged={onChanged} />
-      {writable ? (
-        <form className={styles.editForm} onSubmit={onSave} noValidate>
-          {hasPeople ? (
-            <div className={styles.peopleField}>
-              <Stepper label="Persone" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} unit={peopleLabel} />
-              {peopleNote ? <p className={f.hint}>{peopleNote}</p> : null}
-              {meal.followTable && servings !== meal.servings ? <p className={f.hint}>Salvando, restano {peopleLabel(servings)} anche se cambia chi è a tavola.</p> : null}
-              {canFollow ? (
-                <div className={styles.formActions}>
-                  <Button variant="secondary" onClick={() => follow.mutate()} disabled={follow.isPending}>
-                    Segui chi è a tavola
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          {meal.kind === "free" ? (
-            <div className={`${f.field} ${styles.shortField}`}>
-              <label htmlFor={textId} className={f.label}>
-                Voce libera
-              </label>
-              <input id={textId} className={f.input} value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={(e) => setText(e.target.value)} autoComplete="off" />
-              <p className={f.hint}>Non entra nella spesa.</p>
-            </div>
-          ) : null}
-          <div className={`${f.field} ${styles.shortField}`}>
-            <label htmlFor={noteId} className={f.label}>
-              Nota
-            </label>
-            <textarea id={noteId} className={`${f.input} ${styles.textarea}`} value={note} maxLength={CALENDAR_LIMITS.note} rows={2} placeholder="Es. scongela il pesce la sera prima" onChange={(e) => setNote(e.target.value)} />
-          </div>
-          <div className={styles.formActions}>
-            <Button type="submit" variant={inline || undecided ? "secondary" : "primary"} disabled={!dirty || save.isPending || (meal.kind === "free" && !text.trim())}>
-              {save.isPending ? "Salvo…" : "Salva"}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <>
-          {meal.servings !== null ? <p className="num">{peopleLabel(meal.servings)}</p> : null}
+  const warnings = warningLines(meal);
+  const facts = [
+    table ? `${table.size} a tavola` : null,
+    hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
+    meal.kind === "free" ? "non entra nella spesa" : null,
+  ].filter((x) => x !== null);
+  const alternative = canProposeAlternative(meal, today) && writable ? (meal.houseId ? "Proponi un'alternativa" : "Aggiungi un'alternativa") : null;
+  const Title = inline ? "h4" : "h3";
+  const name = undecided ? "Da decidere" : meal.title;
+  const portions = writable && hasPeople;
+
+  const portionRows = portions ? (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (servingsDirty && !save.isPending) save.mutate({ servings });
+      }}
+      noValidate
+    >
+      <Stepper row label="Porzioni" value={servings} min={CALENDAR_LIMITS.servingsMin} max={CALENDAR_LIMITS.servingsMax} onChange={setServings} />
+      {servingsDirty ? (
+        <div className={styles.saveRow}>
+          {meal.followTable ? <p className={f.hint}>Salvando, restano {portionsLabel(servings)} anche se cambia chi è a tavola.</p> : null}
+          <Button type="submit" variant="secondary" aria-disabled={saving("servings") || undefined}>
+            {saving("servings") ? "Salvo…" : "Salva"}
+          </Button>
+        </div>
+      ) : null}
+      {table ? (
+        <div className={styles.ruled}>
+          <Switch
+            label="Porzioni come chi è a tavola"
+            word={(follow.isPending ? follow.variables : meal.followTable) ? "Sì" : "No"}
+            checked={follow.isPending ? follow.variables : meal.followTable}
+            pending={follow.isPending}
+            onChange={(next) => follow.mutate(next)}
+          >
+            Come chi è a tavola
+          </Switch>
+          {meal.followTable && table.size === 0 && meal.servings !== null ? <p className={f.hint}>Nessuno a tavola: restano {portionsLabel(meal.servings)}.</p> : null}
+        </div>
+      ) : null}
+    </form>
+  ) : null;
+
+  const body = (
+    <>
+      <div className={styles.mealHead}>
+        {photo}
+        <div className={styles.mealHeadText}>
+          <Title ref={title} tabIndex={-1} className={undecided ? `${styles.mealName} ${styles.mealTitleUndecided}` : styles.mealName}>
+            {meal.recipe?.available && meal.recipe.id ? <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`}>{name}</Link> : name}
+          </Title>
+          {facts.length ? <p className={`${styles.facts} num`}>{cap(facts.join(", "))}</p> : null}
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
+          {meal.createdBy ? <p className={styles.facts}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
+          {meal.recipe && !meal.recipe.available ? (
+            <p className={styles.warn}>
+              {meal.recipe.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile"}: resta il titolo, e il pasto non entra nella spesa.
+            </p>
+          ) : null}
+          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
+          {warnings.length ? (
+            <div role="note">
+              {warnings.map((w) => (
+                <p key={w} className={styles.warn}>
+                  {w}
+                </p>
+              ))}
+              {writable ? <p className={f.hint}>Puoi togliere qualcuno da «A tavola» o cambiare ricetta.</p> : null}
+            </div>
+          ) : null}
+          <InLists meal={meal} />
           {meal.readOnly && ownInSlot && meal.houseName ? (
             <p className={styles.readOnlyLine}>
               Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
@@ -323,151 +321,133 @@ export function MealPanel({
                 Apri in {meal.houseName}
               </Link>
             </p>
-          ) : (
+          ) : !writable ? (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
-          )}
-        </>
-      )}
-      {meal.createdBy ? <p className={f.hint}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
-      {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
-
-      {writable ? (
-        <section className={styles.actions} aria-label="Cambia, sposta, riordina, scambia, copia, elimina">
-          <div className={styles.actionRow}>
-            {meal.kind === "recipe" ? (
-              <Button variant="secondary" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
-                Cambia
-              </Button>
-            ) : null}
-            <Button variant="secondary" aria-expanded={move === "move"} onClick={() => setMove(move === "move" ? null : "move")}>
-              Sposta
-            </Button>
-            <Button variant="secondary" onClick={() => onSwap(meal)}>
-              Scambia con…
-            </Button>
-            <Button variant="secondary" aria-expanded={move === "copy"} onClick={() => setMove(move === "copy" ? null : "copy")}>
-              Copia in…
-            </Button>
-            <Button variant="danger" aria-expanded={goesWithIt.length ? confirmDelete : undefined} onClick={() => (goesWithIt.length ? setConfirmDelete(!confirmDelete) : remove.mutate())} disabled={remove.isPending}>
-              Elimina
-            </Button>
-          </div>
-          {confirmDelete && goesWithIt.length ? (
-            <div className={styles.commentConfirm} role="group" aria-label="Eliminare il pasto">
-              <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p>
-              <div className={styles.actionRow}>
-                <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-                  Elimina comunque
+          ) : null}
+          {headAction}
+        </div>
+      </div>
+      <div className={styles.mealMain}>
+        <Notice notice={notice} />
+        <MealChoice
+          meal={meal}
+          writable={writable}
+          today={today}
+          inline={inline}
+          onNotice={onNotice}
+          onChanged={() => void onChanged()}
+          alternative={{
+            open: action === "alternative",
+            slot: pickerSlot,
+            onClose: () => setAction(null),
+            onProposed: () => {
+              setAction(null);
+              setToTitle(true);
+            },
+          }}
+        />
+      </div>
+      <div className={styles.rows}>
+        {table || portions ? (
+          <Disclosure
+            level={inline ? 5 : 4}
+            title={table ? "A tavola" : "Porzioni"}
+            summary={servingsDirty ? "da salvare" : table ? tableSummary(table) : portionsLabel(servings)}
+            open={open.has("table")}
+            onToggle={() => toggle("table")}
+            toggleRef={tableToggle}
+          >
+            {table ? <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} /> : null}
+            {portionRows}
+          </Disclosure>
+        ) : null}
+        {/* Private notes on one's own meals; a house meal's comments are read in the house calendar, not in «Mie» (§7.1). */}
+        {meal.comments && !meal.readOnly ? (
+          <Disclosure
+            level={inline ? 5 : 4}
+            title={meal.comments.count > 0 ? `Commenti (${meal.comments.count})` : "Commenti"}
+            pill={meal.comments.unread > 0 ? newLabel(meal.comments) : null}
+            summary={lastCommentLabel(meal.comments)}
+            open={open.has("comments")}
+            onToggle={() => toggle("comments")}
+            toggleRef={commentsToggle}
+          >
+            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} />
+          </Disclosure>
+        ) : null}
+        {writable ? (
+          <Disclosure
+            level={inline ? 5 : 4}
+            title="Modifica"
+            summary={textDirty || noteDirty ? "da salvare" : undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : "nota, piatto, giorno"}
+            open={open.has("edit")}
+            onToggle={() => toggle("edit")}
+            toggleRef={editToggle}
+          >
+            <form
+              className={styles.editForm}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (save.isPending || (textDirty && !text.trim())) return;
+                const body = { ...(textDirty ? { text: text.trim() } : {}), ...(noteDirty ? { note: note.trim() || null } : {}) };
+                if (Object.keys(body).length) save.mutate(body);
+              }}
+              noValidate
+            >
+              {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} onChange={setText} /> : null}
+              <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" onChange={setNote} />
+              {textDirty || noteDirty ? (
+                <Button type="submit" variant="secondary" disabled={textDirty && !text.trim()} aria-disabled={saving("words") || undefined}>
+                  {saving("words") ? "Salvo…" : "Salva"}
                 </Button>
-                <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
-                  Lascia stare
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          {changing && meal.kind === "recipe" ? (
-            <section className={styles.addSection} aria-label="Proposte per questo posto">
-              <h3 className={styles.sectionTitle}>Proposte per questo posto</h3>
-              <SlotSuggestions
-                key={`${meal.date}:${meal.slot}:${meal.id}`}
-                calendarId={meal.calendarId}
-                date={meal.date}
-                slot={meal.slot}
-                mealId={meal.id}
-                busy={changeRecipe.isPending}
-                onPick={(recipe) => changeRecipe.mutate(recipe.id)}
-              />
-            </section>
-          ) : null}
-          {slotSize > 1 ? (
-            <div className={styles.actionRow} role="group" aria-label={`Ordine ${SLOT_IN_SENTENCE[meal.slot]}`}>
-              <Button variant="secondary" onClick={() => reorder.mutate(meal.position - 1)} disabled={meal.position === 0 || reorder.isPending}>
-                Prima
-              </Button>
-              <Button variant="secondary" onClick={() => reorder.mutate(meal.position + 1)} disabled={meal.position >= slotSize - 1 || reorder.isPending}>
-                Dopo
-              </Button>
-            </div>
-          ) : null}
-          {move ? <MoveForm key={move} meal={meal} mode={move} window={undecided && move === "copy" ? { from: today, to: window.to } : window} onNotice={onNotice} onDone={onChanged} /> : null}
-        </section>
-      ) : null}
-      {/* Private notes on one's own meals; a house meal's comments are read in the house calendar, not in «Mie» (§7.1). */}
-      {!inline && meal.comments && !meal.readOnly ? <MealComments meal={meal} today={today} onChanged={onChanged} /> : null}
-    </MealFrame>
+              ) : null}
+            </form>
+            <MealActions
+              meal={meal}
+              slotSize={slotSize}
+              window={window}
+              today={today}
+              alternative={alternative}
+              action={action}
+              onAction={setAction}
+              pickerRef={setPickerSlot}
+              onNotice={onNotice}
+              onChanged={onChanged}
+              onDeleted={onDeleted}
+              onSwap={onSwap}
+            />
+          </Disclosure>
+        ) : null}
+      </div>
+    </>
+  );
+  if (inline) return body;
+  return (
+    <Panel title={`${SLOT_LABEL[meal.slot]}, ${dayLong(meal.date)}`} wide={wide} onClose={onClose}>
+      {body}
+    </Panel>
   );
 }
 
-function MealFrame({ inline, children, ...props }: { inline: boolean; children: ReactNode; title: string; wide: boolean; onClose: () => void }) {
-  return inline ? <div className={styles.inlineMealBody}>{children}</div> : <Panel {...props}>{children}</Panel>;
+/** When `shown` turns off and the focus was on what it showed, `to` takes it, without scrolling. */
+function useFocusWhenGone(shown: boolean, to: RefObject<HTMLElement | null>) {
+  const before = useRef(shown);
+  useEffect(() => {
+    if (before.current && !shown && document.activeElement === document.body) to.current?.focus({ preventScroll: true });
+    before.current = shown;
+  }, [shown, to]);
 }
 
-/** «Sposta» and «Copia in…»: a day and a place; the meal goes at the end of it (§4.4). */
-function MoveForm({ meal, mode, window, onNotice, onDone }: { meal: Meal; mode: "move" | "copy"; window: { from: string; to: string }; onNotice: (n: PanelNotice | null) => void; onDone: () => void }) {
-  const [date, setDate] = useState(meal.date < window.from ? window.from : meal.date);
-  const [slot, setSlot] = useState<MealSlot>(meal.slot);
-  const idem = useIdempotencyKey();
-  // Which options a copy of a meal to be decided takes along, only when not all of them can (§7.3).
-  // Once touched it keeps asking, even if the others' withdrawals make them all fit.
-  const [ticked, setTicked] = useState<string[] | null>(null);
-  const asksOptions = mode === "copy" && (ticked !== null || copyNeedsChoice(meal));
-  const optionIds = stillCopyable(meal, ticked ?? copyDefault(meal));
-  const nothingToCopy = asksOptions && optionIds.length === 0;
-  const copyBody = { date, slot, ...(asksOptions ? { optionIds } : {}) };
-  const run = useMutation({
-    mutationFn: () =>
-      mode === "move"
-        ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
-        : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: copyBody, idempotencyKey: idem.keyFor(copyBody) }),
-    onSuccess: () => {
-      idem.done();
-      const where = `${SLOT_IN_SENTENCE[slot]} di ${dayLong(date)}`;
-      if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}.` });
-      // Who is at the table is a fact of the day: on another day everyone is back, and the guests
-      // come along with a question (§4.4).
-      const table = date !== meal.date ? meal.table : null;
-      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.` });
-      const back = table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`;
-      const guests = table.guests;
-      if (guests.length === 0) return onNotice({ tone: "success", text: back });
-      onNotice({
-        tone: "success",
-        text: `${back} ${guestsPhrase(guests)} ${guests.length > 1 ? "vengono" : "viene"} anche ${weekdayOf(date)}?`,
-        action: {
-          label: guests.length > 1 ? "Toglili" : "Togli l'ospite",
-          run: () => {
-            onNotice(null);
-            void Promise.all(guests.map((g) => api(`/meals/${meal.id}/guests/${g.id}`, { method: "DELETE" })))
-              .then(() => onNotice({ tone: "success", text: guests.length > 1 ? "Ospiti tolti." : "Ospite tolto." }))
-              .catch((err: unknown) => onNotice(noticeOf(err)))
-              .finally(onDone);
-          },
-        },
-      });
-    },
-    onError: (err) => onNotice(noticeOf(err)),
-    onSettled: onDone,
-  });
-  const same = mode === "move" && date === meal.date && slot === meal.slot;
-  const valid = !!date && date >= window.from && date <= window.to;
+function TextField({ label, value, onChange, maxLength, placeholder, lines }: { label: string; value: string; onChange: (v: string) => void; maxLength: number; placeholder?: string; lines?: number }) {
+  const id = useId();
+  const common = { id, value, maxLength, placeholder, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value) };
   return (
-    <form
-      className={styles.moveForm}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid && !same && !nothingToCopy) run.mutate();
-      }}
-      noValidate
-    >
-      <DateField label="Giorno" value={date} onChange={setDate} min={window.from} max={window.to} className={styles.dateField} />
-      <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
-      {asksOptions ? <CopyOptions meal={meal} chosen={optionIds} onChange={setTicked} /> : null}
-      <div className={styles.formActions}>
-        <Button type="submit" variant="secondary" disabled={!valid || same || nothingToCopy || run.isPending}>
-          {mode === "move" ? "Sposta qui" : "Copia qui"}
-        </Button>
-      </div>
-    </form>
+    <div className={`${f.field} ${styles.shortField}`}>
+      <label htmlFor={id} className={f.label}>
+        {label}
+      </label>
+      {lines ? <textarea {...common} rows={lines} className={`${f.input} ${styles.textarea}`} /> : <input {...common} className={f.input} autoComplete="off" />}
+    </div>
   );
 }
 

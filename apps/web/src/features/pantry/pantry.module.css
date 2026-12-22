@@ -129,58 +129,6 @@
   font-weight: 400;
 }
 
-.segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 3px;
-  margin: 0;
-  background: var(--bg);
-}
-
-.segment {
-  position: relative;
-  display: flex;
-}
-
-.segment input {
-  position: absolute;
-  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
-  width: auto;
-  height: auto;
-  opacity: 0;
-  inset: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-.segment span {
-  flex: 1;
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-inner);
-  font-weight: 650;
-  font-size: 0.9375rem;
-  color: var(--text-muted);
-  line-height: 1.2;
-}
-
-.segment input:checked + span {
-  background: var(--primary);
-  color: var(--on-primary);
-}
-
-.segment input:focus-visible + span {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .qtyRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 120px);

@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { finishOperation, operationId } from "../../lib/operation.ts";
@@ -129,15 +130,18 @@ export function DiscardPanel({ pantryId, lot, onClose, onDone }: { pantryId: str
       {lot.quantity ? (
         <fieldset className={styles.choiceGroup}>
           <legend className={f.label}>Quanto?</legend>
-          <div className={`${styles.segmented} ${styles.short}`}>
-            <label className={styles.segment}>
-              <input type="radio" name={ids.how} checked={!part} onChange={() => setPart(false)} />
-              <span>Tutto ({qtyLabel(lot.quantity)})</span>
-            </label>
-            <label className={styles.segment}>
-              <input type="radio" name={ids.how} checked={part} onChange={() => setPart(true)} />
-              <span>Una parte</span>
-            </label>
+          <div className={styles.short}>
+            <Segmented
+              fill
+              label="Quanto?"
+              name={ids.how}
+              value={part ? "part" : "all"}
+              onChange={(v) => setPart(v === "part")}
+              options={[
+                { value: "all", label: `Tutto (${qtyLabel(lot.quantity)})` },
+                { value: "part", label: "Una parte" },
+              ]}
+            />
           </div>
         </fieldset>
       ) : null}

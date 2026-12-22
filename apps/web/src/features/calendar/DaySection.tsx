@@ -10,7 +10,7 @@ import styles from "./calendar.module.css";
 /** Where focus goes when a meal just put appears. */
 export const mealCardId = (id: string) => `pasto-${id}`;
 
-/** A day uses the same meal editor as the week, expanded in the document. Comments arrive in step D. */
+/** A day: the same meal as the week's panel, in a card with its photo (calendario-giornaliero.md §4). */
 export function DaySection({ data, pinned, allSlots, onMore, onAdd, panelProps, swapping, onSwapTarget }: {
   data: CalendarDays;
   pinned: MealSlot[];
@@ -31,12 +31,12 @@ export function DaySection({ data, pinned, allSlots, onMore, onAdd, panelProps, 
       return <section key={slot} aria-label={SLOT_LABEL[slot]} className={styles.daySlot}>
         <h3 className={styles.slotLabel}>{SLOT_LABEL[slot]}</h3>
         {meals.map((meal) => <article key={meal.id} id={mealCardId(meal.id)} tabIndex={-1} aria-label={meal.title} className={styles.dayMeal}>
-          {meal.kind !== "free" ? <MealImage meal={meal} /> : null}
-          <div className={styles.dayMealContent}>
-            <h4 className={meal.kind === "undecided" ? `${styles.mealName} ${styles.mealTitleUndecided}` : styles.mealName}>{meal.title}</h4>
-            {swapping ? <Button variant="secondary" disabled={meal.readOnly} onClick={(e) => onSwapTarget(meal, e.currentTarget)}>Scambia con {meal.title}</Button> : null}
-            <MealPanel {...panelProps(meal)} inline />
-          </div>
+          <MealPanel
+            {...panelProps(meal)}
+            inline
+            photo={meal.kind !== "free" ? <MealImage meal={meal} /> : null}
+            headAction={swapping ? <Button variant="secondary" disabled={meal.readOnly} onClick={(e) => onSwapTarget(meal, e.currentTarget)}>Scambia con {meal.title}</Button> : null}
+          />
         </article>)}
         {writable && meals.filter((m) => !m.readOnly).length < CALENDAR_LIMITS.mealsPerSlot && !swapping ?
           <button type="button" className={styles.add} onClick={(e) => onAdd(day.date, slot, e.currentTarget)} aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}`}>Aggiungi</button> : null}
