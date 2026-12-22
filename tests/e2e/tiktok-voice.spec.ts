@@ -19,7 +19,7 @@ test("TikTok link → the saved video is heard → its words fill the empty fiel
   test.setTimeout(90_000);
   await signIn(page, "/importa");
   await saveAiKey(page);
-  await page.getByLabel("Incolla il link").fill(SHORT);
+  await page.getByLabel("Il link della ricetta").fill(SHORT);
   await page.getByRole("button", { name: "Importa", exact: true }).click();
   const review = page.getByRole("link", { name: /Controlla e salva: Ricetta di @cuoca\.e2e/ });
   await expect(review).toBeVisible({ timeout: 15_000 });

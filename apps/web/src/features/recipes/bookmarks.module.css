@@ -106,10 +106,25 @@ img.thumb {
   .rowActions > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+  /* Three short labels, each on one line. */
+  .rowActions:has(> :nth-child(3)) > * {
+    padding-inline: var(--space-1);
+    font-size: 0.9375rem;
+  }
   .titleRow {
     grid-template-columns: 1fr 1fr;
   }
   .titleRow input {
     grid-column: 1 / -1;
+  }
+}
+
+/* Side by side from the narrowest phone where the three labels fit on one line. */
+@media (min-width: 360px) and (max-width: 520px) {
+  .rowActions:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rowActions:has(> :nth-child(3)) > :last-child {
+    grid-column: auto;
   }
 }

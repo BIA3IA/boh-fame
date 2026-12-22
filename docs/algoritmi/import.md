@@ -150,46 +150,94 @@ dell'utente. Il lavoro per sito, con l'adapter che c'è, è una riga nel registr
 
 ### 4.1 Dove sta
 
-La PR #55 fa della pagina «Importa» un campo per **un link alla volta**, come ha chiesto la
-proprietaria, e così resta. Sotto il campo c'è una riga chiusa, **«Hai tanti link?»**, che apre un
-riquadro dove incollarne fino a 20, uno per riga. Così la pagina resta semplice per il caso di
-tutti i giorni.
+Dal 22/12/2026 la pagina ha **un campo solo**, «Il link della ricetta», per un link o per tanti: uno per
+riga, fino a 20 (disegno approvato dalla proprietaria). Prima c'erano un campo per un link e, chiuso
+sotto, il riquadro «Hai tanti link?».
 
-L'API resta `POST /recipe-imports` con `urls`, con un cambio solo: un link ripetuto nello stesso
-lotto non si toglie più, ma diventa un elemento `duplicate` con il codice nuovo
-`DUPLICATE_IN_BATCH`. Così il server conserva l'ordine e il numero delle righe, e il resoconto
-riaperto da «Da finire» è lo stesso di quando l'hai incollato.
+- Il campo cresce con le righe. «Importa» diventa «Importa tutte (3)» da due link in su.
+- Con un link solo Invio lo manda; con più righe va a capo, e Ctrl+Invio manda.
+- Incollare separa da sé i link attaccati e toglie le parole del messaggio attorno («Guarda il video…»).
+- Più di 20 righe: lo dice subito, con quante toglierne, e «Importa» aspetta.
+- In fondo allo stesso blocco, «Da dove si importa»: i siti, e per TikTok lo stato della chiave AI
+  (`chiavi-ai.md` §4) con il pulsante che serve.
+- Quello che hai scritto resta nella scheda del browser se vai a prendere la chiave e torni.
 
-### 4.2 Il resoconto
+`POST /recipe-imports` con `urls` tiene una riga per ogni riga incollata: un link ripetuto non si toglie,
+diventa un elemento `duplicate` con il codice `DUPLICATE_IN_BATCH`. Così il server conserva ordine e
+numero delle righe.
 
-Una riga per ogni riga incollata, **nello stesso ordine**, anche per le righe che non sono link.
-Ogni riga ha tre cose: cosa hai incollato (il link accorciato), cosa è successo, cosa puoi fare.
+### 4.2 «Da controllare», e il resoconto
+
+Ogni riga incollata ha una risposta sola, in uno di due posti.
+
+**L'elenco** è quello che aspetta te, da *tutte* le importazioni e non solo dall'ultima, in tre gruppi secondo
+quello che puoi farci. Un gruppo vuoto non c'è.
+
+1. **«Da controllare 3»**: le bozze pronte, e solo quelle. Prima l'importazione più recente, e dentro l'ordine in
+   cui l'hai incollata. Il numero è quello delle bozze sotto il titolo.
+2. **«In lettura 6»**: la pagina che si sta leggendo, poi la coda nell'ordine in cui verrà letta (prima
+   l'importazione più vecchia). Con più di 3 pagine si vede solo la prima; le altre stanno in una tendina chiusa,
+   «Altre 5 in coda», che dice quante ne legge il sito al minuto.
+   Se restano solo pagine appena finite (una ricetta che c'era già, una fermata), il titolo è «Appena finite».
+3. **«Non riuscite 2»**: i link da cui non è venuta una ricetta, dai più recenti.
 
 | Esito | Cosa dice | Cosa puoi fare |
 |---|---|---|
-| in coda | «In coda: GialloZafferano ne legge 6 al minuto» | aspettare o annullare |
-| in lettura | «Sto leggendo la pagina» | annullare |
-| pronta | «Pronta da controllare», più «3 righe da confermare» se ce ne sono | Controlla, Non la voglio |
-| scartata | «Scartata · puoi rimetterla fino al 28 dicembre» | Rimettila, finché la bozza c'è (4.3) |
-| salvata | «Salvata» | Apri |
-| già tua | «È già tra le tue ricette, uguale» | Apri |
-| già nel catalogo | «Qualcuno l'ha importata prima di te» | Apri |
-| ripetuta | «Questo link c'è già più su» | niente |
-| non un link | «Questa riga non è un link» | niente |
-| sito non importabile | «Questo sito non è ancora importabile» | Salva come segnalibro, Scrivila tu |
-| solo titolo | «Abbiamo trovato solo titolo e foto» | Salva come segnalibro, Scrivila tu, Non la voglio |
-| non riuscita | il messaggio di oggi (`IMPORT_MESSAGES`) | Riprova, se ha senso |
+| in coda | «In coda · GialloZafferano ne legge 6 al minuto» | Ferma |
+| in lettura | «La sto leggendo…» | Ferma |
+| pronta | «2 ingredienti da confermare», «Mancano gli ingredienti» o «Ingredienti tutti riconosciuti» | Controlla, Non la voglio |
+| solo titolo | «Abbiamo trovato solo titolo e foto» | Salva il link, Scrivila tu, Non la voglio |
+| sito non importabile | «Questo sito non è ancora importabile» | Salva il link, Scrivila tu, Toglila |
+| non un link | «Questa riga non è un link» | Toglila |
+| non riuscita | il messaggio del server (`IMPORT_MESSAGES`), senza la parte che ripete i pulsanti | Riprova se ha senso, o Aggiungi la chiave, o Scrivila tu; e Toglila |
 
-- In cima, i conti: «12 link: 8 pronte, 2 già nel catalogo, 1 non importabile, 1 non riuscita».
-- **Riprova le non riuscite** riprova solo quelle che hanno senso (`retryable`), come oggi.
-- **Le righe ripetute** oggi si tolgono in silenzio. Il resoconto deve mostrarle: chi incolla 15
-  righe e vede 13 risultati pensa di aver perso qualcosa. Per questo il cambio dell'API in 4.1.
+**«La tua importazione»** è il resoconto di una sola (`?lotto=`), sopra l'elenco. C'è quando i link erano più di
+uno, o quando di uno solo non resta niente da controllare. Ha i conti («12 link: 8 pronte, 2 già nel catalogo,
+1 non riuscita»), la barra finché legge, e le righe che non aspettano più niente:
+
+| Esito | Cosa dice | Cosa puoi fare |
+|---|---|---|
+| salvata | «Salvata» | Apri la ricetta |
+| già tua | «È già tra le tue ricette, uguale» | Apri la ricetta |
+| già nel catalogo | «Già nel catalogo · qualcuno l'ha importata prima di te» | Apri la ricetta |
+| ripetuta | «Ripetuta · questo link c'è già più su» | niente |
+| fermata | «Fermata» | niente |
+| scartata | «Scartata · puoi rimetterla fino al 28 dicembre» | Rimettila, finché la bozza c'è (4.3) |
+| segnalibro | «Tra i segnalibri» | Scrivila tu |
+
+- **«Toglila»** toglie dall'elenco per sempre una riga non riuscita: l'elemento diventa `cancelled` con il codice
+  `DISMISSED`. Una riga con una bozza («solo titolo») ha «Non la voglio», che si annulla.
+- **Una riga a cui hai appena risposto resta al suo posto** finché non lasci la pagina, e dice com'è andata.
+- **Una pagina letta che è già una ricetta** (tua o del catalogo) non ha niente da controllare. Se la sua
+  importazione è quella sullo schermo, passa nel resoconto; se è un'altra, la riga resta al suo posto, dice «È già
+  tra le tue ricette, uguale» o «Già nel catalogo…» e ha «Apri la ricetta». Senza `?lotto=` l'indirizzo prende la
+  sua importazione, così dopo una ricarica la dice il resoconto. L'indirizzo ne ricorda una sola: se le righe
+  rimaste sono di importazioni diverse, o c'era già un `?lotto=`, le altre dopo una ricarica non ci sono più.
+- **Non compaiono** le non riuscite già tra i segnalibri, né quelle la cui pagina è stata importata di nuovo dopo:
+  parla la riga nuova. Queste ultime spariscono anche dal resoconto e dai suoi conti, e «Riprova» non le tocca. Se
+  in un'importazione non resta altro, la pagina dice «Questi link li hai importati di nuovo». La pulizia notturna le
+  cancella prima delle bozze: l'indirizzo canonico sta nella bozza, e senza quella la riga vecchia tornerebbe. La
+  pagina è la stessa se è uguale il link incollato o l'indirizzo canonico. Un link corto che non si era mai aperto
+  non ha un indirizzo canonico: se poi importi lo stesso video con il link lungo, la riga vecchia resta, e si
+  toglie con «Toglila».
+- **Riprova le non riuscite** (da due in su) riprova solo quelle che hanno senso (`retryable`).
+- **L'API**: `GET /recipe-imports/to-check?limit=` risponde `ImportToCheckList`: le righe, già in quest'ordine, e
+  quante sono in tutto quelle di ogni gruppo. Il limite (20, al massimo 100) vale **per ogni gruppo**: una coda
+  lunga non toglie mai il posto a una bozza. Sotto il gruppo che ne ha di più c'è «Mostra le altre 12», che ne
+  chiede altre 20; oltre 100 la pagina dice quante ne restano, e compaiono quando rispondi a quelle che vedi.
+  `POST /recipe-imports/items/:itemId/stop` e `/dismiss` rispondono con l'importazione aggiornata; ripeterle non
+  cambia niente. La pagina richiede l'elenco ogni 2 secondi solo finché c'è qualcosa da leggere. Con 20 bozze e
+  il catalogo di prova (461 alimenti) la risposta arriva in circa 25 ms, anche con 3000 link in 30 giorni, metà
+  non riusciti: gli indirizzi importati di nuovo si calcolano una volta sola per tutte le righe.
+- **Le righe ripetute** si mostrano: chi incolla 15 righe e vede 13 risultati pensa di aver perso
+  qualcosa.
+- **«Ferma» su un TikTok mentre l'AI lo sta leggendo**: la risposta arriva lo stesso, si paga con la chiave di chi
+  importa, e si butta. Limite noto.
 - **Il video di TikTok non passa dal lotto**: si aggiunge nella revisione della bozza (7.2).
 - **Nessun «Salva tutte».** Ogni bozza si controlla e si salva una per una, con «Prossima da
   controllare» in fondo alla revisione. Le ricette importate sono pubbliche, e una ricetta
   salvata senza guardarla porta nel catalogo righe sbagliate per tutti.
-- Il resoconto si ritrova da «Da finire» (PR #55) finché il lotto ha bozze da controllare, e
-  segue la conservazione dei lotti (30 giorni).
+- L'elenco segue la conservazione dei lotti (30 giorni).
 
 ### 4.3 «Non la voglio»
 
@@ -197,11 +245,12 @@ Richiesta della proprietaria, 22/12/2026: dopo aver controllato una ricetta si d
 di non inserirla, senza lasciarla in sospeso.
 
 - **Dove**: nella revisione, nella barra di «Salva nel catalogo» e «Salva per dopo»; su ogni
-  riga «Pronta da controllare» e «Solo titolo» del resoconto; e, con almeno due da controllare,
-  «Scarta le N da controllare» in fondo all'elenco. Pesa meno delle altre azioni: è una via d'uscita.
+  riga pronta o «solo titolo» di «Da controllare»; e, con almeno due da controllare nella stessa
+  importazione, «Scarta le N da controllare» in fondo al suo resoconto. Pesa meno delle altre azioni: è una via d'uscita.
 - **Una alla volta non chiede conferma**, perché si annulla. Dalla revisione si passa alla prossima
   da controllare, o al resoconto se era l'ultima, con «Scartata: «Titolo».» e «Annulla». Dalla riga,
-  la risposta è la riga stessa: «Scartata» con «Rimettila». Tutte insieme chiede conferma, e ha
+  la risposta è la riga stessa: «Scartata» con «Rimettila». Se ricarichi, la ritrovi nel resoconto della sua
+  importazione, che finisce nell'indirizzo (`?lotto=`). Tutte insieme chiede conferma, e ha
   «Annulla» lo stesso.
 - **Le modifiche non salvate** entrano nella bozza nella stessa richiesta dello scarto: «Annulla» le
   ridà. Solo se la bozza non può tenerle (un campo troppo lungo) la pagina chiede.
@@ -213,7 +262,9 @@ di non inserirla, senza lasciarla in sospeso.
 - **Se intanto la stessa pagina è stata salvata** da un'altra importazione, «Rimettila» lo dice: se la
   ricetta è tua la bozza la aggiorna («aggiorna una ricetta che hai già»), se è di altri la riga
   diventa «Già nel catalogo» con «Apri la ricetta». Una «Solo titolo» diventa «già tua» o «già nel
-  catalogo».
+  catalogo». La riga resta dov'era, con il focus.
+- **Se intanto la stessa pagina è stata importata di nuovo** e la riga era non riuscita, «Rimettila» non la riporta:
+  la pagina dice «L'hai importata di nuovo dopo, e vale quella».
 - **L'API**: `POST /recipe-drafts/:id/discard` (`expectedVersion`, `recipe` facoltativa) e
   `/restore`; `POST /recipe-imports/:batchId/discard` e `/restore` con l'elenco delle bozze viste e
   la loro versione. Ripetere la stessa richiesta dà la stessa risposta; con altre modifiche, o una
@@ -627,7 +678,7 @@ trascrizione presa da un sito o da un video veri.
 Ogni passo è una PR con i suoi test. Le migrazioni aggiungono solo tabelle o colonne con un
 default, così il ritorno automatico alla versione precedente funziona (`docs/deploy.md`).
 
-1. **Il resoconto del lotto** e il riquadro «Hai tanti link?» (§4), con il codice
+1. **Il resoconto del lotto** e i tanti link insieme (§4), con il codice
    `DUPLICATE_IN_BATCH` nei contratti. Nessuna migrazione.
 2. **Microdata** e **titolo e immagine** (§3.1), con il **segnalibro** (§3.3): tabella nuova
    `recipe_bookmarks`.
@@ -677,8 +728,8 @@ didascalia, eventualmente passa dall'AI, poi cancella video e audio.
    non lo completi scrivendo la ricetta. È uno scostamento dalla regola «gli import salvati sono
    pubblici»: un segnalibro non ha ingredienti né passaggi, e nel catalogo sarebbe una ricetta
    vuota. *Decisa su delega della proprietaria, 18/12/2026, si può cambiare.*
-5. **Tanti link insieme.** Fino a 20, in un riquadro secondario «Hai tanti link?» sotto il campo
-   per un link solo della PR #55. Un resoconto di una riga per ogni riga incollata, anche le
+5. **Tanti link insieme.** Fino a 20, nello stesso campo di un link solo (dal 22/12/2026; prima in un
+   riquadro a parte, «Hai tanti link?»). Un resoconto di una riga per ogni riga incollata, anche le
    ripetute (che l'API tiene come elementi `DUPLICATE_IN_BATCH`) e quelle che non sono link.
    Nessun «Salva tutte»: ogni bozza si controlla. *Decisa su
    delega della proprietaria, 18/12/2026, si può cambiare.*

@@ -38,7 +38,7 @@ export const RecipeBookmarkList = z.object({
 export type RecipeBookmarkList = z.infer<typeof RecipeBookmarkList>;
 
 /**
- * POST /recipe-bookmarks: «Salva come segnalibro» on a row of the import report. Link, image and
+ * POST /recipe-bookmarks: «Salva il link» on a row of the import report. Link, image and
  * source come from the import item, never from the request; the title is the one found on the
  * page or the one written by the owner. Saving the same link again returns the bookmark it has.
  */

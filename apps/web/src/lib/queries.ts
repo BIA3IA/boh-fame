@@ -8,8 +8,8 @@ import type {
   ShoppingListSummary,
   BasicIngredients,
   ImportBatch,
-  ImportBatchList,
   ImportedRecipeList,
+  ImportToCheckList,
   IngredientSuggestResponse,
   Me,
   OperatorCatalogQueue,
@@ -31,7 +31,7 @@ import type {
   SalesContext,
   SourceRegistry,
 } from "@boh/contracts";
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api, ApiError } from "./api.ts";
 
 export const queryKeys = {
@@ -61,6 +61,9 @@ export const queryKeys = {
   bookmarks: ["recipes", "bookmarks"] as const,
   bookmark: (id: string) => ["recipes", "bookmarks", id] as const,
   imports: ["imports"] as const,
+  /** «Da controllare», under "imports": whatever changes an import refreshes it too. */
+  importsToCheck: ["imports", "to-check"] as const,
+  importsToCheckRows: (limit: number) => ["imports", "to-check", limit] as const,
   importBatch: (id: string) => ["imports", "batch", id] as const,
   draft: (id: string) => ["drafts", id] as const,
   search: ["search"] as const,
@@ -155,16 +158,24 @@ export const favoritesQuery = queryOptions({
   queryFn: ({ signal }) => api<RecipeList>("/favorites", { signal }),
 });
 
-/** The account's latest import batches («Da finire» lists those with work left). */
-export const importBatchesQuery = queryOptions({
-  queryKey: queryKeys.imports,
-  queryFn: ({ signal }) => api<ImportBatchList>("/recipe-imports", { signal }),
-});
+/**
+ * «Da controllare» («Importa»): drafts to check, pages being read and failures, from every import.
+ * Polls like `importBatchQuery` below while something is pending.
+ */
+export const importsToCheckQuery = (limit: number) =>
+  queryOptions({
+    queryKey: queryKeys.importsToCheckRows(limit),
+    queryFn: ({ signal }) => api<ImportToCheckList>(`/recipe-imports/to-check?limit=${limit}`, { signal }),
+    // «Mostra le altre»: the rows on screen stay while the longer list comes.
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.data?.pending ? 2_000 : false),
+    refetchIntervalInBackground: false,
+  });
 
 /** The account's last imported recipes («Importa»): under "recipes", so saving or deleting one refreshes it. */
 export const importedRecipesQuery = queryOptions({
   queryKey: queryKeys.importedRecipes,
-  queryFn: ({ signal }) => api<ImportedRecipeList>("/recipe-imports/recipes?limit=3", { signal }),
+  queryFn: ({ signal }) => api<ImportedRecipeList>("/recipe-imports/recipes?limit=4", { signal }),
 });
 
 /** «Da completare» (docs/algoritmi/import.md §3.3): the account's bookmarks, newest first. */

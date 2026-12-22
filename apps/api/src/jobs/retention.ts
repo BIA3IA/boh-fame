@@ -4,6 +4,7 @@ import { zonedDate } from "@boh/domain";
 import { sql, type SQL } from "drizzle-orm";
 import { resyncHouseTables } from "../calendar/table.ts";
 import type { Config } from "../config.ts";
+import { supersededItems } from "../import/superseded.ts";
 import { errorFields, type Logger } from "../log.ts";
 import { eraseEach } from "../principals.ts";
 import type { JobHandler } from "./worker.ts";
@@ -69,6 +70,7 @@ export interface RetentionCounts {
   loginAttempts: number;
   idempotencyRecords: number;
   jobs: number;
+  importFailures: number;
   drafts: number;
   importBatches: number;
   quotes: number;
@@ -164,6 +166,9 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
     sql`status in ('succeeded', 'failed', 'cancelled') and updated_at < ${ago(RETENTION.finishedJobsDays)}::timestamptz`,
     batch,
   );
+  // Failures the same page answered later. Before the drafts: one may be the only thing that says it
+  // was the same page. All together, because the lines that repeated a failure go with it.
+  const importFailures = (await db.execute(sql`delete from import_items where id in ${supersededItems()} returning 1`)).length;
   const drafts = await deleteInBatches(
     db,
     "recipe_drafts",
@@ -266,7 +271,7 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // it also mends a recount that failed after «Elimina i miei dati».
   const tables = await resyncHouseTables(db, zonedDate(now));
 
-  return { meals, mealComments, mealCommentBodies, mealOptions, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  return { meals, mealComments, mealCommentBodies, mealOptions, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, importFailures, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {
