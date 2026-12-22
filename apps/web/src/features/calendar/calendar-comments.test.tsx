@@ -261,6 +261,40 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(menu(list, /^Azioni sul commento di Bianca, /)).toHaveAttribute("aria-expanded", "false");
   });
 
+  it.each([
+    ["taken back", 200],
+    ["not taken back", 409],
+  ])("the only comment, deleted and %s: the focus stays in the conversation", async (_how, status) => {
+    const user = userEvent.setup();
+    const mine = comment(C1, { author: { name: "Bianca", me: false, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false });
+    let items = [mine];
+    render({
+      meals: [meal({ comments: { count: 1, unread: 0, unreadWritten: 0, open: true } })],
+      unread: { total: 0, written: 0, first: null },
+      list: () => ({ items, count: items.length, open: true, full: false }),
+      handlers: {
+        [`DELETE /meal-comments/${C1}`]: () => {
+          items = [];
+          return new Response(null, { status: 204 });
+        },
+        [`POST /meal-comments/${C1}/restore`]: () => {
+          if (status !== 200) return json({ error: { code: "CONFLICT", message: "Non si può più rimettere.", fieldErrors: {}, retryable: false, requestId: "r" } }, status);
+          items = [mine];
+          return json(mine);
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
+    const panel = await screen.findByRole("dialog");
+    await openRow(user, panel, "Commenti");
+    await user.click(menu(await within(panel).findByRole("list", { name: "Commenti" }), /^Azioni sul commento di Bianca, /));
+    await user.click(within(panel).getByRole("button", { name: "Elimina" }));
+    await user.click(await within(panel).findByRole("button", { name: "Annulla" }));
+    if (status === 200) await within(panel).findByRole("button", { name: /^Azioni sul commento di Bianca, / });
+    else await within(panel).findByText(/^Ancora nessun commento/);
+    expect(within(panel).getByRole("group", { name: "Conversazione" })).toHaveFocus();
+  });
+
   it("deletes one's own with «Annulla» in its place, and edits with «modificato»", async () => {
     const user = userEvent.setup();
     let items = [comment(C1, { author: { name: "Bianca", me: false, inHouse: true }, unread: false, canEdit: true, canDelete: true, canRemove: false }), comment(C2, { unread: false })];
@@ -300,7 +334,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await waitFor(() => expect(callsTo(fetchMock, "POST", `/meal-comments/${C1}/restore`)).toHaveLength(1));
     const more = await within(list).findByRole("button", { name: /^Azioni sul commento di Bianca, / });
     // «Annulla» is gone: the focus stays in the conversation, not on the page.
-    expect(list).toHaveFocus();
+    expect(within(panel).getByRole("group", { name: "Conversazione" })).toHaveFocus();
     await user.click(more);
 
     await user.click(within(list).getByRole("button", { name: "Modifica" }));

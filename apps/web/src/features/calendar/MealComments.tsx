@@ -39,6 +39,8 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
   const [notice, setNotice] = useState<Notice>(null);
   const [all, setAll] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
+  // Around the comments or, with none left, what is said in their place: it takes the focus of «Annulla» and stays.
+  const talk = useRef<HTMLDivElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   // New when they were shown: the rule stays until the row closes, even once marked read (§13.4).
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
@@ -80,7 +82,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => {
-      if (undoButton.current && document.activeElement === undoButton.current) listRef.current?.focus({ preventScroll: true });
+      if (undoButton.current && document.activeElement === undoButton.current) talk.current?.focus({ preventScroll: true });
       setUndo(null);
     }, CALENDAR_LIMITS.undoSeconds * 1000);
     return () => clearTimeout(t);
@@ -125,70 +127,72 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
           {notice.text}
         </p>
       ) : null}
-      {list.isPending ? (
-        <p className={f.hint}>Carico i commenti…</p>
-      ) : list.isError ? (
-        <div className={styles.retry}>
-          <p className={f.hint}>Non riusciamo a leggere i commenti adesso.</p>
-          <Button variant="secondary" className={styles.rowButton} onClick={() => void list.refetch()}>
-            Riprova
-          </Button>
-        </div>
-      ) : shown.length === 0 ? (
-        <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
-      ) : (
-        <>
-          {from > 0 ? (
-            <Button
-              variant="secondary"
-              className="fill-narrow"
-              onClick={() => {
-                setAll(true);
-                listRef.current?.focus();
-              }}
-            >
-              Mostra tutti i commenti ({shown.length})
+      <div ref={talk} tabIndex={-1} role="group" aria-label={meal.houseId ? "Conversazione" : "Appunti"} className={`${styles.comments} ${styles.talk}`}>
+        {list.isPending ? (
+          <p className={f.hint}>Carico i commenti…</p>
+        ) : list.isError ? (
+          <div className={styles.retry}>
+            <p className={f.hint}>Non riusciamo a leggere i commenti adesso.</p>
+            <Button variant="secondary" className={styles.rowButton} onClick={() => void list.refetch()}>
+              Riprova
             </Button>
-          ) : null}
-          <ol ref={listRef} tabIndex={-1} className={styles.commentList} aria-label="Commenti">
-            {shown.map(({ comment, deleted }, index) =>
-              index < from ? null : deleted ? (
-                <li key={comment.id} className={styles.comment}>
-                  <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
-                  <div className={styles.commentActions}>
-                    <Button
-                      ref={undoRef}
-                      variant="secondary"
-                      onClick={() => {
-                        // The button goes with the answer: the focus waits on the list, not on the page.
-                        listRef.current?.focus({ preventScroll: true });
-                        restore.mutate(comment);
-                      }}
-                      disabled={restore.isPending}
-                    >
-                      Annulla
-                    </Button>
-                  </div>
-                </li>
-              ) : (
-                <CommentRow
-                  key={comment.id}
-                  comment={comment}
-                  today={today}
-                  fresh={fresh.has(comment.id)}
-                  firstNew={index === firstNew && meal.houseId !== null}
-                  onDeleted={(c) => {
-                    setUndo({ comment: c, index });
-                    refresh();
-                  }}
-                  onNotice={setNotice}
-                  onChanged={refresh}
-                />
-              ),
-            )}
-          </ol>
-        </>
-      )}
+          </div>
+        ) : shown.length === 0 ? (
+          <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
+        ) : (
+          <>
+            {from > 0 ? (
+              <Button
+                variant="secondary"
+                className="fill-narrow"
+                onClick={() => {
+                  setAll(true);
+                  listRef.current?.focus();
+                }}
+              >
+                Mostra tutti i commenti ({shown.length})
+              </Button>
+            ) : null}
+            <ol ref={listRef} tabIndex={-1} className={styles.commentList} aria-label="Commenti">
+              {shown.map(({ comment, deleted }, index) =>
+                index < from ? null : deleted ? (
+                  <li key={comment.id} className={styles.comment}>
+                    <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
+                    <div className={styles.commentActions}>
+                      <Button
+                        ref={undoRef}
+                        variant="secondary"
+                        onClick={() => {
+                          // The button goes with the answer: the focus waits here, not on the page.
+                          talk.current?.focus({ preventScroll: true });
+                          restore.mutate(comment);
+                        }}
+                        disabled={restore.isPending}
+                      >
+                        Annulla
+                      </Button>
+                    </div>
+                  </li>
+                ) : (
+                  <CommentRow
+                    key={comment.id}
+                    comment={comment}
+                    today={today}
+                    fresh={fresh.has(comment.id)}
+                    firstNew={index === firstNew && meal.houseId !== null}
+                    onDeleted={(c) => {
+                      setUndo({ comment: c, index });
+                      refresh();
+                    }}
+                    onNotice={setNotice}
+                    onChanged={refresh}
+                  />
+                ),
+              )}
+            </ol>
+          </>
+        )}
+      </div>
       {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} /> : null}
     </div>
   );

@@ -613,7 +613,7 @@ describe("a write on the food while it is merged", () => {
       for (let i = 0; ; i++) {
         const res = await merge(source, target);
         if (res.status !== 409 || i === 9) return res;
-        expect(res.json.error).toMatchObject({ code: "VERSION_CONFLICT", retryable: true });
+        expect(res.json.error).toMatchObject({ code: "VERSION_CONFLICT", message: expect.stringContaining("è cambiato che cosa si sposta") });
       }
     };
     const [done, ...rest] = await Promise.all([lookingAgain(), ...writes, c.req("PUT", "/me/dietary", { avoidedIngredientIds: [source] })]);
