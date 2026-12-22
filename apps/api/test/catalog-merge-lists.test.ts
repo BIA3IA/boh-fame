@@ -248,6 +248,49 @@ describe("«Basta così», already said", () => {
   });
 });
 
+describe("a food measured another way", () => {
+  /**
+   * `s` in millilitres, pieces or nobody knows what, `t` in grams, and what says how much one is of
+   * the other: it goes to `t` with the merge. 200 g of `t` for the meal, both ways.
+   */
+  async function measured(dimension: "volume" | "count" | null, unit: "ml" | "piece", amount: string, factor: string) {
+    const f = await pair();
+    await ctx.db.execute(sql`update ingredients set base_dimension = ${dimension} where id = ${f.s}`);
+    await ctx.db.execute(sql`insert into unit_conversions (ingredient_id, from_unit, to_unit, factor, provenance, status) values (${f.s}, ${unit}, 'g', ${factor}, 'prova', 'approved')`);
+    const c = await ctx.account();
+    const cal = await calendarOf(c, "me");
+    const [ofS, ofT] = [await recipe(c, input("Con il primo", 2, `${amount} ${f.sName}`)), await recipe(c, input("Con il secondo", 2, `300 g di ${f.tName}`))];
+    await put(c, cal.id, MON, "dinner", ofS, 2);
+    const list = await shop(c, cal.id, { from: MON, to: SAT, pantryId: null });
+    expect(list.items).toMatchObject([{ content: { ingredientId: f.s, required: { unit } } }]);
+    await tick(c, list, f.sName);
+    return { ...f, c, cal, ofT, list, id: list.items[0]!.id };
+  }
+
+  it.each([
+    ["millilitres", "volume", "ml", "200 ml di", "1"],
+    ["pieces", "count", "piece", "2", "100"],
+    ["millilitres, with no dimension of its own", null, "ml", "200 ml di", "1"],
+  ] as const)("bought in %s, then in grams: nothing to buy again, only what is new, and the undo finds it as it was", async (_what, dimension, unit, amount, factor) => {
+    const w = await measured(dimension, unit, amount, factor);
+    const stored = async () => (await ctx.db.execute<{ content: unknown }>(sql`select content from shopping_items where id = ${w.id}`))[0]!.content;
+    const before = await stored();
+    const undo = await merge(w.s, w.t);
+    const { preview, list } = await again(w.c, w.list.id);
+    expect(preview.changes.filter((x) => x.kind !== "unchanged_checked")).toEqual([]);
+    expect(rows(list)).toEqual([bought(w.id)]);
+    await put(w.c, w.cal.id, WED, "dinner", w.ofT, 2);
+    expect(rows((await refresh(w.c, list.id)).list)).toEqual([bought(w.id, "300")]);
+    expect(await stored()).toEqual(before);
+
+    await undo();
+    const parted = (await again(w.c, list.id)).list;
+    expect(parted.items).toHaveLength(2);
+    expect(rows(parted)).toContainEqual(bought(w.id));
+    expect(parted.items.find((i) => i.id !== w.id)).toMatchObject({ checked: false, content: { ingredientId: w.t, missing: g(300) } });
+  });
+});
+
 describe("a preview made before", () => {
   it("is not applied after a merge of its foods, nor after the undo; one that has none of them is", async () => {
     const w = await week();

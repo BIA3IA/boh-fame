@@ -1,5 +1,6 @@
 import type { PantryGap, ProposedItem, Quantity } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
+import type { EngineConversion } from "../cost/engine.ts";
 import { type ExistingItem, type NeedToCheck, planRecalculation, type RecalculationOptions } from "./diff.ts";
 import type { FoodsNow } from "./merged.ts";
 
@@ -21,7 +22,7 @@ const of = (foods: string[], grams: number | null, over: Partial<ProposedItem> =
 const row = (id: string, content: ProposedItem, over: Partial<ExistingItem> = {}): ExistingItem => ({ id, origin: "recipe", content, checked: false, state: "needed", topUp: null, ...over });
 const bought = (id: string, content: ProposedItem, over: Partial<ExistingItem> = {}) => row(id, content, { checked: true, ...over });
 
-const foods = (into: Record<string, string>, parents: Record<string, string>): FoodsNow => ({ into: new Map(Object.entries(into)), parentOf: new Map(Object.entries(parents)), nameOf: new Map(Object.entries(names)) });
+const foods = (into: Record<string, string>, parents: Record<string, string>): FoodsNow => ({ into: new Map(Object.entries(into)), parentOf: new Map(Object.entries(parents)), nameOf: new Map(Object.entries(names)), conversions: [] });
 const MERGED = foods({ s: "t" }, { cs: "t", ct: "t" });
 const PARTED = foods({}, { cs: "s", ct: "t" });
 const plan = (rows: ExistingItem[], needs: ProposedItem[], options: RecalculationOptions = {}, now = MERGED) => planRecalculation(rows, needs, { ...options, foods: now });
@@ -43,10 +44,6 @@ describe("one row", () => {
     expect(changes).toEqual([]);
   });
 
-  it("another dimension is another need", () => {
-    const pieces = of(["t"], 2, { key: "ing:t:count", requirementIds: ["ing:t:count"] });
-    expect(plan([bought("i", of(["s"], 200))], [pieces]).ops.map((o) => o.op)).toEqual(["add", "not_needed"]);
-  });
 
   it("covered by the pantry, which calls it by the other name: it did its job", () => {
     const { ops, changes } = plan([bought("i", of(["s"], 200), { topUp: g(50) })], [], { covered: ["Pomodoro"] });
@@ -203,5 +200,78 @@ describe("parted again", () => {
       { op: "add", item: { ingredientId: "s" } },
       { op: "keep_checked", itemId: "i", topUp: null },
     ]);
+  });
+});
+
+describe("the food that went was measured another way", () => {
+  /** An amount of one food: `unit` says the dimension its need is in. */
+  const DIMENSION = { g: "mass", ml: "volume", piece: "count" } as const;
+  type Base = keyof typeof DIMENSION;
+  const q = (value: number, unit: Base): Quantity => ({ value: String(value), unit });
+  const idOf = (food: string, unit: Base) => `ing:${food}:${DIMENSION[unit]}`;
+  const amountOf = (food: string, value: number | null, unit: Base, over: Partial<ProposedItem> = {}): ProposedItem =>
+    of([food], null, { key: idOf(food, unit), requirementIds: [idOf(food, unit)], required: value === null ? null : q(value, unit), missing: value === null ? null : q(value, unit), hasUnknownPart: value === null, ...over });
+  const conversion = (ingredientId: string, fromUnit: Base, factor: string): EngineConversion => ({ ingredientId, fromUnit, fromUnitText: null, toUnit: "g", factor, provenance: "prova" });
+  /** 1 ml = 1.5 g, a piece = 50 g: the conversions went to `t` with the merge. */
+  const CONVERTED: FoodsNow = { ...MERGED, conversions: [conversion("t", "ml", "1.5"), conversion("t", "piece", "50")] };
+
+  it.each([["ml", 200, 300], ["piece", 2, 100]] as const)("bought in %s: it is the row of the need in grams, and only what is new is to buy", (unit, had, grams) => {
+    const row = bought("i", amountOf("s", had, unit));
+    expect(plan([row], [of(["t"], grams)], {}, CONVERTED).ops).toEqual([{ op: "keep_checked", itemId: "i", item: of(["t"], grams), topUp: null, check: null }]);
+    expect(plan([row], [of(["t"], grams + 70)], {}, CONVERTED).ops).toMatchObject([{ op: "keep_checked", itemId: "i", topUp: g(70) }]);
+    // With a row of the food that stayed, bought too or not.
+    const other = of(["t"], 40);
+    expect(plan([row, bought("i-t", other)], [of(["t"], grams + 40)], {}, CONVERTED).ops).toMatchObject([{ op: "keep_checked", itemId: "i", topUp: null }]);
+    expect(plan([row, { ...bought("i-t", other), checked: false }], [of(["t"], grams + 40)], {}, CONVERTED).ops).toMatchObject([{ op: "remove", itemId: "i-t" }, { op: "keep_checked", itemId: "i", topUp: g(40) }]);
+  });
+
+  it("what went in another pantry is converted too, and the meals gone by count", () => {
+    const row = bought("i", amountOf("s", 200, "ml", { countedFrom: "2027-01-01" }), { entered: [{ here: false, quantity: q(100, "ml") }, { here: false, quantity: g(150) }] });
+    expect(plan([row], [of(["t"], 360)], {}, CONVERTED).ops).toMatchObject([{ op: "keep_checked", topUp: g(60) }]);
+    const withPast = new Map([["2027-01-01", { items: [of(["t"], 300)], covered: [] }]]);
+    expect(plan([bought("i", amountOf("s", 200, "ml", { countedFrom: "2027-01-01" }))], [], { withPast }, CONVERTED).ops).toEqual([]);
+  });
+
+  it("with no conversion it says to check: never that it is not needed, never that it is all to buy", () => {
+    expect(plan([bought("i", amountOf("s", 200, "ml"))], [of(["t"], 300)]).ops).toMatchObject([{ op: "to_check", itemId: "i", check: { open: true, required: g(300) } }]);
+    // Bought for an amount nobody wrote.
+    expect(plan([bought("i", amountOf("s", null, "piece"))], [of(["t"], 300)]).ops).toMatchObject([{ op: "to_check", itemId: "i" }]);
+    // One product for two foods: how much was for each is not known.
+    const shared = bought("i", amountOf("s", 200, "ml", { key: "ing:s:volume|ing:x:volume", requirementIds: ["ing:s:volume", "ing:x:volume"], ingredientId: null }));
+    expect(plan([shared], [of(["t"], 300, { key: "ing:t:mass|ing:x:volume", requirementIds: ["ing:t:mass", "ing:x:volume"], ingredientId: null })], {}, CONVERTED).ops).toMatchObject([{ op: "to_check", itemId: "i" }]);
+  });
+
+  it("the food that stayed got a conversion with the merge: its own rows are converted too; with none they are another need, as always", () => {
+    const row = bought("i", amountOf("t", 200, "ml"));
+    expect(plan([row], [of(["t"], 300)], {}, CONVERTED).ops).toMatchObject([{ op: "keep_checked", itemId: "i", topUp: null }]);
+    expect(plan([row], [of(["t"], 300)]).ops.map((o) => o.op)).toEqual(["add", "not_needed"]);
+  });
+
+  it("a need in the same dimension comes first", () => {
+    const needs = [of(["t"], 300), amountOf("t", 200, "ml")];
+    expect(plan([bought("i", amountOf("s", 200, "ml"))], needs, {}, CONVERTED).ops.map((o) => [o.op, "itemId" in o ? o.itemId : null])).toEqual([["add", null], ["keep_checked", "i"]]);
+  });
+
+  it("the rounding of a conversion is not something to buy", () => {
+    const third: FoodsNow = { ...MERGED, conversions: [conversion("t", "ml", "3")] };
+    expect(plan([bought("i", { ...amountOf("s", 1, "ml"), missing: { value: "33.333333", unit: "ml" } })], [of(["t"], 100)], {}, third).ops).toMatchObject([{ op: "keep_checked", topUp: null }]);
+  });
+
+  it("«Basta così» stays said, for the converted amount and no more", () => {
+    const row = bought("i", amountOf("s", 200, "ml"), {
+      entered: [{ here: false, quantity: null }],
+      checkedFor: { required: q(200, "ml"), gaps: [{ requirementId: "ing:s:volume", uncovered: q(100, "ml"), holds: "known" }], hasUnknownPart: false },
+    });
+    const now = (grams: number, uncovered: number) => of(["t"], grams, { gaps: [gap(need("t"), uncovered, "known")] });
+    // In its own words, for who undoes the merge.
+    expect(plan([row], [now(300, 150)], {}, CONVERTED).ops).toEqual([{ op: "to_check", itemId: "i", check: { ...row.checkedFor, open: false } }]);
+    expect(plan([row], [now(310, 150)], {}, CONVERTED).ops).toMatchObject([{ check: { open: true } }]);
+    expect(plan([row], [now(300, 160)], {}, CONVERTED).ops).toMatchObject([{ check: { open: true } }]);
+  });
+
+  it("parted again: the row finds its own need, as it was", () => {
+    const parted: FoodsNow = { ...PARTED, conversions: [conversion("s", "ml", "1.5")] };
+    const row = bought("i", amountOf("s", 200, "ml"), { topUp: g(50) });
+    expect(plan([row], [amountOf("s", 200, "ml")], {}, parted).ops).toMatchObject([{ op: "keep_checked", itemId: "i", topUp: null }]);
   });
 });

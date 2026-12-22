@@ -1,13 +1,13 @@
 import type { Category, FreeEntry, ItemAuthor, ItemRecipeRef, ItemRestock, ListRecipeRef, ListSelection, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, foodsOfRequirement, listTotals, planRecalculation, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { buildListItems, departmentOf, foodsOfRequirement, listTotals, NO_MERGES, planRecalculation, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { MERGE_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound } from "../http/errors.ts";
-import { attributedPurchaseLines, evaluateRecipes, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
@@ -565,13 +565,14 @@ export async function foodsNow(db: Db, items: readonly ItemRow[], proposal: Pick
   });
   const needs = [...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)];
   const ids = [...new Set([...foodsIn([...rows, ...needs]), ...answers])];
-  if (ids.length === 0) return { into: new Map(), parentOf: new Map(), nameOf: new Map() };
+  if (ids.length === 0) return NO_MERGES;
   const into = await loadRedirects(db, ids);
+  const read = [...new Set([...ids, ...into.values()])];
   const foods = await db
     .select({ id: s.ingredients.id, parentId: s.ingredients.parentId, name: s.ingredients.canonicalName })
     .from(s.ingredients)
-    .where(inArray(s.ingredients.id, [...new Set([...ids, ...into.values()])]));
-  return { into, parentOf: new Map(foods.map((f) => [f.id, f.parentId])), nameOf: new Map(foods.map((f) => [f.id, f.name])) };
+    .where(inArray(s.ingredients.id, read));
+  return { into, parentOf: new Map(foods.map((f) => [f.id, f.parentId])), nameOf: new Map(foods.map((f) => [f.id, f.name])), conversions: await loadConversions(db, read) };
 }
 
 /**

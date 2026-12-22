@@ -1,5 +1,7 @@
-import type { PantryGap, ProposedItem, Quantity } from "@boh/contracts";
+import type { Dimension, PantryGap, ProposedItem, Quantity } from "@boh/contracts";
+import { convertBase, type EngineConversion } from "../cost/engine.ts";
 import { D, toDecimalString } from "../decimal.ts";
+import { fromBase, toBase } from "../quantity.ts";
 import type { ExistingItem, NeedToCheck } from "./diff.ts";
 
 /**
@@ -8,6 +10,11 @@ import type { ExistingItem, NeedToCheck } from "./diff.ts";
  * is `ing:<the food and the children it accepts>:<dimension>`: when two foods are merged, or parted
  * again, the same need has another id. Read as they were, its row would look like one nobody needs
  * and the food would be bought twice.
+ *
+ * The engine asks for a food in its own dimension (`resolveLine`), so millilitres of the food that
+ * went are grams of the one that stayed: the amounts of the row follow, through the same
+ * conversions. Without one nobody can tell whether it is enough: the amounts stay as they are, and
+ * `stillToBuy` says «controlla».
  *
  * Pure, and nothing here is written: a bought row keeps what it says, so undoing the merge finds it.
  */
@@ -19,19 +26,21 @@ export interface FoodsNow {
   /** Food → its parent in the family. */
   parentOf: ReadonlyMap<string, string | null>;
   nameOf: ReadonlyMap<string, string>;
+  /** Those of the foods above, as the engine has them. */
+  conversions: EngineConversion[];
 }
 
-export const NO_MERGES: FoodsNow = { into: new Map(), parentOf: new Map(), nameOf: new Map() };
+export const NO_MERGES: FoodsNow = { into: new Map(), parentOf: new Map(), nameOf: new Map(), conversions: [] };
 
 interface Need {
   foods: string[];
-  dimension: string;
+  dimension: Dimension;
 }
 
 /** Null for a line nobody recognised: it is only itself. */
 function parse(requirementId: string): Need | null {
   const m = /^ing:(.+):([^:]+)$/.exec(requirementId);
-  return m ? { foods: m[1]!.split("+"), dimension: m[2]! } : null;
+  return m ? { foods: m[1]!.split("+"), dimension: m[2] as Dimension } : null;
 }
 
 /** Every food an id names. */
@@ -53,19 +62,40 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
     return roots.length === 1 ? roots[0]! : null;
   };
   const single = (i: NeedOf) => (i.requirementIds.length === 1 ? i.ingredientId : null);
-  const current = new Map<string, string>();
+  /** Food → its needs, by dimension, in the order they were computed. */
+  const current = new Map<string, Map<Dimension, string>>();
   const known = new Set<string>();
+  /** Id of a need of now → the food it is about, to convert with. */
+  const foodOf = new Map<string, string>();
   for (const i of now) for (const id of i.requirementIds) {
     known.add(id);
     const need = parse(id);
     const food = need && about(need, single(i));
-    if (food) current.set(`${food}:${need.dimension}`, id);
+    if (!food) continue;
+    foodOf.set(id, food);
+    current.set(food, (current.get(food) ?? new Map<Dimension, string>()).set(need.dimension, id));
   }
+  const canConvert = (food: string, from: Dimension, to: Dimension) => convertBase(new D(1), from, to, [food], foods.conversions) !== null;
+  /** The need of `food` for an amount in `from`. `merged`: it is that need even when nothing converts into it. */
+  const needOf = (food: string, from: Dimension, merged: boolean): string | undefined => {
+    const needs = current.get(food);
+    if (!needs) return undefined;
+    return needs.get(from) ?? [...needs].find(([to]) => canConvert(food, from, to))?.[1] ?? (merged ? [...needs.values()][0] : undefined);
+  };
   const idNow = (id: string, said?: string | null): string => {
     const need = known.has(id) ? null : parse(id);
     if (!need) return id;
     const food = about(need, said);
-    return (food && current.get(`${food}:${need.dimension}`)) ?? `ing:${[...new Set(need.foods.map(readsAs))].sort().join("+")}:${need.dimension}`;
+    return (food && needOf(food, need.dimension, need.foods.some((f) => foods.into.get(f) === food))) ?? `ing:${[...new Set(need.foods.map(readsAs))].sort().join("+")}:${need.dimension}`;
+  };
+  /** An amount as the need `id` counts it; as it is when nothing converts it. */
+  const inNeed = (q: Quantity | null, id: string): Quantity | null => {
+    const food = foodOf.get(id);
+    if (!q || !food) return q;
+    const { dimension, value } = toBase(q);
+    const to = parse(id)!.dimension;
+    const converted = dimension === to ? null : convertBase(value, dimension, to, [food], foods.conversions);
+    return converted ? fromBase({ dimension: to, value: converted }) : q;
   };
 
   return existing.map((e): ExistingItem => {
@@ -75,23 +105,30 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
     const to = new Map(c.requirementIds.map((id) => [id, idNow(id, said)]));
     const read = (id: string) => to.get(id) ?? idNow(id);
     const requirementIds = [...new Set(to.values())].sort();
-    const checkedFor = e.checkedFor ? readCheck(e.checkedFor, requirementIds, read) : e.checkedFor;
+    const checkedFor = e.checkedFor ? readCheck(e.checkedFor, requirementIds, read, inNeed) : e.checkedFor;
     if (c.requirementIds.every((id) => to.get(id) === id)) return checkedFor === e.checkedFor ? e : { ...e, checkedFor, stored: e };
     // The words of the row follow, or what the pantry covers now would not be found in it.
     const names = new Map(c.requirementIds.flatMap(foodsOfRequirement).flatMap((id) => {
       const [before, after] = [foods.nameOf.get(id), foods.nameOf.get(readsAs(id))];
       return before && after && before !== after ? [[before, after] as const] : [];
     }));
+    const dimensionOf = (id: string) => parse(id)?.dimension;
+    const turned = c.requirementIds.some((id) => dimensionOf(id) !== dimensionOf(to.get(id)!));
+    // Of one product bought for two needs nobody knows how much was for each.
+    const amountNow = (q: Quantity | null) => (!turned ? q : c.requirementIds.length === 1 ? inNeed(q, requirementIds[0]!) : null);
     const content: ProposedItem = {
       ...c,
+      required: amountNow(c.required),
+      missing: amountNow(c.missing),
       key: requirementIds.join("|"),
       requirementIds,
       ingredientId: c.ingredientId && readsAs(c.ingredientId),
       name: [...new Set(c.name.split(", ").map((n) => names.get(n) ?? n))].join(", "),
-      ...(c.gaps ? { gaps: readGaps(c.gaps, read) } : {}),
+      ...(c.gaps ? { gaps: readGaps(c.gaps, read, inNeed) } : {}),
     };
     const merged = said ? foods.into.has(said) : c.requirementIds.some((id) => foodsOfRequirement(id).some((f) => foods.into.has(f)));
-    return { ...e, content, checkedFor, stored: e, merged };
+    const entered = turned && e.entered ? { entered: e.entered.map((x) => ({ ...x, quantity: amountNow(x.quantity) })) } : {};
+    return { ...e, content, checkedFor, ...entered, stored: e, merged };
   });
 }
 
@@ -99,24 +136,27 @@ export function readRows(existing: readonly ExistingItem[], now: readonly NeedOf
  * An answer given while the row stood for two foods (`of`) is about both: once they are parted
  * nobody has said anything about this one alone.
  */
-function readCheck(c: NeedToCheck, own: readonly string[], read: (id: string) => string): NeedToCheck | null {
+function readCheck(c: NeedToCheck, own: readonly string[], read: (id: string) => string, inNeed: InNeed): NeedToCheck | null {
   const of = c.of && [...new Set(c.of.map(read))];
   if (of && (of.length !== own.length || !of.every((id) => own.includes(id)))) return null;
-  const gaps = c.gaps && readGaps(c.gaps, read);
-  if (gaps && c.gaps!.every((g, n) => g === gaps[n]) && !of) return c;
-  return { ...c, ...(gaps ? { gaps } : {}), ...(of ? { of } : {}) };
+  const gaps = c.gaps && readGaps(c.gaps, read, inNeed);
+  const required = own.length === 1 ? inNeed(c.required, own[0]!) : c.required;
+  if (required === c.required && gaps && c.gaps!.every((g, n) => g === gaps[n]) && !of) return c;
+  return { ...c, required, ...(gaps ? { gaps } : {}), ...(of ? { of } : {}) };
 }
+
+type InNeed = (q: Quantity | null, requirementId: string) => Quantity | null;
 
 const HOLDS = ["nothing", "known", "unknown"] as const satisfies ReadonlyArray<PantryGap["holds"]>;
 
 /** Two needs that are one now: what neither reached, together. The most the pantry held, so less is noticed. */
-export function readGaps(gaps: readonly PantryGap[], read: (id: string) => string = (id) => id): PantryGap[] {
+export function readGaps(gaps: readonly PantryGap[], read: (id: string) => string = (id) => id, inNeed: InNeed = (q) => q): PantryGap[] {
   const out = new Map<string, PantryGap>();
   for (const g of gaps) {
     const requirementId = read(g.requirementId);
     const same = out.get(requirementId);
-    const one = requirementId === g.requirementId ? g : { ...g, requirementId };
-    out.set(requirementId, same ? { requirementId, uncovered: together([same.uncovered, g.uncovered]), holds: HOLDS[Math.max(HOLDS.indexOf(same.holds), HOLDS.indexOf(g.holds))]! } : one);
+    const one = requirementId === g.requirementId ? g : { ...g, requirementId, uncovered: inNeed(g.uncovered, requirementId) };
+    out.set(requirementId, same ? { requirementId, uncovered: together([same.uncovered, one.uncovered]), holds: HOLDS[Math.max(HOLDS.indexOf(same.holds), HOLDS.indexOf(g.holds))]! } : one);
   }
   return [...out.values()];
 }

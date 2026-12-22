@@ -114,6 +114,9 @@ export interface RecalculationOptions {
 /** «tuorlo, albume»: a row of two needs is covered when both are. */
 const isCovered = (name: string, covered: ReadonlySet<string>): boolean => covered.has(name) || name.split(", ").every((n) => covered.has(n));
 
+/** Less than this, in grams, millilitres or pieces, is what rounding a converted amount leaves. */
+const LEAST = "0.001";
+
 const includesAll = (a: readonly string[], b: readonly string[]) => b.every((x) => a.includes(x));
 
 /**
@@ -141,7 +144,7 @@ function stillToBuy(rows: readonly ExistingItem[], p: ProposedItem, all: Pick<Pr
   const now = ofPantry(p);
   if (!now) return "unknown";
   const { dimension, value: missing } = toBase(now);
-  const result = (left: D) => (left.gt(0) ? fromBase({ dimension, value: left }) : null);
+  const result = (left: D) => (left.gte(LEAST) ? fromBase({ dimension, value: left }) : null);
   if (outside.length === 0) return result(missing);
   let bought = new D(0);
   for (const q of outside) {
@@ -153,7 +156,7 @@ function stillToBuy(rows: readonly ExistingItem[], p: ProposedItem, all: Pick<Pr
   if (!withPast || toBase(withPast).dimension !== dimension) return "unknown";
   const most = toBase(withPast).value.minus(bought);
   const least = missing.minus(bought);
-  if ((entered.some((x) => x.here) || !sameMeals) && most.gt(0) && least.lte(0)) return "unknown";
+  if ((entered.some((x) => x.here) || !sameMeals) && most.gte(LEAST) && least.lt(LEAST)) return "unknown";
   // Never more than what the pantry lacks for the meals to come.
   return result(D.min(missing, most));
 }
@@ -216,7 +219,7 @@ function bigger(before: Quantity | null, now: Quantity | null): boolean {
   if (!now) return false;
   if (!before) return true;
   const [a, b] = [toBase(before), toBase(now)];
-  return a.dimension !== b.dimension || b.value.gt(a.value);
+  return a.dimension !== b.dimension || b.value.minus(a.value).gte(LEAST);
 }
 
 /**
