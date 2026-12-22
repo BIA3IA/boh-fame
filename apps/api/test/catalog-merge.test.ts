@@ -27,10 +27,18 @@ let opId: string;
 beforeAll(async () => {
   ctx = await createTestContext();
   await seedTags(ctx.db);
-  op = await ctx.operator();
-  opId = (await op.req("GET", "/me")).json.principalId;
 });
 afterAll(async () => ctx?.dispose());
+
+/**
+ * A new operator per group of cases (called in every describe): one for the whole file would
+ * go over the 120 writes a minute of the real rate limit.
+ */
+const newOperator = () =>
+  beforeAll(async () => {
+    op = await ctx.operator();
+    opId = (await op.req("GET", "/me")).json.principalId;
+  });
 
 let n = 0;
 /** A name with no other one close to it, so tests don't make pairs for each other. */
@@ -115,6 +123,8 @@ const recipe = (title: string, lines: string) => ({
 });
 
 describe("access", () => {
+  newOperator();
+
   it("only the operator; anyone else before their request is even read", async () => {
     const guest = new Client(ctx.app);
     await guest.guest();
@@ -161,6 +171,8 @@ describe("access", () => {
 });
 
 describe("suspicious pairs", () => {
+  newOperator();
+
   const duplicates = async (): Promise<OperatorDuplicates> => {
     const res = await op.req("GET", "/operator/catalog/duplicates?pairs=1000&distinct=1000");
     expect(res.status).toBe(200);
@@ -269,6 +281,8 @@ async function fullPair() {
 }
 
 describe("merge", () => {
+  newOperator();
+
   it("the preview is the merge: what moves, what stays, nothing written", async () => {
     const f = await fullPair();
     const before = await everything();
@@ -396,6 +410,8 @@ describe("merge", () => {
 });
 
 describe("undo", () => {
+  newOperator();
+
   it("every row is as it was", async () => {
     const f = await fullPair();
     const before = await everything();
@@ -522,6 +538,8 @@ describe("undo", () => {
 });
 
 describe("the proposer deletes the account after the merge", () => {
+  newOperator();
+
   it("lots, staples, shared items and avoided foods of the others stay", async () => {
     const alice = await person();
     const bob = await person();
@@ -554,6 +572,8 @@ describe("the proposer deletes the account after the merge", () => {
 });
 
 describe("a write on the food while it is merged", () => {
+  newOperator();
+
   it("waits for the merge and lands on the food that stayed", async () => {
     const { c, id: aliceId } = await person();
     const source = await propose(c, unique("miglio"));
@@ -599,6 +619,8 @@ describe("a write on the food while it is merged", () => {
 });
 
 describe("who keeps the ids of foods outside their columns", () => {
+  newOperator();
+
   it("a guest's needs, kept as JSON, follow the merge", async () => {
     const source = await food(unique("arachide"));
     const target = await food(unique("arachidina"));
@@ -633,6 +655,8 @@ describe("who keeps the ids of foods outside their columns", () => {
 });
 
 describe("the seed on merged foods", () => {
+  newOperator();
+
   it("keeps the union of the allergens whatever the order of the file, and the target's own conversions", async () => {
     const dir = mkdtempSync(join(tmpdir(), "boh-merge-"));
     try {
@@ -700,6 +724,8 @@ const nameOf = async (id: string) => (await ctx.db.execute<{ name: string }>(sql
 const avoids = async (c: Client) => ((await c.req("GET", "/me/dietary")).json as DietaryProfile).avoidedIngredients.map((i) => i.id).sort();
 
 describe("never a false «compatible»", () => {
+  newOperator();
+
   /** What someone allergic reads on a recipe with that food. */
   async function reader(allergen: string, ingredientId: string) {
     const { c } = await person();
@@ -819,6 +845,8 @@ describe("never a false «compatible»", () => {
 });
 
 describe("recipe lines written or linked during the merge", () => {
+  newOperator();
+
   /** Two public foods, the one that goes with milk and a synonym; the matcher knows both by name. */
   async function pair(word: string, over: FoodOver = {}) {
     const [sName, tName] = [unique(`${word}esse`), unique(`${word}ti`)];
@@ -1023,6 +1051,8 @@ describe("recipe lines written or linked during the merge", () => {
 });
 
 describe("nobody's things go to somebody else, nor disappear", () => {
+  newOperator();
+
   it("4. a staple on both foods: marked again during the merge, the undo gives back the one that was put aside", async () => {
     const { c } = await person();
     const [s1, t1] = [await food(unique("farrina")), await food(unique("farrinona"))];
@@ -1099,6 +1129,8 @@ describe("nobody's things go to somebody else, nor disappear", () => {
 });
 
 describe("the confirmation is of what was on screen", () => {
+  newOperator();
+
   it("409 when the merge, or its undo, would do something else by now; the same request again is still one", async () => {
     const { c } = await person();
     const s1 = await propose(c, unique("ceciata"));
