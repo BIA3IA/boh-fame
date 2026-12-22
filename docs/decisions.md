@@ -6161,6 +6161,125 @@ suoi test API sullo schema nuovo: 1632 su 1633; l'altro confronta l'elenco esatt
 - una copia degli avanzi fatta lì nasce senza pasto d'origine, e dopo si può ricollegare;
 - un pasto cucinato con la versione nuova, poi riaperto e ricucinato con la vecchia, tiene il numero di persone di prima.
 
+## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
+
+Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
+obiettivi del §9.2, quindi le stime restano spente**, come dice quel paragrafo: niente «Sta finendo» per stima, niente
+data di fine, niente quantità stimata. **Nell'app non cambia niente**: né nelle pagine né nell'API. Le scelte aperte
+sono **decise su delega della proprietaria, 22/12/2026, si può cambiare**.
+
+**Cosa c'è.**
+
+- `packages/domain/src/pantry/estimate.ts`: il ritmo imparato dai cicli, il livello, la fine con la sua finestra, la
+  fiducia, il motivo per ricomprare. È una funzione pura che legge fatti e non scrive niente. `packages/domain` **non la
+  esporta**: finché è spenta, l'app non la può usare per sbaglio.
+- `packages/domain/src/pantry/simulate.ts` e `pnpm --filter @boh/domain sim:frigo`: un anno in case finte, 10 scenari,
+  50 semi fissi ciascuno, circa 25 secondi. Sta nei test normali, che fissano **quali obiettivi manca ogni scenario**:
+  l'A.8 voleva un test che fallisce fuori obiettivo, ma sarebbe sempre rosso. Così invece fallisce se cambia
+  qualcosa, in peggio o in meglio.
+
+**«Prima ne avevi?» non esce finché le stime sono spente** (decisa su delega della proprietaria, 22/12/2026, si può
+cambiare). Chiederebbe una cosa che non serve ancora a niente di visibile. Torna insieme alle stime, chiesta **una volta
+sola per alimento**, anche se nella lista ha due righe. La stima la sa già leggere (`before`).
+
+**I numeri** (il nostro, con le domande; in grassetto fuori obiettivo). «Senza avviso» è sul modo «solo Finito»; i falsi
+allarmi sono con il 90% delle ricette segnate / gli altri; «crescita» è la scorta dell'ultimo trimestre sul secondo;
+le domande sono a settimana per persona.
+
+| Scenario | Finiti all'anno, da solo Finito a noi | Senza avviso (≤ 30%) | Falsi allarmi (≤ 30% / 50%) | Crescita (≤ 110%) | Errore data (≤ 25%) | Finestra giusta, alta / media (≥ 80% / 60%) | Domande (≤ 3) | Utili (≥ 20%) | Cicli (≤ 2) |
+|---|---|---|---|---|---|---|---|---|---|
+| Casa regolare | 16,0 → 4,2 | 29,8% | **30,4%** / 46% | 105% | 17% | 91% / 83% | **5,6** | **6%** | 1,5 |
+| Casa irregolare | 15,0 → 4,5 | **32%** | **38%** / **59%** | **110,02%** | **30%** | **78%** / 69% | **5,7** | **6%** | 1,5 |
+| Vacanza | 15,4 → 4,0 | 29,5% | 29% / **52%** | **110,1%** | 19% | 89% / 80% | **5,3** | **6%** | 1,5 |
+| Ospiti | 16,7 → 4,5 | **32%** | 29% / 49% | 107% | 19% | 90% / 82% | **5,7** | **6%** | 1,5 |
+| Una cosa nuova | 15,9 → 4,2 | **30,1%** | 29,7% / 46% | 107% | 17% | 91% / 83% | **5,5** | **7%** | 1,4 |
+| Confezioni che cambiano | 13,1 → 3,1 | 26% | **31%** / **50,2%** | **162%** | 16% | 93% / 85% | **5,3** | **8%** | 1,4 |
+| Nessuna ricetta segnata | 15,5 → 3,9 | 28% | — / **51%** | 107% | 21% | 93% / 90% | **5,9** | **6%** | 1,6 |
+| Ricette segnate (90%) | 15,5 → 4,3 | **33%** | **33%** / — | **112%** | 13% | 92% / 74% | **5,0** | **6%** | 1,4 |
+| Casa di tre persone | 16,0 → 3,5 | 25% | **40%** / **53%** | **112%** | 17% | 91% / 81% | **3,5** | **5%** | 1,3 |
+| Cibi freschi con scadenza | 26,0 → 12,3 | **57%** | 18% / 26% | 100% | 17% | 92% / 83% | **5,8** | **9%** | 1,7 |
+
+- **Il metodo funziona, ma non abbastanza**: tranne i freschi, le cose finiscono da tre a quattro volte e mezzo meno. Le
+  date sono giuste e la fiducia è onesta dappertutto tranne nella casa irregolare, la partenza è veloce. Senza domande:
+  senza avviso 36–41%, falsi allarmi 19–28% / 39–51% (freschi 65%, 13% / 19%).
+- **Le domande sono il problema più grande**: mancano l'obiettivo in tutti gli scenari. Quasi sempre la risposta è «ce
+  n'è ancora».
+- **I cibi freschi sono il caso peggiore**: i finiti si dimezzano soltanto, perché molta roba si butta prima di
+  mangiarla. Se ne usa prima della data il 32%, contro il 78% di «solo Finito». La quantità proposta copre fino alla
+  spesa dopo la prossima e non guarda quanto dura il cibo: se ne compra troppo.
+- **Se «da usare presto» aiuti non è dimostrato**, quindi quell'obiettivo non conta come raggiunto. Sui 50 semi della
+  verifica se ne usa in tempo 1,8 punti in più (errore standard 0,5), sugli altri 20 la differenza non si distingue dal
+  caso.
+- **Confezioni che cambiano**: la scorta cresce del 67% anche con «solo Finito», perché le confezioni sono più grandi. Quella
+  casella non distingue l'accumulo. Conta lo stesso come mancata: l'obiettivo non si allarga a posteriori.
+- **Gli intervalli tra acquisti** si inseguono da soli, come dice il §5.3: non finisce quasi niente, ma il 95–96% degli
+  avvisi è falso (metà, per i freschi) e la scorta cresce di 16–21 volte. La prova in Python
+  (`docs/algoritmi/prove/frigo_prova.py`) divide la quantità appena comprata per i giorni dall'acquisto prima, invece di
+  quella comprata allora: la sua riga «Intervalli tra acquisti» (§9.3) ha questo errore. La conclusione non cambia.
+
+**I valori restano quelli di partenza**: α 0,3, soglia 35%, irregolarità dei giorni 0,7, «Sta finendo» un ottavo di
+confezione. Provati su altri 20 semi (`sim:frigo --try`), così la scelta non si adatta ai semi della verifica, nessun
+altro valore raggiunge tutto:
+
+| Cambio | Obiettivi mancati, somma dei 10 scenari | Senza avviso | Falsi allarmi | Domande | Utili |
+|---|---|---|---|---|---|
+| nessuno | 38 | 31% | 30% / 48% | 5,4 | 7% |
+| α 0,2 | 34 | 32% | 28% / 46% | 5,4 | 7% |
+| α 0,4 | 44 | 32% | 31% / 50% | 5,4 | 6% |
+| soglia 25% | 45 | 28% | 38% / 58% | 5,3 | 6% |
+| soglia 45% | 36 | 36% | 23% / 38% | 5,4 | 7% |
+| soglia 55% | 34 | 41% | 16% / 24% | 5,3 | 9% |
+| irregolarità 0,5 | 38 | 32% | 29% / 48% | 5,3 | 7% |
+| irregolarità 0,9 | 36 | 31% | 32% / 48% | 5,5 | 7% |
+| «Sta finendo» 1/16 | 42 | 31% | 33% / 48% | 5,4 | 7% |
+| «Sta finendo» 1/5 | 41 | 33% | 29% / 47% | 5,5 | 7% |
+| domande solo da 2 giorni prima della spesa prevista | 27 | 34% | 26% / 46% | 2,1 | 13% |
+| domande solo dal giorno della spesa prevista, finché non si fa | 23 | 37% | 23% / 43% | 0,9 | 16% |
+| da 2 giorni prima, soglia 25% | 33 | 31% | 33% / 56% | 2,1 | 12% |
+| da 2 giorni prima, soglia 45% | 24 | 38% | 20% / 34% | 2,1 | 13% |
+
+**Da decidere con Bianca** prima di riprovare (cambia il documento, non solo i valori):
+
+1. **Chiedere solo vicino alla spesa?** La prova in Python lo faceva (due giorni prima); l'appendice A.5 non lo dice
+   più. Porta le domande sotto le 3 a settimana, ma quelle utili restano sotto il 20% e i finiti senza avviso salgono.
+2. **Una quantità proposta che guarda quanto dura il cibo**, almeno per i freschi? Oggi lì la stima fa buttare molto di
+   più di «solo Finito».
+3. **Gli obiettivi sono quelli giusti?** Meno finiti e meno falsi allarmi tirano da parti opposte: con questi dati
+   sembra di dover scegliere quale conta di più. E la crescita della scorta va misurata in un altro modo quando cambiano le
+   confezioni.
+
+**Per accendere le stime servirà anche** la lettura degli eventi della dispensa dal database verso `StapleEvent`, e
+«Prima ne avevi?» negli acquisti: non ci sono, perché oggi non li userebbe nessuno.
+
+**Scelte nella stima.**
+
+- Le quantità sono in `decimal.js`; ritmo, varianza e probabilità sono numeri normali: sono statistiche.
+- **Due punti fermi nello stesso giorno sono uno**: il secondo richiude il ciclo che il primo aveva chiuso.
+- **«Prima ne avevi?» vale una volta al giorno per alimento**, prima di sommare gli acquisti di quel giorno: con due righe
+  della stessa spesa il ciclo si chiuderebbe due volte e una confezione sparirebbe.
+- **Finito, e ricomprato giorni dopo**: il ciclo nuovo parte dall'acquisto, perché in mezzo non c'era niente da usare.
+- **Il primo acquisto parte da zero.** «Buttato» fino all'ultimo riparte da zero senza insegnare niente: non si sa quanto
+  se n'era usato prima.
+- **Una quantità sconosciuta o in un'altra unità** rompe il ciclo, che si scarta.
+- La quantità proposta usa il ritmo solo con fiducia media o alta; se no, una confezione. Oltre 730 giorni non si dà una
+  data.
+
+**Scelte nella simulazione** (il §9 non le fissa).
+
+- Spesa ogni 5–9 giorni; giorni irregolari con una distribuzione gamma, o chi quadrato nella casa irregolare; due vacanze
+  di 10 giorni, due settimane di ospiti; confezioni che crescono di 1,5–2 volte; una cosa nuova al giorno 90; «finito» in
+  «Prima ne avevi?» sotto il 5% di una confezione.
+- **Un finito**: si mangia l'ultimo pezzo, oppure l'ultimo si è buttato e, prima della spesa dopo, qualcuno lo avrebbe
+  mangiato. È «senza avviso» se non era già da ricomprare. Vale uguale per tutti i modi, dopo i primi due cicli.
+- **Un falso allarme**: un acquisto suggerito, di una cosa non segnata finita, quando quello che c'è **e si può mangiare
+  entro la sua data** bastava fino alla spesa dopo con il 30% di margine. La prova in Python aveva un margine più largo,
+  per questo i suoi numeri sembrano migliori.
+- **Le domande arrivano prima della spesa** del giorno (§7.2). Dopo tre ignorate di fila, sette giorni interi senza.
+- **La scorta** si misura sempre in confezioni della prima misura, cioè in grammi: contando le confezioni vere, quelle più
+  grandi nasconderebbero una crescita.
+
+**Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
 ## Frigo, passo 7: i collegamenti (22/12/2026, issue #41)
 
 Il §8 di `docs/algoritmi/frigo.md`: la dispensa parla ai consigli e alla lista della spesa. Le scelte qui sotto sono
