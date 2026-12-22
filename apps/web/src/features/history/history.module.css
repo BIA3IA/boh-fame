@@ -46,7 +46,8 @@
   margin: 0;
   font-size: 1.0625rem;
   line-height: var(--name-line);
-  /* Every line as wide as there is room for: balanced, it takes one more on a phone. */
+  /* Overrides the headings' `balance` (base.css), which evens the lines out and leaves room empty
+     on the right: here each line goes as far as the «⋯». */
   text-wrap: wrap;
 }
 

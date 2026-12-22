@@ -15,7 +15,7 @@ import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { type Draft, draftUnsaved, editUnsaved, useMealDrafts, written } from "./kept-drafts.ts";
-import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, peopleLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
+import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLabel, newLabel, portionsLabel, SLOT_AT_HOUSE, SLOT_IN_SENTENCE, SLOT_LABEL, SLOT_OF_YOURS, weekdayOf } from "./data.ts";
 import { canProposeAlternative } from "./choice.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { type EditAction, MealActions } from "./MealActions.tsx";
@@ -701,7 +701,6 @@ export function AddPanel({
                 setServings(v);
                 setServingsTouched(true);
               }}
-              unit={peopleLabel}
             />
             {house && tableSize ? (
               <p className={f.hint}>

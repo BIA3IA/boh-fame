@@ -236,11 +236,10 @@ export function PutInCalendarPanel({
                 setServings(v);
                 setServingsTouched(true);
               }}
-              unit={(n) => (n === 1 ? "persona" : "persone")}
             />
             {selectedHouse ? (
               <p className={f.hint}>
-                {follows ? "Seguono chi è a tavola: se qualcuno dice «Non ci sono», scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
+                {follows ? "Seguono chi è a tavola: se qualcuno non c'è, scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
               </p>
             ) : null}
           </div>
