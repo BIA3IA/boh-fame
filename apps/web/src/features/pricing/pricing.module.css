@@ -427,12 +427,25 @@
   overflow-wrap: anywhere;
 }
 
-/* Distance and action stay together at the end of the row; on a phone they wrap under the name. */
+/* Distance and action stay together at the end of the row; on a phone they go under the text.
+   In the store in use they are short, so they stay at the top right, on the line of the name. */
 .nearbyEnd {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   margin-left: auto;
+}
+
+@media (max-width: 479px) {
+  .store[data-current] > .nearbyEnd {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-4);
+  }
+
+  .store[data-current] .nearbyName {
+    padding-right: 8rem;
+  }
 }
 
 .distance {

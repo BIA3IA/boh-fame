@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
+import { DOT } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { euro } from "../pricing/format.ts";
 import { roomKeys } from "./data.ts";
@@ -135,7 +136,7 @@ function CandidatePicker({ room, onCancel }: { room: RoomView; onCancel?: () => 
       <div className={styles.stickyBar}>
         <p className={styles.stickyText} aria-live="polite">
           {n === 0 ? "Nessuna ricetta scelta" : n === 1 ? "1 ricetta scelta" : `${n} ricette scelte`}
-          {n > 0 && n < 3 ? <span className={styles.warnInline}> · meglio almeno 3</span> : null}
+          {n > 0 && n < 3 ? <span className={styles.warnInline}>{DOT}meglio almeno 3</span> : null}
         </p>
         <div className={styles.inline}>
           {onCancel ? (
