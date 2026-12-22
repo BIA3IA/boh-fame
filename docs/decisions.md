@@ -5590,3 +5590,34 @@ il posto di «Da ricomprare» e «In scadenza». Nessun cambio a API o database.
   non perde le parole. Chiusa, va al suo posto e il fuoco la segue.
 - **«Togli» delle basi sta con la soglia**, dietro la matita, e si chiama «Non tenere sempre».
 - **«Niente di urgente da controllare»** (importazione) ha un bordo neutro: l'ambra resta a «Da controllare».
+
+### Aprire «Boh, dispensa» (22/12/2026)
+
+La proprietaria, sulla pagina online: «Questa pagina non si capisce molto, è un po' bruttina». C'erano due
+pillole («Mie», il nome della casa) che non dicevano cosa fossero, una sola scheda chiamata «Casa» che era una
+dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Nessun cambio a API o database.
+
+**Chiesto dalla proprietaria, 22/12/2026:**
+
+- **Il selettore parla di chi è la dispensa** e ha l'aspetto di «Settimana | Giorno»: «La mia», «Casa Milano».
+  Le stesse parole e lo stesso aspetto in Lista («Le mie») e Calendario («Il mio»), dove il comportamento non
+  cambia. Prima erano pillole «Mie · Casa …».
+- **Niente riga «La vedi solo tu»**, e «Nuova dispensa» è un pulsante a contorno con il più.
+- **Pulsanti, non parole sottolineate**, in tutto il sito: «Non mi piacciono in generale i link sottolineati al
+  posto dei pulsanti». La sottolineatura resta ai link dentro una frase. Qui è applicata alle pagine della
+  dispensa; il resto del sito in una PR a parte.
+
+**Deciso su delega della proprietaria, 22/12/2026, si può cambiare:**
+
+- **Niente pagina di mezzo.** `/dispense` apre l'ultima dispensa guardata in questo browser; se non c'è più,
+  quella in uso per la spesa; poi la prima delle mie, poi la prima di una casa. L'ultima guardata si ricorda
+  solo nel browser (`lastPantryId`); aprirne una non cambia mai quella in uso per la spesa.
+- **Il pulsante «Dispensa di casa» apre la dispensa di quella casa** (`/dispense?casa=<id>`), o la pagina per
+  crearla. Prima cambiava anche la scelta di Lista e Calendario; ora no.
+- **Una casa senza dispensa è una voce del selettore** che porta a crearla, non un secondo pulsante.
+- **«Nuova dispensa» chiede di chi è** solo a chi ha una casa, e parte da «Mia».
+- **La prima dispensa si propone «Dispensa», non «Casa»**: accanto a una casa vera sembrava la sua.
+- **«Per la spesa» sta sotto il cibo** e dice cosa fa davvero: idee, costi e nuove liste partono da quella
+  dispensa, solo su quel dispositivo; le liste di una casa usano sempre le dispense della casa.
+- **Eliminata una dispensa se ne apre un'altra**, e la pagina dice quale non c'è più. Se era quella in uso per
+  la spesa, nessuna prende il suo posto da sola.
