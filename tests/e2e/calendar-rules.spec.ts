@@ -31,7 +31,7 @@ test("una regola: si scrive, svuota un posto, si cambia da lì e il posto si rie
   await dialog.getByRole("checkbox", { name: "Colazione" }).check();
   await dialog.getByRole("button", { name: "Proponi" }).click();
   const monday = dialog.getByRole("region", { name: /^Lunedì/ });
-  await expect(monday.getByText("Nessuna ricetta per lunedì colazione con queste regole.")).toBeVisible();
+  await expect(monday.getByText("Nessuna ricetta per lunedì a colazione con queste regole.")).toBeVisible();
 
   await monday.getByRole("button", { name: "Cambia la regola per lunedì colazione" }).click();
   const form = monday.getByRole("group", { name: "Ogni giorno a colazione" });

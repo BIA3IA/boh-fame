@@ -1,4 +1,4 @@
-import type { CalendarFillPreview, CalendarFillPreviewRequest, CalendarFillResult, CalendarSummary, HouseSummary, MealSlot } from "@boh/contracts";
+import type { CalendarFillPreview, CalendarFillPreviewRequest, CalendarFillResult, CalendarRule, CalendarSummary, HouseSummary, MealSlot } from "@boh/contracts";
 import { MEAL_SLOTS } from "@boh/contracts";
 import { daysFrom, shoppingRangeProblem } from "@boh/domain";
 import { useMutation } from "@tanstack/react-query";
@@ -15,10 +15,10 @@ import { houseLabel } from "../houses/data.ts";
 import { formatMinutes } from "../recipes/format.ts";
 import { ChangeRule } from "./CalendarRules.tsx";
 import { dayTitle, SLOT_LABEL } from "./data.ts";
-import { chosenRows, fillDone, type FillRow, fillRow, mealsCount, regenerated } from "./fill.ts";
+import { chosenRows, emptiedBy, fillDone, type FillRow, fillRow, mealsCount, regenerated } from "./fill.ts";
 import own from "./fill.module.css";
 import { noticeOf, type PanelNotice } from "./notice.ts";
-import { defaultDays, mealWhen, needsNumbers } from "./shopping.ts";
+import { defaultDays, mealWhen, needsNumbers, nothingFor } from "./shopping.ts";
 import styles from "./shopping.module.css";
 
 const RANGE_ERROR = {
@@ -134,15 +134,22 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
     if (!busy) again.mutate({ row, anyTime });
   };
   // A rule changed from an empty place may fill the others it had emptied too: asked one at a time,
-  // because each has to know what the ones before got.
+  // because each has to know what the ones before got. The first error stops it (the limit of
+  // previews, the network): that row and the ones after it get «Riprova».
   const refill = useMutation({
-    mutationFn: async (slot: MealSlot) => {
+    mutationFn: async (emptied: FillRow[]) => {
       let all = rows!;
-      for (const row of all.filter((r) => r.slot === slot && r.ruleExcludes && !r.suggestion && !r.taken)) {
-        const next = await askAgain(row, row.anyTime, all).then(
-          ({ places }) => regenerated(row, places[0], row.anyTime),
-          (err: Error) => ({ ...row, note: err.message }),
-        );
+      let failed = false;
+      for (const row of emptied) {
+        const next: FillRow = failed
+          ? { ...row, retry: true, note: null }
+          : await askAgain(row, row.anyTime, all).then(
+              ({ places }) => regenerated(row, places[0], row.anyTime),
+              (err: Error) => {
+                failed = true;
+                return { ...row, retry: true, note: err.message };
+              },
+            );
         all = all.map((r) => (r === row ? next : r));
         patch(placeKey(row), () => next);
         if (next.taken) onChanged();
@@ -176,7 +183,9 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
     propose.reset();
     set(v);
   };
-  const busy = again.isPending || refill.isPending || save.isPending;
+  // While a rule is saved too: the places asked again start from the rows on screen.
+  const [ruling, setRuling] = useState(false);
+  const busy = again.isPending || refill.isPending || save.isPending || ruling;
 
   const head = (
     <div className={styles.head}>
@@ -280,7 +289,8 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
                   busy={busy}
                   searching={searching === placeKey(row)}
                   onAgain={(anyTime) => regenerate(row, anyTime)}
-                  onRule={() => refill.mutate(row.slot)}
+                  onRuling={setRuling}
+                  onRule={(changed, rules) => refill.mutate(emptiedBy(rows, changed, rules))}
                   onToggle={() => {
                     if (!save.isPending) patch(placeKey(row), (r) => ({ ...r, off: !r.off, note: null }));
                   }}
@@ -322,17 +332,23 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
   );
 }
 
-function Place({ calendarId, row, numbered, busy, searching, onAgain, onRule, onToggle }: { calendarId: string; row: FillRow; numbered: boolean; busy: boolean; searching: boolean; onAgain: (anyTime: boolean) => void; onRule: () => void; onToggle: () => void }) {
+function Place({ calendarId, row, numbered, busy, searching, onAgain, onRuling, onRule, onToggle }: { calendarId: string; row: FillRow; numbered: boolean; busy: boolean; searching: boolean; onAgain: (anyTime: boolean) => void; onRuling: (on: boolean) => void; onRule: (changed: Pick<CalendarRule, "slot" | "weekday">, rules: CalendarRule[]) => void; onToggle: () => void }) {
   const when = mealWhen(row, numbered);
   const recipe = row.suggestion?.recipe;
   const minutes = recipe?.times.totalMinutes ?? null;
   const muted = row.off || row.taken;
   const item = useRef<HTMLLIElement>(null);
+  // The button that asked may be gone with the answer.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !searching && document.activeElement === document.body) item.current?.focus();
+    asked.current = searching;
+  }, [searching]);
   return (
     <li ref={item} tabIndex={-1} className={muted ? `${own.place} ${own.off}` : own.place}>
       <div className={own.what}>
         <span className={own.slot}>{SLOT_LABEL[row.slot]}</span>
-        {recipe ? <span className={own.recipe}>{recipe.title}</span> : <span>Nessuna ricetta per {when}{row.ruleExcludes ? " con queste regole" : ""}.</span>}
+        {recipe ? <span className={own.recipe}>{recipe.title}</span> : <span>{nothingFor(row, { numbered, still: row.retry })}{row.ruleExcludes && !row.retry ? " con queste regole" : ""}.</span>}
         {recipe && !muted && (minutes !== null || row.suggestion?.reason) ? (
           <span className={own.meta}>
             {minutes !== null ? <span className="num">{formatMinutes(minutes)}</span> : null}
@@ -355,9 +371,13 @@ function Place({ calendarId, row, numbered, busy, searching, onAgain, onRule, on
             {row.off ? "Rimetti" : "Togli"}
           </Button>
         </div>
-      ) : row.longerExist || row.ruleExcludes ? (
+      ) : row.retry || row.longerExist || row.ruleExcludes ? (
         <div className={own.empty}>
-          {row.longerExist ? (
+          {row.retry ? (
+            <Button variant="secondary" className="fill-narrow" aria-label={`Riprova per ${when}`} aria-disabled={busy || undefined} onClick={() => onAgain(row.anyTime)}>
+              {searching ? "Cerco…" : "Riprova"}
+            </Button>
+          ) : row.longerExist ? (
             <Button variant="secondary" className="fill-narrow" aria-label={`Cerca anche tra quelle più lunghe per ${when}`} aria-disabled={busy || undefined} onClick={() => onAgain(true)}>
               {searching ? "Cerco…" : "Cerca anche tra quelle più lunghe"}
             </Button>
@@ -369,9 +389,10 @@ function Place({ calendarId, row, numbered, busy, searching, onAgain, onRule, on
               slot={row.slot}
               when={when}
               busy={busy}
-              onSaved={() => {
+              onSaving={onRuling}
+              onSaved={(changed, rules) => {
                 item.current?.focus();
-                onRule();
+                onRule(changed, rules);
               }}
             />
           ) : null}

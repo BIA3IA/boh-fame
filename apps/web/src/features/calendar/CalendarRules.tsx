@@ -1,8 +1,8 @@
-import { type CalendarRule, type CalendarRulePut, type CalendarRules, type CalendarSummary, type MealSlot, RULE_FOODS, RULE_SLOTS, type RuleFood, type RuleSlot } from "@boh/contracts";
+import { type CalendarRule, type CalendarList, type CalendarRulePut, type CalendarRules, type CalendarSummary, type MealSlot, RULE_FOODS, RULE_SLOTS, type RuleFood, type RuleSlot } from "@boh/contracts";
 import { ruleFor } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -25,24 +25,35 @@ import { FOOD_LABEL, ruleDay, rulePlace, ruleSentence, sameRulePlace } from "./r
 
 type Change = { put: CalendarRulePut } | { remove: CalendarRule };
 
-function useRuleChange(calendarId: string, onSaved: (change: Change) => void) {
+type Saved = (change: Change, rules: CalendarRule[]) => void;
+type Saving = (on: boolean) => void;
+
+function useRuleChange(calendarId: string, onSaved: Saved, onSaving?: Saving) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (change: Change) =>
       "put" in change
         ? api<CalendarRules>(`/calendars/${calendarId}/rules`, { method: "PUT", body: change.put })
         : api<CalendarRules>(`/calendars/${calendarId}/rules/${change.remove.id}`, { method: "DELETE" }),
-    onSuccess: (_, change) => onSaved(change),
+    onMutate: () => onSaving?.(true),
+    onError: () => onSaving?.(false),
+    onSuccess: ({ rules }, change) => {
+      // Before the calendars are asked again: a rule taken away has no «Cambia la regola» to go back to.
+      qc.setQueryData<CalendarList>(calendarKeys.list, (old) => old && { ...old, items: old.items.map((c) => (c.id === calendarId ? { ...c, rules } : c)) });
+      onSaving?.(false);
+      onSaved(change, rules);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: calendarKeys.all }),
   });
 }
 
 /** What may go in a place. Not a `<form>`: it also opens inside others. */
-function RuleFields({ calendarId, place, rule, onSaved, onCancel }: { calendarId: string; place: Pick<CalendarRule, "slot" | "weekday">; rule?: CalendarRule; onSaved: (change: Change) => void; onCancel: () => void }) {
+function RuleFields({ calendarId, place, rule, busy = false, onSaved, onSaving, onCancel }: { calendarId: string; place: Pick<CalendarRule, "slot" | "weekday">; rule?: CalendarRule; busy?: boolean; onSaved: Saved; onSaving?: Saving; onCancel: () => void }) {
   const [foods, setFoods] = useState<ReadonlySet<RuleFood>>(new Set(rule?.foods));
   const [missing, setMissing] = useState(false);
-  const change = useRuleChange(calendarId, onSaved);
-  const send = (c: Change) => !change.isPending && change.mutate(c);
+  const change = useRuleChange(calendarId, onSaved, onSaving);
+  const waits = busy || change.isPending;
+  const send = (c: Change) => !waits && change.mutate(c);
   return (
     <>
       <fieldset className={own.foods}>
@@ -72,11 +83,11 @@ function RuleFields({ calendarId, place, rule, onSaved, onCancel }: { calendarId
         </p>
       ) : null}
       <div className="fill-rows">
-        <Button aria-disabled={change.isPending || undefined} onClick={() => (foods.size === 0 ? setMissing(true) : send({ put: { slot: place.slot, weekday: place.weekday, foods: RULE_FOODS.filter((x) => foods.has(x)) } }))}>
+        <Button aria-disabled={waits || undefined} onClick={() => (foods.size === 0 ? setMissing(true) : send({ put: { slot: place.slot, weekday: place.weekday, foods: RULE_FOODS.filter((x) => foods.has(x)) } }))}>
           {change.isPending ? "Salvo…" : "Salva la regola"}
         </Button>
         {rule ? (
-          <Button variant="secondary" aria-disabled={change.isPending || undefined} onClick={() => send({ remove: rule })}>
+          <Button variant="secondary" aria-disabled={waits || undefined} onClick={() => send({ remove: rule })}>
             Togli la regola
           </Button>
         ) : null}
@@ -88,7 +99,7 @@ function RuleFields({ calendarId, place, rule, onSaved, onCancel }: { calendarId
   );
 }
 
-function EditRule({ calendarId, rule, onSaved, onCancel }: { calendarId: string; rule: CalendarRule; onSaved: (change: Change) => void; onCancel: () => void }) {
+function EditRule({ rule, ...fields }: { calendarId: string; rule: CalendarRule; busy?: boolean; onSaved: Saved; onSaving?: Saving; onCancel: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useEffect(() => box.current?.querySelector<HTMLElement>("input")?.focus(), []);
@@ -97,12 +108,12 @@ function EditRule({ calendarId, rule, onSaved, onCancel }: { calendarId: string;
       <p id={titleId} className={own.title}>
         {rulePlace(rule)}
       </p>
-      <RuleFields calendarId={calendarId} place={rule} rule={rule} onSaved={onSaved} onCancel={onCancel} />
+      <RuleFields {...fields} place={rule} rule={rule} />
     </div>
   );
 }
 
-function AddRule({ calendarId, rules, onSaved, onCancel }: { calendarId: string; rules: readonly CalendarRule[]; onSaved: (change: Change) => void; onCancel: () => void }) {
+function AddRule({ calendarId, rules, onSaved, onCancel }: { calendarId: string; rules: readonly CalendarRule[]; onSaved: Saved; onCancel: () => void }) {
   const [slot, setSlot] = useState<RuleSlot>("dinner");
   const [weekday, setWeekday] = useState<number | null>(null);
   const name = useId();
@@ -127,18 +138,21 @@ function AddRule({ calendarId, rules, onSaved, onCancel }: { calendarId: string;
 export function RulesRow({ calendar, onNotice }: { calendar: CalendarSummary; onNotice: (n: PanelNotice | null) => void }) {
   const [editing, setEditing] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const add = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const { rules } = calendar;
   // Missing from a server of before.
   if (!rules) return null;
   const said = (c: Change) => onNotice({ tone: "success", text: "put" in c ? `Regola salvata. ${ruleSentence(c.put)}.` : `Regola tolta: ${rulePlace(c.remove).toLowerCase()}.` });
-  const close = (id: string) => {
+  const close = (id: string, removed = false) => {
     setEditing(null);
-    // The pencil comes back with the next render.
-    requestAnimationFrame(() => buttons.current.get(id)?.focus());
+    // The pencil comes back with the next render; that of a rule taken away is about to go. With
+    // the form for a new one open there is no button either.
+    requestAnimationFrame(() => (removed ? (add.current ?? body.current) : buttons.current.get(id))?.focus());
   };
   return (
     <Disclosure title="Regole dei pasti" hint={rules.length === 0 ? "Nessuna" : rules.length === 1 ? ruleSentence(rules[0]!) : `${rules.length} regole`} className={styles.pantryRow}>
-      <div className={own.body}>
+      <div ref={body} tabIndex={-1} className={own.body}>
         <p className={f.hint}>Per le ricette proposte e «Riempi i giorni vuoti»: a mano metti quello che vuoi. La regola di un giorno vale al posto di quella di ogni giorno.</p>
         {rules.length > 0 ? (
           <ul className={own.list} aria-label="Regole dei pasti">
@@ -149,7 +163,7 @@ export function RulesRow({ calendar, onNotice }: { calendar: CalendarSummary; on
                     calendarId={calendar.id}
                     rule={r}
                     onSaved={(c) => {
-                      close(r.id);
+                      close(r.id, "remove" in c);
                       said(c);
                     }}
                     onCancel={() => close(r.id)}
@@ -175,7 +189,7 @@ export function RulesRow({ calendar, onNotice }: { calendar: CalendarSummary; on
             ))}
           </ul>
         ) : null}
-        <OpenInPlace label="Aggiungi una regola">
+        <OpenInPlace label="Aggiungi una regola" buttonRef={add}>
           {(done) => (
             <AddRule
               calendarId={calendar.id}
@@ -194,9 +208,29 @@ export function RulesRow({ calendar, onNotice }: { calendar: CalendarSummary; on
 }
 
 /** «Cambia la regola» where a rule left a place empty: the form opens there, nothing else is lost. */
-export function ChangeRule({ calendarId, date, slot, when, busy = false, onSaved }: { calendarId: string; date: string; slot: MealSlot; when?: string; busy?: boolean; onSaved: () => void }) {
+export function ChangeRule({
+  calendarId,
+  date,
+  slot,
+  when,
+  busy = false,
+  buttonRef,
+  onSaving,
+  onSaved,
+}: {
+  calendarId: string;
+  date: string;
+  slot: MealSlot;
+  when?: string;
+  busy?: boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+  onSaving?: Saving;
+  /** Which rule it was, and all of them as they are now. */
+  onSaved: (changed: Pick<CalendarRule, "slot" | "weekday">, rules: CalendarRule[]) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+  const mine = useRef<HTMLButtonElement>(null);
+  const button = buttonRef ?? mine;
   const { data } = useQuery(calendarsQuery);
   const rule = ruleFor(data?.items.find((c) => c.id === calendarId)?.rules, date, slot);
   if (!rule) return null;
@@ -209,9 +243,11 @@ export function ChangeRule({ calendarId, date, slot, when, busy = false, onSaved
       <EditRule
         calendarId={calendarId}
         rule={rule}
-        onSaved={() => {
+        busy={busy}
+        onSaving={onSaving}
+        onSaved={(c, rules) => {
           setOpen(false);
-          onSaved();
+          onSaved("put" in c ? c.put : c.remove, rules);
         }}
         onCancel={close}
       />

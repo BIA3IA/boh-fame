@@ -8,7 +8,7 @@ import { formatMinutes } from "../recipes/format.ts";
 import f from "../forms.module.css";
 import { ChangeRule } from "./CalendarRules.tsx";
 import { suggestionsQuery } from "./data.ts";
-import { mealWhen } from "./shopping.ts";
+import { nothingFor } from "./shopping.ts";
 import styles from "./calendar.module.css";
 
 /**
@@ -56,15 +56,20 @@ export function SlotSuggestions({
   const pinned = action && kept?.key === page ? kept.data : null;
   const data = pinned ?? query.data;
   const switching = query.isPlaceholderData && !pinned;
-  // The rule was changed from here: its button is gone, the focus goes to the proposals that came.
+  // The rule was changed from here: the place is asked again, and the focus waits on the status line
+  // for what comes, the proposals or «Cambia la regola» once more.
+  const [ruled, setRuled] = useState<{ key: string; updatedAt: number; errors: number } | null>(null);
   const list = useRef<HTMLUListElement>(null);
-  const ruled = useRef(false);
-  const found = (data?.items.length ?? 0) > 0;
+  const line = useRef<HTMLParagraphElement>(null);
+  const changeRule = useRef<HTMLButtonElement>(null);
+  const here = ruled?.key === contextKey ? ruled : null;
+  const answered = here !== null && (query.dataUpdatedAt !== here.updatedAt || query.errorUpdateCount !== here.errors);
   useEffect(() => {
-    if (!found || !ruled.current) return;
-    ruled.current = false;
-    list.current?.focus();
-  }, [found]);
+    if (!answered) return;
+    const at = document.activeElement;
+    // Not from under whoever went elsewhere meanwhile.
+    if (at === document.body || at === line.current) (list.current ?? changeRule.current ?? line.current)?.focus();
+  }, [answered, ruled]);
 
   if (query.isPending && !data) {
     return (
@@ -73,10 +78,10 @@ export function SlotSuggestions({
       </p>
     );
   }
-  if (query.isError && !data) {
+  if (query.isError && !data?.items.length) {
     return (
       <div className={styles.suggestionsEmpty}>
-        <p className={f.error} role="alert">
+        <p ref={line} tabIndex={-1} className={f.error} role="alert">
           Non riusciamo a cercare proposte adesso.
         </p>
         <Button variant="secondary" onClick={() => void query.refetch()}>
@@ -85,21 +90,30 @@ export function SlotSuggestions({
       </div>
     );
   }
-  if (data?.items.length === 0 && data.ruleExcludes) {
+  if (!data || data.items.length === 0) {
+    const why = data?.ruleExcludes
+      ? `${nothingFor({ date, slot }, { still: answered })} con queste regole.`
+      : slot === "dessert"
+        ? "Nessun dolce pronto adatto per questo posto."
+        : "Nessuna ricetta pronta rispetta tutti i vincoli per questo posto.";
     return (
       <div className={styles.suggestionsEmpty}>
-        <p className={f.hint}>Nessuna ricetta per {mealWhen({ date, slot })} con queste regole.</p>
-        <ChangeRule calendarId={calendarId} date={date} slot={slot} onSaved={() => (ruled.current = true)} />
+        <p ref={line} tabIndex={-1} className={f.hint} role="status">
+          {here && !answered ? "Cerco tre proposte…" : why}
+        </p>
+        {data?.ruleExcludes ? (
+          <ChangeRule
+            calendarId={calendarId}
+            date={date}
+            slot={slot}
+            buttonRef={changeRule}
+            onSaved={() => {
+              setRuled({ key: contextKey, updatedAt: query.dataUpdatedAt, errors: query.errorUpdateCount });
+              line.current?.focus();
+            }}
+          />
+        ) : null}
       </div>
-    );
-  }
-  if (!data || data.items.length === 0) {
-    return (
-      <p className={f.hint}>
-        {slot === "dessert"
-          ? "Nessun dolce pronto adatto per questo posto."
-          : "Nessuna ricetta pronta rispetta tutti i vincoli per questo posto."}
-      </p>
     );
   }
 

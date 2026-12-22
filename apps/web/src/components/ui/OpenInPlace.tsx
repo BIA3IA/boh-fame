@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import styles from "./OpenInPlace.module.css";
@@ -12,18 +12,22 @@ export function OpenInPlace({
   label,
   lead,
   onOpenChange,
+  buttonRef,
   children,
 }: {
   label: string;
   /** One line under the title of the open form. */
   lead?: ReactNode;
   onOpenChange?: (open: boolean) => void;
+  /** For a page that gives the focus to the closed button. */
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const own = useRef<HTMLButtonElement>(null);
+  const button = buttonRef ?? own;
   const toggled = useRef(false);
   const change = (next: boolean) => {
     toggled.current = true;
@@ -34,7 +38,7 @@ export function OpenInPlace({
     if (!toggled.current) return;
     if (open) panel.current?.querySelector<HTMLElement>("input, textarea, select")?.focus();
     else button.current?.focus();
-  }, [open]);
+  }, [open, button]);
   if (!open) {
     return (
       <Button ref={button} variant="secondary" className={`${styles.opener} fill-narrow`} onClick={() => change(true)}>

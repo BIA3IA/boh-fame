@@ -266,7 +266,7 @@ dà le stesse proposte. Niente si salva finché non premi «Metti nel calendario
 ricorda le proposte che non hai preso (consigli, decisione 12).
 
 **Se un posto resta senza ricette** (filtri troppo stretti, una regola del pasto), l'anteprima
-lascia il posto vuoto e lo dice: «Nessuna ricetta per venerdì colazione con queste regole».
+lascia il posto vuoto e lo dice: «Nessuna ricetta per venerdì a colazione con queste regole».
 Propone di allargare la regola o il tempo, mai allergie o «non rifarei» (consigli §4, decisione 11).
 
 **Regole dei pasti.** Nella pagina del calendario una riga chiusa, «Regole dei pasti», dice per un

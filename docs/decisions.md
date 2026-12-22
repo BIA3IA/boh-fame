@@ -6184,7 +6184,7 @@ scelte qui sotto sono **decise su delega della proprietaria, 22/12/2026, si può
 - **Quello che non si sa non conta come pesce**: allergeni mai controllati non provano niente. Con il solo pesce in scatola basta
   una riga non riconosciuta per dire no, perché può essere la carne (vitello tonnato). Con il pesce fresco no: una
   riga non riconosciuta si ignora.
-- Acciughe, colatura, salsa Worcester, fumetto e nero di seppia condiscono e non bastano. Ingredienti facoltativi o in
+- Acciughe, colatura, bottarga, salsa Worcester, fumetto e nero di seppia condiscono e non bastano. Ingredienti facoltativi o in
   alternativa non contano.
 - Una ricetta senza categorie non soddisfa una regola di categoria.
 
@@ -6198,10 +6198,12 @@ antipasto di pesce resta un antipasto. Con poche ricette restano vuoti più post
 
 **Un posto vuoto.**
 
-- «Nessuna ricetta per venerdì cena con queste regole», con «Cambia la regola» lì sotto, solo se senza la regola una ricetta ci
+- «Nessuna ricetta per venerdì a cena con queste regole», con «Cambia la regola» lì sotto, solo se senza la regola una ricetta ci
   sarebbe. Altrimenti la frase finisce prima, perché la regola non c'entra. Mai allergie o «non rifarei».
-- Cambiata in «Riempi», si richiedono tutti i posti vuoti per la regola in quello stesso pasto; le altre proposte restano. Ogni richiesta conta nel
-  limite di 30 anteprime ogni 10 minuti.
+- Cambiata o tolta in «Riempi», si richiedono solo i posti che quella regola aveva lasciato vuoti: con la regola di un giorno quelli di
+  quel giorno della settimana, con quella di ogni giorno quelli dei giorni senza una regola loro. Le altre proposte restano.
+- Ogni richiesta conta nel limite di 30 anteprime ogni 10 minuti. Al primo errore (limite, rete) ci si ferma: quel posto e i
+  successivi hanno «Riprova», uno per uno.
 
 **Migrazione e ritorno indietro.** Solo una tabella nuova. La versione vecchia non la conosce: propone senza guardare le regole, che
 restano per quando si torna avanti. Provato: i test API del codice di main (66b05cb6) sullo schema nuovo passano tutti, 1663.
