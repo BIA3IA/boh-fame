@@ -148,7 +148,7 @@ export function matchRecipes(sent: ReadonlyArray<RecipeInput & { mealId?: string
     if (row && row.recipeVersionId === null) return asStored(row);
     return { input, meal: row?.meal ?? null, gone: null, lost: row?.lost ?? false };
   });
-  if (recipes.length === 0 && !list.calendarId) throw invalid("recipes", "Una lista ha almeno una ricetta: per togliere tutto elimina la lista.");
+  // A list may be left with no recipe: its rows written by hand and «Da ricomprare» stay (spesa.md §3.6).
   // The ones already in the list stay, however many: the limit is on those being added.
   const byHand = recipes.filter((r) => !r.meal).length;
   if (byHand > Math.max(LIST_HAND_RECIPES, stored.filter((r) => !r.meal).length)) throw invalid("recipes", `Al massimo ${LIST_HAND_RECIPES} ricette aggiunte a mano in una lista.`);
@@ -253,6 +253,7 @@ export async function weekPreview(db: Db, calendar: CalendarRow, target: ListRow
     .orderBy(desc(s.shoppingLists.updatedAt), asc(s.shoppingLists.id));
   return {
     mealCount: choice.take.length,
+    meals: choice.take.map(mealRef),
     freeEntries: choice.freeEntries,
     alreadyListed: choice.listed.map((m) => {
       const sure = listed.sure.get(m.id);

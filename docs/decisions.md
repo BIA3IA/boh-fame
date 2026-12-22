@@ -6335,3 +6335,30 @@ cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da 
 
 **Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
 dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
+
+## La lista guidata (22/12/2026, issue #34)
+
+La proprietaria ha chiesto una creazione guidata della lista: una lista fatta da sola con quello che
+manca, da cambiare dopo. E ha detto che la pagina della lista oggi confonde. Ci ha lasciato le scelte.
+Il disegno è in `docs/algoritmi/spesa.md` §3.6.
+
+- **Un'azione sola in «Boh, lista»: «Fai una lista».** Apre una pagina sola (`/liste/nuova`), non dei
+  passi: di chi è, da dove prende le cose, cosa entrerà, «Crea la lista». Niente si scrive prima del tocco.
+- **Le fonti si vedono solo se hanno qualcosa.**
+  - Le ricette del calendario da oggi a domenica: già scelte.
+  - «Da ricomprare» della dispensa: tutte già scelte. Sono solo fatti; le stime restano spente.
+  - Le righe scritte a mano: ci sono sempre, così chi non ha calendario né dispensa fa una lista subito.
+  - Una ricetta si aggiunge dopo, come oggi.
+- **Dispensa e negozio** sono quelli in uso; per una lista di casa una dispensa della casa; con il
+  calendario quella del calendario. Si cambiano in una riga chiusa.
+- **Un alimento da due fonti è una riga sola.** Ricetta e «Da ricomprare»: resta la riga della ricetta,
+  che conta la dispensa e compra una confezione intera. Vale anche per «In lista» e «Fai la spesa». Una riga
+  scritta a mano uguale a un'altra (maiuscole e spazi a parte) non entra due volte.
+- **Una lista può restare senza ricette.** Prima «Togli» sull'ultima ricetta era spento; ora una lista
+  può avere solo righe a mano e da ricomprare, quindi l'ultima ricetta si toglie e le altre righe restano.
+- **La pagina della lista mette prima quello che si compra**, per reparto. Tutto il resto sta in righe
+  chiuse: già in dispensa, già comprato, aggiungi a mano, ricette e dosi, gestisci (copia, stampa, rinomina…).
+- **Niente migrazione.** Un nuovo endpoint, `POST /shopping-lists/guided`, con la chiave di idempotenza
+  e gli stessi lucchetti di «Fai la spesa» (casa, calendario).
+
+*Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*

@@ -10,6 +10,7 @@ import { bookmarkRoutes } from "./routes/bookmarks.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
 import { calendarRoutes } from "./routes/calendars.ts";
 import { weekShoppingRoutes } from "./routes/week-shopping.ts";
+import { guidedListRoutes } from "./routes/guided-list.ts";
 import { mealCommentRoutes } from "./routes/meal-comments.ts";
 import { mealOptionRoutes } from "./routes/meal-options.ts";
 import { cookingRoutes } from "./routes/cooking.ts";
@@ -133,6 +134,7 @@ export function createApp(input: Deps) {
   api.route("/", houseRoutes);
   api.route("/", calendarRoutes);
   api.route("/", weekShoppingRoutes);
+  api.route("/", guidedListRoutes);
   api.route("/", mealCommentRoutes);
   api.route("/", mealOptionRoutes);
   api.route("/", operatorCatalogRoutes);

@@ -1,6 +1,6 @@
 import { CalendarShoppingCreate, CalendarShoppingQuery, RecalculateFromCalendar, type ShoppingList } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { shoppingRangeProblem, zonedDate } from "@boh/domain";
+import { restockNotInRecipes, shoppingRangeProblem, zonedDate } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { houseAccess, pantryVisible } from "../houses/access.ts";
@@ -28,7 +28,7 @@ const RANGE_MESSAGES = {
   too_long: ["to", "Si scelgono al massimo 14 giorni."],
 } as const;
 
-function assertRange(from: string, to: string, today: string) {
+export function assertRange(from: string, to: string, today: string) {
   const problem = shoppingRangeProblem(from, to, today);
   if (!problem) return;
   const [field, message] = RANGE_MESSAGES[problem];
@@ -44,9 +44,9 @@ async function targetList(db: Database | Tx, principalId: string, calendar: Cale
 }
 
 /** The pantry of a new list: one its owner may use (condivisione.md §7.4), otherwise 404. */
-async function assertPantry(db: Database, principalId: string, calendar: CalendarRow, pantryId: string | null) {
+export async function assertPantry(db: Database, principalId: string, owner: { houseId: string | null }, pantryId: string | null) {
   if (!pantryId) return;
-  const allowed = calendar.houseId ? listPantryCondition({ houseId: calendar.houseId, ownerPrincipalId: null }, pantryId) : and(eq(s.pantries.id, pantryId), pantryVisible(principalId));
+  const allowed = owner.houseId ? listPantryCondition({ houseId: owner.houseId, ownerPrincipalId: null }, pantryId) : and(eq(s.pantries.id, pantryId), pantryVisible(principalId));
   const [p] = await db.select({ id: s.pantries.id }).from(s.pantries).where(allowed);
   if (!p) throw notFound();
 }
@@ -89,7 +89,7 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
       const week = await weekPlan(db, calendar, target, req);
       const context = { pantryId: body.pantryId, salesContextId: body.salesContextId, loyaltyEligibility: body.loyaltyEligibility, sufficiencyConfirmations: [] };
       const proposal = await proposeWeek(db, config, me, week, target, context, now);
-      const restock = !target && body.restock && proposal.pantryId ? await restockRows(db, me, proposal.pantryId, now) : [];
+      const restock = !target && body.restock && proposal.pantryId ? restockNotInRecipes(await restockRows(db, me, proposal.pantryId, now), proposal.items.map((i) => i.ingredientId)) : [];
 
       const write = async (tx: Tx): Promise<string> => {
         const list = target ? await targetList(tx, me, calendar, target.id, true) : null;

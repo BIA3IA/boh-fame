@@ -96,7 +96,8 @@ Una lista nasce da:
 
 - **una ricetta** («Aggiungi alla lista», come oggi);
 - **un giorno** o **più giorni del calendario** (#29): «Fai la spesa da lunedì a venerdì»;
-- **una scelta di gruppo** (stanza), come oggi.
+- **una scelta di gruppo** (stanza), come oggi;
+- **«Fai una lista»** in «Boh, lista», che mette insieme calendario, «Da ricomprare» e righe scritte a mano (§3.6).
 
 Ogni pasto porta la sua ricetta, le sue persone e le sue scelte (alternative, opzionali). Le voci
 libere («pizza fuori», «avanzi») non entrano nella spesa: la lista le elenca in fondo, «Non nella
@@ -158,6 +159,55 @@ Ricette e prezzi di questo esempio sono **inventati per spiegare**. Valgono anch
 | sale fino | — | — | q.b. | **q.b.** |
 
 «Pizza fuori» compare in fondo alla lista, fuori dalla spesa.
+
+### 3.6 Fare una lista da zero: la lista guidata (#34)
+
+**Oggi.** Una lista nasce in tre posti diversi: «In lista» sulla pagina di una ricetta, «Fai la
+spesa» nel calendario, una stanza. «Boh, lista» non ha un bottone per farne una: da vuota manda a
+cercare una ricetta, da piena elenca le liste. Chi vuole solo «la spesa di questa settimana, più il
+latte finito» deve sapere dove andare. Poi, dentro la lista, prima di quello che si compra vengono
+totali, sei bottoni e il pannello delle ricette: la lista vera arriva dopo.
+
+**Il nuovo giro.** «Boh, lista» ha un'azione sola, **«Fai una lista»**, anche quando non ce n'è
+nessuna. Apre una pagina sola, `/liste/nuova`, senza passi:
+
+1. **Di chi è** (solo per chi ha una casa): «Mia» o «Casa Milano», come la lista che stai guardando.
+2. **Da dove prende le cose**: un riquadro per fonte, e solo per le fonti che hanno qualcosa.
+3. **Nella lista**: l'elenco di quello che entrerà, che cambia mentre scegli.
+4. **«Crea la lista»**: un tocco, e si apre la lista. Prima di quel tocco non si scrive niente.
+
+**Le fonti.**
+
+| Fonte | Già scelta? | Se è vuota |
+|---|---|---|
+| **Le ricette del calendario**, da oggi a domenica (calendario.md §8), del calendario di chi avrà la lista. I giorni si cambiano in una riga chiusa | Sì | Il riquadro non c'è: nessun calendario, o nessuna ricetta in quei giorni. Un pasto già in un'altra lista aperta resta fuori, e lo si dice |
+| **Da ricomprare** della dispensa della lista (frigo.md §8.2): solo fatti, finito, buttato, sotto la soglia di «Da tenere sempre». Le stime restano spente | Sì, una casella per riga | Il riquadro non c'è |
+| **Altro da comprare**: righe scritte da te, una per riga | (Vuoto) | C'è sempre: senza calendario e senza dispensa è tutta la pagina, e una lista si fa in dieci secondi |
+| **Una ricetta** | No | Non sta qui: si aggiunge dopo, dalla ricetta con «In lista» o da «Ricette e dosi» nella lista |
+
+**Dispensa e negozio.** Quelli che usi già (`useResolvedPlaces`). Per una lista di casa la
+dispensa è una di quella casa (condivisione.md §7.4). Se ci sono le ricette del calendario, la
+dispensa è quella del calendario. Si vedono in una riga chiusa e lì si cambiano. Senza negozio, la
+lista ha le quantità ma non i prezzi, come oggi.
+
+**Mia o di casa.** La lista è di chi si sceglie in cima. Il calendario è quello dello stesso padrone
+(il mio per una lista mia, quello della casa per una lista di casa). Anche la dispensa è sua, quindi
+cambiando padrone le fonti si rileggono.
+
+**Le righe restano tue.** La lista guidata è una lista come le altre:
+
+- le ricette del calendario sono le sue ricette;
+- «Da ricomprare» e le righe scritte da te sono righe che il ricalcolo non tocca (§8);
+- le spunte non si perdono;
+- si può togliere anche l'ultima ricetta: le righe a mano e da ricomprare restano.
+
+**Una cosa da due fonti.** Una riga sola:
+
+- se una ricetta usa un alimento anche da ricomprare, resta la riga della ricetta, che conta già la
+  dispensa e compra una confezione intera. Vale per ogni lista nuova, anche da «In lista» o da «Fai
+  la spesa»;
+- una riga scritta da te con lo stesso nome di un'altra riga (maiuscole e spazi a parte) non entra
+  due volte. Lo stesso per due righe uguali scritte da te.
 
 ## 4. Meno la dispensa
 
@@ -729,6 +779,12 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
    della stessa catena è indicativo: si vede, ma non prova il budget e non entra nella proposta dei
    due negozi (§6.1). I negozi online stanno in un riquadro a parte.
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+
+10. **La lista guidata.** Una pagina sola, non dei passi. Fonti già scelte: le ricette del
+   calendario da oggi a domenica e tutto «Da ricomprare»; le righe scritte a mano sempre possibili.
+   Una ricetta si aggiunge dopo. Un alimento da due fonti è una riga sola, quella della ricetta. Una
+   lista può restare senza ricette (§3.6).
+   *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
 
 ## Appendice: per chi scrive il codice
 

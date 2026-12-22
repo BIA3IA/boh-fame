@@ -33,6 +33,8 @@ export const CalendarShoppingQuery = z.object({ from: IsoDate, to: IsoDate, list
 export const CalendarShoppingPreview = z.object({
   /** Recipe meals of the days that go in, without those already in another open list. */
   mealCount: z.int().nonnegative(),
+  /** Those same meals, for «Nella lista» of the guided list. Missing from an older server. */
+  meals: z.array(ShoppingMealRef).optional(),
   freeEntries: z.array(FreeEntry),
   /**
    * Out by default: they are in another open list of the same owner. `unsure`: they may be, that
@@ -110,3 +112,35 @@ export const SelectionMeal = z.object({
   split: z.object({ own: z.int().positive(), leftovers: z.array(z.object({ date: IsoDate, slot: MealSlot, servings: z.int().positive() })) }).optional(),
 });
 export type SelectionMeal = z.infer<typeof SelectionMeal>;
+
+/** Lines written by hand in one guided list (spesa.md §3.6). */
+export const GUIDED_FREE_ITEMS = 40;
+
+/**
+ * POST /shopping-lists/guided, «Fai una lista» (docs/algoritmi/spesa.md §3.6): one new list from
+ * the meals of some days of the owner's calendar, the chosen «Da ricomprare» of its pantry and
+ * lines written by hand. At least one of the three.
+ */
+export const GuidedListCreate = z
+  .object({
+    /** The house the list is for; null for one's own. */
+    houseId: Id.nullable().default(null),
+    /** The owner's calendar and its days; null to leave the calendar out. */
+    calendar: z.object({ calendarId: Id, from: IsoDate, to: IsoDate }).nullable().default(null),
+    /** Ingredients of «Da ricomprare» to put in; those no longer to buy are left out quietly. */
+    restockIngredientIds: z
+      .array(Id)
+      .max(200)
+      .default([])
+      .transform((v) => [...new Set(v)]),
+    freeItems: z.array(z.string().trim().min(1).max(Limits.title)).max(GUIDED_FREE_ITEMS).default([]),
+    pantryId: Id.nullable().default(null),
+    salesContextId: Id.nullable().default(null),
+    loyaltyEligibility: z.boolean().default(false),
+    name: z.string().trim().min(1).max(Limits.title).optional(),
+  })
+  .refine((b) => b.calendar !== null || b.restockIngredientIds.length > 0 || b.freeItems.length > 0, {
+    message: "Scegli almeno una cosa da mettere in lista.",
+    path: ["freeItems"],
+  });
+export type GuidedListCreate = z.input<typeof GuidedListCreate>;
