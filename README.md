@@ -73,7 +73,7 @@ Cosa funziona oggi (M0–M6):
   «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
 - Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano, TikTok e «Altri siti» (qualsiasi
-  sito con i dati della ricetta nella pagina) sono attive per l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
+  sito con i dati della ricetta nella pagina, o senza se a leggerla è l'AI con la tua chiave) sono attive per l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
   ogni suo prezzo mostrerà fonte, data e licenza ODbL).
 - **Ricette**: il catalogo sono le ricette importate (pubbliche, una per pagina d'origine) e le
   ricette proprie rese pubbliche; in sviluppo e nei test ci sono anche 18 ricette di prova scritte
@@ -302,7 +302,7 @@ indirizzi di PocketID li leggiamo dal suo documento di discovery
   due anni) la pulizia giornaliera lo cancella. Ogni browser resta collegato per 90 giorni
   dall'ultima visita. «Esci» chiude solo questo browser; «Cancella account e dati» elimina tutto.
 
-## Importare da TikTok: la chiave AI di ciascuno
+## La chiave AI di ciascuno: TikTok e le pagine senza ricetta
 
 Da TikTok importa solo chi ha un account e ha salvato la **propria** chiave API di Anthropic in
 Impostazioni, «Chiave AI». Non c'è una chiave del server: `ANTHROPIC_API_KEY` non si legge più e
@@ -317,8 +317,12 @@ La didascalia arriva dall'endpoint pubblico oEmbed (`docs/sources.md#tiktok`). L
 regole; l'AI (`claude-haiku-5-5`) lavora solo se non bastano: meno di 2 ingredienti, o testo non in
 italiano. Le mandiamo solo il testo della didascalia, mai link, video, immagini o dati dell'utente. Un
 numero che nella didascalia non c'è si toglie; se la risposta non torna resta la bozza delle regole, e
-la revisione dice cosa è successo. Le bozze lette così lo dicono. L'AI è permessa solo per TikTok
-(`sendToAIAllowed` nel registro delle fonti).
+la revisione dice cosa è successo. Le bozze lette così lo dicono.
+
+La stessa chiave serve per le pagine di «Altri siti» senza i dati della ricetta: l'AI ne legge il testo visibile e
+propone una bozza da controllare. Senza chiave restano titolo e foto. Mai per GialloZafferano, né per i siti che nel
+`robots.txt` escludono gli agenti AI (`docs/algoritmi/import.md` §3.2). L'AI è permessa solo per queste due fonti
+(`sendToAIAllowed` nel registro).
 
 ## Test
 

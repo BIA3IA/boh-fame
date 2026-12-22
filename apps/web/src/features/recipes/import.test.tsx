@@ -137,6 +137,7 @@ const draft: RecipeDraft = {
   existingRecipeId: null,
   committedRecipeId: null,
   importedAt: new Date().toISOString(),
+  readByAI: false,
   batchId: BATCH,
   restorableUntil: null,
   video: null,
@@ -866,6 +867,12 @@ describe("/importazioni/:draftId", () => {
     expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Salva per dopo" })).toBeEnabled();
     expect(screen.getByText("Nel catalogo la leggono tutti")).toBeInTheDocument();
+  });
+
+  it("says when an AI read the page, with the page one tap away", async () => {
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET" ? json({ ...draft, readByAI: true }) : undefined));
+    const band = (await screen.findByText("Letta dall'AI: controlla dosi e tempi con la pagina originale.")).closest<HTMLElement>('[role="note"]')!;
+    expect(within(band).getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
   });
 
   it("needs a category to save: proposed when inferred, asked with a tap when not (docs/algoritmi/import.md §6.2)", async () => {

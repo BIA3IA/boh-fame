@@ -70,10 +70,10 @@ function AiKeyPanel() {
   return (
     <>
       <p>
-        Serve solo per importare le ricette dai video TikTok: quando la didascalia non è chiara la legge un&apos;AI, con la tua chiave. Quello che
-        consumi lo paghi tu, sul tuo conto Anthropic.
+        Serve per importare le ricette dai video TikTok, e per leggere le pagine di altri siti dove da soli troviamo solo titolo e foto. In questi
+        casi il testo lo legge un&apos;AI, con la tua chiave. Quello che consumi lo paghi tu, sul tuo conto Anthropic.
       </p>
-      {!available ? <p className={f.hint}>Per ora le chiavi non si possono usare, quindi da TikTok non si importa. Gli altri siti funzionano.</p> : null}
+      {!available ? <p className={f.hint}>Per ora le chiavi non si possono usare, quindi da TikTok non si importa. Dagli altri siti sì, ma senza l&apos;AI.</p> : null}
       {key ? <KeyState info={key} focusRef={outcome} /> : null}
       {done === "removed" && !key ? (
         <p ref={outcome} tabIndex={-1} role="status">

@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { RobotsCache, robotsAllow, robotsRules } from "./robots.ts";
+import { RobotsCache, robotsAllow, robotsAllowAI, robotsRules } from "./robots.ts";
 import { SafeFetcher, type Transport } from "./safe-fetch.ts";
 
-const allows = (text: string, path: string) => robotsAllow(robotsRules(text), new URL(path, "https://cucina.example.it"));
+const allows = (text: string, path: string) => robotsAllow(robotsRules(text).ours, new URL(path, "https://cucina.example.it"));
+
+const allowsAI = (text: string, path: string) => robotsAllowAI(robotsRules(text), new URL(path, "https://cucina.example.it"));
+
+describe("robots.txt and AI", () => {
+  it.each(["ClaudeBot", "Claude-User", "anthropic-ai", "GPTBot", "ChatGPT-User", "OAI-SearchBot", "Google-Extended", "CCBot"])("%s kept out of the page is a no", (name) => {
+    expect(allowsAI(`User-agent: ${name}\nDisallow: /`, "/ricette/torta")).toBe(false);
+    expect(allowsAI(`User-agent: Altro\nUser-agent: ${name.toLowerCase()}/1.0\nDisallow: /ricette/`, "/ricette/torta")).toBe(false);
+    expect(allowsAI(`User-agent: ${name}\nDisallow: /privato/`, "/ricette/torta")).toBe(true);
+    expect(allowsAI(`User-agent: ${name}\nDisallow:`, "/ricette/torta")).toBe(true);
+  });
+
+  it("one name is enough, also when another is let in; other robots do not count", () => {
+    expect(allowsAI("User-agent: GPTBot\nAllow: /\n\nUser-agent: CCBot\nDisallow: /", "/torta")).toBe(false);
+    expect(allowsAI("User-agent: Googlebot\nDisallow: /", "/torta")).toBe(true);
+    expect(allowsAI("", "/torta")).toBe(true);
+  });
+
+  it("does not change what we may open", () => {
+    expect(allows("User-agent: ClaudeBot\nDisallow: /", "/torta")).toBe(true);
+  });
+});
 
 describe("robots.txt", () => {
   it("allows everything without rules, or with an empty Disallow", () => {

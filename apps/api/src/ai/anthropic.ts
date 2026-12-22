@@ -1,18 +1,18 @@
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { CaptionLanguage } from "@boh/domain";
-import { CAPTION_AI_SYSTEM, CaptionModelOutput, captionPrompt, validateCaptionExtraction } from "../import/caption-ai.ts";
+import { CAPTION_AI_SYSTEM, CaptionModelOutput, captionPrompt, PAGE_AI_SYSTEM, pagePrompt, validateCaptionExtraction } from "../import/caption-ai.ts";
 import type { AiFailure, AiProvider, CaptionAnswer, KeyCheck } from "./provider.ts";
 
 /**
- * The model that reads the captions, only here. The cheapest current one: the person pays, and the
- * job is putting at most 4,000 characters in order (docs/algoritmi/chiavi-ai.md §5).
+ * The model that reads captions and pages, only here. The cheapest current one: the person pays, and the
+ * job is putting at most 12,000 characters in order (docs/algoritmi/chiavi-ai.md §5).
  */
 export const CAPTION_AI_MODEL = "claude-haiku-5-5";
 
 const BASE_URL = "https://api.anthropic.com";
 const VERIFY_TIMEOUT_MS = 10_000;
-/** With TikTok's 25 seconds (pipeline.ts) it must end before the job's 60-second lease, or another worker takes the item and the answer is lost. */
+/** It must end before the 60-second lease that starts when the AI is asked (AI_LEASE_MS in pipeline.ts), or another worker takes the item and the answer is lost. */
 const EXTRACT_TIMEOUT_MS = 30_000;
 
 export class AnthropicProvider implements AiProvider {
@@ -41,15 +41,23 @@ export class AnthropicProvider implements AiProvider {
     }
   }
 
-  async extractCaption(key: string, caption: string, language: CaptionLanguage | null): Promise<CaptionAnswer> {
+  extractCaption(key: string, caption: string, language: CaptionLanguage | null): Promise<CaptionAnswer> {
+    return this.extract(key, CAPTION_AI_SYSTEM, captionPrompt(caption, language));
+  }
+
+  extractPage(key: string, text: string, language: CaptionLanguage | null): Promise<CaptionAnswer> {
+    return this.extract(key, PAGE_AI_SYSTEM, pagePrompt(text, language));
+  }
+
+  private async extract(key: string, system: string, content: string): Promise<CaptionAnswer> {
     try {
       const response = await this.client(key).messages.create(
         {
           model: CAPTION_AI_MODEL,
           max_tokens: 16_000,
           output_config: { effort: "low", format: zodOutputFormat(CaptionModelOutput) },
-          system: CAPTION_AI_SYSTEM,
-          messages: [{ role: "user", content: captionPrompt(caption, language) }],
+          system,
+          messages: [{ role: "user", content }],
         },
         { timeout: EXTRACT_TIMEOUT_MS, signal: AbortSignal.timeout(EXTRACT_TIMEOUT_MS) },
       );

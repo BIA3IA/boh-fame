@@ -14,6 +14,11 @@ const NOT_PAGES = ["tiktok.com", "instagram.com", "facebook.com", "fb.com", "fb.
 
 const isOrUnder = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
+/** GialloZafferano forbids giving its pages to AI systems (spec §8.2): all its hosts, whatever the registry says. */
+const NEVER_TO_AI = ["giallozafferano.it"];
+
+export const mayGoToAI = (url: URL): boolean => !NEVER_TO_AI.some((d) => isOrUnder(normalizeHost(url.hostname), d));
+
 /**
  * Whether a host is one of the «other sites»: a name with a dot, not a site with its own entry in the
  * registry (it keeps its own rules, also when it is off), not this app, not a social network.

@@ -20,7 +20,7 @@ Tutte le scelte qui sotto sono *decise su delega della proprietaria, 22/12/2026,
 - È di un **account**. Un ospite deve prima accedere: la sua sessione scade, e una chiave che costa
   soldi non deve restare legata a un cookie.
 - Una riga per account e fornitore. Per ora il fornitore è uno, Anthropic; la colonna `provider` e
-  l'interfaccia `AiProvider` (`verify`, `extractCaption`) lasciano posto ad altri.
+  l'interfaccia `AiProvider` (`verify`, `extractCaption`, `extractPage`) lasciano posto ad altri.
 - Non si condivide con una casa, una stanza o un'altra persona.
 
 ## 2. Come si conserva
@@ -84,7 +84,7 @@ La controlla il **server**, prima di ogni richiesta a TikTok e di ogni bozza.
 - Bozze e ricette da TikTok che esistono già si leggono, si correggono e si pubblicano come prima.
 - **«Aggiungi il video»** fa parte della modalità TikTok: stessa regola per i caricamenti nuovi. Una
   trascrizione già fatta si può ancora confermare.
-- `sendToAIAllowed` diventa `true` solo per `tiktok`. GialloZafferano resta `false`, sempre.
+- `sendToAIAllowed` diventa `true` per `tiktok` e, dallo stesso giorno, per `web` (§5.1). GialloZafferano resta `false`, sempre.
 
 ## 5. Quando l'AI lavora, e quando non ce la fa
 
@@ -147,6 +147,18 @@ Un errore non ferma mai l'import: resta la bozza a regole, e la revisione dice c
   configurazione della macchina, non in questo repo. Se sono meno, vale la regola qui sopra: non si
   paga due volte, ma quel link va incollato di nuovo.
 - «Importa di nuovo il video» crea un'altra bozza: la nota dice di scartare quella vecchia.
+
+### 5.1 Le pagine di «Altri siti»
+
+Dal 22/12/2026 la stessa chiave serve anche a una pagina senza ricetta strutturata (`import.md` §3.2).
+Modello, motivi di errore, controllo dei numeri e «si paga una volta» sono gli stessi. Cambia questo:
+
+- **La chiave non è obbligatoria**: se manca, è stata rifiutata o non si legge più, resta solo titolo e
+  immagine, senza messaggi in più. Si cerca subito prima di chiedere.
+- **Il testo è più lungo**: fino a 12.000 caratteri invece di 4.000.
+- **Se l'AI non ce la fa** non c'è una bozza a regole: restano titolo e immagine, e il messaggio dice perché.
+- **Il tempo**: la pagina ha 15 secondi e il suo thread 10; poi `aiAsked` fa ripartire i 60 del turno, e
+  l'AI ne ha 30.
 
 ## 6. Fuori da questo passo
 

@@ -82,6 +82,9 @@ const provider: AiProvider = {
       },
     };
   },
+  extractPage: async () => {
+    throw new Error("a video is not a page");
+  },
 };
 
 let ctx: Awaited<ReturnType<typeof createTestContext>>;

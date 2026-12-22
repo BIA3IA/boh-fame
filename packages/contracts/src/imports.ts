@@ -275,6 +275,8 @@ export const RecipeDraft = z.object({
   batchId: Id.nullable(),
   /** As in the import's row: only on a discarded draft. */
   restorableUntil: z.iso.date().nullable(),
+  /** Read by the AI from the text of a page without a structured recipe: the review says to check it against the page. */
+  readByAI: z.boolean(),
   /** Video drafts (TikTok): link and caption kept for reference during review. */
   video: z
     .object({
@@ -350,7 +352,7 @@ export const CommitDraftResponse = z.object({
 export type CommitDraftResponse = z.infer<typeof CommitDraftResponse>;
 
 /**
- * Recipe read from a video caption by the optional AI step (TikTok). The model
+ * Recipe read by the optional AI step from a video caption (TikTok) or from the text of a page. The model
  * output is parsed against this schema and then goes through the normal review:
  * it is a suggestion, never a saved recipe.
  */
@@ -362,7 +364,7 @@ export const CaptionRecipeExtraction = z.object({
   servings: z.int().min(1).max(100).nullable(),
   /** Total time in minutes, only when the caption says it. */
   totalMinutes: z.int().min(1).max(10_080).nullable(),
-  /** One ingredient per item, written as in the caption ("200 g di farina"). */
+  /** One ingredient per item, written as in the text ("200 g di farina"). */
   ingredients: z
     .array(z.object({ section: z.string().trim().max(RecipeLimits.section).nullable(), text: z.string().trim().min(1).max(RecipeLimits.rawLine) }))
     .max(RecipeLimits.ingredientLines),

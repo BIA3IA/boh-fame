@@ -45,6 +45,22 @@ const microdataPage = (path) => `<!doctype html><html lang="it"><head><title>Fri
 const titleOnlyPage = (path) => `<!doctype html><html lang="it"><head><title>Sito finto</title>
 <meta property="og:title" content="Gnocchi di zucca E2E"><meta property="og:image" content="https://img.example.it/gnocchi-e2e.jpg">
 <link rel="canonical" href="https://ricette.giallozafferano.it${path}"></head><body><p>Un articolo senza ricetta.</p></body></html>`;
+// A blog on any other site («Altri siti»), with the recipe only in its text: the AI reads it
+// (docs/algoritmi/import.md §3.2). The fake provider below answers for this page only.
+const BLOG = "https://cucina-e2e.example.com";
+const blogPage = (path) => `<!doctype html><html lang="it"><head><title>Crostata di mele E2E</title>
+<meta property="og:title" content="Crostata di mele E2E"><link rel="canonical" href="${BLOG}${path}"></head><body>
+<nav>Home Ricette Contatti</nav><main><h1>Crostata di mele E2E</h1><p>Per 6 persone, in 55 minuti.</p>
+<p>Servono 300 g di farina, 150 g di burro, 3 mele e un pizzico di sale.</p>
+<p>Impastate farina, burro e sale. Coprite con le mele a fette e cuocete a 180 gradi.</p></main></body></html>`;
+const blogAnswer = {
+  isRecipe: true,
+  title: "Crostata di mele E2E",
+  servings: 6,
+  totalMinutes: 55,
+  ingredients: ["300 g di farina", "150 g di burro", "3 mele", "1 pizzico di sale"].map((text) => ({ section: null, text })),
+  steps: ["Impastate farina, burro e sale.", "Coprite con le mele a fette e cuocete a 180 gradi."].map((text) => ({ section: null, text })),
+};
 const pageFor = (path) =>
   /^\/E2E-Pasta-al-pomodoro[\w-]*\.html$/.test(path)
     ? recipePage(path)
@@ -52,7 +68,9 @@ const pageFor = (path) =>
       ? microdataPage(path)
       : /^\/E2E-Solo-titolo[\w-]*\.html$/.test(path)
         ? titleOnlyPage(path)
-        : undefined;
+        : /^\/E2E-Crostata-nel-testo[\w-]*\.html$/.test(path)
+          ? blogPage(path)
+          : undefined;
 
 // TikTok stand-ins: a share short link that redirects to a video, and the
 // public oEmbed answer for it (only the caption, the author and the embed).
@@ -120,16 +138,23 @@ function osm(res, host, path, query) {
 }
 
 // AI provider stand-in (AI_TEST_UPSTREAM): the card of a model for a good key, 401 for any other.
-// It never writes a recipe: the captions here are clear enough for the rules, or have none in them.
+// It writes a recipe only for the blog page above: the captions here are clear enough for the
+// rules, or have none in them.
 const AI_KEY = "sk-ant-e2e-finta-0123456789-abcd";
 function ai(req, res, path) {
   if (!path.startsWith("/v1/")) return false;
   const json = (status, body) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   const error = (status, type, message) => json(status, { type: "error", error: { type, message } });
-  req.resume();
-  if (req.headers["x-api-key"] !== AI_KEY && req.headers.authorization !== `Bearer ${AI_KEY}`) error(401, "authentication_error", "invalid key");
-  else if (path.startsWith("/v1/models/")) json(200, { type: "model", id: path.split("/").pop(), display_name: "Modello finto", created_at: "2026-01-01T00:00:00Z" });
-  else error(400, "invalid_request_error", "Your credit balance is too low");
+  const chunks = [];
+  req.on("data", (chunk) => chunks.push(chunk));
+  req.on("end", () => answer(Buffer.concat(chunks).toString("utf8")));
+  const answer = (body) => {
+    if (req.headers["x-api-key"] !== AI_KEY && req.headers.authorization !== `Bearer ${AI_KEY}`) error(401, "authentication_error", "invalid key");
+    else if (path.startsWith("/v1/models/")) json(200, { type: "model", id: path.split("/").pop(), display_name: "Modello finto", created_at: "2026-01-01T00:00:00Z" });
+    else if (body.includes("Crostata di mele E2E"))
+      json(200, { id: "msg_e2e", type: "message", role: "assistant", model: "finto", content: [{ type: "text", text: JSON.stringify(blogAnswer) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+    else error(400, "invalid_request_error", "Your credit balance is too low");
+  };
   return true;
 }
 

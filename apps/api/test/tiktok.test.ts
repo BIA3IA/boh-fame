@@ -84,6 +84,9 @@ const fakeAI: AiProvider = {
     const extraction = validateCaptionExtraction(aiAnswer);
     return extraction ? { ok: true, extraction } : { ok: false, reason: "invalid" };
   },
+  extractPage: async () => {
+    throw new Error("a video is not a page");
+  },
 };
 let worker: JobWorker;
 /** The registry as seeded, before the tests switch the AI permission. */
@@ -154,7 +157,7 @@ describe("TikTok URLs", () => {
     expect(fetched).toEqual([]);
   });
 
-  it("lists TikTok in the source registry: public imports, AI on (22/12/2026) and only here", async () => {
+  it("lists TikTok in the source registry: public imports, AI on (22/12/2026) as for «Altri siti» and nowhere else", async () => {
     const reg = initialSources;
     const tiktok = reg.recipeSources.find((x: { key: string }) => x.key === "tiktok");
     expect(tiktok).toMatchObject({ status: "enabled", parserVersion: "tiktok-oembed-1" });
@@ -166,7 +169,7 @@ describe("TikTok URLs", () => {
       publishImagesAllowed: true,
       sendToAIAllowed: true,
     });
-    for (const src of reg.recipeSources) if (src.key !== "tiktok") expect(src.permissions.sendToAIAllowed).toBe(false);
+    for (const src of reg.recipeSources) expect(src.permissions.sendToAIAllowed, src.key).toBe(src.key === "tiktok" || src.key === "web");
   });
 });
 

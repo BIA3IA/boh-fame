@@ -360,6 +360,7 @@ export async function draftView(deps: Deps, row: DraftRow, principalId: string):
     importedAt: d.createdAt.toISOString(),
     batchId: row.batchId ?? null,
     restorableUntil: restorableUntil(d, row.batchCreatedAt),
+    readByAI: (d.extracted as { provenance?: { adapter?: string } }).provenance?.adapter === "ai-page",
     video: (d.extracted as { video?: RecipeDraft["video"] }).video ?? null,
     ...video,
   };

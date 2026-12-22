@@ -6043,3 +6043,20 @@ colonne. Limiti finché gira la versione vecchia:
 - non sa che un pasto è cucinato, quindi lascia spostarlo o cambiarlo, e il suo «Ho cucinato» non lo segna;
 - se da un pasto già cucinato si propone un'alternativa, il vincolo
   `meals_cooked_not_undecided` rifiuta: errore 500, dati intatti.
+
+## L'AI legge le pagine senza ricetta (22/12/2026)
+
+Quando una pagina di «Altri siti» non ha i dati della ricetta, la legge l'AI con la chiave di chi importa e propone una
+bozza (`docs/algoritmi/import.md` §3.2). Deciso su delega della proprietaria, 22/12/2026, si può cambiare:
+
+- **Solo con la propria chiave.** Senza, tutto resta come prima: titolo e foto, e il link da salvare. Non lo diciamo a ogni
+  importazione: la chiave si spiega nelle Impostazioni.
+- **Parte solo il testo che si legge**, fino a 12.000 caratteri, trattato come dato. Mai i dati di chi importa.
+- **L'AI non completa una ricetta che la pagina dà già**, nemmeno se le mancano dei pezzi.
+- **Un numero che nella pagina non c'è si toglie**, e ogni campo resta «dedotto». La revisione dice «Letta dall'AI».
+- **Un sito che nel `robots.txt` esclude un agente AI è rispettato**, anche se quell'agente non siamo noi. Se il file
+  non si riesce a leggere, la pagina si apre ma il testo non va all'AI: qui nel dubbio è no.
+- **GialloZafferano mai**, con tutti i suoi sottodomini: è scritto nel codice, non solo nel registro.
+- **Si paga una volta.** Se il server si ferma mentre l'AI risponde non chiediamo di nuovo: lo decide la persona,
+  incollando ancora il link. E non si chiede per una ricetta che qualcuno ha già reso pubblica.
+- **Se l'AI non riesce**, il messaggio dice perché e restano titolo e foto.

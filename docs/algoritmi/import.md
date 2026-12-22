@@ -52,7 +52,8 @@ Il documento parte da `main` (1bcc728).
   `MULTIPLE_RECIPES`.
 - **TikTok** (`tiktok.ts`): solo l'oEmbed pubblico. La didascalia la legge `caption.ts`, a regole.
   Dal 22/12/2026 serve la **chiave AI personale** di chi importa, e quando le regole non bastano la
-  didascalia la mette in ordine l'AI (`chiavi-ai.md`). `sendToAIAllowed` è `true` solo per TikTok.
+  didascalia la mette in ordine l'AI (`chiavi-ai.md`). `sendToAIAllowed` è `true` per TikTok e, dallo
+  stesso giorno, per «Altri siti» (§3.2).
 - **I tag dedotti** (`tags.ts`): categoria da `recipeCategory`, poi dalle parole chiave, poi dal
   titolo; per TikTok gli hashtag fanno da parole chiave. Difficoltà stimata da tempo e passaggi
   (`docs/decisions.md`, «Pagina ricetta, tag e modalità cucina»).
@@ -86,7 +87,7 @@ trova una ricetta:
 3. **Selettori scritti per un sito**: solo per una fonte registrata, solo se le prime due strade
    non bastano, con test su pagine sintetiche. Oggi nessuno.
 4. **Un'AI che legge il testo della pagina**: solo se la fonte ha `sendToAIAllowed` e la chiave
-   c'è (3.2). Oggi non vale per nessuna fonte.
+   c'è (3.2). Dal 22/12/2026 vale per «Altri siti».
 5. **Solo titolo e immagine**: dai metadati della pagina (`og:title` o `<title>`, `og:image`,
    l'indirizzo canonico). La bozza propone un **segnalibro** (3.3).
 
@@ -98,19 +99,34 @@ Le pagine con più ricette restano come oggi (`MULTIPLE_RECIPES`).
 
 ### 3.2 L'AI che legge la pagina
 
-Si costruisce solo quando una fonte che lo permette entra nel registro. Le regole sono già quelle
-della didascalia, più tre:
+Dal 22/12/2026 vale per le pagine di «Altri siti» (3.4) che non hanno una ricetta strutturata, e solo
+se chi importa ha salvato la **sua** chiave AI (`chiavi-ai.md`). Senza una chiave che funziona non cambia
+niente: titolo e immagine (3.3). Il codice sta in `page-text.ts` (il testo), `page-ai.ts` (la bozza) e
+`pipeline.ts` (quando si chiede). Le regole sono quelle della didascalia, più queste:
 
 - **Cosa parte**: solo il testo visibile della parte principale della pagina, senza HTML, script,
   immagini o commenti, al massimo 12.000 caratteri, dentro un tag e con l'istruzione di trattarlo
-  come dato.
+  come dato. Restano fuori anche menu, piè di pagina, commenti dei lettori e quello che la pagina
+  nasconde con i suoi attributi (`hidden`, `aria-hidden`, `style`): un testo nascosto solo da un foglio
+  di stile non si riconosce. La parte principale è il `main` più lungo, poi l'`article` più lungo, poi
+  tutta la pagina. Si estrae nel thread della pagina (3.4). Sotto gli 80 caratteri non si chiede.
 - **Ogni numero va controllato** (§5.3): un numero scritto dall'AI che non compare nel testo
-  della pagina si toglie.
+  della pagina si toglie. Nei passaggi il testo resta e la revisione lo segnala, come per TikTok.
 - **Ogni campo è dedotto**: stato `inferred`, metodo `ai-page`. Nella revisione una fascia dice
   «Letta dall'AI: controlla dosi e tempi con la pagina originale».
+- **Se il sito non vuole, no**: il testo non parte se il `robots.txt` esclude quella pagina per almeno
+  un agente AI che nomina (`ClaudeBot`, `Claude-User`, `anthropic-ai`, `GPTBot`, `ChatGPT-User`,
+  `OAI-SearchBot`, `Google-Extended`, `CCBot` e simili, in `robots.ts`). Vale per ogni indirizzo di un
+  redirect e per quello canonico. Se il `robots.txt` non si è potuto leggere la pagina si apre lo stesso
+  (3.4), ma all'AI non va: non sappiamo cosa chiede il sito. Un file che non c'è (404) non esclude niente.
+- **Si paga una volta**: come per TikTok (`chiavi-ai.md` §5). E non si chiede se la ricetta è già
+  pubblica da un'importazione di altri.
+- **Se non è una ricetta**, o se l'AI non risponde, resta solo titolo e immagine. Nel secondo caso il
+  messaggio dice prima perché.
 
 **GialloZafferano non ci passa mai**: le sue condizioni hanno una clausola sull'estrazione per i
-sistemi AI (spec §8.2), e `sendToAIAllowed` resta `false`.
+sistemi AI (spec §8.2), e `sendToAIAllowed` resta `false`. Il codice lo ripete per `giallozafferano.it` e
+tutti i suoi sottodomini (`mayGoToAI`), qualunque cosa dica il registro.
 
 ### 3.3 Il segnalibro
 
@@ -151,7 +167,7 @@ e la ricetta salvata è pubblica subito (decisione della proprietaria, `docs/dec
   `amp.`) e mai per la home: una pagina non può prendere il posto di quella di un altro sito.
 - **Il nome è quello del sito**, l'host senza `www.`, ovunque compaia la fonte. Il ritmo (6 pagine al
   minuto) è per sito, con tutti i suoi sottodomini insieme.
-- **I tentativi sono 1, 2 e 5**: niente AI (3.2). Un sito che rifiuta la pagina (401, 403) non si
+- **I tentativi sono 1, 2, 4 e 5**: l'AI (3.2) solo con la chiave di chi importa. Un sito che rifiuta la pagina (401, 403) non si
   insiste: si salva il link.
 
 Per tutte le fonti un link `http://` si apre in `https://`.

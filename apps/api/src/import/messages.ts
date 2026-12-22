@@ -40,7 +40,7 @@ export const IMPORT_MESSAGES = {
   aiUnavailable: "L'importazione da TikTok per ora non è disponibile. Gli altri siti funzionano, e puoi inserire la ricetta a mano.",
   /** The answer was asked for (and maybe paid) and the draft could not be saved: never asked twice (§5). */
   aiAsked:
-    "Abbiamo già chiesto all'AI di leggere questo video, ma qualcosa da parte nostra è andato storto prima di salvare la bozza. Non gliel'abbiamo chiesto di nuovo, perché ogni lettura si paga con la tua chiave. Se vuoi riprovare, incolla di nuovo il link.",
+    "Abbiamo già chiesto all'AI di leggere questa ricetta, ma qualcosa da parte nostra è andato storto prima di salvare la bozza. Non gliel'abbiamo chiesto di nuovo, perché ogni lettura si paga con la tua chiave. Se vuoi riprovare, incolla di nuovo il link.",
   tiktokUnavailable: "Questo video non è disponibile: è privato, è stato rimosso, oppure il link non è giusto.",
 } as const;
 

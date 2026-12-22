@@ -188,7 +188,7 @@ export function tagHintsOf(d: Pick<RecipeDraft, "resolutions" | "recipe">): TagH
     hints.categories = {
       ...categories,
       text:
-        cat.method === "category-from-title"
+        cat.method === "category-from-title" || cat.method === "ai-page"
           ? "Dedotta dal titolo: la fonte non la dice. Controlla."
           : cat.method === "category-map:keywords"
             ? "Dedotta dalle parole chiave della fonte. Controlla."
@@ -542,6 +542,14 @@ function DraftReviewPageContent() {
                 <ButtonLink variant="secondary" to={`/ricette/${d.existingRecipeId}`}>
                   Apri quella che hai
                 </ButtonLink>
+              </div>
+            ) : null}
+            {d.readByAI ? (
+              <div className={styles.outcome} role="note">
+                <p>Letta dall'AI: controlla dosi e tempi con la pagina originale.</p>
+                <ButtonAnchor variant="secondary" href={d.canonicalUrl} target="_blank" rel="noopener noreferrer">
+                  Apri la ricetta originale
+                </ButtonAnchor>
               </div>
             ) : null}
             <ToCheck notes={d.notes} dealt={dealt} />

@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { MAX_PAGE_TEXT, pageText } from "./page-text.ts";
+
+/** Synthetic pages only. */
+const RECIPE = "<h1>Torta di prova</h1><p>Per 4 persone, pronta in 50 minuti.</p><ul><li>200 g di farina</li><li>3 uova</li></ul><ol><li>Mescolate farina e uova con cura.</li><li>Infornate a 180 gradi e aspettate che la torta sia dorata, poi lasciatela raffreddare.</li></ol>";
+const around = (main: string) =>
+  `<html><head><title>Titolo della scheda</title><style>.x{}</style></head><body><header>Logo del sito</header><nav>Menu di prova</nav>${main}<aside>Altre ricette</aside><footer>Chi siamo</footer></body></html>`;
+
+describe("the text of a page for the AI", () => {
+  it("is what one reads in the main part, on its own lines, without markup", () => {
+    const text = pageText(around(`<main>${RECIPE}</main>`))!;
+    expect(text.split("\n").slice(0, 4)).toEqual(["Torta di prova", "Per 4 persone, pronta in 50 minuti.", "200 g di farina", "3 uova"]);
+    expect(text).not.toMatch(/[<>]|Logo|Menu|Altre ricette|Chi siamo|scheda/);
+  });
+
+  it("leaves out scripts, comments, images, what the page hides and what readers wrote", () => {
+    const no = [
+      "<script>var x = 'NO'</script>",
+      "<style>NO</style>",
+      "<!-- NO -->",
+      '<img src="/x.jpg" alt="NO">',
+      "<p hidden>NO</p>",
+      '<p aria-hidden="true">NO</p>',
+      '<div style="color:red; display: none">NO<p>NO</p></div>',
+      '<span class="sr-only">NO</span>',
+      "<template>NO</template>",
+      "<noscript>NO</noscript>",
+      '<section id="comments"><p>NO</p></section>',
+      '<div class="post comment-list">NO</div>',
+      "<form><label>NO</label><input></form>",
+      "<button>NO</button>",
+    ];
+    for (const part of no) expect(pageText(around(`<main>${RECIPE}${part}</main>`)), part).not.toMatch(/NO/);
+  });
+
+  it("keeps an aside and a header inside the article, where ingredients and times often are", () => {
+    const text = pageText(around(`<article><header>In 50 minuti</header><aside>Zucchero a velo</aside>${RECIPE}</article>`));
+    expect(text).toMatch(/In 50 minuti[\s\S]*Zucchero a velo/);
+  });
+
+  it("without a main or an article reads the page, and an empty main does not count", () => {
+    expect(pageText(around(`<div>${RECIPE}</div>`))).toContain("200 g di farina");
+    expect(pageText(around(`<main></main><div>${RECIPE}</div>`))).toContain("200 g di farina");
+  });
+
+  it("is at most 12,000 characters, never half an emoji, and nothing when there is too little", () => {
+    const long = pageText(`<main>a${"🍋".repeat(MAX_PAGE_TEXT)}</main>`)!;
+    expect(long.length).toBe(MAX_PAGE_TEXT - 1);
+    expect(long.endsWith("🍋")).toBe(true);
+    expect(pageText(around("<main><p>Torta</p></main>"))).toBeNull();
+    expect(pageText("")).toBeNull();
+  });
+
+  it("decodes entities, and drops characters nobody sees", () => {
+    expect(pageText(`<main>${RECIPE}<p>Caff&egrave; &lt;b&gt; zuc\u200bchero</p></main>`)).toContain("Caffè <b> zucchero");
+  });
+});
