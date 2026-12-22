@@ -186,7 +186,7 @@ describe("«Boh, sceglie la ruota»", { timeout: 20_000 }, () => {
       { id: "b", label: "Kebab" },
     ]);
     renderWheel({ signedIn: true });
-    await screen.findByText(/Come «Non lo so, sorprendimi»/, {}, LAZY);
+    await screen.findByText(/La riempiamo dai tuoi gusti/, {}, LAZY);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation((a) => {
       (a as Uint32Array)[0] = 0; // the first slice, the pesto

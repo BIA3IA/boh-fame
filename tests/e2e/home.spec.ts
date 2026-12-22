@@ -33,7 +33,7 @@ test.describe("home: picks of the day and shopping to finish", () => {
 
     await page.goto("/");
     const resume = page.getByRole("region", { name: "Spesa da finire" });
-    await expect(resume.getByRole("link", { name: /^Spaghetti alla carbonara · \d+ cose da prendere$/ })).toBeVisible();
+    await expect(resume.getByRole("link", { name: /^Spaghetti alla carbonara\s· \d+ cose da prendere$/ })).toBeVisible();
     const recipes = resume.getByRole("list", { name: "Ricette di Spaghetti alla carbonara" });
     await expect(recipes.getByRole("listitem")).toHaveCount(1);
     await recipes.getByRole("link", { name: "Spaghetti alla carbonara" }).click();

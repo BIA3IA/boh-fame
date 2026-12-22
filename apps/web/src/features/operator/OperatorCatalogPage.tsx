@@ -496,7 +496,7 @@ function AliasProposalRow({ item, onFeedback }: { item: AliasProposalItem; onFee
       <div className={styles.itemHead}>
         <div>
           <p className={styles.itemTitle}>
-            «{item.aliasNormalized}» → {item.ingredient.name}
+            «{item.aliasNormalized}» per {item.ingredient.name}
           </p>
           <p className={styles.itemMeta}>
             Scelto in privato da <span className="num">{item.userCount}</span> persone
@@ -692,7 +692,7 @@ function CorrectionRow({ item, onFeedback }: { item: CorrectionProposalItem; onF
             <Link to={`/ricette/${item.recipeId}`} className={styles.exampleLink}>
               {item.recipeTitle}
             </Link>{" "}
-            · {before} → «{item.proposedIngredient.name}»
+            · ora {before}, proposto «{item.proposedIngredient.name}»
           </p>
         </div>
         <div className={f.actions}>

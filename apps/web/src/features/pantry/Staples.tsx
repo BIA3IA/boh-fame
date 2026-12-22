@@ -193,7 +193,7 @@ export function StaplesSection({ pantry, outlook }: { pantry: Pick<PantryDetail,
   return (
     <section aria-labelledby="staples-title" className={styles.staples}>
       <h2 id="staples-title" className={styles.cardTitle}>
-        Da tenere sempre <span className={styles.count}>{outlook.staples.length}</span>
+        Da tenere sempre {outlook.staples.length > 0 ? <span className={styles.count}>{outlook.staples.length}</span> : null}
       </h2>
       <p className={f.hint}>
         Quello che non deve mai mancare{pantry.owner.kind === "house" ? ` in ${pantry.owner.houseName}` : ""}: quando finisce, lo butti o scende sotto la soglia, va in «Da ricomprare».

@@ -136,6 +136,11 @@
   color: var(--text-muted);
 }
 
+/* Its words, not its padding, line up with the column: under the field on a phone, at the end of the row on a desktop. */
+.yield > .textButton {
+  margin-inline: calc(-1 * var(--space-2));
+}
+
 .yield > p {
   flex-basis: 100%;
 }

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
+import { DOT } from "../../lib/text.ts";
 import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.ts";
 import { totalTimeLabel, yieldLabel } from "./format.ts";
 import styles from "./recipes.module.css";
@@ -18,12 +19,15 @@ export function RecipeCard({
   evaluation,
   eyebrow,
   level = 3,
+  favoriteBadge = true,
   children,
 }: {
   recipe: RecipeSummary;
   evaluation?: RecipeEvaluation;
   eyebrow?: ReactNode;
   level?: 2 | 3;
+  /** Off where every card is a favourite. */
+  favoriteBadge?: boolean;
   children?: ReactNode;
 }) {
   const Title = level === 2 ? "h2" : "h3";
@@ -45,7 +49,7 @@ export function RecipeCard({
           </Link>
         </Title>
         <p className={styles.cardMeta}>
-          {recipe.categories.map((c) => CATEGORY_LABELS[c]).join(" · ") || "Senza categoria"}
+          {recipe.categories.map((c) => CATEGORY_LABELS[c]).join(DOT) || "Senza categoria"}
         </p>
         <dl className={styles.facts}>
           <div>
@@ -64,7 +68,7 @@ export function RecipeCard({
         {cost ? (
           <p className={styles.cardCost}>
             <span className={styles.cardCostLabel}>Da spendere</span> <strong className={styles.cardCostValue}>{cost.value}</strong>
-            {cost.note ? <span className={styles.cardCostLabel}> · {cost.note}</span> : null}
+            {cost.note ? <span className={styles.cardCostLabel}>{DOT}{cost.note}</span> : null}
           </p>
         ) : null}
         <div className={styles.badges}>
@@ -72,7 +76,7 @@ export function RecipeCard({
           {extras ? <Badge tone={evaluation?.extras.extraMin === 0 ? "success" : undefined}>{extras}</Badge> : null}
           {confirm ? <Badge tone="warning">{confirm}</Badge> : null}
           {recipe.isOwn ? <Badge>Tua</Badge> : null}
-          {recipe.isFavorite ? <Badge tone="success">Preferita</Badge> : null}
+          {recipe.isFavorite && favoriteBadge ? <Badge tone="success">Preferita</Badge> : null}
         </div>
       </div>
       {children ? <div className={styles.cardExtra}>{children}</div> : null}

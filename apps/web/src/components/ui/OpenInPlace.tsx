@@ -1,0 +1,54 @@
+import { Plus } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Button } from "./Button.tsx";
+import { Icon } from "./Icon.tsx";
+import styles from "./OpenInPlace.module.css";
+
+/**
+ * «Crea un'altra casa»: one quiet button that becomes the form, right there. The first field takes
+ * the focus; «Annulla» (the `close` handed to the form) gives it back to the button.
+ */
+export function OpenInPlace({
+  label,
+  lead,
+  onOpenChange,
+  children,
+}: {
+  label: string;
+  /** One line under the title of the open form. */
+  lead?: ReactNode;
+  onOpenChange?: (open: boolean) => void;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const panel = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const change = (next: boolean) => {
+    toggled.current = true;
+    setOpen(next);
+    onOpenChange?.(next);
+  };
+  useEffect(() => {
+    if (!toggled.current) return;
+    if (open) panel.current?.querySelector<HTMLElement>("input, textarea, select")?.focus();
+    else button.current?.focus();
+  }, [open]);
+  if (!open) {
+    return (
+      <Button ref={button} variant="secondary" className={styles.opener} onClick={() => change(true)}>
+        <Icon as={Plus} size={18} /> {label}
+      </Button>
+    );
+  }
+  return (
+    <section ref={panel} className={styles.panel} aria-labelledby={titleId}>
+      <h2 id={titleId} className={styles.title}>
+        {label}
+      </h2>
+      {lead ? <p className={styles.lead}>{lead}</p> : null}
+      {children(() => change(false))}
+    </section>
+  );
+}

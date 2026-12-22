@@ -15,7 +15,8 @@ export function qtyLabel(q: Quantity | { value: string; unit: Unit }): string {
     unit = "l";
   }
   const shown = formatNumberIt(value.toDecimalPlaces(6).toString(), unit === "kg" || unit === "l" ? null : (q.unit as Unit)).text;
-  return `${shown} ${unit === "piece" ? "pz" : unit}`;
+  // A no-break space: «500» never ends a line with its «g» on the next.
+  return `${shown}\u00a0${unit === "piece" ? "pz" : unit}`;
 }
 
 /** "16 dic 2026" or "16 dic 2026, 18:30" for instants. */

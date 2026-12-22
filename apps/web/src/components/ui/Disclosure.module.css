@@ -1,0 +1,87 @@
+.disclosure {
+  min-width: 0;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  /* Equal above and below, also when the title takes two lines on a phone. */
+  padding-block: var(--space-2);
+  font-weight: var(--weight-strong);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.summary > svg {
+  color: var(--text-muted);
+}
+
+.summary:hover .title,
+.summary:hover > svg {
+  color: var(--primary);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* The gap spaces them. */
+.body > * {
+  margin-block: 0;
+}
+
+.box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.box > .summary {
+  padding-inline: var(--space-4);
+  border-radius: inherit;
+}
+
+.box > .body {
+  padding: var(--space-1) var(--space-4) var(--space-4);
+}
+
+.plain {
+  border-block: 1px solid var(--border-soft);
+}
+
+/* Two in a row share the line between them; the first of a panel needs none above. Their parent
+   has no gap: it would leave more room on one side of the line. */
+.plain:first-child,
+.plain + .plain {
+  border-top: 0;
+}
+
+.plain > .body {
+  padding: var(--space-1) 0 var(--space-4);
+}
+
+/* The panel's own edge closes the last one. */
+.plain:last-child {
+  border-bottom: 0;
+}
+
+.plain:last-child > .body {
+  padding-bottom: 0;
+}

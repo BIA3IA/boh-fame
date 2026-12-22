@@ -81,7 +81,7 @@ export function SettingsPage() {
         </section>
       ) : null}
 
-      <h2>I tuoi dati</h2>
+      <h2 className={f.sectionTitle}>I tuoi dati</h2>
       {me.data ? (
         <>
           {me.data.kind === "guest" ? (

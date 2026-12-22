@@ -98,11 +98,11 @@ export function FortuneWheel({
   const winner = settledIndex !== null ? entries[settledIndex] : undefined;
   const slice = count > 0 ? wheelSliceAngle(count) : 360;
   const fontSize = count <= 4 ? 15 : count <= 8 ? 13 : count <= 14 ? 11 : 9;
-  // Characters that fit between the hub and the rim at this size (average glyph ≈ 0.5 em).
-  const maxChars = Math.max(4, Math.floor((LABEL_OUTER - LABEL_INNER) / (fontSize * 0.5)));
+  // Characters that fit between the hub and the rim at this size (average glyph ≈ 0.56 em: bold text).
+  const maxChars = Math.max(4, Math.floor((LABEL_OUTER - LABEL_INNER) / (fontSize * 0.56)));
 
   return (
-    <figure className={styles.wheel} aria-labelledby={`${legendId}-caption`}>
+    <figure className={styles.wheel} data-empty={count === 0 || undefined} aria-labelledby={`${legendId}-caption`}>
       <figcaption id={`${legendId}-caption`} className="visually-hidden">
         {label}
       </figcaption>
@@ -156,17 +156,19 @@ export function FortuneWheel({
         </svg>
       </div>
 
-      <ol className={styles.legend} id={legendId} aria-label="Piatti sulla ruota">
-        {entries.map((entry, i) => (
-          <li key={entry.id} className={settledIndex === i ? styles.legendWinner : undefined}>
-            <span className={`${styles.swatch} ${styles[`fill${fillIndex(i, count)}`]}`} aria-hidden="true" />
-            <span className={styles.legendText}>
-              <span className={styles.legendLabel}>{entry.label}</span>
-              {entry.detail && <span className={styles.legendDetail}>{entry.detail}</span>}
-            </span>
-          </li>
-        ))}
-      </ol>
+      {count > 0 ? (
+        <ol className={styles.legend} id={legendId} aria-label="Piatti sulla ruota">
+          {entries.map((entry, i) => (
+            <li key={entry.id} className={settledIndex === i ? styles.legendWinner : undefined}>
+              <span className={`${styles.swatch} ${styles[`fill${fillIndex(i, count)}`]}`} aria-hidden="true" />
+              <span className={styles.legendText}>
+                <span className={styles.legendLabel}>{entry.label}</span>
+                {entry.detail && <span className={styles.legendDetail}>{entry.detail}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
 
       <p className={styles.status} role="status" aria-live="polite">
         {phase === "spinning" && "La ruota gira…"}

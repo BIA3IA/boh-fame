@@ -12,9 +12,9 @@ import type {
 } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -23,6 +23,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, meQuery, queryKeys, salesContextsQuery } from "../../lib/queries.ts";
+import { keepUnits } from "../../lib/text.ts";
 import { useAllPantries } from "../houses/data.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
@@ -193,7 +194,7 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
                     lines.map((l) => (
                       <span key={l.productId} className={styles.product}>
                         {l.productName}
-                        <span className={styles.muted}> · {l.packageLabel}</span>
+                        <span className={styles.muted}> · {keepUnits(l.packageLabel)}</span>
                         {l.variableWeight ? <span className={styles.muted}> · peso variabile</span> : null}
                       </span>
                     ))
@@ -396,44 +397,38 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
           <SignInHint>Il costo conta tutto da comprare: per togliere quello che hai già in dispensa serve un account.</SignInHint>
         ) : null}
       </div>
-      <div className={styles.controlsRow}>
-        <label className={styles.check}>
-          <input type="checkbox" checked={loyalty === "1"} onChange={(e) => setLoyalty(e.target.checked ? "1" : null)} />
-          <span>Ho la carta fedeltà di questo negozio</span>
-        </label>
-        <details className={styles.budget} open={budgetOpen} onToggle={(e) => setBudgetOpen(e.currentTarget.open)}>
-          <summary>
-            Budget
-            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-          </summary>
-          <div className={styles.budgetFields}>
-            <div className={f.field}>
-              <label htmlFor={ids.budget} className={f.label}>
-                Quanto vuoi spendere (€)
-              </label>
-              <input
-                id={ids.budget}
-                className={f.input}
-                inputMode="decimal"
-                value={budgetText}
-                placeholder="es. 10"
-                aria-invalid={budgetInvalid}
-                onChange={(e) => setBudgetText(e.target.value)}
-              />
-              {budgetInvalid ? <p className={f.error}>Scrivi una cifra in euro, ad esempio 12,50.</p> : null}
-            </div>
-            <Select
-              label="Il budget è"
-              value={budgetMode}
-              onChange={(v) => setBudgetMode(v as BudgetMode)}
-              options={[
-                { value: "total", label: "in totale" },
-                { value: "per_person", label: "a persona" },
-              ]}
+      <label className={styles.check}>
+        <input type="checkbox" checked={loyalty === "1"} onChange={(e) => setLoyalty(e.target.checked ? "1" : null)} />
+        <span>Ho la carta fedeltà di questo negozio</span>
+      </label>
+      <Disclosure title="Budget" open={budgetOpen} onOpenChange={setBudgetOpen}>
+        <div className={styles.budgetFields}>
+          <div className={f.field}>
+            <label htmlFor={ids.budget} className={f.label}>
+              Quanto vuoi spendere (€)
+            </label>
+            <input
+              id={ids.budget}
+              className={f.input}
+              inputMode="decimal"
+              value={budgetText}
+              placeholder="es. 10"
+              aria-invalid={budgetInvalid}
+              onChange={(e) => setBudgetText(e.target.value)}
             />
+            {budgetInvalid ? <p className={f.error}>Scrivi una cifra in euro, ad esempio 12,50.</p> : null}
           </div>
-        </details>
-      </div>
+          <Select
+            label="Il budget è"
+            value={budgetMode}
+            onChange={(v) => setBudgetMode(v as BudgetMode)}
+            options={[
+              { value: "total", label: "in totale" },
+              { value: "per_person", label: "a persona" },
+            ]}
+          />
+        </div>
+      </Disclosure>
 
       {!contextId || !contextKnown ? (
         <div className={styles.emptyState}>
@@ -519,11 +514,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
             {quote.isError ? <ErrorState error={quote.error} /> : null}
           </div>
 
-          <details className={styles.more}>
-            <summary>
-              Dettaglio per ingrediente
-              <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-            </summary>
+          <Disclosure title="Dettaglio per ingrediente">
             <Details quote={q} optionalLineIds={optionalLineIds} onUndo={(id) => setConfirmations(({ [id]: _, ...rest }) => rest)} />
             {q.excluded.length > 0 ? (
               <p className={f.hint}>
@@ -544,7 +535,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
             <p className={f.hint}>
               I prezzi valgono solo per questo negozio. <Link to={`/negozi/${q.context.salesContextId}`}>Inserisci o correggi un prezzo</Link>
             </p>
-          </details>
+          </Disclosure>
         </>
       )}
     </section>

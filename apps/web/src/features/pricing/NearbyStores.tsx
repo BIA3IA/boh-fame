@@ -10,6 +10,7 @@ import { Badge } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { DOT } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
 import { distanceLabel, NEARBY_PRICES_NOTE, SHOP_KIND } from "./labels.ts";
@@ -43,7 +44,7 @@ function currentPosition(): Promise<Coordinates> {
 }
 
 function storeLine(s: NearbyStore): string {
-  return [s.brand && s.brand !== s.name ? s.brand : null, SHOP_KIND[s.kind], s.address, s.city].filter(Boolean).join(" · ");
+  return [s.brand && s.brand !== s.name ? s.brand : null, SHOP_KIND[s.kind], s.address, s.city].filter(Boolean).join(DOT);
 }
 
 /**

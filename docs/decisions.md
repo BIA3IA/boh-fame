@@ -5308,3 +5308,23 @@ può cambiare**:
 - **Gli errori** del server spariscono quando si cambia il loro campo, e «Da controllare (N)» scende.
 - **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
   grande, e in modifica non ripete il nome della ricetta.
+
+## Interfaccia: bordi, tendine e righe uguali in tutto il sito (22/12/2026)
+
+Richiesta della proprietaria, 22/12/2026: su «Boh, casa» la riga della casa era più stretta del
+riquadro sotto, la tendina aveva il triangolo del browser e «Gestisci tu» sembrava un pulsante.
+Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `docs/design.md`,
+«Impaginazione».
+
+- **Tre componenti al posto di copie**: `Disclosure`, `LinkRow`, `OpenInPlace` in `components/ui/`.
+- **Schede delle ricette**: tempo, difficoltà e resa su una riga sola a ogni larghezza («40 min ·
+  Facile · 4 persone»), come già sul telefono. Le etichette restano per i lettori di schermo.
+- **«Boh, scegli tu»** dice «16 h 45 min in tutto», non «1005 minuti totali».
+- **Dispensa**: la matita sta accanto al nome e le azioni in una riga sotto. Dopo «Togli dalla
+  dispensa» il fuoco va ancora alla prima azione della riga vicina. «Elimina dispensa» è l'ultima.
+- **Lista**: «Gestisci lista» è un pulsante come gli altri e apre un pannello sotto la fila.
+- **Ruota**: la nota sotto «Non lo so, riempila tu» è più corta; dice ancora che le idee vengono
+  dai tuoi gusti e che mancano quelle che non mangi.
+- **Restano com'erano** calendario, `ScopePicker` e la pagina che importa: ci lavora altro codice in
+  parallelo. Nel modulo della ricetta solo «Pezzi o peso» si allinea alla colonna; in «Controlla e
+  salva» la riga della fonte usa la tendina comune.

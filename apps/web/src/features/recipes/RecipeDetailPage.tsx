@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { DietaryNotice } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
@@ -508,35 +509,29 @@ function Credits({ r }: { r: RecipeDetail }) {
           </a>
         </p>
       ) : null}
-      <details className={styles.raw}>
-        <summary>
-          Testo originale degli ingredienti
-          <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-        </summary>
-        <ul>
-          {r.ingredients.map((l) => (
-            <li key={l.id}>{l.rawText}</li>
-          ))}
-        </ul>
-      </details>
-      {r.versions.length > 1 ? (
-        <details className={styles.raw}>
-          <summary>
-            Versioni ({r.versions.length})
-            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-          </summary>
+      <div>
+        <Disclosure title="Testo originale degli ingredienti">
           <ul>
-            {r.versions.map((v) => (
-              <li key={v.id}>
-                <Link to={`/ricette/${r.id}/versioni/${v.id}`} aria-current={v.id === r.shownVersion.id ? "page" : undefined}>
-                  Versione {v.revision}
-                </Link>{" "}
-                · {new Date(v.createdAt).toLocaleDateString("it-IT", { dateStyle: "medium" })}
-              </li>
+            {r.ingredients.map((l) => (
+              <li key={l.id}>{l.rawText}</li>
             ))}
           </ul>
-        </details>
-      ) : null}
+        </Disclosure>
+        {r.versions.length > 1 ? (
+          <Disclosure title={`Versioni (${r.versions.length})`}>
+            <ul>
+              {r.versions.map((v) => (
+                <li key={v.id}>
+                  <Link to={`/ricette/${r.id}/versioni/${v.id}`} aria-current={v.id === r.shownVersion.id ? "page" : undefined}>
+                    Versione {v.revision}
+                  </Link>{" "}
+                  · {new Date(v.createdAt).toLocaleDateString("it-IT", { dateStyle: "medium" })}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        ) : null}
+      </div>
     </section>
   );
 }

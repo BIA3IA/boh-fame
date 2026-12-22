@@ -1,0 +1,33 @@
+/* As wide as its words, in a grid or in a column. */
+.opener {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  /* Short fields: on a wide page it stops at the reading width. */
+  max-width: var(--page-reading);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+@media (min-width: 600px) {
+  .panel {
+    padding: var(--space-5);
+  }
+}
+
+.title {
+  margin: 0;
+  font-size: 1.1875rem;
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-muted);
+}

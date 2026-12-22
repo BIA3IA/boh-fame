@@ -5,11 +5,13 @@ import { ChevronDown, Play } from "lucide-react";
 import { type MutableRefObject, type ReactNode, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { draftQuery, importBatchQuery, queryKeys } from "../../lib/queries.ts";
+import { DOT } from "../../lib/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { DISCARD_LABEL, type DiscardedState, DiscardNotice, AlreadyThere, Outcome, restorableDay, restoreDraft } from "./Discard.tsx";
@@ -31,15 +33,18 @@ function SourceRow({ d, control, open, onToggle, children }: { d: RecipeDraft; c
   const author = d.video?.authorName ?? d.author;
   const empty = !(d.recipe as RecipeInput).ingredients.length;
   return (
-    <details className={styles.source} open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
-      <summary>
-        <h2>
+    <Disclosure
+      look="box"
+      open={open}
+      onOpenChange={onToggle}
+      title={
+        <span role="heading" aria-level={2}>
           Da {d.sourceName}
-          {author ? ` · ${author}` : ""}
-        </h2>
-        <small>{!d.video ? "originale" : d.videoUpload?.allowed && empty ? "è detta nel video? aggiungilo" : "video e didascalia"}</small>
-        <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-      </summary>
+          {author ? `${DOT}${author}` : ""}
+        </span>
+      }
+      hint={!d.video ? "originale" : d.videoUpload?.allowed && empty ? "è detta nel video? aggiungilo" : "video e didascalia"}
+    >
       <div className={styles.sourceBody}>
         {d.video ? (
           <VideoSource video={d.video} control={control} />
@@ -58,7 +63,7 @@ function SourceRow({ d, control, open, onToggle, children }: { d: RecipeDraft; c
         )}
         {children}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 
