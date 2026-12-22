@@ -5,6 +5,7 @@ import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { listsQuery } from "../../lib/queries.ts";
+import { DOT } from "../../lib/text.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseListsQuery, useScope } from "../houses/data.ts";
@@ -58,8 +59,9 @@ function ListsPageContent() {
                   {l.name}
                 </Link>
                 <p className={styles.summaryMeta}>
-                  {l.recipeTitles.join(" · ") || "Solo righe a mano"} · aggiornata il {dateLabel(l.updatedAt)}
-                  {l.status === "archived" ? " · archiviata" : ""}
+                  {l.recipeTitles.join(DOT) || "Solo righe a mano"}
+                  {DOT}aggiornata il {dateLabel(l.updatedAt)}
+                  {l.status === "archived" ? `${DOT}archiviata` : ""}
                 </p>
                 <div className={styles.progressRow}>
                   <span className={styles.progress} aria-hidden="true">

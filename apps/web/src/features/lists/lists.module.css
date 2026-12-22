@@ -173,6 +173,10 @@
   border: 1px solid var(--border);
 }
 
+.manage[hidden] {
+  display: none;
+}
+
 .manageActions {
   display: flex;
   flex-wrap: wrap;
@@ -550,7 +554,8 @@ a.selectionTitle {
     flex-direction: column;
   }
 
-  .itemDetail > span + span::before {
+  /* One piece a line: no dot to part them. */
+  .itemDetail > span:not(:last-child)::after {
     content: none;
   }
 }
@@ -562,6 +567,7 @@ a.selectionTitle {
   :global(body > div > footer),
   :global(#root footer),
   .toolbar,
+  .manage,
   .more,
   .addForm,
   .sideCol {

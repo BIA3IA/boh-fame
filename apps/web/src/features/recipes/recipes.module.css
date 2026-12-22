@@ -2,7 +2,8 @@
 .catalog {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: 1fr;
+  /* Not a bare 1fr: the search field alone asks for more than a 320 px page. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "search" "filters" "results";
 }
 
@@ -195,8 +196,9 @@
   font-weight: 650;
 }
 
-.facts div + div dd::before {
-  content: " · ";
+/* In the tail of the piece before, held to its last word: a wrapped line never starts with it. */
+.facts div:not(:last-child) dd::after {
+  content: "\00a0· ";
   color: var(--text-muted);
 }
 
@@ -219,6 +221,7 @@
 }
 
 .cardCostValue {
+  white-space: nowrap;
   color: var(--accent);
   font-weight: 700;
 }

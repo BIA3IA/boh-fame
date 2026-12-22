@@ -62,7 +62,7 @@ function changeText(c: RecalculationChange): string {
   const b = c.before ? qtyLabel(c.before) : null;
   const a = c.after ? qtyLabel(c.after) : null;
   const name = cap(c.name);
-  if (c.kind === "update" && b && a) return `${name}: ${b} → ${a}`;
+  if (c.kind === "update" && b && a) return `${name}: da ${b} a ${a}`;
   if (c.kind === "top_up" && a) return `${name}: +${a}`;
   if (c.kind === "add" && a) return `${name} · ${a}`;
   return name;

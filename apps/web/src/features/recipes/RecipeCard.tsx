@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
+import { DOT } from "../../lib/text.ts";
 import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.ts";
 import { totalTimeLabel, yieldLabel } from "./format.ts";
 import styles from "./recipes.module.css";
@@ -48,7 +49,7 @@ export function RecipeCard({
           </Link>
         </Title>
         <p className={styles.cardMeta}>
-          {recipe.categories.map((c) => CATEGORY_LABELS[c]).join(" · ") || "Senza categoria"}
+          {recipe.categories.map((c) => CATEGORY_LABELS[c]).join(DOT) || "Senza categoria"}
         </p>
         <dl className={styles.facts}>
           <div>
@@ -67,7 +68,7 @@ export function RecipeCard({
         {cost ? (
           <p className={styles.cardCost}>
             <span className={styles.cardCostLabel}>Da spendere</span> <strong className={styles.cardCostValue}>{cost.value}</strong>
-            {cost.note ? <span className={styles.cardCostLabel}> · {cost.note}</span> : null}
+            {cost.note ? <span className={styles.cardCostLabel}>{DOT}{cost.note}</span> : null}
           </p>
         ) : null}
         <div className={styles.badges}>
