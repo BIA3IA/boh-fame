@@ -395,6 +395,27 @@ describe("a preview made before", () => {
     expect((await applied(after)).status).toBe(200);
   });
 
+  it.each([["the pantry covers", true], ["only a row of the list still has", false]])("is not applied after a merge of a food that %s", async (_which, covered) => {
+    const w = await week();
+    await tick(w.c, w.list, w.sName);
+    if (covered) expect((await w.c.req("POST", `/pantries/${w.pantry.id}/lots`, { ingredientId: w.s, quantityState: "known", quantity: g(500) })).status).toBe(201);
+    const other = await recipe(w.c, input("Con altro", 2, `100 g di ${(await pair()).sName}`));
+    await put(w.c, w.cal.id, WED, "dinner", other, 2);
+    const list = (await refresh(w.c, w.list.id)).list;
+    const body = same(list);
+    const preview = async () => {
+      const res = await w.c.req("POST", `/shopping-lists/${w.list.id}/recalculate`, covered ? body : { ...body, recipes: body.recipes.filter((r) => r.recipeVersionId === other.shownVersion.id) });
+      expect(res.status, JSON.stringify(res.json)).toBe(201);
+      return res.json as Recalculation;
+    };
+    const applied = async (p: Recalculation) => w.c.req("POST", `/shopping-lists/${w.list.id}/apply-recalculation`, { recalculationId: p.recalculationId, expectedVersion: p.baseListVersion });
+    const before = await preview();
+    await merge(w.s, w.t);
+    const refused = await applied(before);
+    expect([refused.status, refused.json.error]).toMatchObject([409, { code: "VERSION_CONFLICT", retryable: true }]);
+    expect((await applied(await preview())).status).toBe(200);
+  });
+
   it("«Fai la spesa» on the open list, with no preview, finds the row too", async () => {
     const w = await week();
     await tick(w.c, w.list, w.sName);

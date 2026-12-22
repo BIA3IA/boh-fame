@@ -429,10 +429,10 @@ export const listRoutes = new Hono<AppEnv>()
       if (list.version !== body.expectedVersion || list.version !== recalc.baseListVersion) throw versionConflict(list.version);
       const proposal = recalc.proposal as Proposal;
       await assertPantryUnchanged(tx, proposal, "La dispensa è cambiata dopo l'anteprima. Ricalcola la lista: le tue spunte restano.", list.version);
-      await assertFoodsUnchanged(tx, proposal, list.version);
       if (calendar) await assertNotTakenMeanwhile(tx, list, calendar, proposal);
       // Re-plan on the rows as they are now: ticks added since the preview are kept.
       const items = await lockItems(tx, id);
+      await assertFoodsUnchanged(tx, proposal, items, list.version);
       await applyPlan(tx, id, (await planFor(tx, id, items, proposal)).ops);
       await writeSelections(tx, id, proposal);
       await tx

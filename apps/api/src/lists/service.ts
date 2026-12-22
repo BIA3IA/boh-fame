@@ -43,6 +43,8 @@ export interface Proposal {
   items: ProposedItem[];
   /** When its foods were read, by the clock of the database: see `assertFoodsUnchanged`. */
   foodsAt?: string;
+  /** Every need it was computed from, those the pantry covers too; missing in proposals of before. */
+  requirementIds?: string[];
   coveredByPantry: string[];
   /** What the list needs with the meals already past too, by the day they are counted from (`planRecalculation`). */
   withPast?: Record<string, Need>;
@@ -91,6 +93,7 @@ export async function computeProposal(
     evaluation,
     proposal: {
       items: built.items,
+      requirementIds: evaluation.result.requirements.map((r) => r.requirementId),
       coveredByPantry: built.coveredByPantry,
       selections: evaluation.recipes.map((r, i) => ({ position: i, recipeId: r.recipeId, recipeVersionId: r.engine.recipeVersionId, title: r.title, input: r.input })),
       quoteId: quote?.quoteId ?? null,
@@ -267,11 +270,13 @@ export async function assertPantryUnchanged(tx: Tx, proposal: Pick<Proposal, "pa
 }
 
 /**
- * No food of the proposal was merged, or parted again, since it was computed: its needs would be of
- * another food than the ones of the next computation, and the list would have the same thing twice.
+ * No food of the proposal, or of the rows it is applied to, was merged or parted again since it was
+ * computed: its needs would be of another food than the ones of the next computation, and the list
+ * would have the same thing twice, or do something its preview didn't say.
  */
-export async function assertFoodsUnchanged(tx: Tx, proposal: Pick<Proposal, "items" | "foodsAt">, currentVersion: number) {
-  const ids = foodsIn(proposal.items);
+export async function assertFoodsUnchanged(tx: Tx, proposal: Pick<Proposal, "items" | "requirementIds" | "withPast" | "foodsAt">, items: readonly ItemRow[], currentVersion: number) {
+  const needs = [...items.flatMap(needsOfRow), ...(proposal.requirementIds ?? []), ...[...proposal.items, ...Object.values(proposal.withPast ?? {}).flatMap((n) => n.items)].flatMap((i) => i.requirementIds)];
+  const ids = [...new Set([...needs.flatMap(foodsOfRequirement), ...(await foodsOfLines(tx, needs)).values()])];
   if (!proposal.foodsAt || ids.length === 0) return;
   const [changed] = await tx
     .select({ id: s.auditEvents.id })
