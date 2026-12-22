@@ -350,6 +350,9 @@ describe("«Regole dei pasti» (calendario.md §14 step 10)", () => {
     expect(isFishDish([pasta, i("tonno-olio", "dispensa", ["pesce"])])).toBe(true);
     // Fish that only seasons, meat with fish, meat, allergens never looked at.
     expect(isFishDish([pasta, i("acciughe-sale", "dispensa", ["pesce"])])).toBe(false);
+    const bottarga = i("bottarga", "carne_pesce", ["pesce"]);
+    expect(isFishDish([pasta, bottarga])).toBe(false);
+    expect(isFishDish([pasta, bottarga, i("vongole", "carne_pesce", ["molluschi"])])).toBe(true);
     expect(isFishDish([i("vitello", "carne_pesce"), i("tonno-olio", "dispensa", ["pesce"])])).toBe(false);
     // A line nobody recognised may be the meat of the tuna, not of the salmon.
     expect(isFishDish([i(null, null, null), i("tonno-olio", "dispensa", ["pesce"])])).toBe(false);

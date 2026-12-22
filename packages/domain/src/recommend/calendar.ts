@@ -90,6 +90,8 @@ export function matchesFoods(c: Pick<CalendarCandidate, "categories" | "fish">, 
 const FISH_ALLERGENS: ReadonlySet<string> = new Set(["pesce", "crostacei", "molluschi"]);
 /** Tins eaten as the fish of the dish; anchovies, colatura, Worcester sauce and squid ink only season it. */
 const TINNED_FISH: ReadonlySet<string> = new Set(["tonno-olio", "tonno-naturale", "sgombro-olio"]);
+/** Sold with the fish, but it only seasons too. */
+const FISH_SEASONING: ReadonlySet<string> = new Set(["bottarga"]);
 
 /**
  * Is this a fish dish, from its required ingredients? Fish or seafood sold as such or frozen, or in the
@@ -99,7 +101,7 @@ const TINNED_FISH: ReadonlySet<string> = new Set(["tonno-olio", "tonno-naturale"
 export function isFishDish(ingredients: ReadonlyArray<{ key: string | null; department: string | null; allergens: readonly string[] | null }>): boolean {
   const hasFish = (i: (typeof ingredients)[number]) => i.allergens?.some((a) => FISH_ALLERGENS.has(a)) ?? false;
   if (ingredients.some((i) => i.department === "carne_pesce" && !hasFish(i))) return false;
-  if (ingredients.some((i) => hasFish(i) && (i.department === "carne_pesce" || i.department === "surgelati"))) return true;
+  if (ingredients.some((i) => hasFish(i) && !FISH_SEASONING.has(i.key ?? "") && (i.department === "carne_pesce" || i.department === "surgelati"))) return true;
   return ingredients.some((i) => i.key !== null && TINNED_FISH.has(i.key)) && ingredients.every((i) => i.department !== null);
 }
 
