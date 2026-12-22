@@ -27,6 +27,12 @@ type Undo = { kind: "decision"; wheel: boolean; title: string; round: number; de
 
 /** The decision to undo, out of the answer that made it. */
 const decisionUndo = (decided: Meal, wheel: boolean): Undo | null => (decided.decided ? { kind: "decision", wheel, title: decided.title, round: decided.decided.round, decidedVersion: decided.decided.decidedVersion } : null);
+/** The reader's own spin with its «Annulla»; null when it doesn't stand any more. */
+const ownSpin = ({ draw, meal: now }: MealWheelDrawResult) => (draw.undone || now.decided?.round !== draw.round ? null : { drawId: draw.id, undo: decisionUndo(now, true) });
+
+type SpinRequest = { expectedRound: number; expectedDraws: number; scope: WheelScope };
+/** No answer, or none from the server that spins: it may have spun all the same. */
+const unanswered = (err: unknown) => !(err instanceof ApiError) || err.status === 0 || err.status >= 500;
 
 /**
  * The rows in the order they had when the panel opened, new ones at the end: a vote reorders them in
@@ -99,6 +105,8 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
   // The reader's own spin, whose «Annulla» starts when the wheel stops.
   const spun = useRef<{ drawId: string; undo: Undo | null } | null>(null);
   const spinIdem = useIdempotencyKey();
+  // The reader's spin that got no answer: the wheel that turns next may be the one it asked for.
+  const [lost, setLost] = useState<SpinRequest | null>(null);
   // The answer is the meal as it is now: on screen without waiting for the week to be read again.
   const putMeal = (saved: Meal) =>
     qc.setQueriesData<CalendarDays>({ queryKey: ["calendars", "days"] }, (d) => d && { ...d, days: d.days.map((day) => ({ ...day, meals: day.meals.map((m) => (m.id === saved.id ? { ...saved, readOnly: m.readOnly } : m)) })) });
@@ -222,22 +230,24 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
     onSettled: onChanged,
   });
 
+  const sendSpin = (body: SpinRequest) => api<MealWheelDrawResult>(`/meals/${meal.id}/wheel/draws`, { method: "POST", body, idempotencyKey: spinIdem.keyFor(body) });
   const spin = useMutation({
-    mutationFn: (scope: WheelScope) => {
-      const body = { expectedRound: meal.vote!.round, expectedDraws: meal.wheel?.draws ?? 0, scope };
-      return api<MealWheelDrawResult>(`/meals/${meal.id}/wheel/draws`, { method: "POST", body, idempotencyKey: spinIdem.keyFor(body) });
-    },
+    mutationFn: sendSpin,
     onMutate: () => {
+      setLost(null);
       setWheelMessage(null);
       setUndo(null);
     },
-    onSuccess: ({ draw, meal: decided }) => {
+    onSuccess: (result) => {
       spinIdem.done();
       onNotice(null);
-      spun.current = { drawId: draw.id, undo: decisionUndo(decided, true) };
-      putMeal(decided);
+      spun.current = ownSpin(result);
+      // Sent again after an answer that got lost, and taken back by someone meanwhile.
+      if (result.draw.undone && result.meal.kind === "undecided") setWheelMessage("La ruota è già stata girata e annullata: riguarda le opzioni e girala di nuovo.");
+      putMeal(result.meal);
     },
-    onError: (err) => {
+    onError: (err, body) => {
+      if (unanswered(err)) setLost(body);
       const { draw, meal: now } = (err instanceof ApiError ? err.details : {}) as { draw?: MealWheelDraw; meal?: Meal };
       // The server says it better than the usual «appena cambiato».
       const text = err instanceof ApiError && err.code === "VERSION_CONFLICT" ? err.message : noticeOf(err).text;
@@ -250,6 +260,29 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
     },
     onSettled: onChanged,
   });
+  // Whose draw it is, only the server knows. Asked with the same key it never spins again: it gives
+  // the reader's own draw, or refuses with someone else's.
+  const claim = useMutation({
+    mutationFn: sendSpin,
+    retry: (failures, err) => failures < 3 && unanswered(err),
+    onSuccess: (result) => {
+      spinIdem.done();
+      const mine = ownSpin(result);
+      spun.current = mine;
+      // Still turning, its «Annulla» starts when it stops; otherwise now.
+      if (mine?.undo && !(show && !show.settled && show.draw.id === mine.drawId)) setUndo(mine.undo);
+    },
+  });
+  const { mutate: claimSpin } = claim;
+  useEffect(() => {
+    if (!show || !lost) return;
+    setLost(null);
+    claimSpin(lost);
+  }, [show, lost, claimSpin]);
+  // The wheel that turns is the answer: «Non salvato» was not true, and must not come back after it.
+  useEffect(() => {
+    if (show && wheelMessage) setWheelMessage(null);
+  }, [show, wheelMessage]);
 
   const withdraw = useMutation({
     mutationFn: (option: MealOption) => api(`/meals/${meal.id}/options/${option.id}`, { method: "DELETE" }),
@@ -359,9 +392,9 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
       asked={wheelOpen}
       full={sheet}
       spinning={spin.isPending}
-      message={wheelMessage}
+      message={show ? null : wheelMessage}
       undoing={takeBack.isPending}
-      onSpin={(scope) => spin.mutate(scope)}
+      onSpin={(scope) => spin.mutate({ expectedRound: meal.vote!.round, expectedDraws: meal.wheel?.draws ?? 0, scope })}
       onSettled={onSettled}
       onUndo={undo?.kind === "decision" && undo.wheel ? () => takeBack.mutate(undo) : null}
       onClose={closeWheel}

@@ -5103,6 +5103,10 @@ proprietaria, 22/12/2026, si può cambiare**:
 - **«Annulla» sulla pagina ce l'ha chi ha girato**, per 10 secondi da quando la ruota **si ferma** e non dalla
   risposta: con l'animazione ne sarebbero rimasti pochi. Il server lo accetta da chiunque in casa per 10 minuti,
   come per «Scegli questa». Chi chiude il foglio mentre gira legge subito il risultato, con lo stesso «Annulla».
+- **Se la risposta del giro si perde**, la pagina dice «Non salvato» solo finché non vede girare la ruota. Allora
+  rimanda la stessa richiesta con la stessa chiave, che non può girare di nuovo: se il giro era suo riceve il suo
+  «Annulla», se era di un altro il 409 di sempre. La stessa richiesta ripetuta risponde con lo stato di adesso, non con
+  quello di allora: se intanto qualcuno ha annullato, lo dice.
 - **Su una parità, o senza voti, il pulsante pieno è «Gira la ruota»**; se qualcuno è in testa resta «Scegli …», e la ruota è un
   pulsante secondario. Con meno di due opzioni sceglibili il pulsante non c'è; dopo 20 giri al suo posto si
   legge «Basta ruota per questo pasto: sceglietene una.».

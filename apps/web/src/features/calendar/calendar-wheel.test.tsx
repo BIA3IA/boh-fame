@@ -507,6 +507,103 @@ describe("a wheel turned by someone else", () => {
   });
 });
 
+describe("a spin whose answer gets lost", () => {
+  /** The server spins to `d`, but the first answer never arrives; later ones are `then`. */
+  const losing = (d: MealWheelDraw, then: (week: { meals: Meal[] }) => Response, first: () => Response = () => { throw new TypeError("Failed to fetch"); }) => {
+    let times = 0;
+    return (week: { meals: Meal[] }): Record<string, Handler> => ({
+      [DRAWS]: () => {
+        if (times++ > 0) return then(week);
+        week.meals = [decidedBy(d)];
+        return first();
+      },
+    });
+  };
+  const again = (d: MealWheelDraw) => (week: { meals: Meal[] }) => json({ draw: d, meal: week.meals[0] }, 201);
+
+  it.each([
+    ["no network", undefined],
+    ["a proxy that gave up", () => new Response("Bad gateway", { status: 502 })],
+  ])("%s: the wheel turns, says nothing went wrong and stays mine to take back, without spinning again", async (_what, first) => {
+    const { user, fetchMock } = open([undecided(three)], losing(draw(), again(draw()), first));
+    await askWheel(user, await panelOf(user));
+    const sheet = await wheelSheet();
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    await waitFor(() => expect(announced(sheet)).toContain("La ruota gira…"));
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    await pass(TURN);
+    expect(announced(sheet)).toContain("Ha deciso la ruota: Vellutata");
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Annulla" })).toHaveFocus();
+    const [sent, asked, ...more] = spinsSent(fetchMock);
+    expect(asked).toEqual(sent);
+    expect(more).toEqual([]);
+  });
+
+  it("with reduced motion, when the wheel has already stopped, «Annulla» is there too", async () => {
+    screenOf({ still: true });
+    const { user } = open([undecided(three)], losing(draw(), again(draw())));
+    await askWheel(user, await panelOf(user));
+    const sheet = await wheelSheet();
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    await pass(500);
+    expect(announced(sheet)).toContain("Ha deciso la ruota: Vellutata");
+    expect(await within(sheet).findByRole("button", { name: "Annulla" })).toBeInTheDocument();
+  });
+
+  it("is not mine when the draw is someone else's: the server says so, and there is no «Annulla»", async () => {
+    const theirs = draw({ drawnBy: { name: "Giulia", inHouse: true } });
+    const { user, fetchMock } = open([undecided(three)], losing(theirs, (week) => refusal("VERSION_CONFLICT", "La ruota è appena stata girata: ecco il risultato.", { draw: theirs, meal: week.meals[0] })));
+    await askWheel(user, await panelOf(user));
+    const sheet = await wheelSheet();
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    await waitFor(() => expect(spinsSent(fetchMock)).toHaveLength(2));
+    await pass(TURN);
+    expect(sheet).toHaveTextContent("Girata da Giulia");
+    expect(within(sheet).queryByRole("button", { name: "Annulla" })).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says it isn't saved while no wheel turns, and not any more once undone by someone after it did", async () => {
+    const { user, week } = open([undecided(three)], () => ({ [DRAWS]: () => { throw new TypeError("Failed to fetch"); } }));
+    await askWheel(user, await panelOf(user));
+    const sheet = await wheelSheet();
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Non salvato");
+    week.meals = [decidedBy(draw())];
+    await poll();
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+    week.meals = [undecided(three, { version: 2, wheel: { draws: 1, last: draw({ undone: true }) } })];
+    await poll();
+    expect(within(sheet).getByRole("button", { name: "Gira" })).toBeEnabled();
+    expect(within(sheet).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sent again by hand after someone took it back: says so, and the next one is a new spin", async () => {
+    const undone = draw({ undone: true });
+    const { user, fetchMock } = open(
+      [undecided(three)],
+      losing(draw(), (week) => {
+        week.meals = [undecided(three, { version: 2, wheel: { draws: 1, last: undone } })];
+        return json({ draw: undone, meal: week.meals[0] }, 201);
+      }),
+    );
+    await askWheel(user, await panelOf(user));
+    const sheet = await wheelSheet();
+    slowWeek(fetchMock).hold(); // the page still has the options of before
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Non salvato");
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    await waitFor(() => expect(within(sheet).getByRole("alert")).toHaveTextContent("La ruota è già stata girata e annullata"));
+    await user.click(within(sheet).getByRole("button", { name: "Gira" }));
+    await waitFor(() => expect(spinsSent(fetchMock)).toHaveLength(3));
+    const [first, second, third] = spinsSent(fetchMock);
+    expect(second!.key).toBe(first!.key);
+    expect(third!.key).not.toBe(first!.key);
+    expect(third!.body).toEqual({ expectedRound: 1, expectedDraws: 1, scope: "tied" });
+  });
+});
+
 describe("when there is no wheel", () => {
   it.each([
     ["one option", undecided([option(O1, "Gricia")])],
