@@ -35,11 +35,13 @@ async function ingest<T>(path: string, body: unknown): Promise<T> {
   expect(res.status).toBe(200);
   return (await res.json()) as T;
 }
+/** `brand: null`, the shop shows none, unless a test says otherwise; `brand: undefined` sends no key at all. */
 const send = (...products: Array<Record<string, unknown>>): Promise<IngestProductsResult> =>
   ingest("/products", {
     products: products.map((p) => ({
       storeExternalId: STORE,
       externalId: "p1",
+      brand: null,
       packageQuantity: { value: "1", unit: "kg" },
       ingredientKey: null,
       priceCents: 129,
@@ -162,6 +164,69 @@ describe("a product without a key", () => {
     expect(res.autoMatched).toEqual([]);
     expect(res.unmatched).toHaveLength(1);
     expect(await linkOf()).toEqual([]);
+  });
+});
+
+describe("the brand", () => {
+  const silent = { ...FARINA, brand: undefined };
+  const doubt = (index: number, externalId: string, why: string) => ({ index, externalId, ingredientKey: null, reason: "doubtful", candidates: [{ key: "farina-00", name: expect.any(String), why }] });
+  const stored = async (externalId = "p1") => (({ brand, noBrand }) => ({ brand, noBrand }))(await productRow(externalId));
+
+  it("no key is not «no brand», in one block too: only the second links; a word for «none» is a brand we don't know", async () => {
+    const res = await send(
+      { ...FARINA, externalId: "none" },
+      { ...silent, externalId: "silent" },
+      { ...FARINA, externalId: "empty", brand: " " },
+      { ...FARINA, externalId: "dash", brand: "-" },
+      { ...FARINA, externalId: "word", brand: "Senza marca" },
+      { ...FARINA, externalId: "known", brand: "Barilla" },
+    );
+    expect(res.autoMatched.map((m) => m.externalId)).toEqual(["none", "known"]);
+    expect(res.unmatched).toEqual([doubt(1, "silent", "brand_missing"), doubt(2, "empty", "brand_missing"), doubt(3, "dash", "brand_unknown"), doubt(4, "word", "brand_unknown")]);
+    expect([await stored("none"), await stored("silent"), await stored("empty"), await stored("dash"), await stored("known")]).toEqual([
+      { brand: null, noBrand: true },
+      { brand: null, noBrand: false },
+      { brand: null, noBrand: false },
+      { brand: "-", noBrand: false },
+      { brand: "Barilla", noBrand: false },
+    ]);
+
+    // Stored, they read the same: at night and in the queue.
+    expect(await relinkProducts(ctx.db, { apply: true })).toEqual({ products: 6, linked: 0, moved: 0, unlinked: 0, unchanged: 6, doubtful: 4 });
+    expect((await queue()).products.items.map((i) => i.candidates[0]!.why).sort()).toEqual(["brand_missing", "brand_missing", "brand_unknown", "brand_unknown"]);
+  });
+
+  it("a load that doesn't say it forgets the one before, and takes an automatic link away; saying it gives it back", async () => {
+    for (const brand of ["Barilla", null]) {
+      expect((await send({ ...FARINA, brand })).autoMatched).toHaveLength(1);
+      expect((await send(silent)).unmatched).toEqual([doubt(0, "p1", "brand_missing")]);
+      expect([await stored(), await linkOf()]).toEqual([{ brand: null, noBrand: false }, []]);
+      expect((await send({ ...FARINA, brand })).autoMatched).toHaveLength(1);
+      expect(await linkOf()).toEqual(["farina-00"]);
+    }
+  });
+
+  it("a product stored before we asked counts as silence: the nightly job takes its automatic link away", async () => {
+    await send(FARINA);
+    await ctx.db.execute(sql`update products set no_brand = default where external_id = 'p1'`);
+    expect(await relinkProducts(ctx.db, { apply: true })).toMatchObject({ unlinked: 1, doubtful: 1 });
+    expect([await linkOf(), await markOf()]).toEqual([[], { by: "auto", outcome: "doubt" }]);
+  });
+
+  it("never touches a link of the caller's key or of a person, nor a person's refusal", async () => {
+    await send({ ...silent, externalId: "caller", ingredientKey: "farina-00" }, { ...silent, externalId: "person" }, { ...silent, externalId: "refused" }, { ...silent, externalId: "old", ingredientKey: "farina-00" });
+    expect((await decide(await idOf("farina-00"), "person")).status).toBe(200);
+    expect((await decide(null, "refused")).status).toBe(200);
+    await ctx.db.update(s.products).set({ attributes: {} }).where(eq(s.products.externalId, "old"));
+    const all = ["caller", "person", "refused", "old"];
+    const now = async () => Promise.all(all.map(async (id) => [await linkOf(id), await markOf(id)]));
+    const before = await now();
+    expect(before.map(([link]) => link)).toEqual([["farina-00"], ["farina-00"], [], ["farina-00"]]);
+    expect(await relinkProducts(ctx.db, { apply: true })).toMatchObject({ linked: 0, moved: 0, unlinked: 0 });
+    const res = await send(...all.map((externalId) => ({ ...silent, externalId })));
+    expect(res.autoMatched).toEqual([]);
+    expect(res.unmatched).toEqual([{ index: 2, externalId: "refused", ingredientKey: null, reason: "refused", candidates: [] }]);
+    expect(await now()).toEqual(before);
   });
 });
 

@@ -106,7 +106,16 @@ export const IngestProduct = z
       .nullish()
       .transform((v) => v ?? null),
     name: text(160),
-    brand: optionalText(80),
+    /**
+     * The brand on the shelf. Three different things: a brand; `null`, the shop shows none; no key (or an
+     * empty text), the caller doesn't say, and then the name alone never links the product.
+     */
+    brand: z
+      .string()
+      .trim()
+      .max(80)
+      .nullish()
+      .transform((v) => (v === "" ? undefined : v)),
     /** Net quantity of the package as sold (500 g, 1 l, 6 piece). */
     packageQuantity: Quantity,
     /** What can be used when it differs (drained weight of a jar). */
@@ -169,6 +178,7 @@ export const ProductDoubt = z.enum([
   "unit",
   "pack_size",
   "brand_unknown",
+  "brand_missing",
   "allergens",
   "similar_name",
 ]);

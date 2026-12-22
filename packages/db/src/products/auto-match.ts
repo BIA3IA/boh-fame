@@ -80,11 +80,11 @@ export async function loadProductMatcher(db: Db): Promise<ProductMatcher> {
   const catalog = await loadMatcherCatalog(db, null);
   const index = buildProductIndex(catalog);
   const foods = new Map(catalog.ingredients.map((i) => [i.id, { key: i.key, name: i.name }]));
-  // The same product comes once per store.
+  // The same product comes once per store. JSON would write a brand nobody sent as null, which is another case.
   const seen = new Map<string, ProductMatch>();
   return {
     match(input) {
-      const key = JSON.stringify([input.name, input.brand, input.amount, input.unit, input.multipack, input.variableWeight]);
+      const key = JSON.stringify([input.name, input.brand === undefined ? 0 : input.brand, input.amount, input.unit, input.multipack, input.variableWeight]);
       let m = seen.get(key);
       if (!m) seen.set(key, (m = matchProduct(index, input)));
       return m;
@@ -104,6 +104,7 @@ export async function loadProductMatcher(db: Db): Promise<ProductMatcher> {
 const inputColumns = {
   name: s.products.name,
   brand: s.products.brand,
+  noBrand: s.products.noBrand,
   netQuantity: s.products.netQuantity,
   netUnit: s.products.netUnit,
   usableQuantity: s.products.usableQuantity,
@@ -116,7 +117,7 @@ type StoredProduct = Pick<typeof s.products.$inferSelect, keyof typeof inputColu
 /** A stored product as the matcher reads it: the same as when it was sent. */
 const productInputOf = (p: StoredProduct): ProductInput => ({
   name: p.name,
-  brand: p.brand,
+  brand: p.brand ?? (p.noBrand ? null : undefined),
   ...(p.netQuantity !== null && p.netUnit !== null ? { amount: Number(p.netQuantity), unit: p.netUnit } : { amount: Number(p.usableQuantity), unit: p.usableUnit }),
   multipack: p.multipackCount,
   variableWeight: p.variableWeight,

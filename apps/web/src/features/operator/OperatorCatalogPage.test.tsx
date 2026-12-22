@@ -116,6 +116,7 @@ const fullQueue = (): OperatorCatalogQueue => ({
         candidates: [
           { id: ID(25), name: "passata di pomodoro", why: "extra_words" },
           { id: ID(26), name: "polpa di pomodoro", why: "similar_name" },
+          { id: ID(24), name: "sugo di pomodoro", why: "brand_missing" },
         ],
       },
     ],
@@ -313,6 +314,7 @@ describe("OperatorCatalogPage (step 9a)", () => {
     expect(section.getByText(/Marca Prova · 700 g · in/)).toHaveTextContent("in 2 negozi");
     expect(section.getByText("«passata di pomodoro»: il nome dice anche altro")).toBeInTheDocument();
     expect(section.getByText("«polpa di pomodoro»: il nome è solo simile")).toBeInTheDocument();
+    expect(section.getByText("«sugo di pomodoro»: chi ha caricato il prodotto non ha detto la marca")).toBeInTheDocument();
 
     await user.click(section.getByRole("button", { name: "Usa passata di pomodoro" }));
     expect(await screen.findByText("Prodotto «Passata rustica di prova» abbinato a «passata di pomodoro».")).toBeInTheDocument();

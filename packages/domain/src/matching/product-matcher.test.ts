@@ -31,7 +31,8 @@ interface SeedFood {
 interface Row {
   food: string | null;
   name: string;
-  brand: string | null;
+  /** Null: the shop shows none. Undefined only in the tests below: nobody said. */
+  brand: string | null | undefined;
   /** The package as sold; null when it is sold by weight or the shop doesn't say. */
   amount: number | null;
   unit: Unit | null;
@@ -84,6 +85,15 @@ describe("the labelled products", () => {
   it("nothing links with a brand nobody has listed", () => {
     expect(rows.filter((r) => read({ ...r, brand: "Marca Inventata" }).ingredientId)).toEqual([]);
   });
+
+  it("nothing links when nobody said the brand: what would have linked proposes that food", () => {
+    const silent = rows.map((r) => ({ r, m: read({ ...r, brand: undefined }) }));
+    expect(silent.filter(({ m }) => m.ingredientId)).toEqual([]);
+    for (const { r, m } of silent) {
+      const shown = read({ ...r, brand: null }).ingredientId;
+      if (shown) expect(m.candidates, r.name).toEqual([{ id: shown, why: "brand_missing" }]);
+    }
+  });
 });
 
 it("every reviewed product name is of a food in the catalogue", () => {
@@ -114,6 +124,7 @@ describe("what a doubtful product proposes", () => {
     expect(why({ name: "Melanzane 280 g", brand: "Orto Finto" })).toEqual(["melanzana: form_unknown"]);
     expect(why({ name: "Noci 500 g" })).toEqual(["noci: form_unknown"]);
     expect(why({ name: "Acqua 1,5 l", unit: "l" })).toEqual(["acqua: generic_name"]);
+    expect(why({ name: "Latte in polvere 800 g", amount: 800 })).toEqual(["latte-polvere: generic_name"]);
   });
 });
 
@@ -155,7 +166,21 @@ describe("the brand", () => {
     expect(sure({ name: "Fragole", brand: "Müller", variableWeight: true })).toBeNull();
   });
 
+  it("none on the shelf is an answer, silence is not, even with a brand we know in the name", () => {
+    expect(sure({ name: "Mozzarella 125 g", brand: null })).toBe("mozzarella");
+    for (const brand of [undefined, ""]) {
+      expect(why({ name: "Mozzarella 125 g", brand })).toEqual(["mozzarella: brand_missing"]);
+      expect(why({ name: "Vallelata mozzarella 125 g", brand })).toEqual(["mozzarella: brand_missing"]);
+    }
+  });
+
+  it("a word that stands for no brand is a brand we don't know", () => {
+    for (const brand of ["Senza marca", "SENZA MARCA", "Generico", "N/D", "n.d.", "-", "--", "?"]) expect(why({ name: "Mozzarella 125 g", brand })).toEqual(["mozzarella: brand_unknown"]);
+  });
+
   it("is the last objection: the others say more", () => {
+    expect(why({ name: "Melanzane 280 g", brand: undefined, amount: 280 })).toEqual(["melanzana: form_unknown"]);
+    expect(why({ name: "Barilla mozzarella 125 g", brand: undefined })).toEqual(["mozzarella: brand_unknown"]);
     expect(why({ name: "Melanzane 280 g", brand: "Ponti", amount: 280 })).toEqual(["melanzana: form_unknown"]);
   });
 });
@@ -209,10 +234,26 @@ describe("the package", () => {
     expect(why({ name: "Curry 150 g", amount: 150 })).toEqual(["curry: pack_size"]);
     expect(why({ name: "Curry 250 ml", amount: 250, unit: "ml" })).toEqual(["curry: unit"]);
     expect(why({ name: "Rum 100 g", amount: 100 })).toEqual(["rum: unit"]);
+    expect(why({ name: "Rum 10 ml", amount: 10, unit: "ml" })).toEqual(["rum: pack_size"]);
+    expect(sure({ name: "Rum 70 cl", amount: 70, unit: "cl" })).toBe("rum");
     expect(why({ name: "Vino rosso 250 g", amount: 250 })).toEqual(["vino-rosso: unit"]);
     expect(why({ name: "Petto di tacchino 120 g", amount: 120 })).toEqual(["petto-tacchino: pack_size"]);
     expect(sure({ name: "Petto di tacchino 400 g", amount: 400 })).toBe("petto-tacchino");
     expect(why({ name: "Curry 30 g", amount: null })).toEqual(["curry: pack_size"]);
+  });
+
+  it("by weight too, a little meat or fish is sliced or smoked, and a pinch of a vegetable is something else", () => {
+    const loose = (name: string, kg: number | null) => why({ name, amount: kg, unit: "kg", variableWeight: true });
+    for (const [name, kg, id] of [["Petto di pollo", 0.1, "petto-pollo"], ["Petto di tacchino", 0.39, "petto-tacchino"], ["Roast beef", 0.3, "roastbeef"], ["Salmone", 0.1, "salmone"], ["Zucca", 0.02, "zucca"]] as const) {
+      expect(loose(name, kg)).toEqual([`${id}: pack_size`]);
+      expect(sure({ name, amount: kg * 1000, unit: "g", variableWeight: true })).toBeNull();
+      expect(sure({ name, amount: 0.4, unit: "kg", variableWeight: true })).toBe(id);
+    }
+    expect(loose("Petto di pollo", null)).toEqual(["petto-pollo: pack_size"]);
+    expect(sure({ name: "Petto di pollo", amount: 0.2, unit: "kg", variableWeight: true })).toBe("petto-pollo");
+    // Cold cuts are sold in slices, so they have no minimum.
+    expect(sure({ name: "Prosciutto cotto", amount: 0.1, unit: "kg", variableWeight: true })).toBe("prosciutto-cotto");
+    expect(sure({ name: "Zucca", amount: 1, unit: "piece", variableWeight: true })).toBe("zucca");
   });
 
   it("beans that are dry or cooked under one name need the word", () => {

@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "no_brand" boolean DEFAULT false NOT NULL;

@@ -24,6 +24,7 @@ const PRODUCT_DOUBT_LABELS: Record<ProductDoubt, string> = {
   unit: "la confezione è misurata in un altro modo",
   pack_size: "la confezione è insolita per questo alimento",
   brand_unknown: "la marca non è tra quelle note per questo alimento",
+  brand_missing: "chi ha caricato il prodotto non ha detto la marca",
   allergens: "il nome dice allergeni diversi",
   similar_name: "il nome è solo simile",
 };

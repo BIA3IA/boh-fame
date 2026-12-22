@@ -3,6 +3,7 @@ import {
   ApiError,
   DecimalString,
   ExpirySuggestionsRequest,
+  IngestProduct,
   IngredientLineInput,
   InventoryEventCreate,
   ListPurchasesCreate,
@@ -240,6 +241,27 @@ describe("«Da tenere sempre» and «Da ricomprare» (frigo.md §5.1, §5.5, §8
     const purchase = { operationId: id(9), type: "purchase", adjustments: [{ ingredientId: id(1), quantity: null, fromRestock: "fact" }] };
     expect(InventoryEventCreate.parse(purchase)).toEqual(purchase);
     expect(InventoryEventCreate.safeParse({ ...purchase, adjustments: [{ ingredientId: id(1), quantity: null, fromRestock: "maybe" }] }).success).toBe(false);
+  });
+
+  it("a loaded product keeps «the shop shows no brand» apart from «nobody said»", () => {
+    const product = {
+      storeExternalId: "negozio-prova",
+      externalId: "prodotto-prova",
+      name: "Farina 00",
+      packageQuantity: { value: "1", unit: "kg" },
+      priceCents: 129,
+      observedAt: "2026-12-18",
+    };
+    const brandOf = (sent: object) => IngestProduct.parse({ ...product, ...sent }).brand;
+    expect(brandOf({})).toBeUndefined();
+    expect(brandOf({ brand: null })).toBeNull();
+    // An empty field is what a caller has when it did not look, not what a shop shows.
+    expect(brandOf({ brand: "" })).toBeUndefined();
+    expect(brandOf({ brand: "  " })).toBeUndefined();
+    expect(brandOf({ brand: " Marca Prova " })).toBe("Marca Prova");
+    // A placeholder is a brand we don't know: it never becomes «none».
+    for (const placeholder of ["Senza marca", "Generico", "N/D", "-"]) expect(brandOf({ brand: placeholder })).toBe(placeholder);
+    expect(IngestProduct.safeParse({ ...product, brand: "x".repeat(81) }).success).toBe(false);
   });
 
   it("a restock row of a list carries its reason, and an ingredient in the shape of a recipe row", () => {

@@ -236,7 +236,9 @@ export function ingestRoutes(log: Logger) {
             const values = {
               gtin: p.gtin,
               name: p.name,
-              brand: p.brand,
+              // Like every optional field, what this load doesn't say is forgotten: no earlier brand stays.
+              brand: p.brand ?? null,
+              noBrand: p.brand === null,
               packageLabel: packageLabel(p),
               netQuantity: p.packageQuantity.value,
               netUnit: p.packageQuantity.unit,

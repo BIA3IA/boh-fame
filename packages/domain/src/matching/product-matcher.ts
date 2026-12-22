@@ -26,7 +26,7 @@ import { brandFoods } from "./product-brands.ts";
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 2;
+export const PRODUCT_MATCHER_VERSION = 3;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -39,7 +39,8 @@ export interface ProductCatalog extends MatcherCatalog {
 
 export interface ProductInput {
   name: string;
-  brand: string | null;
+  /** Null: the shop shows none. Undefined: nobody said, and then nothing is sure. */
+  brand: string | null | undefined;
   /** The package as sold, all of it. Null when unknown: the rules on the size are not satisfied then. */
   amount: number | null;
   unit: Unit | null;
@@ -56,8 +57,9 @@ export interface ProductCandidate {
    * than one. `form_unknown`: the same name for forms that cost differently (fresh or dried, tinned,
    * in the shell). `unit`: the package is measured in a way this food is not sold. `pack_size`: too
    * small or too big for this food. `brand_unknown`: everything fits but the brand, which we don't
-   * know for this food. `allergens`: the words name an allergen the food does not have, or declare
-   * one absent. `similar_name`: only a similar spelling.
+   * know for this food. `brand_missing`: everything fits, but nobody said the brand. `allergens`: the
+   * words name an allergen the food does not have, or declare one absent. `similar_name`: only a
+   * similar spelling.
    */
   why: Exclude<ProductDoubt, "same_name">;
 }
@@ -158,9 +160,10 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
 /**
  * Foods whose own name is not enough on a shelf, ever: «acqua» in a recipe is tap water, «caffè»
  * the drink, «funghi porcini» fresh or dried (ten times the price), «coppa» a salume or an ice
- * cream, «stracciatella» a cheese or a flavour, «cioccolato» and «amarene» the flavour of anything, «tortilla» a wrap, crisps or an omelette.
+ * cream, «stracciatella» a cheese or a flavour, «cioccolato» and «amarene» the flavour of anything, «tortilla» a wrap, crisps or an omelette,
+ * «latte in polvere» also what babies drink.
  */
-const NEVER_SURE: ReadonlySet<string> = new Set(["acqua", "caffe", "funghi-porcini", "coppa", "stracciatella", "tortilla", "vaniglia", "cioccolato", "amarene"]);
+const NEVER_SURE: ReadonlySet<string> = new Set(["acqua", "caffe", "funghi-porcini", "coppa", "stracciatella", "tortilla", "vaniglia", "cioccolato", "amarene", "latte-polvere"]);
 
 /**
  * Salads and greens hardly sold any other way under their bare name. All other fruit and vegetables
@@ -202,15 +205,17 @@ const RAW_MEAT: readonly string[] = [
   "manzo-brasato", "bistecca-manzo", "filetto-manzo", "roastbeef", "hamburger", "fettine-vitello", "lonza-maiale", "filetto-maiale", "costine-maiale", "braciole-maiale", "spezzatino-maiale", "agnello", "costolette-agnello",
   "coniglio", "anatra", "fegato", "fegatini", "trippa", "salsiccia", "salsiccia-pollo", "tonno-fresco", "pesce-spada",
 ];
+const RAW_MEAT_MIN_G = 200;
+const SPIRITS: readonly string[] = ["marsala", "vermut", "vino-liquoroso", "brandy", "rum", "grappa", "limoncello", "liquore-arancia", "alchermes"];
 /**
  * The packages a food is sold in, per piece of a multipack (grams, millilitres or pieces). Outside
  * them the same name is something else: «Curry 150 g» crisps, «Petto di tacchino 120 g» a cold cut,
- * «Uova 3 pz» chocolate, «Miele 40 g» sweets, «Riso basmati 250 g» cooked in a pouch.
+ * «Uova 3 pz» chocolate, «Miele 40 g» sweets, «Rum 10 ml» a flavouring, «Riso basmati 250 g» cooked in a pouch.
  */
 const PACKS: readonly { foods: ReadonlySet<string>; in: "g" | "ml" | "piece"; min?: number; max?: number }[] = [
   { foods: new Set(SPICES), in: "g", max: 80 },
   { foods: new Set(["zafferano", "zafferano-pistilli"]), in: "g", max: 5 },
-  { foods: new Set(RAW_MEAT), in: "g", min: 200 },
+  { foods: new Set(RAW_MEAT), in: "g", min: RAW_MEAT_MIN_G },
   { foods: new Set(["basilico", "prezzemolo", "rosmarino", "salvia", "timo", "alloro", "menta", "maggiorana", "aneto", "dragoncello", "coriandolo", "erba-cipollina", "finocchietto"]), in: "g", max: 100 },
   { foods: new Set(["uovo"]), in: "piece", min: 4, max: 30 },
   { foods: new Set(["uova-quaglia"]), in: "piece", min: 6, max: 30 },
@@ -222,6 +227,7 @@ const PACKS: readonly { foods: ReadonlySet<string>; in: "g" | "ml" | "piece"; mi
   { foods: new Set(["olio-cocco"]), in: "ml", min: 150 },
   { foods: new Set(["sale-fino", "sale-grosso"]), in: "g", max: 2000 },
   { foods: new Set(["birra"]), in: "ml", min: 200 },
+  { foods: new Set(SPIRITS), in: "ml", min: 200 },
   {
     foods: new Set([
       "riso", "riso-carnaroli", "riso-arborio", "riso-vialone-nano", "riso-originario", "riso-parboiled", "riso-basmati", "riso-integrale", "riso-venere", "quinoa", "farro", "orzo", "bulgur", "miglio", "grano-saraceno",
@@ -231,6 +237,12 @@ const PACKS: readonly { foods: ReadonlySet<string>; in: "g" | "ml" | "piece"; mi
   },
   { foods: new Set(["pasta", "pasta-corta", "pasta-lunga", "spaghetti", "pasta-integrale"]), in: "g", min: 250 },
 ];
+
+/**
+ * Sold by weight there is no package to judge, but raw meat and fish have the names of the deli counter: «Petto
+ * di tacchino 0,1 kg» is sliced, «Salmone 0,1 kg» smoked. The two sold there most, 200-300 g at a time, need more.
+ */
+const LOOSE_MIN_G: ReadonlyMap<string, number> = new Map([...RAW_MEAT.map((key) => [key, RAW_MEAT_MIN_G] as const), ["salmone", 200], ["trota", 200], ["roastbeef", 400], ["petto-tacchino", 400]]);
 
 /** What is surely not for a recipe: no candidate either, so it does not fill the review. */
 const NOT_FOOD =
@@ -479,11 +491,16 @@ function objection(index: ProductIndex, food: ProductFood, text: string, whole: 
     const fits = PACKS.every((p) => !p.foods.has(food.key) || (pack.in !== null && p.in !== pack.in) || (pack.each >= (p.min ?? 0) && pack.each <= (p.max ?? Infinity)));
     // One chocolate egg, or a box of them, is «uovo»; hens' eggs are «uova».
     if (!fits || (food.key === "uovo" && pack.in === "piece" && isSingular(food, text))) return "pack_size";
+  } else if (pack.in !== "piece") {
+    // An unknown weight is no proof for meat; a pinch of a vegetable is its seeds, or dried.
+    const min = LOOSE_MIN_G.get(food.key);
+    if ((min !== undefined && !(pack.each >= min)) || (produce && pack.total < FRESH_MIN_G)) return "pack_size";
   }
   if (IN_SHELL_OR_NOT.has(food.key) && !SHELLED_WORDS.test(name)) return "form_unknown";
   if (DRY_OR_TINNED.has(food.key) && !COOKED_WORDS.test(name)) return "form_unknown";
   // Last: when it is the only thing left, the brand is all a person has to judge.
-  return brands.every((b) => madeBy(index, b, food)) ? null : "brand_unknown";
+  if (!brands.every((b) => madeBy(index, b, food))) return "brand_unknown";
+  return input.brand || input.brand === null ? null : "brand_missing";
 }
 
 /** The longest start of the name the catalogue knows: «biscotti al burro» → biscotti, never burro. */
@@ -499,7 +516,8 @@ function startOf(index: ProductIndex, text: string): string[] {
 export function matchProduct(index: ProductIndex, input: ProductInput): ProductMatch {
   const none: ProductMatch = { ingredientId: null, candidates: [] };
   if (NOT_FOOD.test(input.name.toLowerCase())) return none;
-  const brand = input.brand && /\p{L}/u.test(input.brand) ? input.brand : null;
+  // «Senza marca», «N/D» or «-» is a brand like any other we don't know: no way to tell what it hides.
+  const brand = input.brand || null;
   const full = readName(input.name);
   const named = withoutBrand(index, full, brand);
   const inside = brandInName(index, named);

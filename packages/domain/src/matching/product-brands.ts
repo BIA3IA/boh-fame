@@ -69,6 +69,7 @@ export const BRAND_KINDS = {
   ],
   salad: ["insalata-lattuga", "rucola", "misticanza", "valeriana"],
   apples: ["mela"],
+  potatoes: ["patata"],
   bananas: ["banana", "ananas"],
   kiwis: ["kiwi"],
   honey: ["miele"],
@@ -103,7 +104,7 @@ type Kind = keyof typeof BRAND_KINDS;
 /** Ordinary labels of the shops, good for any food. Their plant-based, «free from» and baby lines have other names and are not here. */
 export const SHOP_LABELS: readonly string[] = [
   "Esselunga", "Esselunga Bio", "Esselunga Top", "Esselunga Smart", "Coop", "Fior Fiore", "Fior Fiore Coop", "Coop Fior Fiore", "Vivi Verde", "Vivi Verde Coop", "Coop Vivi Verde", "Conad", "Conad Bio",
-  "Conad Percorso Qualità", "Sapori & Dintorni", "Sapori & Dintorni Conad", "Carrefour", "Carrefour Bio", "Carrefour Classic", "Carrefour Extra", "Terre d'Italia", "Pam", "Pam Panorama", "Despar", "Crai", "Selex",
+  "Conad Percorso Qualità", "Sapori & Dintorni", "Sapori & Dintorni Conad", "Conad Sapori & Dintorni", "Carrefour", "Carrefour Bio", "Carrefour Classic", "Carrefour Extra", "Terre d'Italia", "Pam", "Pam Panorama", "Despar", "Crai", "Selex",
   "Sigma", "Bennet", "Iper", "Il Gigante", "Tigros", "Lidl", "Eurospin", "Aldi", "Penny", "Penny Market", "MD",
 ];
 
@@ -128,7 +129,7 @@ const PRODUCERS: Partial<Record<Kind, readonly string[]>> = {
   ],
   lactoseFreeMilk: ["Zymil", "Accadì"],
   cream: ["Chef", "Parmalat Chef"],
-  yogurt: ["Müller", "Yomo", "Vipiteno", "Merano", "Latteria Merano", "Danone"],
+  yogurt: ["Yomo", "Vipiteno", "Merano", "Latteria Merano"],
   butter: ["Lurpak", "Président", "Prealpi", "Beppino Occelli", "Burro Occelli", "Inalpi", "Polenghi", "Parmareggio"],
   cheese: [
     "Galbani", "Santa Lucia", "Galbani Santa Lucia", "Vallelata", "Nonno Nanni", "Igor", "Auricchio", "Parmareggio", "Zanetti", "Biraghi", "Ambrosi", "Invernizzi", "Locatelli", "Osella", "Président", "Fattorie Garofalo",
@@ -162,6 +163,7 @@ const PRODUCERS: Partial<Record<Kind, readonly string[]>> = {
   frozen: ["Findus", "Orogel"],
   salad: ["Bonduelle", "DimmidiSì", "Ortoromi"],
   apples: ["Melinda", "Marlene", "Val Venosta", "Pink Lady"],
+  potatoes: ["Selenella"],
   bananas: ["Chiquita", "Dole"],
   kiwis: ["Zespri"],
   honey: ["Ambrosoli", "Mielizia", "Rigoni di Asiago"],
