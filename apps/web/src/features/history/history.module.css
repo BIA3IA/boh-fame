@@ -21,6 +21,9 @@
 .record {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
+  /* What the picture is taller than the words goes under them, never between the name and the rest. */
+  grid-template-rows: auto 1fr;
+  --name-line: 1.375rem;
   gap: var(--space-1) var(--space-3);
   align-items: start;
   padding: var(--space-4) 0;
@@ -42,16 +45,29 @@
   min-width: 0;
   margin: 0;
   font-size: 1.0625rem;
+  line-height: var(--name-line);
+  /* Every line as wide as there is room for: balanced, it takes one more on a phone. */
+  text-wrap: wrap;
 }
 
-/* The name lines up with the «⋯» beside it, and is as easy to press. */
+/* As tall as its words, so what follows is always as far from them; the area to press is as tall
+   as a finger all the same. */
 .link {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
+  position: relative;
+  display: block;
+  width: fit-content;
   color: var(--text);
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.link::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: max(100%, var(--tap));
+  transform: translateY(-50%);
 }
 
 a.link:hover {
@@ -72,13 +88,22 @@ a.link:hover {
   margin: 0;
 }
 
+/* A warning is as wide as its words. */
+.details > span {
+  justify-self: start;
+}
+
 .note {
   color: var(--text);
   font-style: italic;
 }
 
-/* The dots end where the verdict under them does. */
+/* The dots end where the verdict under them does, on the first line of the name: their button is
+   taller than the line, and takes no more room than it. */
 .menu {
+  position: relative;
+  z-index: 1;
+  margin-block: calc((var(--name-line) - var(--tap)) / 2);
   margin-right: calc(-1 * var(--space-2));
 }
 

@@ -127,6 +127,18 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await expect(record).toHaveCount(1);
   await expect(record.getByRole("button", { name: "Rifarei", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(record).toContainText("Tolto dalla dispensa");
+  // The mouse stays on the answer just given: its words are as readable as without it.
+  const chosen = record.getByRole("button", { name: "Rifarei", exact: true });
+  const colours = () =>
+    chosen.evaluate(async (el) => {
+      await new Promise(requestAnimationFrame);
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+      const { color, backgroundColor } = getComputedStyle(el);
+      return { color, backgroundColor };
+    });
+  const away = await colours();
+  await chosen.hover();
+  expect(await colours()).toEqual(away);
 
   // One title for the day, whatever was cooked in it; the rest is behind the «⋯».
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Oggi"]);
@@ -148,6 +160,36 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("menuitem", { name: "Togli" }).click();
   await expect(page.getByText("Ancora niente qui")).toBeVisible();
+});
+
+test("history: what follows a recipe's name is as far from it on one line as on two", async ({ page }) => {
+  await signIn(page);
+  await page.evaluate(async () => {
+    const get = async (path: string) => (await fetch(`/api/v1${path}`)).json();
+    const { items } = (await get("/recipes?limit=40")) as { items: Array<{ id: string; title: string }> };
+    const { shownVersion } = (await get(`/recipes/${items.find((r) => r.title === "Spaghetti alla carbonara")!.id}`)) as { shownVersion: { id: string } };
+    const body = { operationId: crypto.randomUUID(), recipeVersionId: shownVersion.id, servings: 2, feedback: null, note: null };
+    const res = await fetch("/api/v1/cooking-records", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await res.text());
+  });
+  await page.goto("/storico");
+  const record = page.getByRole("listitem").filter({ hasText: "Spaghetti alla carbonara" });
+  await expect(record).toBeVisible();
+  // The words themselves, not the box around them: a box taller than its words is the gap to catch.
+  const at = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    return record.evaluate((row) => {
+      const words = document.createRange();
+      words.selectNodeContents(row.querySelector("h3 a")!);
+      const servings = [...row.querySelectorAll("p")].find((p) => p.textContent === "Per 2")!;
+      const lines = new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+      return { lines, gap: Math.round(servings.getBoundingClientRect().top - words.getBoundingClientRect().bottom) };
+    });
+  };
+  const wide = await at(1280);
+  const narrow = await at(320);
+  expect([wide.lines, narrow.lines]).toEqual([1, 2]);
+  expect(narrow.gap).toBe(wide.gap);
 });
 
 test("a guest finds proposals, cooks and finishes without saving anything", async ({ page }) => {

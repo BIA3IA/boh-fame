@@ -3,7 +3,62 @@ import { useId } from "react";
 import f from "../../features/forms.module.css";
 import { Icon } from "./Icon.tsx";
 import { Select, type SelectOption } from "./Select.tsx";
-import s from "./Segmented.module.css";
+import styles from "./Segmented.module.css";
+
+/**
+ * One choice among a few, in one control (docs/design.md, «Selettore a segmenti»): a frame with
+ * the segments inside, the chosen one filled. A field of a form passes `name` and gets radios,
+ * with the arrow keys that come with them; anything else is buttons (`aria-pressed`). Pressing
+ * the chosen one does nothing, unless `onClear` says it is taken back: then it has a tick too.
+ */
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  name,
+  onClear,
+  pending = false,
+}: {
+  label: string;
+  options: ReadonlyArray<{ value: T; label: string; disabled?: boolean }>;
+  value: T | null;
+  onChange: (value: T) => void;
+  name?: string;
+  onClear?: () => void;
+  /** Being saved: aria-disabled, not disabled, so the button keeps the focus. */
+  pending?: boolean;
+}) {
+  return (
+    <div className={styles.segmented} role={name ? "radiogroup" : "group"} aria-label={label}>
+      {options.map((o) => {
+        const chosen = o.value === value;
+        return name ? (
+          <label key={o.value} className={styles.option}>
+            <input type="radio" name={name} checked={chosen} disabled={o.disabled} onChange={() => onChange(o.value)} />
+            <span className={styles.segment}>{o.label}</span>
+          </label>
+        ) : (
+          <button
+            key={o.value}
+            type="button"
+            className={styles.segment}
+            aria-pressed={chosen}
+            aria-disabled={pending || undefined}
+            onClick={() => {
+              if (pending) return;
+              if (!chosen) onChange(o.value);
+              else onClear?.();
+            }}
+          >
+            {chosen && onClear ? <Icon as={Check} size={16} /> : null}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Above these the names no longer fit side by side on a 320 px phone. */
 const MAX_SEGMENTS = 3;
@@ -14,8 +69,8 @@ export const fitsSegments = (options: readonly SelectOption[]) =>
   options.length <= MAX_SEGMENTS && options.reduce((n, o) => n + o.label.length, 0) <= MAX_LETTERS;
 
 /**
- * One choice out of a few (docs/design.md, «Segmenti, non pillole»): side by side when the
- * options are three at most with short names, the common `Select` otherwise. Always one chosen.
+ * A field whose options come from the data, so their number and names are not known: segments
+ * when they are three at most with short names, the common `Select` otherwise.
  */
 export function Choice({
   label,
@@ -30,64 +85,15 @@ export function Choice({
   options: readonly SelectOption[];
   className?: string;
 }) {
-  const id = useId();
+  const name = useId();
   if (!fitsSegments(options)) return <Select label={label} value={value} onChange={onChange} options={options} className={className} />;
   return (
-    <div role="radiogroup" aria-labelledby={id} className={[s.field, className].filter(Boolean).join(" ")}>
-      <span id={id} className={f.label}>
+    <div className={[styles.field, className].filter(Boolean).join(" ")}>
+      {/* The group below has the same name. */}
+      <span className={f.label} aria-hidden="true">
         {label}
       </span>
-      <div className={s.track}>
-        {options.map((o) => (
-          <label key={o.value} className={s.segment}>
-            <input type="radio" name={id} value={o.value} checked={value === o.value} disabled={o.disabled} onChange={() => onChange(o.value)} />
-            <span className={s.face}>{o.label}</span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The same look for an answer you can also take back: pressing the chosen one clears it.
- * `pending` (being saved) uses aria-disabled, not disabled, so the button keeps focus.
- */
-export function SegmentedToggle<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
-  pending = false,
-}: {
-  /** The name of the group, for screen readers only. */
-  label: string;
-  value: T | null;
-  onChange: (value: T | null) => void;
-  options: readonly { value: T; label: string }[];
-  pending?: boolean;
-}) {
-  return (
-    <div role="group" aria-label={label} className={s.track}>
-      {options.map((o) => {
-        const on = value === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            className={`${s.segment} ${s.face}`}
-            aria-pressed={on}
-            aria-disabled={pending || undefined}
-            onClick={() => {
-              if (!pending) onChange(on ? null : o.value);
-            }}
-          >
-            {/* The state is not in the colour alone. */}
-            {on ? <Icon as={Check} size={16} /> : null}
-            {o.label}
-          </button>
-        );
-      })}
+      <Segmented label={label} name={name} value={value} onChange={onChange} options={options} />
     </div>
   );
 }

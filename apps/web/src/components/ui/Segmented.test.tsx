@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Choice, SegmentedToggle } from "./Segmented.tsx";
+import { Choice, Segmented } from "./Segmented.tsx";
 
 const names = (...labels: string[]) => labels.map((label, i) => ({ value: String(i), label }));
 
@@ -35,7 +35,7 @@ describe("Choice", () => {
   });
 });
 
-describe("SegmentedToggle", () => {
+describe("Segmented", () => {
   const options = [
     { value: "again", label: "Rifarei" },
     { value: "never", label: "Non rifarei" },
@@ -43,22 +43,31 @@ describe("SegmentedToggle", () => {
 
   it("la risposta data ha la spunta, e ripremuta si toglie", async () => {
     const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SegmentedToggle label="Com'è andata" value="again" onChange={onChange} options={options} />);
+    const [onChange, onClear] = [vi.fn(), vi.fn()];
+    render(<Segmented label="Com'è andata" value="again" onChange={onChange} onClear={onClear} options={options} />);
     const yes = screen.getByRole("button", { name: "Rifarei" });
     expect(yes).toHaveAttribute("aria-pressed", "true");
     expect(yes.querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Non rifarei" }).querySelector("svg")).toBeNull();
     await user.click(yes);
-    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(onClear).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Non rifarei" }));
     expect(onChange).toHaveBeenLastCalledWith("never");
+  });
+
+  it("senza «togli» ripremere quella scelta non fa niente", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Segmented label="Com'è andata" value="again" onChange={onChange} options={options} />);
+    await user.click(screen.getByRole("button", { name: "Rifarei" }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("mentre salva tiene il fuoco e non risponde", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<SegmentedToggle label="Com'è andata" value={null} onChange={onChange} options={options} pending />);
+    render(<Segmented label="Com'è andata" value={null} onChange={onChange} options={options} pending />);
     const yes = screen.getByRole("button", { name: "Rifarei" });
     await user.click(yes);
     expect(yes).toHaveFocus();

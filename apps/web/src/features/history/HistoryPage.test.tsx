@@ -1,6 +1,6 @@
 import type { CookingRecord, RecipeSummary } from "@boh/contracts";
 import { addDays, zonedDate } from "@boh/domain";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -154,6 +154,62 @@ describe("Boh, storico", { timeout: 20_000 }, () => {
     expect(more).toHaveFocus();
     await user.click(more);
     expect(await screen.findByRole("menuitem", { name: "Modifica la nota" })).toBeInTheDocument();
+  });
+
+  it("«Modifica la nota» con la nota già aperta tiene quello che si stava scrivendo", async () => {
+    const user = userEvent.setup();
+    show([record(1, "Carbonara", at(today), { note: "Più pepe" })]);
+    const edit = async () => {
+      await user.click(await screen.findByRole("button", { name: "Altro, Carbonara" }, LAZY));
+      await user.click(await screen.findByRole("menuitem", { name: "Modifica la nota" }));
+    };
+    await edit();
+    const field = await screen.findByLabelText("Nota privata");
+    await waitFor(() => expect(field).toHaveFocus());
+    await user.type(field, " e meno sale");
+    await edit();
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveValue("Più pepe e meno sale");
+    // Closed and opened again, it starts from the note that is saved.
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    await edit();
+    expect(await screen.findByLabelText("Nota privata")).toHaveValue("Più pepe");
+  });
+
+  it("avvisa di quello che chi legge non mangia", async () => {
+    const check = (status: "incompatible" | "unverified", contains: string[]) => ({ status, contains, notes: [] });
+    show([
+      record(1, "Carbonara", at(today), { recipe: { ...recipe("1", "Carbonara"), dietary: check("incompatible", ["glutine", "uova"]) } }),
+      record(2, "Risotto", at(today), { recipe: { ...recipe("2", "Risotto"), dietary: check("unverified", []) } }),
+      record(3, "Frittata", at(today)),
+    ]);
+    const row = async (title: string) => (await screen.findByRole("heading", { level: 3, name: title }, LAZY)).closest("li")!;
+    expect(await row("Carbonara")).toHaveTextContent("Contiene: glutine, uova");
+    expect(await row("Risotto")).toHaveTextContent("Da controllare");
+    expect(await row("Frittata")).not.toHaveTextContent(/Contiene|Da controllare/);
+  });
+
+  it("lasciata aperta fino a domani, al ritorno «Oggi» è diventato «Ieri»", async () => {
+    show([record(1, "Carbonara", at(today))]);
+    expect(await screen.findByRole("heading", { level: 2, name: "Oggi" }, LAZY)).toBeInTheDocument();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(at(addDays(today, 1), "11:00")) });
+    try {
+      act(() => void window.dispatchEvent(new Event("focus")));
+      expect(screen.getByRole("heading", { level: 2, name: "Ieri" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tolta l'ultima, il fuoco va al titolo della pagina", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("confirm", () => true);
+    const only = record(1, "Carbonara", at(today));
+    show([only], { [`DELETE /cooking-records/${only.id}`]: () => new Response(null, { status: 204 }) });
+    await user.click(await screen.findByRole("button", { name: "Altro, Carbonara" }, LAZY));
+    await user.click(await screen.findByRole("menuitem", { name: "Togli" }));
+    expect(await screen.findByText("Ancora niente qui")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
   });
 
   it("«Togli» chiede conferma, poi il fuoco va alla riga che ne prende il posto", async () => {

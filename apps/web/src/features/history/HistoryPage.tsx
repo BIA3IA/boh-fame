@@ -2,13 +2,14 @@ import { type CookFeedback, type CookingRecord, FEEDBACK_LABELS } from "@boh/con
 import { addDays, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CookingPot, NotebookPen, Trash2 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ActionMenu, type MenuAction } from "../../components/ui/Menu.tsx";
 import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
-import { SegmentedToggle } from "../../components/ui/Segmented.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { cookingRecordsQuery, queryKeys } from "../../lib/queries.ts";
@@ -28,6 +29,21 @@ export function dayTitle(day: string, today: string): string {
   if (day === addDays(today, -1)) return "Ieri";
   const year = day.slice(0, 4);
   return cap(dayLong(day)) + (year === today.slice(0, 4) ? "" : ` ${year}`);
+}
+
+/** Today in Italy, looked at again when someone comes back to the page: left open overnight, «Oggi» was yesterday. */
+function useToday(): string {
+  const [today, setToday] = useState(() => zonedDate(new Date()));
+  useEffect(() => {
+    const look = () => setToday(zonedDate(new Date()));
+    window.addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, []);
+  return today;
 }
 
 /** The records come latest first: one group per day in Italy, in the same order. */
@@ -58,18 +74,21 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
   const qc = useQueryClient();
   const navigate = useNavigate();
   const item = useRef<HTMLLIElement>(null);
-  const [editingNote, setEditingNote] = useState(false);
+  // How many times the note was asked for since it was closed: again while it is open only takes
+  // the focus back to the field, and what was being written stays.
+  const [noteAsked, setNoteAsked] = useState(0);
+  const editingNote = noteAsked > 0;
   const [note, setNote] = useState(record.note ?? "");
   const noteId = useId();
   const noteField = useRef<HTMLTextAreaElement>(null);
   // The menu gives the focus back to its «⋯» a frame after it closes: the field takes it after that.
   useEffect(() => {
-    if (!editingNote) return;
+    if (noteAsked === 0) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => noteField.current?.focus());
     });
     return () => cancelAnimationFrame(frame);
-  }, [editingNote]);
+  }, [noteAsked]);
   const patch = useMutation({
     mutationFn: (body: { feedback?: CookFeedback | null; note?: string | null }) =>
       api<CookingRecord>(`/cooking-records/${record.id}`, { method: "PATCH", body: { ...body, expectedVersion: record.version } }),
@@ -85,7 +104,7 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
   });
   // The form goes away with the button that was pressed in it: the focus goes back to the «⋯».
   const closeNote = () => {
-    setEditingNote(false);
+    setNoteAsked(0);
     item.current?.querySelector<HTMLElement>(MENU_BUTTON)?.focus();
   };
   const remove = useMutation({
@@ -105,8 +124,8 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
       label: record.note ? "Modifica la nota" : "Aggiungi una nota",
       icon: NotebookPen,
       onAction: () => {
-        setNote(record.note ?? "");
-        setEditingNote(true);
+        if (!editingNote) setNote(record.note ?? "");
+        setNoteAsked((n) => n + 1);
       },
     },
     {
@@ -136,6 +155,8 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
       <div className={styles.details}>
         {/* Deleted, or made private by its owner: the name stays, with nothing to open. */}
         {recipe ? null : <p>Ricetta non più disponibile</p>}
+        {/* «Rifalla» goes straight to the kitchen: what one doesn't eat is said here. */}
+        <DietaryBadge check={recipe?.dietary} />
         <p>{record.servings ? `Per ${record.servings}` : "Dosi originali"}</p>
         {c && c.adjustments.length > 0 ? (
           <p>
@@ -167,10 +188,11 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
         </form>
       ) : null}
       <div className={styles.verdict}>
-        <SegmentedToggle
+        <Segmented
           label={`Com'è andata: ${record.title}`}
           value={record.feedback}
           onChange={(feedback) => patch.mutate({ feedback })}
+          onClear={() => patch.mutate({ feedback: null })}
           options={FEEDBACK_OPTIONS}
           pending={patch.isPending}
         />
@@ -184,20 +206,10 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
   );
 }
 
-function Days({ records }: { records: CookingRecord[] }) {
-  const today = zonedDate(new Date());
-  const box = useRef<HTMLDivElement>(null);
-  // After «Togli» the focus was in a row that is gone: it goes to the row that took its place.
-  const removedAt = useRef<number | null>(null);
-  useEffect(() => {
-    if (removedAt.current === null) return;
-    const menus = box.current?.querySelectorAll<HTMLElement>(MENU_BUTTON);
-    if (menus?.length && (document.activeElement === document.body || !document.activeElement)) menus[Math.min(removedAt.current, menus.length - 1)]!.focus();
-    removedAt.current = null;
-  }, [records]);
-
+function Days({ records, onRemoved }: { records: CookingRecord[]; onRemoved: (index: number) => void }) {
+  const today = useToday();
   return (
-    <div ref={box} className={styles.days}>
+    <div className={styles.days}>
       {byDay(records).map(({ day, records: cooked }) => (
         <section key={day} aria-labelledby={`giorno-${day}`}>
           <h2 id={`giorno-${day}`} className={styles.day}>
@@ -205,13 +217,7 @@ function Days({ records }: { records: CookingRecord[] }) {
           </h2>
           <ul className={styles.records}>
             {cooked.map((r) => (
-              <RecordItem
-                key={r.id}
-                record={r}
-                onRemoved={() => {
-                  removedAt.current = records.findIndex((x) => x.id === r.id);
-                }}
-              />
+              <RecordItem key={r.id} record={r} onRemoved={() => onRemoved(records.findIndex((x) => x.id === r.id))} />
             ))}
           </ul>
         </section>
@@ -220,24 +226,46 @@ function Days({ records }: { records: CookingRecord[] }) {
   );
 }
 
+/**
+ * After «Togli» the focus was in a row that is gone: it goes to the row that took its place, or
+ * to the page's title when that was the last one. Returns what to call with the row's index.
+ */
+function useFocusAfterRemoval(page: RefObject<HTMLElement | null>, records: CookingRecord[] | undefined) {
+  const removedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (removedAt.current === null) return;
+    const menus = [...(page.current?.querySelectorAll<HTMLElement>(MENU_BUTTON) ?? [])];
+    const next = menus[Math.min(removedAt.current, menus.length - 1)] ?? page.current?.querySelector("h1");
+    if (document.activeElement === document.body || !document.activeElement) next?.focus();
+    removedAt.current = null;
+  }, [page, records]);
+  return (index: number) => {
+    removedAt.current = index;
+  };
+}
+
 function HistoryPageContent() {
   const records = useQuery(cookingRecordsQuery);
+  const page = useRef<HTMLDivElement>(null);
+  const onRemoved = useFocusAfterRemoval(page, records.data);
   return (
-    <Reading>
-      <PageHeader title="Boh, storico" lead="Cosa hai cucinato e com'è andata. Solo per te." />
-      {records.isPending ? (
-        <Loading />
-      ) : records.isError ? (
-        <ErrorState error={records.error} onRetry={() => void records.refetch()} />
-      ) : records.data.length === 0 ? (
-        <Empty title="Ancora niente qui" art="history">
-          <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato»: la ritrovi qui con il tuo giudizio.</p>
-          <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
-        </Empty>
-      ) : (
-        <Days records={records.data} />
-      )}
-    </Reading>
+    <div ref={page}>
+      <Reading>
+        <PageHeader title="Boh, storico" lead="Cosa hai cucinato e com'è andata. Solo per te." />
+        {records.isPending ? (
+          <Loading />
+        ) : records.isError ? (
+          <ErrorState error={records.error} onRetry={() => void records.refetch()} />
+        ) : records.data.length === 0 ? (
+          <Empty title="Ancora niente qui" art="history">
+            <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato»: la ritrovi qui con il tuo giudizio.</p>
+            <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
+          </Empty>
+        ) : (
+          <Days records={records.data} onRemoved={onRemoved} />
+        )}
+      </Reading>
+    </div>
   );
 }
 

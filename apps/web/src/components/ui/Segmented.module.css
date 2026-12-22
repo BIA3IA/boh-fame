@@ -1,14 +1,7 @@
-/* A few options in one bordered track: one control, not a row of pills. */
-.field {
+/* A few options in one bordered frame: one control, not a row of pills. As wide as its place,
+   each segment as wide as its words. */
+.segmented {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.track {
-  display: flex;
-  gap: 2px;
   min-width: 0;
   padding: 3px;
   border: 1px solid var(--border);
@@ -16,27 +9,27 @@
   background: var(--surface);
 }
 
-.segment {
+.option {
   position: relative;
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-/* Stretched over its label: the checkbox and radio size of base.css doesn't apply here. */
-.segment input {
+.option input {
   position: absolute;
-  inset: 0;
+  /* Stretch over the label: the global checkbox/radio size (base.css) doesn't apply here. */
   width: auto;
   height: auto;
-  margin: 0;
   opacity: 0;
+  inset: 0;
+  margin: 0;
   cursor: pointer;
 }
 
-.face {
-  display: flex;
+.segment {
   flex: 1 1 auto;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
@@ -45,10 +38,11 @@
   padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-inner);
-  background: transparent;
-  color: var(--text);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
   font-size: 0.9375rem;
-  font-weight: 650;
+  font-weight: var(--weight-strong);
   line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
@@ -58,34 +52,43 @@
     color var(--dur-fast) ease;
 }
 
-.face > svg {
+.segment > svg {
   flex: none;
 }
 
-.segment:hover > .face,
-button.face:hover {
-  background: var(--primary-soft);
+/* Never the chosen one: after a press the mouse is still on it, and its words must stay readable. */
+.segment:hover:not([aria-pressed="true"]),
+.option:hover input:not(:checked) + .segment {
+  color: var(--text);
 }
 
-.segment input:checked + .face,
-.face[aria-pressed="true"] {
+.segment[aria-pressed="true"],
+.option input:checked + .segment {
   background: var(--primary);
   color: var(--on-primary);
 }
 
-.segment input:focus-visible + .face,
-.face:focus-visible {
+.segment:focus-visible,
+.option input:focus-visible + .segment {
   outline: 3px solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-.face[aria-disabled="true"] {
+.segment[aria-disabled="true"] {
   cursor: progress;
+}
+
+/* `Choice`: the question over its answers. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 /* Three answers and a tick on one line of a 320 px phone. */
 @media (max-width: 380px) {
-  .face {
+  .segment {
     padding-inline: var(--space-1);
     font-size: 0.875rem;
   }

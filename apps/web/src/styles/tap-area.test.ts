@@ -14,6 +14,14 @@ describe("tap area of a meal's options", () => {
   });
 });
 
+describe("tap area of a recipe's name in the history", () => {
+  it("is as tall as a finger without moving what comes after the name", () => {
+    const history = readFileSync(new URL("../features/history/history.module.css", import.meta.url), "utf8");
+    expect(ruleOf(history, "link::after")).toContain("height: max(100%, var(--tap));");
+    expect(ruleOf(history, "link")).not.toContain("min-height");
+  });
+});
+
 describe("tap area of a menu's button", () => {
   it("is as wide and as tall as a finger, even with only a tick in it", () => {
     const menu = readFileSync(new URL("../components/ui/Menu.module.css", import.meta.url), "utf8");
