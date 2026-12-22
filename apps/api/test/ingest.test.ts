@@ -79,7 +79,7 @@ describe("stores", () => {
   it("adds, lists and updates stores by their external id", async () => {
     const empty = await call("GET", "/stores");
     expect(empty.status).toBe(200);
-    expect(empty.json).toEqual({ sourceStatus: "evaluating", items: [] });
+    expect(empty.json).toEqual({ sourceStatus: "enabled", items: [] });
 
     const created = await call("POST", "/stores", { stores: [store, { externalId: "cat-online", name: "Spesa online di prova", channel: "online" }] });
     expect(created.status).toBe(200);
@@ -186,8 +186,9 @@ describe("products and prices", () => {
 });
 
 describe("what the site shows", () => {
-  it("nothing while the source is evaluating; the stores and prices once the owner enables it", async () => {
+  it("the stores and prices; nothing while the source is evaluating", async () => {
     const visitor = new Client(ctx.app);
+    await ctx.db.update(s.priceProviders).set({ status: "evaluating" }).where(eq(s.priceProviders.key, "ingest"));
     // Not even the product shows, in a search or as a quote candidate of another store.
     const visibleFarina = () => ctx.db.select({ id: s.products.id }).from(s.products).where(and(eq(s.products.externalId, "cat-prod-farina"), productVisible(null, false)));
     expect(await visibleFarina()).toHaveLength(0);

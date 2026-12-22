@@ -38,8 +38,8 @@ import { upsertPlace } from "../providers/refresh.ts";
  * every path answers 404 as if it did not exist.
  *
  * Everything is written under the `ingest` price source. Its status in the database
- * decides whether the site reads it: "evaluating" (the seed's default) stores without
- * showing (docs/algoritmi/spesa.md §10), so a load can be checked before anyone sees it.
+ * decides whether the site reads it: "enabled" since 22/12/2026 (docs/sources.md#ingest);
+ * "evaluating" stores without showing (docs/algoritmi/spesa.md §10).
  */
 
 export const INGEST_PROVIDER_KEY = "ingest";

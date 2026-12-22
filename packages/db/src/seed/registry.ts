@@ -223,13 +223,13 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     adapter: "ingest",
     // Stores and prices pushed by a script to the hidden /api/v1/ingest endpoints
     // (docs/decisions.md, «Caricamento di negozi e prezzi»; docs/sources.md#ingest).
-    // Evaluating: everything is stored, nothing shows, until the owner records where the
-    // data comes from and runs `ops provider-status ingest enabled`.
-    status: "evaluating",
+    // Enabled by the owner on 22/12/2026 before the check of spec §11.8: where the data comes from
+    // and the comparison by hand are still missing, and the note below says so on the site.
+    status: "enabled",
     isDemo: false,
     capabilities: ["contexts", "products", "observations"],
     // A one-off load is not refreshed every day: like a price checked by hand, it proves a budget for a week.
     policy: { freshnessMaxAgeHours: 24 * 7 },
-    notes: "Negozi e prezzi caricati in blocco da un catalogo esterno. Collegata ma non attiva finché non è documentata la provenienza dei dati.",
+    notes: "Negozi e prezzi caricati in blocco da un catalogo esterno. Non li abbiamo ancora confrontati con i negozi: alla cassa il prezzo può essere diverso.",
   },
 ];

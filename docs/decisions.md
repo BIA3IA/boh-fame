@@ -5908,5 +5908,17 @@ vanno in una revisione corta con le proposte. Progetto in `docs/algoritmi/prodot
 - **Nella pagina operatore solo i dubbi con una proposta**, non tutto quello che il catalogo non ha.
 - **Un abbinamento automatico sbagliato si corregge dalla stessa pagina**, nella riga chiusa «Abbinati dal nome»
   sotto «Prodotti da abbinare»: chiusa perché di solito non serve. La correzione conta come scelta di una persona.
-- **La fonte `ingest` resta in valutazione.** La precisione è provata solo su nomi scritti a mano: prima di
+- **La fonte `ingest` resta in valutazione** (superato lo stesso giorno: «I prezzi caricati si vedono»). La precisione è provata solo su nomi scritti a mano: prima di
   accenderla serve un campione vero guardato a mano (`docs/sources.md#ingest`).
+
+## I prezzi caricati si vedono (22/12/2026)
+
+La proprietaria ha chiesto di mostrare i prezzi veri. La fonte `ingest` passa da «in valutazione» ad «attiva».
+È uno **scostamento dalla spec §11.8** e dalla regola «nessuna fonte di prezzi attiva senza evidenze»: non sappiamo
+ancora da dove vengono quei prezzi, e nessuno ne ha confrontati venti con lo scaffale. Lo dice la nota della
+fonte nella pagina Fonti, e lo dice `docs/sources.md#ingest`, dove restano scritte le due cose da fare.
+
+- **Lo accende una migrazione** (0036), una volta sola e solo se la fonte era in valutazione: il seed non cambia mai
+  lo stato di una fonte che c'è già, così l'interruttore dell'operatore resta l'ultima parola.
+- **Le altre fonti in valutazione restano spente** (Open Prices, Esselunga).
+- **La freschezza non cambia**: dopo 7 giorni un prezzo si vede ancora ma non prova un budget.
