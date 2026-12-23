@@ -35,6 +35,13 @@
   min-height: calc(var(--header-h) - 1px);
 }
 
+/* On the narrowest phones the full gap pushed the person icon into the margin. */
+@media (max-width: 349px) {
+  .headerInner {
+    gap: var(--space-2);
+  }
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -221,6 +228,8 @@
 .panelHint {
   color: var(--text-muted);
   font-size: var(--text-s);
+  /* On two lines, no single word left alone. */
+  text-wrap: balance;
 }
 
 .panelGroup + .panelGroup {

@@ -78,7 +78,8 @@ test.describe("header sections", () => {
       const account = page.getByRole("button", { name: "Account" });
       for (const wide of [false, true]) {
         // About what a wide fallback (Verdana, DejaVu Sans) adds to these labels.
-        if (wide) await page.addStyleTag({ content: "header nav, header nav button { letter-spacing: 0.08em !important; }" });
+        // Set from script: the site's CSP refuses an added <style>.
+        if (wide) await nav.evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>("a, button")].forEach((e) => ((e as HTMLElement).style.letterSpacing = "0.08em")));
         const sections = nav.locator(":scope > a, :scope > div > button");
         await expect(sections).toHaveText(["Decidi", "Ricette", "Calendario", "Spesa", "Casa"]);
         const boxes = await sections.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
@@ -104,7 +105,7 @@ test.describe("header sections", () => {
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/");
       await expect(page.getByRole("navigation", { name: "Principale", exact: true })).toBeHidden();
-      const menu = page.getByRole("navigation", { name: "Sezioni" });
+      const menu = page.getByRole("navigation", { name: "Sezioni", exact: true });
       await menu.getByRole("button", { name: "Menu" }).click();
       for (const name of ["Decidi", "Ricette", "Calendario", "Spesa", "Casa"]) await expect(menu.getByRole("list", { name })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
