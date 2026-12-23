@@ -23,6 +23,7 @@ export * from "./lists/diff.ts";
 export * from "./lists/pantry-check.ts";
 export { type FoodsNow, foodsBoughtFor, foodsOfRequirement, lineOfRequirement, NO_MERGES } from "./lists/merged.ts";
 export * from "./lists/purchases.ts";
+export * from "./lists/guided.ts";
 export * from "./search/rank.ts";
 export * from "./recommend/index.ts";
 export * from "./cooking/timers.ts";

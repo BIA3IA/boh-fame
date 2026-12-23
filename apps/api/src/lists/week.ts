@@ -148,7 +148,7 @@ export function matchRecipes(sent: ReadonlyArray<RecipeInput & { mealId?: string
     if (row && row.recipeVersionId === null) return asStored(row);
     return { input, meal: row?.meal ?? null, gone: null, lost: row?.lost ?? false };
   });
-  if (recipes.length === 0 && !list.calendarId) throw invalid("recipes", "Una lista ha almeno una ricetta: per togliere tutto elimina la lista.");
+  // A list may be left with no recipe: its rows written by hand and «Da ricomprare» stay (spesa.md §3.6).
   // The ones already in the list stay, however many: the limit is on those being added.
   const byHand = recipes.filter((r) => !r.meal).length;
   if (byHand > Math.max(LIST_HAND_RECIPES, stored.filter((r) => !r.meal).length)) throw invalid("recipes", `Al massimo ${LIST_HAND_RECIPES} ricette aggiunte a mano in una lista.`);
@@ -192,17 +192,20 @@ async function chooseFrom(db: Db, calendar: CalendarRow, list: ListRow | null, s
 }
 
 /** What «Fai la spesa» would put in a new list, or add to `list` (§8.1). */
-export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest): Promise<WeekPlan> {
+/** `nothingLeft`: what to say when no meal is left to buy, for a page that has no «Metti lo stesso». */
+export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest, nothingLeft?: string): Promise<WeekPlan> {
   // A list still tied to another owner's calendar starts again from this one.
   const { list, calendar: own } = target ? await withCalendar(db, target) : { list: null, calendar: null };
   const stored = list ? await storedRecipes(db, list, own) : NOTHING;
   const { choice } = await chooseFrom(db, calendar, list, stored, req);
   if (choice.take.length === 0) {
-    const why = choice.already.length
-      ? "I pasti di questi giorni sono già in questa lista."
-      : choice.leaveOut.length
-        ? "I pasti di questi giorni sono già in un'altra lista aperta: per ricomprarli scegli «Metti lo stesso»."
-        : "In questi giorni non c'è nessuna ricetta da comprare.";
+    const why =
+      nothingLeft ??
+      (choice.already.length
+        ? "I pasti di questi giorni sono già in questa lista."
+        : choice.leaveOut.length
+          ? "I pasti di questi giorni sono già in un'altra lista aperta: per ricomprarli scegli «Metti lo stesso»."
+          : "In questi giorni non c'è nessuna ricetta da comprare.");
     throw invalid("from", why);
   }
   const days = daysFrom(req.from, req.to);
@@ -253,6 +256,7 @@ export async function weekPreview(db: Db, calendar: CalendarRow, target: ListRow
     .orderBy(desc(s.shoppingLists.updatedAt), asc(s.shoppingLists.id));
   return {
     mealCount: choice.take.length,
+    meals: choice.take.map(mealRef),
     freeEntries: choice.freeEntries,
     alreadyListed: choice.listed.map((m) => {
       const sure = listed.sure.get(m.id);
