@@ -1,6 +1,6 @@
 import type { Allergen, DietaryProfile, DietaryProfilePut, IngredientRef } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AllergenChips, AvoidedIngredients } from "../../components/dietary/Dietary.tsx";
 import { Button } from "../../components/ui/Button.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
@@ -10,6 +10,8 @@ import { GATES } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import styles from "../../components/dietary/Dietary.module.css";
 import f from "../forms.module.css";
+import { useArrival } from "./arrival.ts";
+import settings from "./Settings.module.css";
 
 type Draft = { allergens: Allergen[]; avoided: IngredientRef[] };
 const draftOf = (p: DietaryProfile): Draft => ({ allergens: p.allergens, avoided: p.avoidedIngredients });
@@ -23,8 +25,10 @@ const key = (d: Draft) => `${[...d.allergens].sort().join()}|${d.avoided.map((i)
  */
 export function DietarySection() {
   const access = useAccess();
+  const ref = useRef<HTMLElement>(null);
+  useArrival(ref, "allergie", access !== "loading");
   return (
-    <section aria-labelledby="allergie-title" id="allergie">
+    <section ref={ref} className={settings.panel} aria-labelledby="allergie-title" id="allergie">
       <h2 id="allergie-title">Allergie e cibi che non mangi</h2>
       {access === "loading" ? null : access === "account" ? (
         <DietaryForm />
@@ -86,7 +90,7 @@ function DietaryForm() {
       {save.isError ? <ErrorState error={save.error} /> : null}
       <div className={styles.save}>
         {/* aria-disabled, not disabled: once saved the button keeps focus instead of dropping it. */}
-        <Button type="submit" aria-disabled={!dirty || save.isPending || undefined}>
+        <Button type="submit" className="fill-narrow" aria-disabled={!dirty || save.isPending || undefined}>
           {save.isPending ? "Salvo…" : "Salva"}
         </Button>
         <span aria-live="polite" className={f.hint}>

@@ -6969,3 +6969,20 @@ La proprietaria, 23/12/2026: «allarga anche le pagine Case e Storico». **Decis
   pannello di prima.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## Impostazioni, larghe e per argomento (23/12/2026)
+
+La proprietaria, 23/12/2026: «le impostazioni, a differenza di altre pagine sono strette e molto verticali al posto di essere tipo larga
+come il resto e così è molto confusionaria». **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Larga come le altre, un riquadro per argomento.** Da 768 px in su due colonne: a sinistra account, tema e chiave AI, a destra
+  allergie e cibi che non mangi. Sotto, i tuoi dati e accanto «Cancella tutto». L'operatrice ha in mezzo una riga larga con la coda del
+  catalogo: in una delle due colonne lasciava un buco nell'altra.
+- **Un ospite** ha la chiave AI a destra: per lui allergie e chiave sono una frase l'una, e così le colonne finiscono quasi insieme.
+- **Il tema è un selettore a segmenti**, non tre righe.
+- **La chiave AI si aggiunge da un pulsante**: il campo si apre lì. Chi arriva da «Aggiungi la chiave» dell'importazione lo trova già
+  aperto.
+- **Cancellare i dati** resta com'era, con la spunta prima del pulsante, ma in un riquadro suo in fondo alla pagina.
+- Tolta dai tuoi dati la frase che ripeteva quella dell'account («li ritrovi da qualsiasi dispositivo»).
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.

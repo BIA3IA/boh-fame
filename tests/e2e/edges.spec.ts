@@ -53,6 +53,37 @@ test("stacked boxes share their edges, on a phone and on a desktop", async ({ pa
   await expect(page.getByRole("heading", { level: 1, name: "Casa dritta" })).toBeVisible();
 });
 
+/** The owner, 23/12/2026: Settings was narrow and long, unlike the other pages. */
+test("settings are as wide as the other pages, in two columns, and one on a phone", async ({ page }) => {
+  await signIn(page, "/impostazioni");
+  const panel = (name: string) => page.getByRole("region", { name, exact: true });
+  const box = async (name: string) => (await panel(name).boundingBox())!;
+  await expect(page.getByRole("button", { name: "Aggiungi la chiave" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Glutine" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const [account, food, data, remove] = [await box("Il tuo account"), await box("Allergie e cibi che non mangi"), await box("I tuoi dati"), await box("Cancella tutto")];
+  const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+  expect(Math.abs(account.x - title.x)).toBeLessThanOrEqual(1);
+  expect(food.x + food.width - account.x).toBeGreaterThan(1100);
+  expect(Math.abs(food.y - account.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(remove.y - data.y)).toBeLessThanOrEqual(1);
+  expect(remove.y).toBeGreaterThanOrEqual(food.y + food.height);
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const column = await Promise.all(["Il tuo account", "Tema", "Chiave AI", "Allergie e cibi che non mangi", "I tuoi dati", "Cancella tutto"].map(box));
+    for (const [i, b] of column.entries()) {
+      expect(Math.abs(b.x - column[0]!.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.width - column[0]!.width)).toBeLessThanOrEqual(1);
+      if (i > 0) expect(b.y).toBeGreaterThanOrEqual(column[i - 1]!.y + column[i - 1]!.height);
+    }
+    const buttons = await Promise.all(["Esci", "Aggiungi la chiave", "Salva"].map(async (name) => (await page.getByRole("main").getByRole("button", { name, exact: true }).boundingBox())!));
+    for (const b of buttons) expect(Math.abs(b.width - buttons[0]!.width)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("a closed disclosure is all button, with the same space above and below", async ({ page }) => {
   await page.goto("/ricette");
   const closed = page.locator("aside details:not([open])");
