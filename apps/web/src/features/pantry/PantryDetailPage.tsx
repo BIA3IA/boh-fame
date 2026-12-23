@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
-import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { usePreference } from "../../lib/preferences.ts";
@@ -123,38 +123,40 @@ function WhoseHouse({ owner }: { owner: Extract<Ownership, { kind: "house" }> })
 /**
  * Which pantry the shopping starts from, on this browser: proposals, costs and new lists count what
  * is in it as already there (`pantryId`). Opening a pantry never changes it: only this button.
+ * On the one in use there is nothing to choose, so nothing is said.
  */
 function ForShopping({ pantryId, name, known, inHouse }: { pantryId: string; name: (id: string) => string | undefined; known: boolean; inHouse: boolean }) {
   const [activePantry, setActivePantry] = usePreference("pantryId");
+  const [chosen, setChosen] = useState(false);
   const active = activePantry === pantryId;
   const named = activePantry && !active ? name(activePantry) : undefined;
   // One that is not among those read so far is not «none».
   const other = named ? `«${named}»` : activePantry && !active && !known ? "un'altra dispensa" : undefined;
   const text = useRef<HTMLParagraphElement>(null);
-  const pressed = useRef(false);
+  const done = active && chosen;
   // The button is gone: the focus goes to what it did.
   useEffect(() => {
-    if (active && pressed.current) text.current?.focus();
-    pressed.current = false;
-  }, [active]);
+    if (done) text.current?.focus();
+  }, [done]);
+  if (active && !chosen) return null;
   return (
     <section aria-labelledby="shopping-title" className={styles.shopping}>
       <h2 id="shopping-title" className={styles.cardTitle}>
-        Per la spesa {active ? <Badge tone="success">In uso per la spesa</Badge> : null}
+        Per la spesa
       </h2>
       <p ref={text} tabIndex={-1} className={styles.shoppingText}>
         {active
-          ? "Idee, costi e nuove liste della spesa partono da quello che c'è qui: quello che hai già non te lo facciamo ricomprare."
+          ? "Fatto: idee, costi e nuove liste ora contano quello che c'è qui."
           : other
-            ? `Idee, costi e nuove liste della spesa ora partono da ${other}. Se usi questa, quello che c'è qui non te lo facciamo ricomprare.`
-            : "Idee, costi e nuove liste della spesa ora non guardano in nessuna dispensa. Se usi questa, quello che c'è qui non te lo facciamo ricomprare."}{" "}
+            ? `Idee, costi e nuove liste contano quello che c'è in ${other}, non qui.`
+            : "Idee, costi e nuove liste non contano quello che c'è in nessuna dispensa."}{" "}
         Vale solo su questo dispositivo{inHouse ? ", e le liste di una casa usano sempre le dispense di quella casa" : ""}.
       </p>
       {active ? null : (
         <Button
           variant="secondary"
           onClick={() => {
-            pressed.current = true;
+            setChosen(true);
             setActivePantry(pantryId);
           }}
         >

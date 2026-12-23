@@ -9,7 +9,8 @@ async function setup(page: Page, lots: Array<[string, string | null]>) {
   await page.getByRole("button", { name: "Crea la dispensa" }).click();
   // The first pantry opens straight away and is the one the shopping uses.
   await expect(page.getByRole("heading", { level: 1, name: "Casa M4" })).toBeVisible();
-  await expect(page.getByText("In uso per la spesa")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Aggiungi un ingrediente" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Usala per la spesa" })).toHaveCount(0);
   for (const [ingredient, amount] of lots) {
     await page.getByRole("combobox", { name: "Aggiungi un ingrediente" }).fill(ingredient);
     await page.getByRole("option", { name: new RegExp(`^${ingredient}`, "i") }).first().click();

@@ -5776,6 +5776,8 @@ dispensa personale, e poi niente: per vedere del cibo serviva un altro tocco. Ne
 - **La prima dispensa si propone «Dispensa», non «Casa»**: accanto a una casa vera sembrava la sua.
 - **«Per la spesa» sta sotto il cibo** e dice cosa fa davvero: idee, costi e nuove liste partono da quella
   dispensa, solo su quel dispositivo; le liste di una casa usano sempre le dispense della casa.
+  **Dal 23/12/2026** (issue #33, «togliere «In uso per la spesa»») compare solo dove c'è da scegliere: sulla
+  dispensa già in uso non c'è più né il blocco né l'etichetta. Sulle altre resta una frase con il pulsante.
 - **Eliminata una dispensa se ne apre un'altra**, e la pagina dice quale non c'è più. Se era quella in uso per
   la spesa, nessuna prende il suo posto da sola. «Indietro» non torna alla pagina di quella eliminata.
 - **Solo la prima dispensa in assoluto va in uso per la spesa da sola**, contando le mie e quelle delle case.

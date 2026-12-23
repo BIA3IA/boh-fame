@@ -9,7 +9,8 @@ async function createPantry(page: Page, name: string) {
   await page.getByRole("button", { name: "Crea la dispensa" }).click();
   // The first pantry opens straight away and is the one the shopping uses.
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(page.getByText("In uso per la spesa")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Aggiungi un ingrediente" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Usala per la spesa" })).toHaveCount(0);
 }
 
 async function addLot(page: Page, ingredient: string, amount: string | null) {
