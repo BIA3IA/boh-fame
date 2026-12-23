@@ -8,12 +8,12 @@ type Over = Partial<NonNullable<ProposedItem["product"]>>;
 const row = (ids: string, costCents: number | null, over: Over = {}): ProposedItem =>
   ({
     key: ids, requirementIds: ids.split("|"), name: ids, missing: null, required: null, uncertainty: costCents === null ? "missing_price" : null,
-    product: costCents === null ? null : { packages: 1, costCents, estimatedCostCents: costCents, fresh: true, observedAt: "2026-12-20T10:00:00.000Z", attribution: null, ...over },
+    product: costCents === null ? null : { productId: ids, packages: 1, costCents, estimatedCostCents: costCents, fresh: true, observedAt: "2026-12-20T10:00:00.000Z", attribution: null, ...over },
   }) as unknown as ProposedItem;
 /** Metres north of the first store. */
 const at = (meters: number) => ({ lat: 45 + meters / 111_195, lon: 9 });
 const store = (id: string, meters: number | null, items: ProposedItem[], over: Partial<SplitStore> = {}): SplitStore => ({
-  id, storeId: `shop-${id}`, retailerId: null, position: meters === null ? null : at(meters),
+  id, storeId: `shop-${id}`, chain: null, position: meters === null ? null : at(meters),
   ...storeFigures(items, { done: new Set(), answers: new Map() }), ...over,
 });
 const split = (stores: SplitStore[], policy = {}) => suggestSplit([...stores].sort(compareStores), { ...TWO_STORES_DEFAULT, ...policy });
@@ -60,8 +60,8 @@ describe("two stores, only when it is worth it (spesa.md §7.2)", () => {
 
   it("the same shop known from two sources is not two shops", () => {
     expect(split([a, { ...b(0), storeId: "shop-a" }])).toBeNull();
-    expect(split([{ ...a, retailerId: "r" }, { ...b(40), retailerId: "r" }])).toBeNull();
-    expect(split([{ ...a, retailerId: "r" }, { ...b(600), retailerId: "r" }])).not.toBeNull();
+    expect(split([{ ...a, chain: "r" }, { ...b(40), chain: "r" }])).toBeNull();
+    expect(split([{ ...a, chain: "r" }, { ...b(600), chain: "r" }])).not.toBeNull();
   });
 
   it("needs that share a package in one of the stores are not divided", () => {
@@ -72,6 +72,26 @@ describe("two stores, only when it is worth it (spesa.md §7.2)", () => {
       { contextId: "b", totalCents: 2000, rows: ["carne"] },
       { contextId: "a", totalCents: 300, rows: ["tuorlo|uova"] },
     ]);
+  });
+
+  it("nor the rows left inside a package that moved to another row, nor more packages of the same product", () => {
+    // h was at home, so x pays for the package that y is in too: at A y costs nothing only if x is bought there.
+    const asked = (i: ProposedItem, ifBought: object) => ({ ...i, product: null, pantryCheck: { reason: "unknown_quantity", ifBought: { missing: null, ...ifBought } } }) as unknown as ProposedItem;
+    const answers = new Map([["h", "have"], ["x", "buy"], ["y", "buy"]] as const);
+    const inside = { product: null, uncertainty: "in_other_package", inPackageOf: "h" };
+    const z = (c: number) => row("z", c);
+    const pack = row("h", 300);
+    const figures = storeFigures([asked(pack, { product: pack.product, uncertainty: null }), asked(row("x", null), inside), asked(row("y", null), inside), z(1000)], { done: new Set(), answers });
+    expect(figures).toMatchObject({ rows: 2, unpricedRows: 0, estimatedCents: 1300 });
+    const a = { ...store("a", 0, []), ...figures };
+    const b = store("b", 100, [row("x", 200), row("y", 250), z(1100)]);
+    expect(split([a, b], { minSavingCents: 0 })).toBeNull();
+
+    // d is priced as what it adds to the packages of o.
+    const eggs = { productId: "eggs-6" };
+    const c = store("c", 0, [row("o", 200, eggs), row("d", 400, eggs), z(1000)]);
+    const e = store("e", 100, [row("o", 100), row("d", 650), z(1100)]);
+    expect(split([c, e], { minSavingCents: 0 })).toBeNull();
   });
 });
 

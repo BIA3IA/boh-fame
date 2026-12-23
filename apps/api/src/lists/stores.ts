@@ -1,6 +1,6 @@
 import type { SalesContext, StoreComparison } from "@boh/contracts";
 import { ingredientOrMergedInto, schema as s, type Database } from "@boh/db";
-import { compareStores, distanceMeters, pricedElsewhere, readRows, storeFigures, suggestSplit, zonedDate, type ExistingItem, type SettledNeeds, type SplitStore } from "@boh/domain";
+import { compareStores, distanceMeters, pricedElsewhere, readRows, recognizeChain, storeFigures, suggestSplit, zonedDate, type ExistingItem, type SettledNeeds, type SplitStore } from "@boh/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { evaluateAt, loadNeeds } from "../pricing/quote-service.ts";
@@ -52,10 +52,10 @@ interface Compared extends SplitStore {
   current: boolean;
 }
 
-const splitStore = ({ ctx, store }: ContextRow): Pick<SplitStore, "id" | "storeId" | "retailerId" | "position"> => ({
+const splitStore = ({ ctx, store, retailer }: ContextRow): Pick<SplitStore, "id" | "storeId" | "chain" | "position"> => ({
   id: ctx.id,
   storeId: ctx.storeId,
-  retailerId: store?.retailerId ?? null,
+  chain: store ? (recognizeChain({ brand: retailer?.name ?? null, name: store.name }) ?? store.retailerId) : null,
   position: store && store.latitude !== null && store.longitude !== null ? { lat: store.latitude, lon: store.longitude } : null,
 });
 
@@ -113,7 +113,7 @@ export async function compareListStores(db: Database, config: Config, principalI
   const here = stores.find((x) => x.current);
   const from = here?.position;
   return {
-    stores: [...physical, ...online].map(({ id: _id, storeId: _shop, retailerId: _chain, position, open: _open, ...x }) => ({
+    stores: [...physical, ...online].map(({ id: _id, storeId: _shop, chain: _chain, position, open: _open, ...x }) => ({
       ...x,
       distanceMeters: from && position && !x.current ? distanceMeters(from, position) : null,
     })),

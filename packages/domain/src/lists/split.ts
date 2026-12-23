@@ -6,7 +6,8 @@ export interface SplitStore extends StoreFigures {
   id: string;
   /** The shop, which may have a context for each source of prices. */
   storeId: string | null;
-  retailerId: string | null;
+  /** Its chain, however each source writes it. */
+  chain: string | null;
   position: LatLon | null;
 }
 
@@ -14,7 +15,7 @@ export interface SplitStore extends StoreFigures {
 const SAME_SHOP_M = 100;
 
 const sameShop = (a: SplitStore, b: SplitStore, meters: number) =>
-  (a.storeId !== null && a.storeId === b.storeId) || (a.retailerId !== null && a.retailerId === b.retailerId && meters < SAME_SHOP_M);
+  (a.storeId !== null && a.storeId === b.storeId) || (a.chain !== null && a.chain === b.chain && meters < SAME_SHOP_M);
 
 /** What is sure to be paid for the row: a fresh price, not an indicative one. */
 const sureCents = (i: ProposedItem): number | null =>
@@ -24,8 +25,8 @@ const sureCents = (i: ProposedItem): number | null =>
 const isSure = (s: StoreFigures) => s.open.length > 0 && s.open.every((i) => sureCents(i) !== null);
 
 /**
- * The rows as they can be divided between two stores: needs that share a package in either of them
- * stay together. Each part has what it costs in the one and in the other.
+ * The rows as they can be divided between two stores: needs that share a package or a product in
+ * either of them stay together, because the cost of one counts on the other being bought there. Each part has what it costs in the one and in the other.
  */
 function groupsOf(a: SplitStore, b: SplitStore) {
   const parent = new Map<string, string>();
@@ -33,11 +34,15 @@ function groupsOf(a: SplitStore, b: SplitStore) {
     const up = parent.get(x) ?? x;
     return up === x ? x : root(up);
   };
-  /** A need, or the package it is in, by the key of the row that has it. */
-  const nodes = (i: ProposedItem) => [...i.requirementIds, `row:${i.key}`, ...(i.uncertainty === "in_other_package" && i.pantryCheck?.ifBought.inPackageOf ? [`row:${i.pantryCheck.ifBought.inPackageOf}`] : [])];
-  for (const i of [...a.open, ...b.open]) {
-    const [first, ...rest] = nodes(i);
-    for (const x of rest) parent.set(root(x), root(first!));
+  for (const [side, rows] of [["a", a.open], ["b", b.open]] as const) {
+    for (const i of rows) {
+      const first = i.requirementIds[0]!;
+      const linked = [...i.requirementIds, `row:${i.key}`];
+      // Also once the package has moved to this row: the others may still be inside it.
+      if (i.pantryCheck?.ifBought.inPackageOf) linked.push(`row:${i.pantryCheck.ifBought.inPackageOf}`);
+      if (i.product) linked.push(`product:${side}:${i.product.productId}`);
+      for (const x of linked) parent.set(root(x), root(first));
+    }
   }
   const groups = new Map<string, { a: ProposedItem[]; b: ProposedItem[] }>();
   for (const side of ["a", "b"] as const) {

@@ -67,6 +67,8 @@ const savingLabel = (cents: number) => (cents === 0 ? "Qualsiasi cifra" : `Almen
 function TwoStoresSettings({ listId, saved }: { listId: string; saved: TwoStoresPolicy }) {
   const client = useQueryClient();
   const save = useMutation({
+    // One at a time: each one sends all the settings.
+    scope: { id: "two-stores" },
     mutationFn: (body: TwoStoresPolicy) => api<TwoStoresPolicy>("/me/two-stores", { method: "PUT", body }),
     // Pending until the comparison is read again: the choice never jumps back for a moment.
     onSuccess: () => client.invalidateQueries({ queryKey: [...queryKeys.list(listId), "stores"] }),
