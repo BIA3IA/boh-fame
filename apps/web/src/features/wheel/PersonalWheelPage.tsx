@@ -1,5 +1,5 @@
 import { PERSONAL_WHEEL_MAX, type WheelFillItem, type WheelFillResponse } from "@boh/contracts";
-import { pickWheelIndex } from "@boh/domain";
+import { pickWheelIndex, zonedDate } from "@boh/domain";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Sparkles, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
 import { api } from "../../lib/api.ts";
 import { meQuery, recipeQuery } from "../../lib/queries.ts";
 import { useAccount } from "../account/account.ts";
+import { usePantryOnPress } from "../houses/data.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import f from "../forms.module.css";
 import rooms from "../rooms/rooms.module.css";
@@ -32,6 +33,7 @@ const toEntry = (item: WheelFillItem): PersonalWheelEntry => ({
   label: item.title,
   recipe: { id: item.recipeId, slug: item.slug },
   note: noteOf(item),
+  ...(item.onlyToday && item.dietary?.status !== "unverified" ? { noteDay: zonedDate(new Date()) } : {}),
 });
 
 type Spin = { id: number; index: number };
@@ -52,6 +54,7 @@ export function PersonalWheelPage() {
 
 function PersonalWheel({ storageKey }: { storageKey: string }) {
   const account = useAccount();
+  const pantryNow = usePantryOnPress();
   const [entries, setEntries] = useState<PersonalWheelEntry[]>(() => readWheel(storageKey));
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -103,11 +106,13 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
   };
 
   const fill = useMutation({
-    mutationFn: () =>
-      api<WheelFillResponse>("/wheel-fill", {
+    mutationFn: async () => {
+      const pantry = await pantryNow();
+      return api<WheelFillResponse>("/wheel-fill", {
         method: "POST",
-        body: { count: fillCount(entries.length), exclude: entries.flatMap((e) => (e.recipe ? [e.recipe.id] : [])) },
-      }),
+        body: { count: fillCount(entries.length), exclude: entries.flatMap((e) => (e.recipe ? [e.recipe.id] : [])), ...(pantry ? { pantryId: pantry.id } : {}) },
+      });
+    },
     onSuccess: (res) => {
       const fresh = res.items.filter((i) => !entries.some((e) => e.recipe?.id === i.recipeId || sameLabel(e.label, i.title))).map(toEntry);
       change([...entries, ...fresh].slice(0, PERSONAL_WHEEL_MAX));
