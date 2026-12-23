@@ -594,7 +594,7 @@ una spunta non si perde mai.
 | Cosa cambia | Cosa si aggiorna | Cosa ti diciamo |
 |---|---|---|
 | **Pasti** (aggiungi o togli un pasto, cambi le persone) | Fabbisogni, confezioni, prezzi | La proposta: «+1 confezione di guanciale, −pelati». Una riga già comprata che non serve più va in «già acquistato, non più necessario»; se serve di più, «da integrare: 100 g» |
-| **Dispensa** (nuovi lotti, «Ho cucinato», una risposta alle domande) | Quanto manca | Se la lista è aperta: «La dispensa è cambiata: ricalcolo?» |
+| **Dispensa** (nuovi lotti, «Ho cucinato», una risposta alle domande) | Quanto manca | Aprendo la lista: «La dispensa è cambiata», quante righe non tornano più e [Vedi cosa cambia]. Non dice niente se nessuna riga cambia (`decisions.md`, «La spesa: la dispensa che cambia») |
 | **Prezzi** (aggiornamento di una fonte, un prezzo scritto da te) | Solo i prezzi delle righe non spuntate | Aprendo la lista, se il preventivo va ricontrollato (dopo 15 minuti, o prima se nel frattempo scade un'offerta): si ricalcola in silenzio e, se il totale cambia, «I prezzi sono cambiati: +1,20 €» con [Aggiorna] |
 | **Un'offerta che scade** prima del giorno della spesa | Il prezzo di quella riga | «L'offerta sul guanciale finisce domani» |
 | **Negozio** | Prodotti, prezzi, scelte di marca ripescate per quella catena | Un preventivo nuovo, subito |
@@ -674,7 +674,7 @@ restano etichettati `demo`.
 | **S6** Copertura | A: 17,52 € completo; B: 14,09 € + 1 riga senza prezzo | Vince A |
 | **S7** Due negozi | Risparmio 6,50 €, B a 600 m / 4,40 € a 600 m / 6,50 € a 2 km / 6,50 € con un prezzo vecchio | Proposta / no / no / no |
 | **S8** Offerte | Sconto con date; prezzo con carta senza e con la carta di quella catena; carta di un'altra catena; «max 1 pezzo»; offerta che finisce giovedì e spesa sabato | Applicato; pieno, poi carta; pieno; pieno, mostrata; pieno, «fino a giovedì» |
-| **S9** Sole offerte | Offerta su un prodotto senza prezzo pieno; poi con un prezzo pieno tuo nello stesso negozio | Non conta, suggerimento; poi offerta applicata |
+| **S9** Sole offerte | Offerta su un prodotto senza prezzo pieno; poi con un prezzo pieno tuo nello stesso negozio | È il prezzo finché dura, poi il prodotto è senza prezzo; con il prezzo pieno, finita l'offerta torna quello (§6.6) |
 | **S10** Freschezza | Budget 20 €, prezzi completi 17,52 € ma uno di 10 giorni fa (fonte manuale, 7 giorni) | Budget «non sappiamo», mai «entro» |
 | **S11** Avanzi | Spaghetti: 100 g serviti, 500 g comprati | Avanzo previsto 400 g; «Aggiungi gli acquisti» propone un lotto da 500 g; dopo «Ho cucinato» ne restano 400 g |
 | **S12** Calendario | Oggi è martedì. Lista per venerdì; mercoledì, non cucinato, usa 400 g di spaghetti dalla stessa dispensa; anche il lunedì della settimana prima non è stato cucinato | 400 g prenotati e mostrati, il lunedì vecchio no; tolta la prenotazione, la lista cambia |
@@ -715,7 +715,7 @@ fa una persona, e lo annota in `docs/sources.md` con data e prodotti.
 | **Listini delle catene** (`chain-lists`) | accesa dal 23/12/2026 | Prezzi e offerte di una catena, validi in ogni suo negozio, solo a chi ha un account. Freschi 9 giorni |
 | **Aldi** | non fatta: alla proprietaria non interessa (23/12/2026) | — |
 | **Lidl**, **Eurospin** letti da qui | misurate il 23/12/2026, non fatte | Arrivano con i listini delle catene |
-| **Penny** | non in programma, solo offerte | Offerte sopra un prezzo pieno (§6.6) |
+| **Penny** | non in programma, solo offerte | Offerte, finché durano (§6.6) |
 | Coop, Conad, Carrefour, Pam | non fattibili oggi (PR #48) | — |
 
 Una fonte letta dal sito di una catena ha `accountOnly` nel registro: negozi e prezzi li vede solo chi
@@ -733,16 +733,17 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
 1. **Fabbisogni dal calendario** (dopo #29): **Fatto** (`decisions.md`, «Calendario, passo 6»). Pasti →
    lista, voci libere in «Non nella spesa», la stessa ricetta più volte (S1, S2). Correzioni del
    codice elencate in A.10.
-2. **Domande sulla dispensa** e prenotazioni del calendario (S3, S12).
+2. **Domande sulla dispensa** (S3): **fatto** (`decisions.md`). Restano le prenotazioni del calendario (§4.4, S12).
 3. **Scelte di marca ricordate** (S5). **Fatto** (`decisions.md`, «La spesa: prodotti ricordati»).
 4. **Carte per catena e giorno della spesa** (S8). **Fatto** (`decisions.md`, «La spesa: carte per
    catena» e «La spesa: il giorno della spesa»).
 5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7). **Fatto**
    (`decisions.md`, «La spesa: il confronto tra negozi» e «La spesa: due negozi»).
-6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11).
-7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13). **Fatto per i prezzi** (`decisions.md`,
-   «La spesa: i prezzi che cambiano»); resta da fare l'avviso quando cambia la dispensa.
-8. **Fonti di sole offerte**, quando arriva Penny o Lidl (S9).
+6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11). **Fatto** (`decisions.md`,
+   «Frigo, passo 2»).
+7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13). **Fatto** (`decisions.md`,
+   «La spesa: i prezzi che cambiano» e «La spesa: la dispensa che cambia»).
+8. **Fonti di sole offerte** (S9). **Fatto** con la regola nuova del §6.6; Penny e Lidl non hanno un adattatore.
 
 ## 12. Fuori da questo documento
 

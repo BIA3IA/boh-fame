@@ -28,6 +28,8 @@ export interface ListInputs {
   houseId: string | null;
   /** Revisions already in the list: readable for its recalculation even if no longer shared. */
   allowedVersionIds?: ReadonlySet<string>;
+  /** Only to compare: no quote is kept. */
+  dry?: boolean;
 }
 
 export interface StoredSelection {
@@ -93,7 +95,7 @@ export async function computeProposal(
     return [...(await tx.execute<{ at: string }>(sql`select clock_timestamp()::text as at`))][0]!.at;
   });
   const evaluation = await evaluateRecipes(db, config, principalId, requestOf(inputs), now, room);
-  const quote = evaluation.ctx && evaluation.recipes.length ? await storeQuote(db, principalId, evaluation, now) : null;
+  const quote = evaluation.ctx && evaluation.recipes.length && !inputs.dry ? await storeQuote(db, principalId, evaluation, now) : null;
   const built = await rowsOf(db, evaluation);
   return {
     evaluation,
@@ -275,7 +277,8 @@ export async function requireList(db: Db, principalId: string, id: string, lock 
 export const bumpList = (db: Db, id: string) =>
   db.update(s.shoppingLists).set({ version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` }).where(eq(s.shoppingLists.id, id)).returning({ version: s.shoppingLists.version });
 
-const itemOrder = [asc(s.shoppingItems.createdAt), asc(s.shoppingItems.id)];
+/** Rows written together have the same `createdAt`: by name, or the order would be the one of their random ids. */
+const itemOrder = [asc(s.shoppingItems.createdAt), asc(s.shoppingItems.name), asc(s.shoppingItems.id)];
 
 export async function loadList(db: Db, config: Config, principalId: string, id: string, now = new Date()): Promise<ShoppingList | null> {
   return loadListWhere(db, config, ownedList(principalId, id), await readerOf(db, principalId), now);

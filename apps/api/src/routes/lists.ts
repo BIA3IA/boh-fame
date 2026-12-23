@@ -49,6 +49,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { listPantryChange } from "../lists/pantry-changed.ts";
 import { listPrices, updateListPrices } from "../lists/prices.ts";
 import { compareListStores } from "../lists/stores.ts";
 import { chooseProduct, forgetChoices, itemProducts } from "../lists/products.ts";
@@ -454,6 +455,15 @@ export const listRoutes = new Hono<AppEnv>()
     const list = await requireList(db, session.principalId, id);
     c.header("Cache-Control", "private, no-store");
     return c.json(await compareListStores(db, config, session.principalId, list, nowOf(c)));
+  })
+  /** «La dispensa è cambiata» (docs/algoritmi/spesa.md §8): how many rows, and nothing is written. */
+  .get("/shopping-lists/:id/pantry-change", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db, config } = c.get("deps");
+    const list = await requireList(db, session.principalId, id);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await listPantryChange(db, config, session.principalId, list, nowOf(c)));
   })
   /** «I prezzi sono cambiati» (docs/algoritmi/spesa.md A.9): what would change, and nothing is written. */
   .get("/shopping-lists/:id/prices", async (c) => {

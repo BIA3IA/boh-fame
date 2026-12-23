@@ -268,6 +268,7 @@ const CASES: Case[] = [
   { method: "POST", route: "/shopping-lists/:id/scan-matches", path: (w) => `${L(w)}/scan-matches`, body: () => ({ gtin: testGtin(50_000) }), admin: 200, member: 200 },
   // Read only: whoever sees the list compares it.
   { method: "GET", route: "/shopping-lists/:id/stores", path: (w) => `${L(w)}/stores`, admin: 200, member: 200 },
+  { method: "GET", route: "/shopping-lists/:id/pantry-change", path: (w) => `${L(w)}/pantry-change`, admin: 200, member: 200 },
   { method: "GET", route: "/shopping-lists/:id/prices", path: (w) => `${L(w)}/prices`, admin: 200, member: 200 },
   // This list has no store: only who can see it is told so.
   { method: "POST", route: "/shopping-lists/:id/prices", path: (w) => `${L(w)}/prices`, body: (w) => ({ expectedVersion: w.list.version }), admin: 422, member: 422 },
