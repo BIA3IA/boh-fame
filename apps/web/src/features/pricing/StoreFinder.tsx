@@ -10,7 +10,7 @@ import {
 } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LocateFixed } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -85,15 +85,33 @@ function StoreRow({ name, facts, inUse, action }: { name: ReactNode; facts: Reac
 }
 
 /** The stores the site already knows: public ones and one's own. */
-function KnownStores({ items, currentId, cut, onUse }: { items: SalesContext[]; currentId: string | null; cut: boolean; onUse: (ctx: SalesContext) => void }) {
+function KnownStores({
+  items,
+  currentId,
+  cut,
+  focus,
+  onUse,
+}: {
+  items: SalesContext[];
+  currentId: string | null;
+  cut: boolean;
+  /** Back from the shops nearby: the button pressed is gone, the list takes the focus. */
+  focus: boolean;
+  onUse: (ctx: SalesContext) => void;
+}) {
   const titleId = useId();
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focus) section.current?.focus();
+    // Only when it appears.
+  }, []);
   const [limit, setLimit] = useState(STORES_STEP);
   const shown = items.slice(0, limit);
   const rows = useFirstNewRow<HTMLUListElement>(shown.length, "");
   return (
-    <section className={styles.results} aria-labelledby={titleId}>
+    <section ref={section} tabIndex={-1} className={styles.results} aria-labelledby={titleId}>
       <h3 id={titleId} className={styles.resultsTitle}>
-        Già nell'elenco
+        Tutti i negozi
       </h3>
       <ul ref={rows.ref} className={styles.storeList} aria-label="Negozi">
         {shown.map((ctx) => (
@@ -150,6 +168,8 @@ export function StoreFinder({
   canSearch,
   primary,
   onUse,
+  title,
+  children,
 }: {
   stores: readonly SalesContext[];
   currentId: string | null;
@@ -157,6 +177,10 @@ export function StoreFinder({
   /** Whether the position may be the filled button of the page. */
   primary: boolean;
   onUse: (ctx: SalesContext) => void;
+  /** The question, over the field. */
+  title: ReactNode;
+  /** What else one can do, under the list. */
+  children: ReactNode;
 }) {
   const qc = useQueryClient();
   const inputId = useId();
@@ -165,6 +189,7 @@ export function StoreFinder({
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [locating, setLocating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [returned, setReturned] = useState(false);
 
   const search = useMutation({
     mutationFn: (body: NearbySearch) => api<NearbyResult>("/nearby-stores/search", { method: "POST", body }),
@@ -218,109 +243,127 @@ export function StoreFinder({
   const result = origin && !search.isPending && !search.isError ? search.data : undefined;
   const typed = text.trim();
   // The store in use is already at the top of the page; what is typed looks for it like any other.
-  // The shops found nearby are not said twice.
-  const nearbyIds = new Set(result?.items.map((s) => s.contextId));
-  const known = matchingStores(stores, typed).filter((ctx) => (typed !== "" || ctx.id !== currentId) && !nearbyIds.has(ctx.id));
+  const known = matchingStores(stores, typed).filter((ctx) => (typed !== "" || ctx.id !== currentId));
   const cut = stores.length >= SALES_CONTEXTS_MAX;
 
   return (
     <>
-      {/* A visitor only narrows the list down: with a short one there is nothing to look for. */}
-      {canSearch || stores.length > STORES_STEP ? (
-        <form className={styles.finder} role="search" aria-label="Cerca un negozio" onSubmit={submit} noValidate>
-          <div className={styles.place}>
-            <label htmlFor={inputId} className={f.label}>
-              {canSearch ? "Comune, indirizzo o CAP" : "Nome, comune o CAP"}
-            </label>
-            <div className={styles.placeRow}>
-              <input
-                id={inputId}
-                className={f.input}
-                type="search"
-                value={text}
-                maxLength={120}
-                placeholder="es. Roccaverano"
-                onChange={(e) => {
-                  setText(e.target.value);
-                  // Those were the shops of another place.
-                  if (origin || problem) forget();
+      <div className={styles.ask}>
+        {title}
+        {/* A visitor only narrows the list down: with a short one there is nothing to look for. */}
+        {canSearch || stores.length > STORES_STEP ? (
+          <form className={styles.finder} role="search" aria-label="Cerca un negozio" onSubmit={submit} noValidate>
+            <div className={styles.place}>
+              <label htmlFor={inputId} className={f.label}>
+                {canSearch ? "Comune, indirizzo o CAP" : "Nome, comune o CAP"}
+              </label>
+              <div className={styles.placeRow}>
+                <input
+                  id={inputId}
+                  className={f.input}
+                  type="search"
+                  value={text}
+                  maxLength={120}
+                  placeholder="es. Roccaverano"
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    setReturned(false);
+                    // Those were the shops of another place.
+                    if (origin || problem) forget();
+                  }}
+                />
+                {canSearch ? (
+                  <Button type="submit" variant="secondary" disabled={busy}>
+                    Cerca
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            {canSearch ? (
+              <Button variant={primary ? "primary" : "secondary"} className={styles.locate} onClick={() => void locate()} disabled={busy}>
+                <Icon as={LocateFixed} size={18} />
+                {locating ? "Cerco dove sei…" : "Usa la mia posizione"}
+              </Button>
+            ) : null}
+            {canSearch ? <p className={`${f.hint} ${styles.finderNote}`}>La posizione serve solo a questa ricerca: non la salviamo.</p> : null}
+          </form>
+        ) : null}
+
+        {problem ? (
+          <p className={f.error} role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </div>
+
+      <div className={styles.answers}>
+        {/* One short line for screen readers when the results change, not the whole list. */}
+        <p className="visually-hidden" role="status">
+          {result ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : ""}
+        </p>
+        {/* One list at a time: the shops of a place, or the ones the site knows. */}
+        {origin ? (
+          <section className={styles.results} aria-label="Negozi trovati">
+            <div className={styles.resultsHead}>
+              <h3 className={styles.resultsTitle}>{!result ? "Cerco i negozi" : result.origin.label ? `Vicino a ${result.origin.label}` : "Vicino a te"}</h3>
+              {/* It stays while the shops are read again, and keeps the focus. */}
+              <Segmented
+                label="Quanto lontano"
+                options={NEARBY_RADII_KM.map((r) => ({ value: String(r), label: `${r} km` }))}
+                value={String(radiusKm)}
+                pending={busy}
+                onChange={(v) => {
+                  const r = NEARBY_RADII_KM.find((x) => String(x) === v)!;
+                  setRadiusKm(r);
+                  run(origin, r);
                 }}
               />
-              {canSearch ? (
-                <Button type="submit" variant="secondary" disabled={busy}>
-                  Cerca
-                </Button>
-              ) : null}
             </div>
-          </div>
-          {canSearch ? (
-            <Button variant={primary ? "primary" : "secondary"} className={styles.locate} onClick={() => void locate()} disabled={busy}>
-              <Icon as={LocateFixed} size={18} />
-              {locating ? "Cerco dove sei…" : "Usa la mia posizione"}
-            </Button>
-          ) : null}
-          {canSearch ? <p className={`${f.hint} ${styles.finderNote}`}>La posizione serve solo a questa ricerca: non la salviamo.</p> : null}
-        </form>
-      ) : null}
-
-      {/* One short line for screen readers when the results change, not the whole list. */}
-      <p className="visually-hidden" role="status">
-        {result ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : ""}
-      </p>
-      {problem ? (
-        <p className={f.error} role="alert">
-          {problem}
-        </p>
-      ) : null}
-      {origin ? (
-        <section className={styles.results} aria-label="Negozi trovati">
-          <div className={styles.resultsHead}>
-            <h3 className={styles.resultsTitle}>{!result ? "Cerco i negozi" : result.origin.label ? `Vicino a ${result.origin.label}` : "Vicino a te"}</h3>
-            {/* It stays while the shops are read again, and keeps the focus. */}
-            <Segmented
-              label="Quanto lontano"
-              options={NEARBY_RADII_KM.map((r) => ({ value: String(r), label: `${r} km` }))}
-              value={String(radiusKm)}
-              pending={busy}
-              onChange={(v) => {
-                const r = NEARBY_RADII_KM.find((x) => String(x) === v)!;
-                setRadiusKm(r);
-                run(origin, r);
-              }}
-            />
-          </div>
-          {search.isPending ? (
-            <p className={f.hint} role="status">
-              Un attimo…
-            </p>
-          ) : search.isError ? (
-            <ErrorState error={search.error} onRetry={() => run(origin)} />
-          ) : result ? (
-            <NearbyList
-              // Another search starts again from its first shops.
-              key={search.submittedAt}
-              result={result}
-              currentId={currentId}
-              onPick={(s) => choose.mutate(s.osmId)}
-              picking={choose.isPending ? choose.variables : null}
-              onAlternative={(a) => run({ position: a.position, label: a.label })}
-            />
-          ) : null}
-          {choose.isError ? <ErrorState error={choose.error} /> : null}
-        </section>
-      ) : null}
-
-      {known.length > 0 ? (
-        <KnownStores key={typed} items={known} currentId={currentId} cut={cut} onUse={onUse} />
-      ) : origin || problem ? null : typed ? (
-        <p className={f.hint} role="status">
-          {canSearch ? "Nell'elenco non c'è. Premi «Cerca» per vedere i negozi di quella zona." : "Nessun negozio trovato: prova con un altro nome o comune."}
-        </p>
-      ) : stores.length === 0 && !canSearch ? (
-        <Empty title="Nessun negozio per ora" art="store">
-          Con un account trovi i negozi vicini e inserisci i prezzi a mano.
-        </Empty>
-      ) : null}
+            {search.isPending ? (
+              <p className={f.hint} role="status">
+                Un attimo…
+              </p>
+            ) : search.isError ? (
+              <ErrorState error={search.error} onRetry={() => run(origin)} />
+            ) : result ? (
+              <NearbyList
+                // Another search starts again from its first shops.
+                key={search.submittedAt}
+                result={result}
+                currentId={currentId}
+                onPick={(s) => choose.mutate(s.osmId)}
+                picking={choose.isPending ? choose.variables : null}
+                onAlternative={(a) => run({ position: a.position, label: a.label })}
+              />
+            ) : null}
+            {choose.isError ? <ErrorState error={choose.error} /> : null}
+            {stores.length > 0 ? (
+              <Button
+                variant="secondary"
+                className={`${styles.back} fill-narrow`}
+                onClick={() => {
+                  forget();
+                  setText("");
+                  setReturned(true);
+                }}
+              >
+                Torna a tutti i negozi
+              </Button>
+            ) : null}
+          </section>
+        ) : known.length > 0 ? (
+          <KnownStores key={typed} items={known} currentId={currentId} cut={cut} focus={returned && !typed} onUse={onUse} />
+        ) : problem ? null : typed ? (
+          <p className={f.hint} role="status">
+            {canSearch ? "Nell'elenco non c'è. Premi «Cerca» per vedere i negozi di quella zona." : "Nessun negozio trovato: prova con un altro nome o comune."}
+          </p>
+        ) : stores.length === 0 && !canSearch ? (
+          <Empty title="Nessun negozio per ora" art="store">
+            Con un account trovi i negozi vicini e inserisci i prezzi a mano.
+          </Empty>
+        ) : null}
+        {children}
+      </div>
     </>
   );
 }

@@ -34,7 +34,14 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
   await expect(current).toContainText("Via Finta 1");
   await expect(current).toBeFocused();
   await expect(list).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Usa la mia posizione" })).toHaveCount(0);
+  // On a computer the other stores stay beside it; on a phone they wait for «Cambia negozio».
+  await expect(page.getByRole("heading", { name: "Scegli un altro negozio" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cambia negozio" })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("heading", { name: "Scegli un altro negozio" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Cambia negozio" }).click();
+  await expect(page.getByRole("heading", { name: "Scegli un altro negozio" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // It is now a store like the others: in /scegli «Negozio», already chosen.
   await page.goto("/scegli");

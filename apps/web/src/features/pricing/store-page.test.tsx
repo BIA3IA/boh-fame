@@ -1,7 +1,7 @@
 import type { NearbyResult, ProductWithPrice, SalesContext } from "@boh/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { writePreference } from "../../lib/preferences.ts";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
@@ -81,6 +81,10 @@ function open(handlers: Record<string, Handler>, path = `/negozi/${ID}`) {
   return { reads: () => fetchMock.mock.calls.map(([url]) => url).filter((u) => /\/products/.test(u)) };
 }
 
+beforeEach(() => {
+  // A phone, unless the test says otherwise.
+  vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();

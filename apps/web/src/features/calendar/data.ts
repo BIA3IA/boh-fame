@@ -2,7 +2,6 @@ import type { CalendarDays, CalendarList, CalendarSuggestionsResponse, HouseReci
 import { ALWAYS_SHOWN_SLOTS, CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
 import { addDays, daysBetween, mondayOf, weekdayIndex, zonedDate } from "@boh/domain";
 import { queryOptions } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
 import { api } from "../../lib/api.ts";
 import { authorLabel, gone } from "../houses/data.ts";
 import { pollDelay } from "../rooms/data.ts";
@@ -174,19 +173,6 @@ export function visibleSlots(days: CalendarDays["days"], pinned: readonly MealSl
 }
 
 export const mealsIn = (meals: readonly Meal[], slot: MealSlot) => meals.filter((m) => m.slot === slot);
-
-/** True on screens wide enough for the week grid (desktop, §13.3). */
-export function useWideScreen(query = "(min-width: 1024px)"): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const mql = typeof window !== "undefined" ? window.matchMedia?.(query) : undefined;
-      mql?.addEventListener("change", onChange);
-      return () => mql?.removeEventListener("change", onChange);
-    },
-    () => (typeof window !== "undefined" ? !!window.matchMedia?.(query).matches : false),
-    () => false,
-  );
-}
 
 /**
  * What is new on a meal: «2 nuovi» next to the count of the comments, «2 novità» when some are

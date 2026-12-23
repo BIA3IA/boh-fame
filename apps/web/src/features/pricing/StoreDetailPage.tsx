@@ -571,10 +571,8 @@ export function StoreDetailPage() {
     return <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} />;
   }
   const c = ctx.data;
-  // A few foods, or none, do not fill the wide page: the column of «Boh, negozio e prezzi».
-  const small = (c.coverage?.pricedProducts ?? 0) <= STORE_PRODUCTS_PAGE;
   return (
-    <Reading wide={!small}>
+    <>
       <PageHeader title={contextName(c)} lead={contextDetails(c) || undefined}>
         <div className={styles.badges}>
           {currentId === c.id ? <Badge tone="success">In uso per le stime</Badge> : null}
@@ -618,6 +616,6 @@ export function StoreDetailPage() {
           Con un account aggiungi i prezzi che leggi sullo scaffale o sullo scontrino: restano tuoi e servono alle tue stime.
         </SignInPanel>
       ) : null}
-    </Reading>
+    </>
   );
 }

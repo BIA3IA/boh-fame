@@ -1,13 +1,14 @@
 import type { ManualContextCreate, SalesContext } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
-import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Pieces } from "../../components/ui/Pieces.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
+import { useWideScreen } from "../../lib/hooks.ts";
 import { ensureGuestSession, queryKeys, salesContextQuery } from "../../lib/queries.ts";
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
@@ -26,41 +27,43 @@ function pricesNow(ctx: SalesContext, canPrice: boolean): string {
   return `Qui non c'è ancora nessun prezzo, quindi non possiamo dirti quanto spendi. ${next}.`;
 }
 
+/** Room for two columns: the store in use on one side, the others on the other. */
+const TWO_COLUMNS = "(min-width: 768px)";
+
 function CurrentStore({
   ctx,
   section,
   suggested,
   canPrice,
-  changing,
-  onChange,
+  second,
 }: {
   ctx: SalesContext;
   section: RefObject<HTMLElement | null>;
   suggested: boolean;
   canPrice: boolean;
-  changing: boolean;
-  onChange: () => void;
+  /** The button beside the next step. */
+  second: ReactNode;
 }) {
   const empty = !ctx.coverage?.pricedProducts;
   const place = contextPlace(ctx);
   return (
-    <section ref={section} tabIndex={-1} className={styles.current} aria-labelledby="current-store">
-      <div className={styles.currentText}>
-        <h2 className={styles.currentLabel} id="current-store">
-          Il tuo negozio
-        </h2>
-        <p className={styles.currentName}>
-          {contextName(ctx)} {ctx.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
-        </p>
-        {place.length ? <Pieces className={styles.storeFacts} parts={place} /> : null}
-        <p className={styles.currentPrices}>{pricesNow(ctx, canPrice)}</p>
-        {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
-      </div>
-      <div className={`fill-rows ${styles.currentActions}`}>
-        {empty && canPrice ? <ButtonLink to={`/negozi/${ctx.id}#prezzo`}>Inserisci un prezzo</ButtonLink> : <ButtonLink to={`/negozi/${ctx.id}`}>Vedi i prezzi</ButtonLink>}
-        <Button variant="secondary" aria-expanded={changing} onClick={onChange}>
-          Cambia negozio
-        </Button>
+    <section ref={section} tabIndex={-1} className={styles.currentStore} aria-labelledby="current-store">
+      <h2 className={styles.sectionTitle} id="current-store">
+        Il tuo negozio
+      </h2>
+      <div className={styles.current}>
+        <div className={styles.currentText}>
+          <p className={styles.currentName}>
+            {contextName(ctx)} {ctx.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
+          </p>
+          {place.length ? <Pieces className={styles.storeFacts} parts={place} /> : null}
+          <p className={styles.currentPrices}>{pricesNow(ctx, canPrice)}</p>
+          {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
+        </div>
+        <div className="fill-rows">
+          {empty && canPrice ? <ButtonLink to={`/negozi/${ctx.id}#prezzo`}>Inserisci un prezzo</ButtonLink> : <ButtonLink to={`/negozi/${ctx.id}`}>Vedi i prezzi</ButtonLink>}
+          {second}
+        </div>
       </div>
     </section>
   );
@@ -139,13 +142,14 @@ function AddStoreForm({ onCreated, onCancel }: { onCreated: (ctx: SalesContext) 
 /**
  * «Boh, negozio e prezzi» asks one thing at a time (docs/decisions.md, «Negozio e prezzi, da
  * capo»): without a store, where one shops; with a store, what it is good for and what to do next,
- * and the way to another one only when «Cambia negozio» asks for it.
+ * beside it the other stores; on a phone those come only when «Cambia negozio» asks for them.
  */
 export function StoresPage() {
   const { contexts, contextId: currentId, suggested, setContextId } = useStoreChoice();
   const access = useAccess();
   const qc = useQueryClient();
   const { hash } = useLocation();
+  const twoColumns = useWideScreen(TWO_COLUMNS);
   // «Trova un negozio vicino», from /scegli or the cost, comes here to look for one.
   const [changing, setChanging] = useState(hash === "#vicini");
   // One primary action per view (docs/design.md): the open form's «Aggiungi negozio» wins.
@@ -189,7 +193,7 @@ export function StoresPage() {
 
   // Until it is known whether there is a store, neither half: one would take the place of the other.
   const waiting = access === "loading" || (currentId ? current.isPending || gone : contexts.isPending);
-  const looking = !waiting && (!currentId || changing || (!store && current.isError));
+  const looking = !waiting && (!currentId || changing || twoColumns || (!store && current.isError));
   const stores = contexts.data?.items ?? [];
 
   // The finder appears too late for the router's own scroll to the hash.
@@ -197,49 +201,72 @@ export function StoresPage() {
     if (looking && hash === "#vicini") finder.current?.scrollIntoView?.({ block: "start" });
   }, [looking, hash]);
 
+  const canSearch = access === "account";
+  const none = (
+    <Button variant="secondary" onClick={useNone}>
+      Non usare un negozio
+    </Button>
+  );
+
   return (
-    <Reading>
+    <>
       <PageHeader title="Boh, negozio e prezzi" lead="Con i prezzi del negozio dove fai la spesa calcoliamo quanto costano ricette e liste." />
       <div className={styles.storesPage}>
         {waiting ? <Loading /> : null}
         {!waiting && currentId && !store && current.isError ? <ErrorState error={current.error} onRetry={() => void current.refetch()} /> : null}
-        {!waiting && store ? (
-          <CurrentStore
-            ctx={store}
-            section={card}
-            suggested={suggested}
-            canPrice={access === "account"}
-            changing={changing}
-            onChange={() => setChanging((v) => !v)}
-          />
-        ) : null}
+        <div className={store && looking ? styles.sideBySide : undefined}>
+          {!waiting && store ? (
+            <CurrentStore
+              ctx={store}
+              section={card}
+              suggested={suggested}
+              canPrice={canSearch}
+              second={
+                twoColumns ? (
+                  none
+                ) : (
+                  <Button variant="secondary" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                    Cambia negozio
+                  </Button>
+                )
+              }
+            />
+          ) : null}
 
-        {looking ? (
-          <section ref={finder} tabIndex={-1} id="vicini" className={styles.findStore} aria-labelledby="find-store">
-            <h2 id="find-store" className={styles.sectionTitle}>
-              {currentId ? "Scegli un altro negozio" : "Dove fai la spesa?"}
-            </h2>
-            {contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
-            <StoreFinder stores={stores} currentId={currentId} canSearch={access === "account"} primary={!currentId && !adding} onUse={use} />
-            <div className={`fill-rows ${styles.otherWays}`}>
-              {access === "account" ? (
-                <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
-                  {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
-                </OpenInPlace>
-              ) : (
-                /* Nearby stores and private stores need an account; public ones stay open to everybody. */
-                <SignInPanel title={GATES.stores.title} compact>
-                  {GATES.stores.text}
-                </SignInPanel>
-              )}
-              {currentId ? (
-                <Button variant="secondary" onClick={useNone}>
-                  Non usare un negozio
-                </Button>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
+          {looking ? (
+            <section ref={finder} tabIndex={-1} id="vicini" className={`${styles.findStore} ${store ? "" : canSearch ? styles.sideBySide : styles.visitor}`} aria-labelledby="find-store">
+              <StoreFinder
+                // A choice made: the search starts afresh.
+                key={currentId ?? ""}
+                stores={stores}
+                currentId={currentId}
+                canSearch={canSearch}
+                primary={!currentId && !adding}
+                onUse={use}
+                title={
+                  <h2 id="find-store" className={styles.sectionTitle}>
+                    {currentId ? "Scegli un altro negozio" : "Dove fai la spesa?"}
+                  </h2>
+                }
+              >
+                {contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
+                <div className={`fill-rows ${styles.otherWays}`}>
+                  {canSearch ? (
+                    <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+                      {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
+                    </OpenInPlace>
+                  ) : (
+                    /* Nearby stores and private stores need an account; public ones stay open to everybody. */
+                    <SignInPanel title={GATES.stores.title} compact>
+                      {GATES.stores.text}
+                    </SignInPanel>
+                  )}
+                  {currentId && !(store && twoColumns) ? none : null}
+                </div>
+              </StoreFinder>
+            </section>
+          ) : null}
+        </div>
 
         <div className={styles.sources}>
           <p className={f.hint}>I prezzi vengono da cataloghi ancora da verificare, oppure li inserisci tu. Nessuno si aggiorna da solo.</p>
@@ -248,6 +275,6 @@ export function StoresPage() {
           </ButtonLink>
         </div>
       </div>
-    </Reading>
+    </>
   );
 }

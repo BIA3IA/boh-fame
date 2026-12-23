@@ -40,11 +40,54 @@
   margin: 0;
 }
 
-/* «Boh, negozio e prezzi»: the store in use, or the question; then, far below, where prices come from. */
+/* «Boh, negozio e prezzi»: the store in use, or the question; then, below, where prices come from. */
 .storesPage {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+}
+
+.currentStore,
+.ask,
+.answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Two halves of the wide page: what is yours, or the question, and beside it the list. */
+.sideBySide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+@media (min-width: 768px) {
+  .sideBySide {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+
+  /* A visitor has nothing to search with: the list, and beside it what an account adds. */
+  .visitor .answers {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .visitor .otherWays > section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}
+
+@media (min-width: 1100px) {
+  .sideBySide {
+    gap: var(--space-7);
+  }
 }
 
 .current {
@@ -68,14 +111,6 @@
   margin: 0;
 }
 
-.currentText > .currentLabel {
-  font-family: inherit;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: normal;
-  color: var(--text-muted);
-}
-
 .currentText > .currentName {
   display: flex;
   flex-wrap: wrap;
@@ -91,27 +126,6 @@
 .currentText > .currentPrices {
   text-wrap: pretty;
   margin-top: var(--space-2);
-}
-
-/* With room, the two actions stand beside the text, one under the other. */
-@media (min-width: 640px) {
-  .current {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-6);
-    padding: var(--space-5);
-  }
-
-  .currentText {
-    flex: 1;
-  }
-
-  .currentActions {
-    flex: none;
-    flex-direction: column;
-    width: 13rem;
-  }
 }
 
 .products {
@@ -445,7 +459,6 @@ a.storeName:hover {
 }
 
 /* The one way to a store: a question, a field, the stores. */
-.findStore,
 .results {
   display: flex;
   flex-direction: column;
@@ -453,23 +466,36 @@ a.storeName:hover {
 }
 
 .findStore {
-  gap: var(--space-5);
   scroll-margin-top: var(--space-7);
 }
 
-.findStore > *,
+.findStore:not(.sideBySide) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.ask > *,
+.answers > *,
 .results > * {
   margin: 0;
 }
 
+/* The position goes under the field where the column is narrow, and fills it. */
 .finder {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-2);
+}
+
+.locate {
+  flex: 1 0 auto;
 }
 
 .place {
   display: flex;
+  flex: 999 1 22rem;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
@@ -486,19 +512,8 @@ a.storeName:hover {
 }
 
 .finderNote {
+  flex-basis: 100%;
   margin: 0;
-}
-
-@media (min-width: 640px) {
-  .finder {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: var(--space-2);
-  }
-
-  .finderNote {
-    grid-column: 1 / -1;
-  }
 }
 
 .resultsHead {
@@ -529,6 +544,10 @@ a.storeName:hover {
 /* A new store, or none at all: two buttons in a row; the open form, or the sign-in, takes it all. */
 .otherWays {
   --side-by-side: 30rem;
+}
+
+.back {
+  align-self: flex-start;
 }
 
 .otherWays > section {

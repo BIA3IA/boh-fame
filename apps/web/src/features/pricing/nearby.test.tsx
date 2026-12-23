@@ -116,6 +116,8 @@ function stubGeolocation(answer: { coords: { latitude: number; longitude: number
 
 beforeEach(() => {
   localStorage.clear();
+  // A phone, unless the test says otherwise.
+  vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -290,6 +292,15 @@ describe("the chosen store on «Boh, negozio e prezzi»", () => {
     renderStores(() => jsonResponse(CHOSEN), "/negozi#vicini");
     expect(await screen.findByRole("button", { name: "Usa la mia posizione" }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cambia negozio" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("with room for two columns the other stores stand beside it, without a button to open them", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: media === "(min-width: 768px)", addEventListener: () => {}, removeEventListener: () => {} }));
+    renderStores(() => jsonResponse(CHOSEN));
+    expect(await screen.findByRole("region", { name: "Il tuo negozio" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Scegli un altro negozio" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cambia negozio" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Non usare un negozio" })).toHaveLength(1);
   });
 
   it("is forgotten when it no longer exists", async () => {
