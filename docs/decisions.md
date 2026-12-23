@@ -7155,9 +7155,11 @@ sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
 - **Nel file ci sono varianti dello stesso alimento**, non solo il nome esatto: gli spaghetti integrali sono
   «pasta integrale», il miele d'acacia è «miele», le arachidi salate sono «arachidi».
 - **La proposta va sempre confermata** in dispensa, e un'etichetta con altri allergeni la toglie, come prima.
+- **Due categorie di rami diversi** (un prodotto segnato sia «cioccolato fondente» sia «nocciole»): vince l'ultima della loro
+  lista, che può essere quella sbagliata. Per saperlo servirebbe la loro tassonomia; la conferma basta, per ora.
 - **I nomi delle categorie** sono stati controllati il 23/12/2026 sulla tassonomia pubblica di Open Food Facts, che non è
   copiata nel repo: una categoria rinominata da loro smette di proporre, senza errori.
 - **Quanto prende davvero** non è misurato: si vede nella prova a mano (§F), su prodotti veri.
 
-**Ritorno alla versione precedente.** La versione di prima cerca un alimento per ogni categoria trovata: con Open Food Facts
-spento non lo fa mai; se è acceso, prima di tornare indietro si tolgono le righe senza alimento.
+**Ritorno alla versione precedente.** Le righe possono restare: la versione di prima non conosce le categorie che fermano, quindi al
+massimo propone un alimento più largo, da confermare.
