@@ -642,7 +642,7 @@ con data e prodotti annotati qui.
   by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
 - Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non chiediamo né usiamo). Ogni prodotto, e ogni
   elenco di allergeni, porta la fonte con il link alla sua pagina; la fonte è anche in /fonti. I dati stanno in una
-  tabella loro (`off_products`), mai mescolati ai nostri prodotti. Lettura: «Produced Work»; la copia non si
+  tabella loro (`off_products`), mai mescolati ai nostri prodotti. A fonte spenta la copia serve solo per gli allergeni. Lettura: «Produced Work»; la copia non si
   ridistribuisce, e se si pubblicasse come database uscirebbe sotto ODbL (decisione su delega della proprietaria del
   18/12/2026, `docs/decisions.md`).
 - Come leggiamo: solo quando una persona chiede un codice che nessun altro conosce, uno alla volta, al massimo 10 al

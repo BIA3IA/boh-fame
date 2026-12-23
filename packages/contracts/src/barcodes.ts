@@ -23,7 +23,12 @@ export const BarcodeLookupRequest = z.object({
 export type BarcodeLookupRequest = z.input<typeof BarcodeLookupRequest>;
 
 /** What a label declares. An empty list means nobody wrote any there, never «senza». */
-export const DeclaredAllergens = z.object({ contains: z.array(Allergen), mayContain: z.array(Allergen) });
+export const DeclaredAllergens = z.object({
+  contains: z.array(Allergen),
+  mayContain: z.array(Allergen),
+  /** Something is written there that we can't read: it may be any allergen, so it is «da controllare». */
+  incomplete: z.boolean(),
+});
 export type DeclaredAllergens = z.infer<typeof DeclaredAllergens>;
 
 /** Whose data it is: typed or added by you, reviewed by us, read with a price, or Open Food Facts. */
@@ -58,8 +63,19 @@ export const BarcodeFoodAnswer = z.object({
   isFood: z.boolean().nullable(),
   /** True until the person has chosen for this code. */
   needsConfirmation: z.boolean(),
-  /** The label declares these and that food does not have them: no proposal, and it can't be saved. */
-  allergenWarning: z.object({ allergens: z.array(Allergen), ingredientName: z.string() }).nullable(),
+  allergenWarning: z
+    .object({
+      /** On the label. With `ingredientName`, those that food does not have: it is not proposed, and can't be saved. */
+      allergens: z.array(Allergen),
+      /** The label's traces: said, but they never stop a food. */
+      mayContain: z.array(Allergen),
+      /** As in `DeclaredAllergens`: any food must be checked against the label, and confirmed every time. */
+      incomplete: z.boolean(),
+      /** Null: the warning is about the product, not about one food. */
+      ingredientName: z.string().nullable(),
+      attribution: SourceAttribution,
+    })
+    .nullable(),
   candidates: z.array(NamedFood).max(3),
 });
 export type BarcodeFoodAnswer = z.infer<typeof BarcodeFoodAnswer>;
@@ -117,7 +133,16 @@ export const BarcodeFood = z.object({
 export type BarcodeFood = z.infer<typeof BarcodeFood>;
 
 /** The same food chosen by two people or more: never who, nor the names they typed. */
-export const BarcodeProposal = z.object({ code: z.string(), ingredient: NamedFood, userCount: z.int().min(2), latestAt: Timestamp });
+export const BarcodeProposal = z.object({
+  code: z.string(),
+  ingredient: NamedFood,
+  userCount: z.int().min(2),
+  latestAt: Timestamp,
+  /** What everybody is proposed today, and approving replaces. Null: nothing yet. */
+  current: z.object({ isFood: z.boolean(), ingredient: NamedFood.nullable() }).nullable(),
+  /** What other people chose for the same code. With `isFood` and no `ingredient`: foods of their own, not named. */
+  others: z.array(z.object({ isFood: z.boolean(), ingredient: NamedFood.nullable(), userCount: z.int().positive() })),
+});
 export type BarcodeProposal = z.infer<typeof BarcodeProposal>;
 export const BarcodeProposals = z.object({ items: z.array(BarcodeProposal), total: z.int().nonnegative() });
 export type BarcodeProposals = z.infer<typeof BarcodeProposals>;

@@ -6340,7 +6340,8 @@ Quello che segue è **deciso su delega della proprietaria, 22/12/2026, si può c
 - **`kind` è vuoto per un numero sbagliato**: non è di nessun tipo.
 - **`allergensAttribution`** in più: gli allergeni possono essere di Open Food Facts anche quando il prodotto è di una
   catena, e vanno attribuiti a chi li ha scritti.
-- **Il giorno, non l'ora**, in `off_products.checked_at`: con l'ora, la copia direbbe quando qualcuno ha scansionato.
+- **Il giorno, non l'ora**, in `off_products.checked_at` e nell'ultima lettura riuscita che `GET /sources` mostra a
+  tutti: con l'ora direbbero quando qualcuno ha scansionato.
 - **Dieci richieste negli ultimi 60 secondi**, invece del secchiello di gettoni, che ne lascerebbe partire quasi venti
   in un minuto. In fila stanno in quattro; chi arriva dopo riceve subito `source_unavailable`.
 - **Il nome propone già l'alimento** (§4, passo 4): l'abbinatore dei prodotti ora c'è (`docs/algoritmi/prodotti.md`). Il
@@ -6352,10 +6353,22 @@ Quello che segue è **deciso su delega della proprietaria, 22/12/2026, si può c
 
 - Un abbinamento pubblico, anche rivisto, si **conferma** sempre la prima volta: solo la tua scelta su quel codice no.
   Un prodotto tuo già abbinato a un alimento lo propone come «scelta tua», ma la conferma serve lo stesso.
-- Se prodotti diversi con lo stesso codice portano a **alimenti diversi**, non si propone nessuno dei due.
+- Se prodotti diversi con lo stesso codice portano a **alimenti diversi**, non si propone nessuno dei due, nemmeno se il nome ne indica
+  uno: sono i primi candidati.
+- Se una persona ha detto **«Nessuno di questi»** per un prodotto con quel codice, categoria e nome non propongono più
+  niente, nemmeno tra i candidati. Contano ancora le scelte fatte da persone.
 - L'**avviso allergeni** ferma anche una scelta vecchia tua, fatta prima di conoscere l'etichetta. L'alimento fermato
   resta il primo tra i candidati, perché si può usare per una volta. Le **tracce** non fermano niente. Un alimento con gli
   allergeni non ancora rivisti non si può confrontare: niente avviso, ma l'etichetta si vede.
+- Un candidato **tolto per gli allergeni** si dice: l'avviso nomina il primo.
+- Una voce di allergeni **che non sappiamo leggere** segna l'etichetta come incompleta: avviso sempre, conferma ogni
+  volta. La scelta però si ricorda, perché niente la contraddice. Le parole italiane trovate in un'altra lingua contano,
+  ma l'etichetta resta incompleta.
+- Una pagina di Open Food Facts **senza nome** vale «non trovato», ma i suoi allergeni si tengono e fermano gli alimenti
+  sbagliati. Una risposta senza nome, o «non ce l'hanno», aggiunge a quelli già noti e non ne toglie; una pagina intera li
+  sostituisce.
+- Con Open Food Facts **spento**, della copia già salvata restano validi solo gli allergeni, con la loro fonte: servono
+  per avvisi e rifiuti. Nome, categorie e quantità non si usano, e non parte nessuna richiesta.
 - Una riga tua **senza nome** ricorda solo l'alimento: il prodotto si cerca come sempre.
 - Il **codice stampato dal negozio** (inizia con 2) vale per la catena del negozio scelto. Senza una catena la scelta
   non si può ricordare e la richiesta è rifiutata, con il perché.
@@ -6366,8 +6379,9 @@ Quello che segue è **deciso su delega della proprietaria, 22/12/2026, si può c
 - Nei file delle associazioni delle catene un **codice con l'ultima cifra sbagliata** ferma il seed.
 
 **La coda dell'operatrice**: `GET /operator/catalog/barcode-proposals` elenca i codici che due persone o più hanno
-collegato allo stesso alimento pubblico, con il numero di persone e mai chi né i nomi scritti; `…/approve` lo propone a
-tutti. Approvare due volte è come una.
+collegato allo stesso alimento pubblico, con il numero di persone e mai chi né i nomi scritti. Accanto ci sono il
+collegamento pubblico di oggi, che approvando si sostituisce, e quante persone hanno scelto altro («non è un alimento»
+compreso; gli alimenti privati si contano senza nominarli). `…/approve` lo propone a tutti. Approvare due volte è come una.
 
 **Non fatto, apposta.**
 

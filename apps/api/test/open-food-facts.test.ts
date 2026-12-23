@@ -5,7 +5,7 @@ import { SafeFetcher } from "../src/import/safe-fetch.ts";
 import type { Logger } from "../src/log.ts";
 import { OFF_CACHE_DAYS, OFF_PAUSE_MS, OFF_PER_MINUTE, OFF_PROVIDER_KEY, OFF_USER_AGENT, OpenFoodFacts, readOffAnswer } from "../src/providers/open-food-facts.ts";
 import { createTestContext } from "./harness.ts";
-import { fakeOff, OFF, testGtin } from "./off-net.ts";
+import { fakeOff, OFF, offPage, testGtin } from "./off-net.ts";
 
 /** The Open Food Facts adapter (docs/algoritmi/codice-a-barre.md E): hand-written answers, no network. */
 
@@ -56,6 +56,16 @@ describe("reading an answer", () => {
     expect(read({ generic_name: "Tre" })?.name).toBe("Tre");
     expect(read({ product_name: "" })).toMatchObject({ outcome: "not_found", name: null });
   });
+  it("keeps the allergens of a page without a name, and nothing else", () => {
+    expect(read({ allergens_tags: ["en:milk"], traces_tags: ["en:nuts"], categories_tags: ["en:x"], brands: "Marca" })).toMatchObject({
+      outcome: "not_found",
+      name: null,
+      brand: null,
+      categories: [],
+      allergens: ["en:milk"],
+      traces: ["en:nuts"],
+    });
+  });
   it("keeps an unknown quantity unknown, with its text", () => {
     expect(read({ product_name: "Prova", quantity: "1 vasetto", product_quantity: 0, product_quantity_unit: "g" })).toMatchObject({ quantityLabel: "1 vasetto", netQuantity: null, netUnit: null });
   });
@@ -82,21 +92,22 @@ describe("asking", () => {
     expect(url.searchParams.get("fields")).not.toMatch(/image|price/);
     expect(net.headers[0]!["user-agent"]).toBe(OFF_USER_AGENT);
     expect(OFF_USER_AGENT).not.toMatch(/\w@\w/);
-    expect((await provider()).lastSuccessAt?.getTime()).toBe(START);
+    // The day only: it is public in GET /sources.
+    expect((await provider()).lastSuccessAt?.getTime()).toBe(Math.floor(START / DAY) * DAY);
   });
 
-  it("is silent when the setting or the registry says no, even with a copy", async () => {
+  it("asks nobody when the setting or the registry says no, and says the copy is only good for allergens", async () => {
     const on = client();
     on.net.answers.set(CODE, OFF.found);
     await on.off.lookup(CODE);
     const disabled = client(false);
-    expect(await disabled.off.lookup(CODE)).toEqual({ state: "off" });
-    expect(await disabled.off.cached(CODE)).toBeNull();
+    expect(await disabled.off.lookup(CODE)).toMatchObject({ state: "off", row: { gtin: CODE } });
+    expect(await disabled.off.cached(CODE)).toMatchObject({ on: false, row: { gtin: CODE } });
     for (const status of ["evaluating", "disabled"] as const) {
       await setStatus(status);
-      expect(await on.off.lookup(CODE)).toEqual({ state: "off" });
-      expect(await on.off.lookup(testGtin(2))).toEqual({ state: "off" });
-      expect(await on.off.cached(CODE)).toBeNull();
+      expect(await on.off.lookup(CODE)).toMatchObject({ state: "off", row: { gtin: CODE } });
+      expect(await on.off.lookup(testGtin(2))).toEqual({ state: "off", row: null });
+      expect(await on.off.cached(CODE)).toMatchObject({ on: false, row: { gtin: CODE } });
     }
     expect(on.net.calls).toHaveLength(1);
     expect(disabled.net.calls).toHaveLength(0);
@@ -111,7 +122,7 @@ describe("asking", () => {
     expect(await off.lookup(CODE)).toMatchObject({ state: "known", row: { outcome } });
     // Counted from the start of the day: the copy never says at what time somebody scanned.
     const day = Math.floor(START / DAY) * DAY;
-    expect((await off.cached(CODE))!.checkedAt.getTime()).toBe(day);
+    expect((await off.cached(CODE)).row!.checkedAt.getTime()).toBe(day);
     clock = day + OFF_CACHE_DAYS[outcome] * DAY - 1;
     await off.lookup(CODE);
     expect(net.calls).toHaveLength(1);
@@ -130,6 +141,22 @@ describe("asking", () => {
     expect(net.calls).toHaveLength(1);
   });
 
+  it("never loses known allergens to an answer without a name, or to «not found»", async () => {
+    const { off, net } = client();
+    net.answers.set(CODE, OFF.allergens);
+    await off.lookup(CODE);
+    net.answers.set(CODE, offPage({ allergens_tags: ["en:eggs"] }));
+    clock += OFF_CACHE_DAYS.found * DAY;
+    expect(await off.lookup(CODE)).toMatchObject({ row: { outcome: "not_found", name: null, categories: [], allergens: ["en:milk", "en:eggs"], traces: ["en:nuts", "en:milk"] } });
+    net.answers.set(CODE, OFF.notFound);
+    clock += OFF_CACHE_DAYS.not_found * DAY;
+    expect(await off.lookup(CODE)).toMatchObject({ row: { outcome: "not_found", allergens: ["en:milk", "en:eggs"] } });
+    // A whole page is what they say today.
+    net.answers.set(CODE, OFF.found);
+    clock += OFF_CACHE_DAYS.not_found * DAY;
+    expect(await off.lookup(CODE)).toMatchObject({ row: { outcome: "found", allergens: [], traces: [] } });
+  });
+
   it("falls back to the old copy, and never overwrites it with a failure", async () => {
     const { off, net } = client();
     net.answers.set(CODE, OFF.found);
@@ -137,7 +164,7 @@ describe("asking", () => {
     clock += 40 * DAY;
     net.answers.set(CODE, OFF.html);
     expect(await off.lookup(CODE)).toMatchObject({ state: "unavailable", row: { name: "Passata di pomodoro Prodotto di prova" } });
-    expect((await off.cached(CODE))!.checkedAt.getTime()).toBe(Math.floor(START / DAY) * DAY);
+    expect((await off.cached(CODE)).row!.checkedAt.getTime()).toBe(Math.floor(START / DAY) * DAY);
     expect((await provider()).lastFailureAt?.getTime()).toBe(clock);
     // Not kept: a code we could not ask is not a code they don't have.
     expect(await off.lookup(testGtin(2))).toMatchObject({ state: "known", row: { outcome: "not_found" } });

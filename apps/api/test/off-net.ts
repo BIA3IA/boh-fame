@@ -21,6 +21,9 @@ export const OFF = {
   html: { status: 200, body: fixture("unavailable.html"), type: "text/html" },
 } satisfies Record<string, Answer>;
 
+/** A page with only these fields. */
+export const offPage = (product: Record<string, unknown>): Answer => ({ status: 200, body: JSON.stringify({ code: "{{code}}", product, result: { id: "product_found" }, status: "success" }) });
+
 /** Open Food Facts that lives in the process: `answers` by code, every other code is unknown to it. */
 export function fakeOff() {
   const net = {

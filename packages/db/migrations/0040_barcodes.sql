@@ -56,4 +56,5 @@ ALTER TABLE "off_category_ingredients" ADD CONSTRAINT "off_category_ingredients_
 CREATE INDEX "barcode_foods_gtin_idx" ON "barcode_foods" USING btree ("gtin");--> statement-breakpoint
 CREATE INDEX "barcode_foods_ingredient_idx" ON "barcode_foods" USING btree ("ingredient_id");--> statement-breakpoint
 CREATE INDEX "products_gtin_idx" ON "products" USING btree ("gtin") WHERE "products"."gtin" is not null;--> statement-breakpoint
-ALTER TABLE "pantry_lots" ADD CONSTRAINT "pantry_lots_gtin" CHECK ("pantry_lots"."gtin" is null or "pantry_lots"."gtin" ~ '^([0-9]{8}|[0-9]{13,14})$');
+ALTER TABLE "pantry_lots" ADD CONSTRAINT "pantry_lots_gtin" CHECK ("pantry_lots"."gtin" is null or "pantry_lots"."gtin" ~ '^([0-9]{8}|[0-9]{13,14})$');--> statement-breakpoint
+ALTER TABLE "shopping_items" ADD CONSTRAINT "shopping_items_purchased_gtin" CHECK ("shopping_items"."purchased_gtin" is null or "shopping_items"."purchased_gtin" ~ '^([0-9]{8}|[0-9]{13,14})$');

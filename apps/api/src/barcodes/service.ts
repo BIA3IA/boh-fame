@@ -41,6 +41,7 @@ type ProductRow = typeof s.products.$inferSelect;
 type BarcodeFoodRow = typeof s.barcodeFoods.$inferSelect;
 type Food = EffectiveIngredient;
 type Reason = NonNullable<BarcodeFoodAnswer["proposal"]>["reason"];
+type Warning = NonNullable<BarcodeFoodAnswer["allergenWarning"]>;
 
 const MAX_CANDIDATES = 3;
 const NOTHING_KNOWN: BarcodeFoodAnswer = { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [] };
@@ -64,7 +65,9 @@ function packageOf(p: ProductRow): Quantity | null {
   return quantityOf(p.netQuantity, p.netUnit) ?? (p.drainedQuantity === null ? quantityOf(p.usableQuantity, p.usableUnit) : null);
 }
 
-const declaredOf = (off: OffRow | null): DeclaredAllergens | null => (off?.outcome === "found" ? offAllergens(off.allergens, off.traces) : null);
+/** Also from a page without a name, when it says something. */
+const declaredOf = (off: OffRow | null): DeclaredAllergens | null =>
+  off && (off.outcome === "found" || off.allergens.length > 0 || off.traces.length > 0) ? offAllergens(off.allergens, off.traces) : null;
 
 /** The rows of one owner (null: public) for a code. A shop's own code only counts inside its chain. */
 function rowOf(owner: string | null, code: ValidCode, retailerId: string | null): SQL {
@@ -115,22 +118,28 @@ function fromTyped(row: BarcodeFoodRow, source: "yours" | "reviewed"): Omit<Barc
   };
 }
 
-/** The food a code already has, before reading any name; `found` says how. */
+type Linked = { food: Food; reason: Reason } | { conflict: Food[] };
+
+/**
+ * The food a code already has, before reading any name. The first step that says something decides:
+ * several foods there are a conflict, which nothing weaker may settle.
+ */
 async function linkedFood(
   db: Db,
   principalId: string,
   code: ValidCode,
   rows: { shared: BarcodeFoodRow | undefined; products: ProductRow[]; off: OffRow | null },
-): Promise<{ food: Food; reason: Reason } | null> {
-  /** The one food these ids are; several different ones decide nothing. */
-  const only = async (ids: string[], reason: Reason) => {
+): Promise<{ linked: Linked | null; refused: boolean }> {
+  const only = async (ids: string[], reason: Reason): Promise<Linked | null> => {
     const foods = await loadEffectiveIngredients(db, ids, principalId);
-    const one = new Map([...foods.values()].map((f) => [f.id, f]));
-    return one.size === 1 ? { food: [...one.values()][0]!, reason } : null;
+    const all = [...new Map([...foods.values()].map((f) => [f.id, f])).values()];
+    if (all.length === 0) return null;
+    return all.length === 1 ? { food: all[0]!, reason } : { conflict: all.sort((a, b) => a.canonicalName.localeCompare(b.canonicalName)) };
   };
+  const answer = (linked: Linked | null) => ({ linked, refused: false });
   if (rows.shared?.ingredientId) {
     const found = await only([rows.shared.ingredientId], "reviewed");
-    if (found) return found;
+    if (found) return answer(found);
   }
   const productIds = rows.products.map((p) => p.id);
   if (productIds.length) {
@@ -139,9 +148,10 @@ async function linkedFood(
       .from(s.productMatches)
       .where(and(inArray(s.productMatches.productId, productIds), eq(s.productMatches.ownerPrincipalId, principalId), eq(s.productMatches.status, "approved")));
     const found = await only(mine.map((m) => m.id), "your_choice");
-    if (found) return found;
+    if (found) return answer(found);
   }
-  const links = [...(await loadProductLinks(db, productIds)).values()].filter((l) => l.ingredientId !== null);
+  const all = [...(await loadProductLinks(db, productIds)).values()];
+  const links = all.filter((l) => l.ingredientId !== null);
   const mapped =
     code.kind === "gtin"
       ? await db
@@ -150,15 +160,17 @@ async function linkedFood(
           .where(and(inArray(s.providerProductMappings.gtin, gtinForms(code.gtin)), eq(s.providerProductMappings.status, "approved")))
       : [];
   const reviewed = await only([...mapped.map((m) => m.id), ...links.filter((l) => l.mark?.by !== "auto").map((l) => l.ingredientId!)], "reviewed");
-  if (reviewed) return reviewed;
+  if (reviewed) return answer(reviewed);
+  // An operator said «Nessuno di questi» for this product: no guess may bring them back.
+  if (all.some((l) => l.mark?.by === "person" && l.mark.outcome === "none")) return { linked: null, refused: true };
   if (rows.off?.categories.length) {
     const categories = await db.select().from(s.offCategoryIngredients).where(inArray(s.offCategoryIngredients.category, rows.off.categories));
     // Theirs go from the widest to the most precise.
     const best = rows.off.categories.flatMap((c) => categories.find((x) => x.category === c) ?? []).at(-1);
     const found = best ? await only([best.ingredientId], "category") : null;
-    if (found) return found;
+    if (found) return answer(found);
   }
-  return only(links.filter((l) => l.mark?.by === "auto").map((l) => l.ingredientId!), "name");
+  return answer(await only(links.filter((l) => l.mark?.by === "auto").map((l) => l.ingredientId!), "name"));
 }
 
 export async function lookupBarcode(
@@ -200,17 +212,21 @@ export async function lookupBarcode(
 
   // 3: Open Food Facts, never for a shop's own code. When we know the product, only our copy, for the allergens.
   let copy: OffRow | null = null;
+  let declaredAllergens: DeclaredAllergens | null = null;
   let unavailable = false;
   if (code.kind === "gtin") {
-    if (product) copy = await off.cached(code.gtin);
+    let known: { on: boolean; row: OffRow | null };
+    if (product) known = await off.cached(code.gtin);
     else {
       const answer = await off.lookup(code.gtin);
-      copy = answer.state === "off" ? null : answer.row;
+      known = { on: answer.state !== "off", row: answer.row };
       unavailable = answer.state === "unavailable";
     }
-    if (copy?.outcome !== "found") copy = null;
+    // The allergens count even with the source off, or without a name; the rest only when it is on.
+    declaredAllergens = declaredOf(known.row);
+    if (known.on && known.row?.outcome === "found") copy = known.row;
   }
-  const attribution = copy ? openFoodFactsAttribution(code.gtin) : null;
+  const attribution = copy || declaredAllergens ? openFoodFactsAttribution(code.gtin) : null;
   if (!product && copy) {
     product = {
       productId: null,
@@ -224,14 +240,13 @@ export async function lookupBarcode(
       fetchedAt: copy.checkedAt.toISOString(),
     };
   }
-  const declaredAllergens = declaredOf(copy);
   const packageKnown = product?.netQuantity ?? quantityOf(copy?.netQuantity ?? null, copy?.netUnit ?? null);
 
   return {
     code: code.gtin,
     kind: code.kind,
     outcome: product ? "found" : unavailable ? "source_unavailable" : "not_found",
-    product: product ? { ...product, declaredAllergens, allergensAttribution: attribution } : null,
+    product: product ? { ...product, declaredAllergens, allergensAttribution: declaredAllergens ? attribution : null } : null,
     food: await foodAnswer(db, principalId, code, { own, shared, products, off: copy, best, product, declaredAllergens }),
     prices: products
       .flatMap((p) => {
@@ -261,17 +276,57 @@ async function foodAnswer(
   const mine = k.own?.ingredientId ? (await loadEffectiveIngredients(db, [k.own.ingredientId], principalId)).get(k.own.ingredientId) : undefined;
   if (!mine && k.shared && !k.shared.isFood) return { ...NOTHING_KNOWN, isFood: false };
 
-  let answer: { food: Food; reason: Reason } | null = mine ? { food: mine, reason: "your_choice" } : await linkedFood(db, principalId, code, k);
-  let warning: BarcodeFoodAnswer["allergenWarning"] = null;
-  const refused = (food: Food): Allergen[] => undeclaredByFood(k.declaredAllergens, food.allergens);
-  if (answer) {
-    const allergens = refused(answer.food);
-    if (allergens.length === 0) return proposed(answer, !mine);
-    warning = { allergens, ingredientName: answer.food.canonicalName };
-  }
+  const declared = k.declaredAllergens;
+  const attribution = openFoodFactsAttribution(code.gtin);
+  const warn = (allergens: Allergen[], ingredientName: string | null): Warning => ({
+    allergens,
+    mayContain: declared?.mayContain ?? [],
+    incomplete: declared?.incomplete ?? false,
+    ingredientName,
+    attribution,
+  });
+  /** What the label has and this food does not. */
+  const against = (food: Food): Warning | null => {
+    const allergens = undeclaredByFood(declared, food.allergens);
+    return allergens.length ? warn(allergens, food.canonicalName) : null;
+  };
+  // Without a product the label shows nowhere else: the warning says what is on it.
+  const label = k.product ? [] : (declared?.contains ?? []);
+  const aboutProduct = (allergens: Allergen[]) => (allergens.length || declared?.incomplete || (!k.product && declared?.mayContain.length) ? warn(allergens, null) : null);
+  /** Never as sure when the label can't be read to the end, or this food can't be compared with it. */
+  const propose = ({ food, reason }: { food: Food; reason: Reason }): BarcodeFoodAnswer => {
+    const allergenWarning = aboutProduct(food.allergens === null ? label : []);
+    return {
+      proposal: { ingredientId: food.id, name: food.canonicalName, reason },
+      isFood: true,
+      needsConfirmation: !mine || !!allergenWarning?.allergens.length || !!allergenWarning?.incomplete,
+      allergenWarning,
+      candidates: [],
+    };
+  };
 
-  let candidates: Food[] = answer ? [answer.food] : [];
-  if (k.product) {
+  const { linked, refused } = mine ? { linked: { food: mine, reason: "your_choice" as const }, refused: false } : await linkedFood(db, principalId, code, k);
+  let warning: Warning | null = null;
+  const candidates: Food[] = [];
+  /** The foods that say «senza» what the label has are left out, but never in silence. */
+  const offer = (food: Food) => {
+    const contrast = against(food);
+    warning ??= contrast;
+    if (!contrast && !candidates.some((c) => c.id === food.id)) candidates.push(food);
+  };
+  /** The one food it surely is: proposed, or first among the candidates, since it can still be used once. */
+  const sure = (answer: { food: Food; reason: Reason }): BarcodeFoodAnswer | null => {
+    warning = against(answer.food);
+    if (!warning) return propose(answer);
+    candidates.push(answer.food);
+    return null;
+  };
+  if (linked && "food" in linked) {
+    const answer = sure(linked);
+    if (answer) return answer;
+  } else if (linked) linked.conflict.forEach(offer);
+
+  if (k.product && !refused) {
     const matcher = await loadProductMatcher(db);
     const stored = k.product.productId ? k.best : undefined;
     const match = matcher.match({
@@ -284,36 +339,22 @@ async function foodAnswer(
     });
     const ids = matcher.proposals(match).map((p) => p.id);
     const foods = await loadEffectiveIngredients(db, ids, principalId);
-    if (!answer && match.ingredientId) {
-      const food = foods.get(match.ingredientId);
-      if (food) {
-        const allergens = refused(food);
-        answer = { food, reason: "name" };
-        if (allergens.length === 0) return proposed(answer, true);
-        warning = { allergens, ingredientName: food.canonicalName };
-        candidates = [food];
-      }
+    const named = match.ingredientId ? foods.get(match.ingredientId) : undefined;
+    if (!linked && named) {
+      const answer = sure({ food: named, reason: "name" });
+      if (answer) return answer;
     }
-    // The refused food can still be chosen, knowing it; the others that say «senza» what the label has are left out.
     for (const id of ids) {
       const food = foods.get(id);
-      if (food && refused(food).length === 0 && !candidates.some((c) => c.id === food.id)) candidates.push(food);
+      if (food && !candidates.some((c) => c.id === food.id)) offer(food);
     }
   }
   return {
     ...NOTHING_KNOWN,
-    allergenWarning: warning,
+    allergenWarning: warning ?? aboutProduct(label),
     candidates: candidates.slice(0, MAX_CANDIDATES).map((f) => ({ ingredientId: f.id, name: f.canonicalName })),
   };
 }
-
-const proposed = ({ food, reason }: { food: Food; reason: Reason }, needsConfirmation: boolean): BarcodeFoodAnswer => ({
-  proposal: { ingredientId: food.id, name: food.canonicalName, reason },
-  isFood: true,
-  needsConfirmation,
-  allergenWarning: null,
-  candidates: [],
-});
 
 // ---------------------------------------------------------------------------
 // Remembering a choice
@@ -342,7 +383,7 @@ export async function rememberFood(
   retailerId: string | null,
   choice: BarcodeChoice,
 ): Promise<BarcodeFood> {
-  const declared = code.kind === "gtin" ? declaredOf(await deps.off.cached(code.gtin)) : null;
+  const declared = code.kind === "gtin" ? declaredOf((await deps.off.cached(code.gtin)).row) : null;
   return inTransaction(deps.db, async (tx) => {
     let food: Food | null = null;
     if (choice.ingredientId) {
@@ -408,29 +449,44 @@ export async function loadBarcodeProposals(db: Db, gtin?: string): Promise<Barco
   const chosen = and(isNotNull(s.barcodeFoods.ownerPrincipalId), isNull(s.barcodeFoods.retailerId), eq(s.barcodeFoods.isFood, true), gtin ? eq(s.barcodeFoods.gtin, gtin) : undefined);
   const shared = db.select({ gtin: s.barcodeFoods.gtin }).from(s.barcodeFoods).where(chosen).groupBy(s.barcodeFoods.gtin).having(sql`count(*) >= 2`);
   const rows = await db
-    .select({ gtin: s.barcodeFoods.gtin, owner: s.barcodeFoods.ownerPrincipalId, ingredientId: s.barcodeFoods.ingredientId, updatedAt: s.barcodeFoods.updatedAt })
+    .select({ gtin: s.barcodeFoods.gtin, owner: s.barcodeFoods.ownerPrincipalId, ingredientId: s.barcodeFoods.ingredientId, isFood: s.barcodeFoods.isFood, updatedAt: s.barcodeFoods.updatedAt })
     .from(s.barcodeFoods)
-    .where(and(inArray(s.barcodeFoods.gtin, shared), isNull(s.barcodeFoods.retailerId), eq(s.barcodeFoods.isFood, true)));
-  // Public foods only: somebody's own food can't become everybody's.
+    .where(and(inArray(s.barcodeFoods.gtin, shared), isNull(s.barcodeFoods.retailerId)));
+  // Public foods only: somebody's own food can't become everybody's, nor is it named here.
   const foods = await loadEffectiveIngredients(db, rows.flatMap((r) => r.ingredientId ?? []), null);
-  const groups = new Map<string, { code: string; food: Food; people: number; latestAt: Date; isPublic: boolean }>();
+  type Group = { food: Food | null; isFood: boolean; people: number; latestAt: Date };
+  const codes = new Map<string, { current: BarcodeProposals["items"][number]["current"]; groups: Map<string, Group> }>();
+  const named = (food: Food | null) => (food ? { ingredientId: food.id, name: food.canonicalName } : null);
   for (const r of rows) {
-    const food = foods.get(r.ingredientId!);
-    if (!food) continue;
-    const key = `${r.gtin} ${food.id}`;
-    const g = groups.get(key) ?? { code: r.gtin, food, people: 0, latestAt: r.updatedAt, isPublic: false };
-    groups.set(key, g);
-    // One row for each person and code, so rows are people.
-    if (r.owner === null) g.isPublic = true;
-    else {
-      g.people++;
-      if (r.updatedAt > g.latestAt) g.latestAt = r.updatedAt;
+    const food = (r.ingredientId && foods.get(r.ingredientId)) || null;
+    const of = codes.get(r.gtin) ?? { current: null, groups: new Map<string, Group>() };
+    codes.set(r.gtin, of);
+    if (r.owner === null) {
+      of.current = { isFood: r.isFood, ingredient: named(food) };
+      continue;
     }
+    // One row for each person and code, so rows are people.
+    const key = food?.id ?? String(r.isFood);
+    const g = of.groups.get(key) ?? { food, isFood: r.isFood, people: 0, latestAt: r.updatedAt };
+    of.groups.set(key, g);
+    g.people++;
+    if (r.updatedAt > g.latestAt) g.latestAt = r.updatedAt;
   }
-  return [...groups.values()]
-    .filter((g) => g.people >= 2 && !g.isPublic)
-    .sort((a, b) => b.people - a.people || b.latestAt.getTime() - a.latestAt.getTime() || a.code.localeCompare(b.code))
-    .map((g) => ({ code: g.code, ingredient: { ingredientId: g.food.id, name: g.food.canonicalName }, userCount: g.people, latestAt: g.latestAt.toISOString() }));
+  return [...codes]
+    .flatMap(([code, { current, groups }]) => {
+      const all = [...groups.values()].sort((a, b) => b.people - a.people || (a.food?.canonicalName ?? "").localeCompare(b.food?.canonicalName ?? ""));
+      return all
+        .filter((g) => g.food && g.people >= 2 && g.food.id !== current?.ingredient?.ingredientId)
+        .map((g) => ({
+          code,
+          ingredient: named(g.food)!,
+          userCount: g.people,
+          latestAt: g.latestAt.toISOString(),
+          current,
+          others: all.filter((o) => o !== g).map((o) => ({ isFood: o.isFood, ingredient: named(o.food), userCount: o.people })),
+        }));
+    })
+    .sort((a, b) => b.userCount - a.userCount || b.latestAt.localeCompare(a.latestAt) || a.code.localeCompare(b.code));
 }
 
 export async function listBarcodeProposals(db: Database): Promise<BarcodeProposals> {
@@ -440,7 +496,7 @@ export async function listBarcodeProposals(db: Database): Promise<BarcodeProposa
 
 /** The operator reviewed it: from now on everybody gets this food as a proposal, never as a choice made. */
 export async function approveBarcodeProposal(deps: { db: Database; off: OpenFoodFacts }, operatorId: string, code: ValidCode, ingredientId: string) {
-  const declared = declaredOf(await deps.off.cached(code.gtin));
+  const declared = declaredOf((await deps.off.cached(code.gtin)).row);
   return inTransaction(deps.db, async (tx) => {
     // One approval at a time, and no merge of the food meanwhile.
     await lockVocabulary(tx);

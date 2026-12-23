@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { OFF_PROVIDER_KEY } from "../src/providers/open-food-facts.ts";
 import { LIMITS } from "../src/security/rate-limit.ts";
 import { Client, createTestContext } from "./harness.ts";
-import { fakeOff, OFF, testGtin, testShopCode } from "./off-net.ts";
+import { fakeOff, OFF, offPage, testGtin, testShopCode } from "./off-net.ts";
 
 /** `POST /barcode-lookups` and `PUT /barcode-foods` (docs/algoritmi/codice-a-barre.md §3–§5, D). Synthetic codes only. */
 
@@ -120,7 +120,7 @@ describe("where the product comes from (§3.2)", () => {
         netQuantity: { value: "700", unit: "g" },
         source: "open_food_facts",
         attribution: { label: "Open Food Facts", licence: "ODbL", url: `https://world.openfoodfacts.org/product/${code}` },
-        declaredAllergens: { contains: [], mayContain: [] },
+        declaredAllergens: { contains: [], mayContain: [], incomplete: false },
       },
       food: { needsConfirmation: true },
       prices: [],
@@ -246,8 +246,10 @@ describe("which food (§4)", () => {
     const a = await ctx.account();
     net.answers.set(code, OFF.allergens);
     const riso = await idOf("riso-carnaroli");
-    // By its name alone it is a doubt (a brand nobody knows): then the food is just left out.
-    expect((await lookup(a, { code })).food).toMatchObject({ proposal: null, allergenWarning: null });
+    // By its name alone it is a doubt (a brand nobody knows): the food is left out, and we say it.
+    const doubt = (await lookup(a, { code })).food;
+    expect(doubt).toMatchObject({ proposal: null, allergenWarning: { allergens: ["latte"], ingredientName: "riso carnaroli" } });
+    expect(doubt.candidates.map((c) => c.ingredientId)).not.toContain(riso);
     await ctx.db.insert(s.offCategoryIngredients).values({ category: "en:test-rices", ingredientId: riso });
     const first = await lookup(a, { code });
     expect(first.product).toMatchObject({ declaredAllergens: { contains: ["latte"], mayContain: ["frutta_a_guscio"] } });
@@ -264,6 +266,96 @@ describe("which food (§4)", () => {
     expect((await lookup(a, { code })).food).toMatchObject({ proposal: null, needsConfirmation: true, allergenWarning: { allergens: ["latte"] } });
     await ctx.db.delete(s.offCategoryIngredients);
   });
+});
+
+describe("allergens we only half know (§4.1)", () => {
+  const WARNING = { attribution: { label: "Open Food Facts" } };
+
+  it("never calls sure a product whose label we can't read to the end", async () => {
+    const a = await ctx.account();
+    const riso = await idOf("riso-carnaroli");
+    await addProduct({ gtin: code, name: "Riso di prova", food: "riso-carnaroli" });
+    await ctx.db.insert(s.offProducts).values({ gtin: code, outcome: "found", name: "Riso", allergens: ["de:sellerie-xyz"], checkedAt: new Date(clock) });
+    const first = await lookup(a, { code });
+    expect(first.product!.declaredAllergens).toMatchObject({ incomplete: true });
+    expect(first.food).toMatchObject({ proposal: { ingredientId: riso }, needsConfirmation: true, allergenWarning: { allergens: [], incomplete: true, ingredientName: null, ...WARNING } });
+    // Remembered, since nothing contradicts it, but asked again every time.
+    expect((await remember(a, { code, ingredientId: riso })).status).toBe(200);
+    expect((await lookup(a, { code })).food).toMatchObject({ proposal: { reason: "your_choice" }, needsConfirmation: true, allergenWarning: { incomplete: true } });
+  });
+
+  it("uses those of a page without a name", async () => {
+    const a = await ctx.account();
+    net.answers.set(code, offPage({ allergens_tags: ["en:milk"], traces_tags: ["en:nuts"] }));
+    expect(await lookup(a, { code })).toMatchObject({
+      outcome: "not_found",
+      product: null,
+      food: { proposal: null, allergenWarning: { allergens: ["latte"], mayContain: ["frutta_a_guscio"], ingredientName: null, ...WARNING } },
+    });
+    const riso = await idOf("riso-carnaroli");
+    expect((await remember(a, { code, ingredientId: riso })).status).toBe(422);
+    await ctx.db.insert(s.barcodeFoods).values({ scope: "public", gtin: code, isFood: true, ingredientId: riso });
+    expect((await lookup(a, { code })).food).toMatchObject({ proposal: null, allergenWarning: { allergens: ["latte"], ingredientName: "riso carnaroli" } });
+  });
+
+  it("says the traces of a page without a name, and stops nothing for them", async () => {
+    const a = await ctx.account();
+    net.answers.set(code, offPage({ traces_tags: ["en:nuts"] }));
+    const riso = await idOf("riso-carnaroli");
+    expect((await lookup(a, { code })).food.allergenWarning).toMatchObject({ allergens: [], mayContain: ["frutta_a_guscio"] });
+    expect((await remember(a, { code, ingredientId: riso })).status).toBe(200);
+    expect((await lookup(a, { code })).food).toMatchObject({ proposal: { ingredientId: riso }, needsConfirmation: false, allergenWarning: { mayContain: ["frutta_a_guscio"] } });
+  });
+
+  it("still warns and refuses from the copy with the source off, and shows nothing else of it", async () => {
+    const a = await ctx.account();
+    net.answers.set(code, OFF.allergens);
+    await lookup(a, { code });
+    await setOff("evaluating");
+    clock += 90 * 24 * 60 * 60_000;
+    const riso = await idOf("riso-carnaroli");
+    const off = await lookup(a, { code });
+    expect(off).toMatchObject({ outcome: "not_found", product: null, food: { proposal: null, candidates: [], allergenWarning: { allergens: ["latte"], ingredientName: null } } });
+    expect((await remember(a, { code, ingredientId: riso })).status).toBe(422);
+    await addProduct({ gtin: code, name: "Riso di prova", food: "riso-carnaroli" });
+    expect(await lookup(a, { code })).toMatchObject({
+      product: { source: "reviewed", declaredAllergens: { contains: ["latte"] }, allergensAttribution: WARNING.attribution },
+      food: { proposal: null, allergenWarning: { ingredientName: "riso carnaroli" } },
+    });
+    expect(net.calls).toHaveLength(1);
+  });
+});
+
+describe("what the name can't settle (§4)", () => {
+  it("proposes nobody when two products of the code are different foods", async () => {
+    const a = await ctx.account();
+    // The first name alone would be sure.
+    await addProduct({ gtin: code, name: "Zucchero semolato", food: "zucchero" });
+    expect((await lookup(a, { code })).food.proposal).toMatchObject({ name: "zucchero semolato" });
+    await addProduct({ gtin: code, name: "Sale fino", food: "sale-fino" });
+    const { food } = await lookup(a, { code });
+    expect(food).toMatchObject({ proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null });
+    expect(food.candidates.slice(0, 2).map((c) => c.name)).toEqual(["sale fino", "zucchero semolato"]);
+  });
+
+  it("does not bring back a food an operator refused", async () => {
+    const a = await ctx.account();
+    const productId = await addProduct({ gtin: code, name: "Zucchero semolato" });
+    expect((await lookup(a, { code })).food).toMatchObject({ proposal: { name: "zucchero semolato", reason: "name" } });
+    await ctx.db.update(s.products).set({ attributes: { match: { by: "person", outcome: "none" } } }).where(eq(s.products.id, productId));
+    expect((await lookup(a, { code })).food).toMatchObject({ proposal: null, candidates: [] });
+    // A person's own choice still counts.
+    await remember(a, { code, ingredientId: await idOf("zucchero") });
+    expect((await lookup(a, { code })).food).toMatchObject({ proposal: { reason: "your_choice" } });
+  });
+});
+
+it("keeps only real codes on a bought item", async () => {
+  const a = await ctx.account();
+  const [list] = await ctx.db.insert(s.shoppingLists).values({ name: "Prova", ownerPrincipalId: await principalOf(a) }).returning({ id: s.shoppingLists.id });
+  const add = (purchasedGtin: string | null) => ctx.db.insert(s.shoppingItems).values({ listId: list!.id, origin: "manual", name: "Pane", department: "altro", purchasedGtin });
+  for (const ok of [null, code, code.slice(0, 8)]) await add(ok);
+  for (const wrong of ["", "abc", code.slice(0, 12), ` ${code}`]) await expect(add(wrong)).rejects.toMatchObject({ cause: { constraint_name: "shopping_items_purchased_gtin" } });
 });
 
 describe("remembering (PUT /barcode-foods)", () => {
@@ -355,7 +447,7 @@ describe("the operator's queue (§4)", () => {
     expect((await approve(op)).status).toBe(404);
     await remember(b, { code, ingredientId });
     const [proposal] = await mine();
-    expect(proposal).toEqual({ code, ingredient: { ingredientId, name: "spaghetti" }, userCount: 2, latestAt: expect.any(String) });
+    expect(proposal).toEqual({ code, ingredient: { ingredientId, name: "spaghetti" }, userCount: 2, latestAt: expect.any(String), current: null, others: [] });
     expect((await a.req("GET", "/operator/catalog/barcode-proposals")).status).toBeGreaterThanOrEqual(401);
     expect((await approve(a)).status).toBeGreaterThanOrEqual(401);
 
@@ -368,6 +460,32 @@ describe("the operator's queue (§4)", () => {
     const third = await lookup(await ctx.account(), { code });
     expect(third).toMatchObject({ product: null, food: { proposal: { name: "spaghetti", reason: "reviewed" }, needsConfirmation: true } });
   });
+});
+
+it("shows the operator today's link and who disagrees, without naming private foods", async () => {
+  const people = await Promise.all(Array.from({ length: 6 }, () => ctx.account()));
+  const op = await ctx.operator();
+  const [spaghetti, zucchero] = [await idOf("spaghetti"), await idOf("zucchero")];
+  await ctx.db.insert(s.barcodeFoods).values({ scope: "public", gtin: code, isFood: true, ingredientId: await idOf("sale-fino") });
+  const [own] = await ctx.db
+    .insert(s.ingredients)
+    .values({ key: "cibo-segreto", canonicalName: "cibo segreto", status: "pending", ownerPrincipalId: await principalOf(people[4]!) })
+    .returning({ id: s.ingredients.id });
+  const choices = [{ ingredientId: spaghetti }, { ingredientId: spaghetti }, { ingredientId: spaghetti }, { ingredientId: zucchero }, { ingredientId: own!.id }, { isFood: false }];
+  for (const [i, choice] of choices.entries()) expect((await remember(people[i]!, { code, ...choice })).status).toBe(200);
+  const { items } = (await op.req("GET", "/operator/catalog/barcode-proposals")).json as BarcodeProposals;
+  const [proposal, ...rest] = items.filter((p) => p.code === code);
+  expect(rest).toEqual([]);
+  expect(proposal).toMatchObject({ ingredient: { ingredientId: spaghetti }, userCount: 3, current: { isFood: true, ingredient: { name: "sale fino" } } });
+  expect(proposal!.others).toHaveLength(3);
+  expect(proposal!.others).toEqual(
+    expect.arrayContaining([
+      { isFood: true, ingredient: { ingredientId: zucchero, name: "zucchero semolato" }, userCount: 1 },
+      { isFood: true, ingredient: null, userCount: 1 },
+      { isFood: false, ingredient: null, userCount: 1 },
+    ]),
+  );
+  expect(JSON.stringify(items)).not.toContain("segreto");
 });
 
 it("writes no code in the log", async () => {

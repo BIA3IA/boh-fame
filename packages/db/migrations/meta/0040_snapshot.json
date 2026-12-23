@@ -1,5 +1,5 @@
 {
-  "id": "01e22481-ef48-462d-b90b-a4ad6ed334ca",
+  "id": "ba93c563-5c7d-40c1-a5cf-aee24d4a884e",
   "prevId": "ba7adb83-0bdb-4318-a734-84216142bafe",
   "version": "7",
   "dialect": "postgresql",
@@ -10714,6 +10714,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "shopping_items_purchased_gtin": {
+          "name": "shopping_items_purchased_gtin",
+          "value": "\"shopping_items\".\"purchased_gtin\" is null or \"shopping_items\".\"purchased_gtin\" ~ '^([0-9]{8}|[0-9]{13,14})$'"
+        },
         "shopping_items_origin_content": {
           "name": "shopping_items_origin_content",
           "value": "(\"shopping_items\".\"origin\" = 'recipe') = (\"shopping_items\".\"content\" is not null and \"shopping_items\".\"item_key\" is not null)"

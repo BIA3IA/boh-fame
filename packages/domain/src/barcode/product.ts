@@ -29,6 +29,7 @@ const OFF_ALLERGENS: Readonly<Record<string, Allergen>> = {
   wheat: "glutine",
   rye: "glutine",
   barley: "glutine",
+  oat: "glutine",
   oats: "glutine",
   spelt: "glutine",
   kamut: "glutine",
@@ -37,42 +38,71 @@ const OFF_ALLERGENS: Readonly<Record<string, Allergen>> = {
   eggs: "uova",
   egg: "uova",
   nuts: "frutta_a_guscio",
+  nut: "frutta_a_guscio",
+  almond: "frutta_a_guscio",
   almonds: "frutta_a_guscio",
+  hazelnut: "frutta_a_guscio",
   hazelnuts: "frutta_a_guscio",
+  walnut: "frutta_a_guscio",
   walnuts: "frutta_a_guscio",
+  cashew: "frutta_a_guscio",
+  "cashew-nut": "frutta_a_guscio",
   "cashew-nuts": "frutta_a_guscio",
   cashews: "frutta_a_guscio",
+  pecan: "frutta_a_guscio",
+  pecans: "frutta_a_guscio",
+  "pecan-nut": "frutta_a_guscio",
   "pecan-nuts": "frutta_a_guscio",
+  "brazil-nut": "frutta_a_guscio",
   "brazil-nuts": "frutta_a_guscio",
+  pistachio: "frutta_a_guscio",
+  "pistachio-nut": "frutta_a_guscio",
   "pistachio-nuts": "frutta_a_guscio",
   pistachios: "frutta_a_guscio",
+  macadamia: "frutta_a_guscio",
+  "macadamia-nut": "frutta_a_guscio",
   "macadamia-nuts": "frutta_a_guscio",
+  peanut: "arachidi",
   peanuts: "arachidi",
+  soybean: "soia",
   soybeans: "soia",
   soy: "soia",
+  soya: "soia",
   fish: "pesce",
+  crustacean: "crostacei",
   crustaceans: "crostacei",
+  mollusc: "molluschi",
   molluscs: "molluschi",
   celery: "sedano",
   mustard: "senape",
+  "sesame-seed": "sesamo",
   "sesame-seeds": "sesamo",
   sesame: "sesamo",
   "sulphur-dioxide-and-sulphites": "solfiti",
+  sulphite: "solfiti",
   sulphites: "solfiti",
   lupin: "lupini",
 };
 
-function allergensOfTags(tags: readonly string[]): Set<Allergen> {
-  const out = new Set<Allergen>();
+/** `complete` is false when a tag says something we can't read: it may be any allergen. */
+function allergensOfTags(tags: readonly string[]): { found: Set<Allergen>; complete: boolean } {
+  const found = new Set<Allergen>();
+  let complete = true;
   for (const tag of tags) {
-    const [, lang, text] = /^(?:([a-z]{2,3}):)?(.+)$/.exec(tag.trim().toLowerCase()) ?? [];
-    if (!text) continue;
+    const [, lang, text] = /^(?:([a-z]{2,3}):)?(.*)$/.exec(tag.trim().toLowerCase()) ?? [];
+    if (!text || text === "none") continue;
     const known = Object.hasOwn(OFF_ALLERGENS, text) ? OFF_ALLERGENS[text] : undefined;
-    if (known) out.add(known);
+    if (known) {
+      found.add(known);
+      continue;
+    }
     // Written by hand in Italian («it:nocciole»): the words of the catalogue. They only ever add.
-    else if (lang !== "en") for (const a of allergensInName(text.replaceAll("-", " ")).contains) out.add(a);
+    const words = lang === "en" ? [] : allergensInName(text.replaceAll("-", " ")).contains;
+    for (const a of words) found.add(a);
+    // In another language an Italian-looking word may be half of what it says.
+    if (words.length === 0 || (lang !== undefined && lang !== "it")) complete = false;
   }
-  return out;
+  return { found, complete };
 }
 
 const inOrder = (found: ReadonlySet<Allergen>): Allergen[] => ALLERGEN_KEYS.filter((a) => found.has(a));
@@ -81,8 +111,8 @@ const inOrder = (found: ReadonlySet<Allergen>): Allergen[] => ALLERGEN_KEYS.filt
 export function offAllergens(allergens: readonly string[], traces: readonly string[]): DeclaredAllergens {
   const contains = allergensOfTags(allergens);
   const mayContain = allergensOfTags(traces);
-  for (const a of contains) mayContain.delete(a);
-  return { contains: inOrder(contains), mayContain: inOrder(mayContain) };
+  for (const a of contains.found) mayContain.found.delete(a);
+  return { contains: inOrder(contains.found), mayContain: inOrder(mayContain.found), incomplete: !contains.complete || !mayContain.complete };
 }
 
 /**

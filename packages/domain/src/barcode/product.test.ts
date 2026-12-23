@@ -26,18 +26,28 @@ describe("gtinForms", () => {
 describe("offAllergens", () => {
   it("reads the fourteen, traces apart", () => {
     const all = ["gluten", "milk", "eggs", "nuts", "peanuts", "soybeans", "fish", "crustaceans", "molluscs", "celery", "mustard", "sesame-seeds", "sulphur-dioxide-and-sulphites", "lupin"];
-    expect(offAllergens(all.map((t) => `en:${t}`), [])).toMatchObject({ contains: { length: 14 }, mayContain: [] });
-    expect(offAllergens(["en:milk"], ["en:nuts", "en:milk"])).toEqual({ contains: ["latte"], mayContain: ["frutta_a_guscio"] });
+    expect(offAllergens(all.map((t) => `en:${t}`), [])).toMatchObject({ contains: { length: 14 }, mayContain: [], incomplete: false });
+    expect(offAllergens(["en:milk"], ["en:nuts", "en:milk"])).toEqual({ contains: ["latte"], mayContain: ["frutta_a_guscio"], incomplete: false });
+    expect(offAllergens(["en:hazelnut", "en:peanut"], [])).toEqual({ contains: ["arachidi", "frutta_a_guscio"], mayContain: [], incomplete: false });
   });
 
-  it("reads Italian words, and ignores what it does not know", () => {
-    expect(offAllergens(["it:nocciole"], [])).toEqual({ contains: ["frutta_a_guscio"], mayContain: [] });
-    expect(offAllergens(["en:none", "", "en:", "constructor", "en:constructor"], ["xx"])).toEqual({ contains: [], mayContain: [] });
+  it("reads Italian words, and nothing in «none» or an empty tag", () => {
+    expect(offAllergens(["it:nocciole"], [])).toEqual({ contains: ["frutta_a_guscio"], mayContain: [], incomplete: false });
+    expect(offAllergens(["en:none", "", "en:"], ["en:none"])).toEqual({ contains: [], mayContain: [], incomplete: false });
+  });
+
+  it.each(["fr:noisettes", "de:milch", "en:constructor", "constructor", "it:xyz"])("says it could not read %s, and keeps the rest", (tag) => {
+    expect(offAllergens(["en:milk", tag], [])).toEqual({ contains: ["latte"], mayContain: [], incomplete: true });
+    expect(offAllergens(["en:milk"], [tag])).toEqual({ contains: ["latte"], mayContain: [], incomplete: true });
+  });
+
+  it("does not trust an Italian word found in another language", () => {
+    expect(offAllergens(["fr:latte-et-noisettes"], [])).toEqual({ contains: ["latte"], mayContain: [], incomplete: true });
   });
 });
 
 describe("undeclaredByFood", () => {
-  const declared = { contains: ["latte", "frutta_a_guscio"], mayContain: ["soia"] } satisfies Parameters<typeof undeclaredByFood>[0];
+  const declared = { contains: ["latte", "frutta_a_guscio"], mayContain: ["soia"], incomplete: false } satisfies Parameters<typeof undeclaredByFood>[0];
   it("is what the label adds, traces left out", () => {
     expect(undeclaredByFood(declared, ["latte"])).toEqual(["frutta_a_guscio"]);
     expect(undeclaredByFood(declared, ["latte", "frutta_a_guscio", "uova"])).toEqual([]);

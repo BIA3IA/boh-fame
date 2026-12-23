@@ -840,7 +840,7 @@ export const pantryLots = pgTable(
     note: text("note"),
     /** The barcode it came in with, in its single form (docs/algoritmi/codice-a-barre.md §8). */
     gtin: text("gtin"),
-    /** What its label declares, `{ contains, mayContain }` (codice-a-barre.md §4.1). Null: nobody said, which is not «senza». */
+    /** What its label declares, `{ contains, mayContain, incomplete }` (codice-a-barre.md §4.1). Null: nobody said, which is not «senza». */
     declaredAllergens: jsonb("declared_allergens"),
     version: version(),
     createdAt: createdAt(),
@@ -1257,6 +1257,7 @@ export const shoppingItems = pgTable(
   (t) => [
     index("shopping_items_list_idx").on(t.listId),
     uniqueIndex("shopping_items_key_uq").on(t.listId, t.itemKey).where(sql`${t.itemKey} is not null`),
+    check("shopping_items_purchased_gtin", sql`${t.purchasedGtin} is null or ${t.purchasedGtin} ~ '^([0-9]{8}|[0-9]{13,14})$'`),
     check("shopping_items_origin_content", sql`(${t.origin} = 'recipe') = (${t.content} is not null and ${t.itemKey} is not null)`),
     check("shopping_items_name_len", sql`char_length(${t.name}) between 1 and 300`),
     check("shopping_items_note_len", sql`${t.note} is null or char_length(${t.note}) <= 500`),
@@ -2371,7 +2372,10 @@ export const offProducts = pgTable(
     /** Null when their quantity can't be read for sure: never guessed from the label. */
     netQuantity: qty("net_quantity"),
     netUnit: unit("net_unit"),
-    /** Their tags as they are: an empty list means nobody wrote any, never «senza». */
+    /**
+     * Their tags as they are: an empty list means nobody wrote any, never «senza». Allergens and
+     * traces stay also when `not_found` (a page without a name): they still stop a wrong food.
+     */
     categories: text("categories").array().notNull().default(sql`'{}'::text[]`),
     allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
     traces: text("traces").array().notNull().default(sql`'{}'::text[]`),

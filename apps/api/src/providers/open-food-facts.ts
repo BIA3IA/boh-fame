@@ -36,8 +36,8 @@ type OffFacts = Omit<OffRow, "gtin" | "checkedAt">;
 
 export type OffAnswer =
   | { state: "known"; row: OffRow }
-  /** Switched off: as if it did not exist. */
-  | { state: "off" }
+  /** Switched off: nobody is asked and nothing of theirs is shown, but a copy's allergens still count. */
+  | { state: "off"; row: OffRow | null }
   /** Can't be asked now; `row` is an old copy, with its date. */
   | { state: "unavailable"; row: OffRow | null };
 
@@ -88,8 +88,9 @@ export function readOffAnswer(gtin: string, status: number, body: string): OffFa
   if (typeof json.code === "string" && json.code.replace(/^0+/, "") !== gtin.replace(/^0+/, "")) return null;
   const p = json.product;
   const name = plain(p.product_name_it, 160) ?? plain(p.product_name, 160) ?? plain(p.generic_name, 160);
-  // Somebody opened the page and left it empty: the person is asked, as for a code they don't have.
-  if (!name) return NOTHING;
+  const declared = { allergens: tags(p.allergens_tags), traces: tags(p.traces_tags) };
+  // A page without a name: the person is asked, as for a code they don't have. Its allergens still count.
+  if (!name) return { ...NOTHING, ...declared };
   const net = offQuantity(p.product_quantity, p.product_quantity_unit);
   const modified = typeof p.last_modified_t === "number" && p.last_modified_t > 0 && p.last_modified_t < 1e11 ? new Date(p.last_modified_t * 1000) : null;
   return {
@@ -100,12 +101,17 @@ export function readOffAnswer(gtin: string, status: number, body: string): OffFa
     netQuantity: net?.value ?? null,
     netUnit: net?.unit ?? null,
     categories: tags(p.categories_tags),
-    allergens: tags(p.allergens_tags),
-    traces: tags(p.traces_tags),
+    ...declared,
     lang: plain(p.lang, 8),
     sourceModifiedAt: modified,
   };
 }
+
+/** Without a product to read, the allergens known before stay: they are added, never taken away. */
+const keepAllergens = (facts: OffFacts, before: OffRow | null): OffFacts =>
+  facts.outcome === "found" || !before
+    ? facts
+    : { ...facts, allergens: [...new Set([...before.allergens, ...facts.allergens])], traces: [...new Set([...before.traces, ...facts.traces])] };
 
 /** The cache says what a product is, not when somebody scanned it: the day is enough. */
 const dayOf = (d: Date) => new Date(Math.floor(d.getTime() / DAY_MS) * DAY_MS);
@@ -138,7 +144,6 @@ export class OpenFoodFacts {
 
   /** What they say about a code, asking them when our copy is missing or old. Only real product codes. */
   lookup(gtin: string): Promise<OffAnswer> {
-    if (!this.enabled) return Promise.resolve({ state: "off" });
     let work = this.inFlight.get(gtin);
     if (!work) {
       work = this.find(gtin).finally(() => this.inFlight.delete(gtin));
@@ -147,10 +152,9 @@ export class OpenFoodFacts {
     return work;
   }
 
-  /** Our copy only, of any age: never the network. */
-  async cached(gtin: string): Promise<OffRow | null> {
-    if (!this.enabled || (await this.status()) === null) return null;
-    return this.copy(gtin);
+  /** Our copy only, of any age: never the network. With `on` false only its allergens may be used. */
+  async cached(gtin: string): Promise<{ on: boolean; row: OffRow | null }> {
+    return { on: (await this.status()) !== null, row: await this.copy(gtin) };
   }
 
   private async copy(gtin: string): Promise<OffRow | null> {
@@ -158,20 +162,21 @@ export class OpenFoodFacts {
     return row ?? null;
   }
 
-  /** The registry's switch. `degraded` stops the requests; what was read stays readable. */
+  /** Both switches, the setting and the registry's. `degraded` stops the requests; what was read stays readable. */
   private async status(): Promise<"enabled" | "degraded" | null> {
+    if (!this.enabled) return null;
     const [row] = await this.db.select({ status: s.priceProviders.status }).from(s.priceProviders).where(eq(s.priceProviders.key, OFF_PROVIDER_KEY));
     return row?.status === "enabled" || row?.status === "degraded" ? row.status : null;
   }
 
   private async find(gtin: string): Promise<OffAnswer> {
     const status = await this.status();
-    if (!status) return { state: "off" };
     const row = await this.copy(gtin);
+    if (!status) return { state: "off", row };
     if (row && this.now().getTime() - row.checkedAt.getTime() < OFF_CACHE_DAYS[row.outcome] * DAY_MS) return { state: "known", row };
     const facts = status === "enabled" ? await this.ask(gtin) : null;
     if (!facts) return { state: "unavailable", row };
-    const values = { ...facts, checkedAt: dayOf(this.now()) };
+    const values = { ...keepAllergens(facts, row), checkedAt: dayOf(this.now()) };
     const [saved] = await this.db
       .insert(s.offProducts)
       .values({ gtin, ...values })
@@ -215,7 +220,8 @@ export class OpenFoodFacts {
     this.log?.info("off_lookup", { outcome: reading.facts.outcome, ...fields });
     this.failures = 0;
     const now = this.now();
-    await this.db.update(s.priceProviders).set({ lastSuccessAt: now, updatedAt: now }).where(eq(s.priceProviders.key, OFF_PROVIDER_KEY));
+    // The day only: /sources is public, and the time would say when somebody scanned.
+    await this.db.update(s.priceProviders).set({ lastSuccessAt: dayOf(now), updatedAt: now }).where(eq(s.priceProviders.key, OFF_PROVIDER_KEY));
     return reading.facts;
   }
 
