@@ -560,6 +560,10 @@ a.storeName:hover {
   flex: 1 0 100%;
 }
 
+.otherWays > * + section {
+  margin-top: var(--space-2);
+}
+
 /* A store found nearby: whose prices, and who to credit for its name and address. */
 .headNote {
   margin: var(--space-2) 0 0;

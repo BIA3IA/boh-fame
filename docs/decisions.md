@@ -6920,7 +6920,7 @@ stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/1
 - **Un elenco alla volta**: cercando una zona, i negozi trovati prendono il posto dell'elenco; «Torna a tutti i negozi» lo riporta.
 - **Sul telefono**, con un negozio in uso, gli altri compaiono premendo «Cambia negozio». «Trova un negozio vicino», da `/scegli`
   e dal costo, arriva con la ricerca già aperta (`/negozi#vicini`).
-- **Il pulsante in zucca è il prossimo passo**: «Inserisci un prezzo» se il negozio non ne ha (apre il modulo nella sua pagina,
+- **Il pulsante pieno è il prossimo passo**: «Inserisci un prezzo» se il negozio non ne ha (apre il modulo nella sua pagina,
   `#prezzo`), «Vedi i prezzi» se ne ha. Un ospite non inserisce prezzi e vede sempre «Vedi i prezzi».
 - **Un campo solo al posto di due.** Mentre si scrive si restringe l'elenco dei negozi che il sito conosce già; «Cerca» e «Usa la
   mia posizione» chiedono i negozi della zona a OpenStreetMap, sempre e solo premendo. L'elenco è quello che manda l'API, al
