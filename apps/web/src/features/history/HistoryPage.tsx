@@ -7,7 +7,7 @@ import { Link, useNavigate } from "react-router";
 import { DietaryBadge } from "../../components/dietary/Dietary.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ActionMenu, type MenuAction } from "../../components/ui/Menu.tsx";
-import { PageHeader, Reading } from "../../components/ui/Page.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -214,7 +214,7 @@ function Days({ records, onRemoved }: { records: CookingRecord[]; onRemoved: (in
   return (
     <div className={styles.days}>
       {byDay(records).map(({ day, records: cooked }) => (
-        <section key={day} aria-labelledby={`giorno-${day}`}>
+        <section key={day} className={styles.group} aria-labelledby={`giorno-${day}`}>
           <h2 id={`giorno-${day}`} className={styles.day}>
             {dayTitle(day, today)}
           </h2>
@@ -253,21 +253,19 @@ function HistoryPageContent() {
   const onRemoved = useFocusAfterRemoval(page, records.data);
   return (
     <div ref={page}>
-      <Reading>
-        <PageHeader title="Boh, storico" lead="Cosa hai cucinato e com'è andata. Solo per te." />
-        {records.isPending ? (
-          <Loading />
-        ) : records.isError ? (
-          <ErrorState error={records.error} onRetry={() => void records.refetch()} />
-        ) : records.data.length === 0 ? (
-          <Empty title="Ancora niente qui" art="history">
-            <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato», oppure segna un pasto del calendario: la ritrovi qui con il tuo giudizio.</p>
-            <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
-          </Empty>
-        ) : (
-          <Days records={records.data} onRemoved={onRemoved} />
-        )}
-      </Reading>
+      <PageHeader title="Boh, storico" lead="Cosa hai cucinato e com'è andata. Solo per te." />
+      {records.isPending ? (
+        <Loading />
+      ) : records.isError ? (
+        <ErrorState error={records.error} onRetry={() => void records.refetch()} />
+      ) : records.data.length === 0 ? (
+        <Empty title="Ancora niente qui" art="history">
+          <p>Quando finisci una ricetta in modalità cucina, premi «Sì, ho cucinato», oppure segna un pasto del calendario: la ritrovi qui con il tuo giudizio.</p>
+          <ButtonLink to="/scegli">Trova cosa cucinare</ButtonLink>
+        </Empty>
+      ) : (
+        <Days records={records.data} onRemoved={onRemoved} />
+      )}
     </div>
   );
 }
