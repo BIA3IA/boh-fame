@@ -71,6 +71,8 @@ dagli abbinamenti, ma un «Petto di pollo 70 g» per gatti passerebbe per pollo.
   uno, i prezzi sono per negozio. Rimandandolo, nome e confezione si aggiornano.
 - `name`: il nome intero, come lo scrive il negozio. `gtin`: EAN di 8-14 cifre, se c'è.
 - `brand`: la marca, o `null` se il negozio non ne mostra nessuna. **Mandatela sempre**: vedi «La marca», qui sotto.
+- `category` (facoltativa): lo scaffale con le parole del negozio («Dispensa > Legumi in scatola»), fino a 200
+  caratteri. Aiuta ad abbinare quello che il nome non dice (`docs/algoritmi/prodotti.md` §2.3). Non si mostra.
 - `packageQuantity`: la confezione come è venduta. `value` è una stringa decimale con il punto
   (`"0.5"`), `unit` è uno fra `mg g kg ml cl l piece`.
 - `usableQuantity`: solo se diversa (peso sgocciolato). `multipackCount`: confezioni multiple (2-48).

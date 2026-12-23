@@ -84,7 +84,7 @@ export async function loadProductMatcher(db: Db): Promise<ProductMatcher> {
   const seen = new Map<string, ProductMatch>();
   return {
     match(input) {
-      const key = JSON.stringify([input.name, input.brand === undefined ? 0 : input.brand, input.amount, input.unit, input.multipack, input.variableWeight]);
+      const key = JSON.stringify([input.name, input.brand === undefined ? 0 : input.brand, input.amount, input.unit, input.multipack, input.variableWeight, input.category ?? null]);
       let m = seen.get(key);
       if (!m) seen.set(key, (m = matchProduct(index, input)));
       return m;
@@ -111,8 +111,10 @@ const inputColumns = {
   usableUnit: s.products.usableUnit,
   multipackCount: s.products.multipackCount,
   variableWeight: s.products.variableWeight,
+  /** The shop's own category, kept with the product so a relink reads what the load read. */
+  category: sql<string | null>`${s.products.attributes} ->> 'category'`,
 };
-type StoredProduct = Pick<typeof s.products.$inferSelect, keyof typeof inputColumns>;
+type StoredProduct = Pick<typeof s.products.$inferSelect, Exclude<keyof typeof inputColumns, "category">> & { category: string | null };
 
 /** A stored product as the matcher reads it: the same as when it was sent. */
 const productInputOf = (p: StoredProduct): ProductInput => ({
@@ -121,6 +123,7 @@ const productInputOf = (p: StoredProduct): ProductInput => ({
   ...(p.netQuantity !== null && p.netUnit !== null ? { amount: Number(p.netQuantity), unit: p.netUnit } : { amount: Number(p.usableQuantity), unit: p.usableUnit }),
   multipack: p.multipackCount,
   variableWeight: p.variableWeight,
+  category: p.category,
 });
 
 // ---------------------------------------------------------------------------
