@@ -36,7 +36,7 @@ const makeLot = (id: string, ingredientId: string, name: string, over: Partial<P
   expirySource: null,
   packageQuantity: null,
   expired: false,
-  note: null,
+  note: null, declaredAllergens: null,
   lastEvent: null,
   version: 0,
   createdAt: NOW,

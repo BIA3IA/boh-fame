@@ -6953,3 +6953,26 @@ stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/1
 - Dalle righe è sparito «Negozio fisico · In negozio», che era uguale per tutti.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## Codice a barre, passo 5: dal codice alla dispensa (23/12/2026, issue #42)
+
+In dispensa «Aggiungi con il codice» ora cerca il codice, mostra la scheda del prodotto, propone alimento e quantità, e
+salva il lotto con il codice e gli allergeni dell'etichetta. Nessuna migrazione: le colonne ci sono dalla 0040. Le scelte
+qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Il telefono manda solo il codice**: gli allergeni li legge il server dalla sua copia, perché nessuno possa salvare
+  un'etichetta che non è quella. Un codice sbagliato, di un libro o di un buono è rifiutato (422).
+- **`product_id` del lotto resta vuoto**: oggi non lo legge nessuno.
+- **Gli allergeni seguono il cibo** nella copia della dispensa e nella confezione aperta. Una spesa segnata senza codice
+  **non si somma** a un lotto che ha un codice: quell'etichetta non dice niente di quello che hai appena comprato. Una
+  riga finita che si riusa riparte vuota.
+- **Si vedono, non bloccano ancora**: aprendo la matita di un alimento. Togliere quel lotto a chi evita l'allergene è di
+  #24 e #33, come scritto nel progetto.
+- **Confezione senza quantità leggibile**: il lotto è proposto come «Ce l'ho ma non so quanto», mai con un numero nostro.
+- **La scelta si ricorda dopo** aver salvato il lotto, solo se è nuova. Se il server la rifiuta perché l'etichetta
+  dichiara qualcosa che quell'alimento non ha, non è un errore: la scheda l'ha già detto e la volta dopo si chiede ancora.
+  Ogni altro errore si dice, e il cibo resta in dispensa.
+- **Se la ricerca non risponde** si va avanti a mano, e il lotto tiene comunque il codice.
+- **Un codice sconosciuto** può avere un nome, facoltativo, scritto da te: con il nome si ricorda anche la quantità.
+- Finito un prodotto **torna il lettore**, pronto per il successivo.
+- **«Non è un alimento»** ricorda la risposta e non mette niente in dispensa.

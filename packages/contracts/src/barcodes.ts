@@ -9,13 +9,13 @@ import { Id, Quantity, Timestamp } from "./primitives.ts";
  */
 
 /** As read or typed: the server takes spaces and hyphens away, and checks the last digit. */
-const Code = z.string().trim().min(1).max(20);
+export const BarcodeText = z.string().trim().min(1).max(20);
 /** What the camera says it read. Typed by hand, it is missing. */
 export const BarcodeFormat = z.enum(["ean_13", "ean_8", "upc_a", "upc_e"]);
 
 // POST /barcode-lookups
 export const BarcodeLookupRequest = z.object({
-  code: Code,
+  code: BarcodeText,
   format: BarcodeFormat.optional(),
   /** The chosen shop: for its prices, and for the codes its chain prints itself. */
   salesContextId: Id.optional(),
@@ -102,7 +102,7 @@ export type BarcodeLookup = z.infer<typeof BarcodeLookup>;
 // PUT /barcode-foods
 export const BarcodeFoodPut = z
   .object({
-    code: Code,
+    code: BarcodeText,
     format: BarcodeFormat.optional(),
     ingredientId: Id.optional(),
     /** «Non è un alimento». */
@@ -148,7 +148,7 @@ export const BarcodeProposals = z.object({ items: z.array(BarcodeProposal), tota
 export type BarcodeProposals = z.infer<typeof BarcodeProposals>;
 
 // POST /operator/catalog/barcode-proposals/approve
-export const BarcodeProposalApprove = z.object({ code: Code, ingredientId: Id });
+export const BarcodeProposalApprove = z.object({ code: BarcodeText, ingredientId: Id });
 export type BarcodeProposalApprove = z.input<typeof BarcodeProposalApprove>;
 
 /** Who to credit for a product read by its code; the link is the product's own page. */

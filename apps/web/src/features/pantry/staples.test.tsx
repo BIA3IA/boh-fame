@@ -40,7 +40,7 @@ const riceLot: PantryLot = {
   expirySource: null,
   packageQuantity: null,
   expired: false,
-  note: null,
+  note: null, declaredAllergens: null,
   lastEvent: null,
   version: 1,
   createdAt: NOW,

@@ -747,10 +747,8 @@ Ogni passo è una PR con i suoi test.
    spento. Differenze dal progetto in `docs/decisions.md`, «Codice a barre, passi 2–4».
 5. Lettore nel browser e campo a mano in dispensa (lotto con codice e allergeni). CSP e
    Permissions-Policy.
-   **Fatta la parte del browser** (20/12/2026, prima dei passi 2–4): lettore, campo a mano,
-   «Aggiungi con il codice» in dispensa, CSP e Permissions-Policy (`docs/decisions.md`, «Codice a
-   barre, il lettore»). Finché i passi 2–4 non ci sono, il codice letto si mostra e l'ingrediente lo
-   scegli tu; il lotto con codice e allergeni arriva dopo il passo 4.
+   **Fatto**: lettore e campo a mano (20/12/2026, `docs/decisions.md`, «Codice a barre, il lettore»); scheda del
+   prodotto, conferma dell'alimento, lotto con codice e allergeni (23/12/2026, «Codice a barre, passo 5»).
 6. Spunta con il codice nelle liste personali e di gruppo.
 7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti.
 8. Prova a mano (§F) e accensione.

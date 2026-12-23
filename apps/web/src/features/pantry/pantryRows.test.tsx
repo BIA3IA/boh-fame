@@ -33,7 +33,7 @@ const lot = (n: number, name: string, over: Partial<PantryLot> = {}): PantryLot 
   expirySource: null,
   packageQuantity: null,
   expired: false,
-  note: null,
+  note: null, declaredAllergens: null,
   lastEvent: null,
   version: 1,
   createdAt: NOW,

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  DeclaredAllergens,
   ExpirySuggestionsRequest,
   InventoryEventCreate,
   type InventoryEventApply,
@@ -22,9 +23,10 @@ import {
   type Quantity,
 } from "@boh/contracts";
 import { effectiveIngredients, holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { D, defaultStorageFor, fromBase, isLotExpired, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
+import { D, defaultStorageFor, fromBase, isLotExpired, parseBarcode, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
 import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
+import { labelAllergens } from "../barcodes/service.ts";
 import { LOT_SPLIT_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
@@ -79,6 +81,8 @@ function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotL
     packageQuantity: l.packageQuantity !== null && l.unit ? { value: dec(l.packageQuantity), unit: l.unit } : null,
     expired: isLotExpired(l, today),
     note: l.note,
+    // Written in a way we no longer read: it may say anything, so «da controllare».
+    declaredAllergens: DeclaredAllergens.nullable().catch({ contains: [], mayContain: [], incomplete: true }).parse(l.declaredAllergens),
     lastEvent,
     version: l.version,
     createdAt: l.createdAt.toISOString(),
@@ -437,8 +441,9 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
 
     if (want && expiresOn === null) {
       // Without a date, sum into a known, still closed lot without a date and with the same storage (frigo.md A.2).
+      // Never into one with a barcode: its label says nothing of what is bought now.
       const target = lots.find(
-        (l) => l.quantityState === "known" && l.openedOn === null && l.expiresOn === null && l.storage === storage && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
+        (l) => l.quantityState === "known" && l.gtin === null && l.openedOn === null && l.expiresOn === null && l.storage === storage && l.unit && toBase({ value: dec(l.quantity!), unit: l.unit }).dimension === want.dimension,
       );
       if (target) {
         const q = fromBase({ dimension: want.dimension, value: toBase({ value: dec(target.quantity!), unit: target.unit! }).value.plus(want.value) });
@@ -451,7 +456,7 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
         continue;
       }
     }
-    const same = want ? undefined : lots.find((l) => l.quantityState === "present_unknown" && l.openedOn === null && l.expiresOn === expiresOn && l.storage === storage);
+    const same = want ? undefined : lots.find((l) => l.quantityState === "present_unknown" && l.gtin === null && l.openedOn === null && l.expiresOn === expiresOn && l.storage === storage);
     if (same) {
       // Already «c'è, non so quanto», closed, with that date and storage: buying more of an unknown amount changes nothing.
       record(same.id, snapshot(same), snapshot(same));
@@ -467,7 +472,7 @@ async function applyPurchase(tx: Tx, id: string, principalId: string, adjustment
       await tx
         .update(s.pantryLots)
         // A new lot in an old row: it starts now, so «earliest first» does not take it for an old one.
-        .set({ ...values, ingredientId, productId: null, storage, openedOn: null, expiresOn, expirySource, packageQuantity: pkgQty, note: null, version: sql`${s.pantryLots.version} + 1`, createdAt: sql`now()`, updatedAt: sql`now()` })
+        .set({ ...values, ingredientId, productId: null, gtin: null, declaredAllergens: null, storage, openedOn: null, expiresOn, expirySource, packageQuantity: pkgQty, note: null, version: sql`${s.pantryLots.version} + 1`, createdAt: sql`now()`, updatedAt: sql`now()` })
         .where(eq(s.pantryLots.id, absent.id));
       record(absent.id, snapshot(absent), after);
     } else {
@@ -632,6 +637,8 @@ export const pantryRoutes = new Hono<AppEnv>()
               expirySource: l.expirySource,
               packageQuantity: l.packageQuantity,
               note: l.note,
+              gtin: l.gtin,
+              declaredAllergens: l.declaredAllergens,
             })),
           );
         return copy!.id;
@@ -669,6 +676,10 @@ export const pantryRoutes = new Hono<AppEnv>()
     const id = uuidParam(c, "id");
     const body = await jsonBody(c, PantryLotCreate);
     const { db } = c.get("deps");
+    const code = body.gtin ? parseBarcode(body.gtin) : null;
+    if (code && (!code.ok || code.kind === "not_food")) {
+      throw new AppError(422, "VALIDATION_FAILED", "Questo codice a barre non è di un prodotto.", { fieldErrors: { gtin: ["Codice non valido"] } });
+    }
     const result = await withIdempotency(c, session.principalId, `pantries.lots.create:${id}`, body, async () => {
       await inTransaction(db, async (tx) => {
         await requireOwnedPantry(tx, session.principalId, id, true);
@@ -701,6 +712,8 @@ export const pantryRoutes = new Hono<AppEnv>()
             expirySource,
             packageQuantity,
             note: body.note,
+            gtin: code?.gtin ?? null,
+            declaredAllergens: code ? await labelAllergens(tx, code) : null,
           })
           .returning();
         // A lot added by hand with a known quantity is a purchase; otherwise a correction from nothing (frigo.md A.2).
@@ -872,6 +885,8 @@ export const pantryRoutes = new Hono<AppEnv>()
           expirySource: nextExpirySource,
           packageQuantity: lot.packageQuantity,
           note: lot.note,
+          gtin: lot.gtin,
+          declaredAllergens: lot.declaredAllergens,
         }).returning({ id: s.pantryLots.id });
         // Undoing a merge of the food takes this one back with the lot it came from. Nobody's name:
         // it only says that a lot was opened.

@@ -11,6 +11,7 @@ import { Segmented } from "../../components/ui/Segmented.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
+import { labelText } from "../barcode/labelText.ts";
 import f from "../forms.module.css";
 import { parseAmount, qtyLabel } from "../pricing/format.ts";
 import { DraftsContext, useDraft } from "./drafts.ts";
@@ -197,6 +198,7 @@ function LotPanel({
           options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
         />
       ) : null}
+      {lot.declaredAllergens ? <p className={f.hint}>{labelText(lot.declaredAllergens, "Open Food Facts")}</p> : null}
       {view === "still_good" ? <StillGoodPanel {...panel} /> : null}
       {view === "open_lot" ? <OpenLotPanel {...panel} /> : null}
       {view === "discard" ? <DiscardPanel {...panel} onGone={onGone} onLost={onLost} /> : null}

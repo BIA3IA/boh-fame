@@ -127,6 +127,10 @@
   gap: var(--space-3);
 }
 
+.barcodePanel:focus {
+  outline: none;
+}
+
 .barcodeResult {
   margin: 0;
   max-width: 68ch;
