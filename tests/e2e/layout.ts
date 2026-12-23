@@ -36,12 +36,11 @@ export async function watchPageWidth(page: Page): Promise<{ widest: () => Promis
 }
 
 /**
- * The boxes stacked in the page's reading column that do not share its two edges, as text for the
+ * The boxes stacked in `column` that do not share its two edges, as text for the
  * failure message. A box is anything with a border all round that takes more than half of the
  * column; what is inside another box follows that box, so only the outer ones count.
- * A page without a reading column says which `column` to look at.
  */
-export async function crookedBoxes(page: Page, column = readingColumn(page)): Promise<{ boxes: number; crooked: string[] }> {
+export async function crookedBoxes(column: Locator): Promise<{ boxes: number; crooked: string[] }> {
   return column.evaluate((column) => {
     const { left, right, width } = column.getBoundingClientRect();
     const boxes: Element[] = [];
@@ -61,5 +60,3 @@ export async function crookedBoxes(page: Page, column = readingColumn(page)): Pr
     return { boxes: boxes.length, crooked };
   });
 }
-
-const readingColumn = (page: Page): Locator => page.locator("[class*='reading']").filter({ has: page.locator("h1") });

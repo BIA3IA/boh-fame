@@ -2,13 +2,19 @@ import type { RecipeVoices } from "@boh/contracts";
 import { voiceKey } from "@boh/domain";
 import { api, ApiError } from "../../lib/api.ts";
 
+/**
+ * Why there is no recording. `missing`: this step does not have one yet. `refused`: this recipe has
+ * none for whoever asks, and will not have one. `connection`: it could not be downloaded.
+ */
+export type Absence = "missing" | "refused" | "connection";
+
 /** Where the recorded pieces of a step come from. */
 export interface Recordings {
   /**
-   * One file for each piece, all in the same version of the voice, or null when even one is
-   * missing. Null at once, without a promise, when it is already known that there is nothing.
+   * One file for each piece, all in the same version of the voice, or why not when even one is
+   * missing. The reason comes at once, without a promise, when it is already known.
    */
-  clips(pieces: string[]): Promise<Blob[] | null> | null;
+  clips(pieces: string[]): Promise<Blob[] | Absence> | Absence;
 }
 
 /**
@@ -19,6 +25,7 @@ export interface Recordings {
 export function createRecordings(recipeId: string): Recordings {
   let asked: Promise<void> | null = null;
   let voices: RecipeVoices["voices"] | null = null;
+  let refused = false;
   const files = new Map<string, Promise<Blob>>();
 
   const ask = () =>
@@ -28,7 +35,10 @@ export function createRecordings(recipeId: string): Recordings {
       },
       (err: unknown) => {
         // The site says there is nothing for this recipe or this person: no more asking.
-        if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429) voices = [];
+        if (err instanceof ApiError && err.status === 404) {
+          voices = [];
+          refused = true;
+        }
         // Anything else may be the connection: the next step tries again.
         else asked = null;
       },
@@ -38,7 +48,7 @@ export function createRecordings(recipeId: string): Recordings {
     let blob = files.get(key);
     if (!blob) {
       blob = fetch(`/api/v1/recipes/${recipeId}/voice/${key}`, { credentials: "same-origin", cache: "no-store" }).then((res) => {
-        if (!res.ok) throw new Error(`recording: ${res.status}`);
+        if (!res.ok) throw new ApiError(res.status, "NETWORK", "recording");
         return res.blob();
       });
       files.set(key, blob);
@@ -58,16 +68,21 @@ export function createRecordings(recipeId: string): Recordings {
 
   return {
     clips(pieces) {
-      if (pieces.length === 0 || !navigator.onLine) return null;
-      if (voices && !keysOf(pieces)) return null;
+      const none = () => (refused ? "refused" : "missing");
+      if (pieces.length === 0) return none();
+      const known = keysOf(pieces);
+      if (voices && !known) return none();
+      // Files already here play without a network too.
+      if (!navigator.onLine && !known?.every((k) => files.has(k))) return "connection";
       return (async () => {
         if (!voices) await ask();
+        if (!voices) return "connection";
         const keys = keysOf(pieces);
-        if (!keys) return null;
+        if (!keys) return none();
         try {
           return await Promise.all(keys.map(file));
-        } catch {
-          return null;
+        } catch (err) {
+          return err instanceof ApiError && err.status === 404 ? "missing" : "connection";
         }
       })();
     },

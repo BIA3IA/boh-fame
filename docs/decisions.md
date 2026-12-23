@@ -6796,11 +6796,14 @@ non si sprecano risorse. Il resto è **deciso su delega della proprietaria, 23/1
 - **L'elenco dei file è un `POST`** perché può segnare la ricetta nella coda. Si segna la ricetta e il giorno, non la persona.
 - **Il tetto conta secondi stimati, alla consegna.** Un testo riconsegnato conta due volte: meglio fermarsi prima che dopo.
 - **Se un pezzo del passo non avrà mai l'audio** (tre errori, o più di 2 minuti) non si chiedono nemmeno gli altri.
-- **Se qualcosa va storto legge il dispositivo**, dall'inizio del passo e senza messaggi. Senza rete subito; se il file tarda,
+- **Se qualcosa va storto legge il dispositivo**, se può, dall'inizio del passo e senza messaggi. Senza rete subito, salvo i passi già scaricati; se il file tarda,
   dopo 2 secondi.
 - **Niente `Range` né link ai file**: la pagina scarica il file intero (massimo 1 MB) e lo suona dalla memoria. Per questo la
   regola di sicurezza della pagina ammette `media-src 'self' blob:`.
-- **Serve anche la voce italiana del dispositivo**: è quella che subentra, e senza «Leggi i passi» resta spento come prima.
+- **La voce italiana del dispositivo non serve.** Prima serviva, perché è quella che subentra: così però chi non l'aveva non
+  sentiva mai le registrazioni e la ricetta non entrava nemmeno in coda. Corretto il 23/12/2026 su richiesta della
+  proprietaria: «dovrebbe farlo con la mia voce». Se per un passo non può leggere nessuno, la pagina dice perché, senza
+  promettere quando. Chi non ha l'accesso vede quello che vedeva prima.
 - **Una versione nuova dei passi** usa i file dei passi rimasti uguali; per gli altri legge il dispositivo finché non arrivano.
 - **I test usano file muti e sintetici**, mai una voce vera.
 
@@ -6951,6 +6954,36 @@ stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/1
 - **Prima i negozi con dei prezzi**, che servono subito.
 - **«Non usare un negozio»** sta accanto al negozio in uso; sul telefono dentro «Cambia negozio», perché serve di rado.
 - Dalle righe è sparito «Negozio fisico · In negozio», che era uguale per tutti.
+
+## Casa e storico, larghi come le altre pagine (23/12/2026)
+
+La proprietaria, 23/12/2026: «allarga anche le pagine Case e Storico». **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **«Boh, casa»** (disposizione chiesta dalla proprietaria): da 768 px in su due colonne uguali, con le case e «Crea un'altra casa»
+  della stessa dimensione. Chi resta da solo sull'ultima riga la prende tutta. Il modulo si apre al posto della sua scheda. Senza case,
+  un riquadro largo: a sinistra cos'è una casa, a destra i due campi.
+- **«Boh, storico»**: da 900 px in su il giorno sta a sinistra e le sue ricette accanto; da 1100 px il giudizio va in fondo alla riga
+  invece che sotto (prima toglierebbe spazio al nome).
+  Non due colonne di giorni: quasi sempre un giorno ha una ricetta sola, e l'ordine nel tempo si legge meglio dall'alto in basso.
+- Sul telefono cambia solo «Crea un'altra casa», che ora è una scheda come le case. Chi non ha fatto l'accesso vede il
+  pannello di prima.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## Impostazioni, larghe e per argomento (23/12/2026)
+
+La proprietaria, 23/12/2026: «le impostazioni, a differenza di altre pagine sono strette e molto verticali al posto di essere tipo larga
+come il resto e così è molto confusionaria». **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Larga come le altre, un riquadro per argomento.** Da 768 px in su due colonne: a sinistra account, tema e chiave AI, a destra
+  allergie e cibi che non mangi. Sotto, i tuoi dati e accanto «Cancella tutto». L'operatrice ha in mezzo una riga larga con la coda del
+  catalogo: in una delle due colonne lasciava un buco nell'altra.
+- **Un ospite** ha la chiave AI a destra: per lui allergie e chiave sono una frase l'una, e così le colonne finiscono quasi insieme.
+- **Il tema è un selettore a segmenti**, non tre righe.
+- **La chiave AI si aggiunge da un pulsante**: il campo si apre lì. Chi arriva da «Aggiungi la chiave» dell'importazione lo trova già
+  aperto.
+- **Cancellare i dati** resta com'era, con la spunta prima del pulsante, ma in un riquadro suo in fondo alla pagina.
+- Tolta dai tuoi dati la frase che ripeteva quella dell'account («li ritrovi da qualsiasi dispositivo»).
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
 
