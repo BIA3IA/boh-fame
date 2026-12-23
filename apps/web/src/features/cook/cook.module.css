@@ -65,6 +65,17 @@
   height: 22px;
 }
 
+/* On a line of its own, under the two switches. */
+.notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Out of the row, not `display: none`: a live region must exist before its text. */
+.notice:empty {
+  position: absolute;
+}
+
 .on {
   color: var(--success);
 }
@@ -267,6 +278,19 @@
   transition-property: transform;
   transition-duration: var(--dur);
   transition-timing-function: var(--ease-out);
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* As wide with «Ferma» as with «Rileggi»: it does not move under the finger. */
+.readAgain {
+  flex: none;
+  min-width: 7.5rem;
 }
 
 .stepCount:focus-visible {

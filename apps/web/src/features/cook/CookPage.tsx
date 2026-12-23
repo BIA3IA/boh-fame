@@ -1,8 +1,8 @@
 import type { CookingProgress, CookingTimer, RecipeDetail } from "@boh/contracts";
 import { D, formatClock, scaleFactor, stepTimers } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Timer } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Square, Timer, Volume2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button, ButtonAnchor } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -19,6 +19,7 @@ import { inputFor } from "./input.ts";
 import { useBeep, useWakeLock } from "./device.ts";
 import { StepClock } from "./StepClock.tsx";
 import { pauseTimer, resumeTimer, startTimer, timerState, useNow } from "./timers.ts";
+import { useStepVoice } from "./voice.ts";
 import styles from "./cook.module.css";
 
 interface Progress {
@@ -177,17 +178,20 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const now = useNow(running);
   const index = progress?.stepIndex ?? 0;
   const step = steps[index];
+  const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers);
+  const voiceNotice = useId();
 
   // A timer that reaches zero rings once, with a visual equivalent always.
+  const { announceTimer } = voice;
   const done = timers.filter((t) => timerState(t, now).state === "done");
   useEffect(() => {
     for (const t of done) {
       if (fired.current.has(t.id)) continue;
       fired.current.add(t.id);
-      beep();
+      announceTimer(t, beep());
       if ("vibrate" in navigator) navigator.vibrate?.([200, 100, 200]);
     }
-  }, [done, beep]);
+  }, [done, beep, announceTimer]);
 
   const finish = () => {
     setCardMounted(true);
@@ -213,7 +217,8 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       // On the «Com'è andata?» card the arrows do not take you back to the steps.
-      if (finished || el.closest("input, textarea, select, [contenteditable]") || e.altKey || e.ctrlKey || e.metaKey) return;
+      // A checkbox does nothing with the arrows: right after «Leggi i passi» they still change step.
+      if (finished || el.closest("input:not([type=checkbox]), textarea, select, [contenteditable]") || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
     };
@@ -285,7 +290,24 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
               {!wake.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
             </span>
           </label>
+          <label className={styles.check} title={voice.supported ? undefined : "Il browser non lo permette"}>
+            <input
+              type="checkbox"
+              checked={voice.wanted}
+              disabled={!voice.supported}
+              aria-describedby={voice.notice ? voiceNotice : undefined}
+              onChange={(e) => voice.setWanted(e.target.checked)}
+            />
+            <span>
+              Leggi i passi
+              {!voice.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
+            </span>
+          </label>
           {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
+          {/* Always here, so that a line that comes later is announced. */}
+          <p id={voiceNotice} role="status" className={`${f.hint} ${styles.notice}`}>
+            {voice.notice}
+          </p>
         </div>
 
         {alarm}
@@ -309,10 +331,18 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
               <div className={styles.stepBar} aria-hidden="true">
                 <span style={{ transform: `scaleX(${(index + 1) / steps.length})` }} />
               </div>
-              <h2 id="step-title" ref={stepRef} tabIndex={-1} className={styles.stepCount}>
-                Passo {index + 1} di {steps.length}
-                {step?.section ? <span className={styles.section}> · {step.section}</span> : null}
-              </h2>
+              <div className={styles.stepHead}>
+                <h2 id="step-title" ref={stepRef} tabIndex={-1} className={styles.stepCount}>
+                  Passo {index + 1} di {steps.length}
+                  {step?.section ? <span className={styles.section}> · {step.section}</span> : null}
+                </h2>
+                {voice.on ? (
+                  <Button variant="secondary" className={styles.readAgain} onClick={voice.reading ? voice.stop : voice.again}>
+                    <Icon as={voice.reading ? Square : Volume2} size={18} />
+                    {voice.reading ? "Ferma" : "Rileggi"}
+                  </Button>
+                ) : null}
+              </div>
               <p className={styles.stepText}>{step?.text}</p>
               {factor.eq(1) ? null : <p className={f.hint}>Le quantità scritte nei passaggi restano quelle originali.</p>}
 

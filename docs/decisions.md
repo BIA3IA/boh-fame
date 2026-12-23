@@ -5952,6 +5952,28 @@ proprietaria, 22/12/2026, si può cambiare*:
   riga, e sotto i 360 px il terzo va a capo.
 - **«Fermata» non torna nell'elenco**: chi ferma una pagina ha già risposto.
 
+## La pagina della ricetta (23/12/2026)
+
+Chiesto dalla proprietaria guardando una ricetta importata sul computer: la foto occupava mezzo schermo con il vuoto
+accanto, il costo era un blocco enorme, l'avviso delle allergie diceva quanti ingredienti non erano riconosciuti ma non
+quali, il totale diceva 35 minuti con 30 di riposo a parte, e ogni riga senza dose occupava due righe. Le scelte qui
+sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**; le regole sono in `design.md`, «La
+pagina di una ricetta».
+
+- **Il costo sta tra il blocco in alto e gli ingredienti**, come riga chiusa. Sotto gli ingredienti si troverebbe solo
+  scorrendo; accanto alla foto toglierebbe posto a quello che si guarda prima. Niente è stato tolto: conferme, dettaglio,
+  «Aggiorna stima», dispensa, carta fedeltà e budget sono dentro.
+- **La riga chiusa dice «Circa» anche quando ci sono tutti i prezzi**: è una stima. Con dei prezzi che mancano dice «Almeno»
+  e quanti ne mancano; se non ne sa nessuno non dice una cifra. Un ingrediente senza dose o non riconosciuto non è un
+  prezzo che manca: è «da confermare», come nel pannello.
+- **«Calcola il costo» non è più il pulsante pieno**: quello della pagina è «Cucina passo passo».
+- **Il totale non si corregge, si spiega.** Il dato della fonte resta quello, nel database e nei filtri; cambiano solo le
+  parole sulla pagina della ricetta. Schede, filtri per tempo e suggerimenti usano ancora il totale della fonte.
+- **`unrecognised` nell'API** (`DietaryCheck`): i nomi, come li scrive la ricetta, delle righe che non riconosciamo. Li vede solo
+  chi può già leggere la ricetta, e solo se ha allergie o cibi che non mangia. Nei gruppi la frase resta tra le note, con i nomi.
+
+**Ritorno alla versione precedente.** Nessuna migrazione: il campo in più nella risposta si può togliere e rimettere.
+
 ## I prezzi caricati si vedono (22/12/2026)
 
 La proprietaria ha chiesto di mostrare i prezzi veri. La fonte `ingest` passa da «in valutazione» ad «attiva».
@@ -6383,24 +6405,34 @@ cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da 
 **Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
 dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
 
-## La pagina della ricetta (23/12/2026)
+## «Leggi i passi» in modalità cucina (23/12/2026)
 
-Chiesto dalla proprietaria guardando una ricetta importata sul computer: la foto occupava mezzo schermo con il vuoto
-accanto, il costo era un blocco enorme, l'avviso delle allergie diceva quanti ingredienti non erano riconosciuti ma non
-quali, il totale diceva 35 minuti con 30 di riposo a parte, e ogni riga senza dose occupava due righe. Le scelte qui
-sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**; le regole sono in `design.md`, «La
-pagina di una ricetta».
+Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo. Questa parte usa la voce del dispositivo
+(`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
 
-- **Il costo sta tra il blocco in alto e gli ingredienti**, come riga chiusa. Sotto gli ingredienti si troverebbe solo
-  scorrendo; accanto alla foto toglierebbe posto a quello che si guarda prima. Niente è stato tolto: conferme, dettaglio,
-  «Aggiorna stima», dispensa, carta fedeltà e budget sono dentro.
-- **La riga chiusa dice «Circa» anche quando ci sono tutti i prezzi**: è una stima. Con dei prezzi che mancano dice «Almeno»
-  e quanti ne mancano; se non ne sa nessuno non dice una cifra. Un ingrediente senza dose o non riconosciuto non è un
-  prezzo che manca: è «da confermare», come nel pannello.
-- **«Calcola il costo» non è più il pulsante pieno**: quello della pagina è «Cucina passo passo».
-- **Il totale non si corregge, si spiega.** Il dato della fonte resta quello, nel database e nei filtri; cambiano solo le
-  parole sulla pagina della ricetta. Schede, filtri per tempo e suggerimenti usano ancora il totale della fonte.
-- **`unrecognised` nell'API** (`DietaryCheck`): i nomi, come li scrive la ricetta, delle righe che non riconosciamo. Li vede solo
-  chi può già leggere la ricetta, e solo se ha allergie o cibi che non mangia. Nei gruppi la frase resta tra le note, con i nomi.
+**Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
+I file si servono solo con una sessione valida, senza link pubblici. Non si sprecano risorse: solo le ricette
+che servono, ogni testo una volta sola, con un tetto.
 
-**Ritorno alla versione precedente.** Nessuna migrazione: il campo in più nella risposta si può togliere e rimettere.
+Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Spento all'inizio**, e la scelta si ricorda sul dispositivo, non nell'account: il telefono in cucina può leggere e il
+  computer no. Chi usa uno screen reader così non sente tutto due volte; il passo non è `aria-live`.
+- **Solo una voce italiana.** Prima quelle del dispositivo, poi quelle in rete, che possono mandare il testo del passo a chi fa
+  il browser. Se non ce n'è nessuna lo diciamo e non leggiamo: un italiano letto da una voce inglese non si capisce.
+- **Scheda nascosta: la lettura si ferma e non riparte da sola.** Una voce che continua o ricomincia da una scheda che non si
+  vede sorprende; al ritorno c'è «Rileggi». Il suono dei timer resta, il loro nome a voce no.
+- **Dopo un ricaricamento** il browser può volere un tocco: lo scriviamo, e il primo tocco sulla pagina fa partire la lettura.
+  «Ferma» compare solo quando il suono è cominciato davvero.
+- **Un timer finito** suona subito; il suo nome si dice dopo il passo in corso, e sopravvive a un cambio di passo. «Ferma»
+  zittisce tutto, anche i nomi in attesa; «Azzera» toglie quello del suo timer. Dopo «Ho finito» la voce tace: restano il
+  suono e l'avviso scritto.
+- **La sezione si dice quando cambia** rispetto all'ultima sentita fino in fondo.
+- **Se il motore vocale perde una frase** la ripetiamo una volta sola; se non parte nemmeno allora, lo diciamo. Se non segnala
+  mai la fine, dopo un tempo largo passiamo alla frase dopo.
+- **Il testo si prepara nel dominio** (`speakableText`): unità, frazioni e intervalli diventano parole; quello che non è sicuro
+  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», e «1/2 cucchiai» «1 o 2»: non
+  diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
+  minuti»).
+- **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
+- **Il riconoscimento vocale** (dire «avanti») non c'è.
