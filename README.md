@@ -206,7 +206,7 @@ per accenderlo: [`docs/sources.md`](docs/sources.md#open-prices--open-prices-ope
 del 18/12/2026), ma legge solo con quella variabile accesa. Sono i prezzi di un negozio predefinito che il sito non nomina e non
 mostra, quindi sono indicativi, e li vede solo chi ha un account. Nessuno li ha confrontati con un negozio: la proprietaria ci ha
 rinunciato il 23/12/2026. **Lidl** e le offerte **Eurospin**, misurate il 23/12/2026, danno un prezzo a
-3 e a 2 alimenti: adapter non fatti. I prezzi letti dai siti delle catene, quando ci saranno, li vedrà
+3 e a 2 alimenti: adapter non fatti. I prezzi letti dai siti delle catene li vede
 solo chi ha un account. Valutazione delle altre catene (Conad, Coop, Carrefour, Lidl, Eurospin, Penny,
 Aldi, Pam, MD, In's, Unes, Il Gigante, Tigros, Bennet) e cosa serve:
 [`docs/sources.md`](docs/sources.md#catene-della-grande-distribuzione-valutazione-del-18122026).

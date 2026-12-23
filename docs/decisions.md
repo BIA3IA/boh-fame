@@ -5985,7 +5985,7 @@ prendiamo solo per uso personale»; e poi «aldi non mi interessa in realtà».
 account il negozio non c'è: 404 se lo chiede, nessun costo «0». La pagina Fonti, pubblica, nomina la fonte ma non i
 suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.*
 
-- **La prima fonte con `accountOnly` è Esselunga**, ancora spenta: chi accende la prossima catena lo mette nel registro. Per `ingest`,
+- **La prima fonte con `accountOnly` è Esselunga** (accesa più tardi, «Esselunga si accende»): chi accende la prossima catena lo mette nel registro. Per `ingest`,
   `open-prices`, i prezzi propri e la demo non cambia niente.
 - **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
   i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). *Deciso su delega della
@@ -6110,7 +6110,8 @@ negozio, e accenderla non cambia questo.
 
 **Ritorno alla versione precedente.** La migrazione cambia solo lo stato. Il seed della versione vecchia rimette
 `refresh.enabled: false`, quindi le letture si fermano; i prezzi già letti restano visibili a chi ha un account finché
-non si mette la fonte `disabled`.
+non si mette la fonte `disabled`. Tornando ancora più indietro, a una versione che non conosce `accountOnly`, li vedrebbero
+tutti: prima va messa `disabled`.
 
 ## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
 

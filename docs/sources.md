@@ -719,6 +719,7 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
   «Esselunga online, prezzi indicativi»), poi **una scheda per codice approvato**,
   con 2 s di pausa prima di ogni lettura, anche della prima (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
   al massimo ~50 s (nessuna lettura che possa finire oltre); se restano codici il job si riprende da solo dopo un minuto.
+  Se il giro di oggi è già fallito, `refresh` non rilegge i prodotti: si trova il job con `ops failed-jobs` e lo si rimette in coda con `ops retry-job <id>`.
 - Teniamo: prezzo pieno in centesimi, l'istante della lettura (`observedAtPrecision: instant`),
   disponibilità come la dice il sito, l'offerta, il link alla scheda e una provenienza con
   codice, barcode, descrizione, confezione dichiarata dal sito, prezzo al chilo come testo e
@@ -841,7 +842,7 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
 - Stato: **attiva** dal 18/12/2026 (`OSM_PLACES_ENABLED=true`, il default). Serve solo a trovare
   i negozi vicini e a dare un nome e un indirizzo al negozio scelto. **Non è una fonte di prezzi**:
   un negozio trovato così ha solo i prezzi che inserisci tu (provider `manual`), e la pagina lo
-  dice. Nessun prezzo automatico è attivo per una catena.
+  dice. I prezzi automatici di una catena stanno solo nel suo negozio, mai su uno trovato qui.
 - Cosa chiediamo, sempre dal server e mai dal browser (`apps/api/src/places/`):
   - **Overpass** (shop dell'area): `shop=supermarket` e `shop=convenience` entro 5,8 km dal
     centro di una cella di 0,01° (circa 1,1 × 0,8 km); `[timeout:20]`, `out center tags qt`.
