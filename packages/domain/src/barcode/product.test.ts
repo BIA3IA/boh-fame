@@ -28,7 +28,7 @@ describe("offAllergens", () => {
     const all = ["gluten", "milk", "eggs", "nuts", "peanuts", "soybeans", "fish", "crustaceans", "molluscs", "celery", "mustard", "sesame-seeds", "sulphur-dioxide-and-sulphites", "lupin"];
     expect(offAllergens(all.map((t) => `en:${t}`), [])).toMatchObject({ contains: { length: 14 }, mayContain: [], incomplete: false });
     expect(offAllergens(["en:milk"], ["en:nuts", "en:milk"])).toEqual({ contains: ["latte"], mayContain: ["frutta_a_guscio"], incomplete: false });
-    expect(offAllergens(["en:hazelnut", "en:peanut"], [])).toEqual({ contains: ["arachidi", "frutta_a_guscio"], mayContain: [], incomplete: false });
+    expect(offAllergens(["en:hazelnut", "en:peanut"], [])).toEqual({ contains: ["frutta_a_guscio", "arachidi"], mayContain: [], incomplete: false });
   });
 
   it("reads Italian words, and nothing in «none» or an empty tag", () => {

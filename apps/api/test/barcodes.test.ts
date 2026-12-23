@@ -312,7 +312,8 @@ describe("allergens we only half know (§4.1)", () => {
     net.answers.set(code, OFF.allergens);
     await lookup(a, { code });
     await setOff("evaluating");
-    clock += 90 * 24 * 60 * 60_000;
+    // Long after the copy, but still inside the 90 days of the session.
+    clock += 80 * 24 * 60 * 60_000;
     const riso = await idOf("riso-carnaroli");
     const off = await lookup(a, { code });
     expect(off).toMatchObject({ outcome: "not_found", product: null, food: { proposal: null, candidates: [], allergenWarning: { allergens: ["latte"], ingredientName: null } } });
@@ -340,7 +341,8 @@ describe("what the name can't settle (§4)", () => {
 
   it("does not bring back a food an operator refused", async () => {
     const a = await ctx.account();
-    const productId = await addProduct({ gtin: code, name: "Zucchero semolato" });
+    // The shop said it has no brand: with a brand nobody told, the name alone is never sure.
+    const productId = await addProduct({ gtin: code, name: "Zucchero semolato", noBrand: true });
     expect((await lookup(a, { code })).food).toMatchObject({ proposal: { name: "zucchero semolato", reason: "name" } });
     await ctx.db.update(s.products).set({ attributes: { match: { by: "person", outcome: "none" } } }).where(eq(s.products.id, productId));
     expect((await lookup(a, { code })).food).toMatchObject({ proposal: null, candidates: [] });
