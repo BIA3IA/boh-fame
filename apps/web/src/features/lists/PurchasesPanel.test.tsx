@@ -138,6 +138,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
+  it("what somebody found at home is in the pantry already: it isn't among the purchases", async () => {
+    const user = userEvent.setup();
+    const home = row(6, "farina", {
+      state: "not_needed",
+      content: content("farina", { missing: null, pantryCheck: { reason: "unknown_quantity", ifBought: { missing: { value: "300", unit: "g" }, product: null, uncertainty: "no_store" }, answer: "have" } }),
+    });
+    setup([SPAGHETTI, home], () => apiError(500, "INTERNAL", "no"));
+    await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
+    const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
+    expect(within(panel).getByRole("checkbox", { name: /Spaghetti/ })).toBeInTheDocument();
+    expect(within(panel).queryByRole("checkbox", { name: /Farina/ })).toBeNull();
+  });
+
   it("proposes the ticked rows with the whole packages; empty stays «non so quanto»; one press, the rows say «in dispensa»", async () => {
     const user = userEvent.setup();
     const sent = setup([SPAGHETTI, PECORINO, UOVA, SALE, TOVAGLIOLI], (body) => {
