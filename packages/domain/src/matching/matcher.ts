@@ -1,6 +1,6 @@
 import type { Allergen, QuantityKind, Unit } from "@boh/contracts";
 import { allergensInName } from "../dietary/allergens.ts";
-import { normalizeIngredientName, parseIngredientLine } from "../ingredient-line.ts";
+import { namePackage, nameWithTextAfter, normalizeIngredientName, parseIngredientLine } from "../ingredient-line.ts";
 import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../units.ts";
 
 /**
@@ -13,14 +13,15 @@ import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../
  *
  * The steps, in order, each tried only when the ones before found nothing:
  * 1. the whole name among the aliases (names and plurals included, §6.2);
- * 2. the same name without neutral words and purposes («maturi», «per friggere»), §4.1;
+ * 2. the same name without neutral words and purposes («maturi», «per friggere»), then without the
+ *    qualifiers that are neutral only for that food («pistacchi non salati»), §4.1;
  * 3. a declared variety or provenance of a known ingredient (§6.3);
  * 4. an approximate search that only proposes (§6.4).
  * Then the allergen check (§6.5), which wins over all of them.
  */
 
 /** Bumped whenever the same line and catalogue can give a different result (§6.6). */
-export const MATCHER_VERSION = 1;
+export const MATCHER_VERSION = 2;
 
 export type MatchMethod = "alias" | "variety" | "fuzzy" | "person";
 /** §6.5: a level, not a percentage. «certa» is a person's choice, never the matcher's. */
@@ -219,6 +220,9 @@ const NEUTRAL_RE = new RegExp(
       String.raw`a\s+cubetti`, String.raw`a\s+dadi`, String.raw`a\s+dadini`, String.raw`a\s+fettine`, String.raw`a\s+rondelle`, String.raw`a\s+pezzetti`, String.raw`sbucciat[oaie]`,
       // size
       String.raw`piccol[oaie]`, String.raw`medi[oaie]?`, String.raw`grand[ei]`,
+      // what is left to do at home, how much: «carciofi da pulire», «parmigiano da grattugiare», «un cucchiaio raso»
+      String.raw`da\s+(?:grattugiare|pulire|mondare|lavare|sbucciare|pelare|sgusciare|denocciolare|snocciolare|tritare|affettare|tagliare|sgocciolare|spremere)`,
+      String.raw`ras[oaie]`, String.raw`colm[oaie]`, String.raw`abbondant[ei]`, "circa", String.raw`a\s+scelta`,
       // quality marks
       "dop", "igp", "bio", String.raw`biologic[oaih]e?`,
     ].join("|") +
@@ -254,6 +258,93 @@ const HARMLESS_PURPOSE_RE = new RegExp(
   "i",
 );
 
+/**
+ * «Per decorare» and «per guarnire» may point to another product only for what also comes as a
+ * decoration (sugar, chocolate, cream, cocoa). These foods are bought as they are.
+ */
+const GARNISH_RE = /^per\s+(?:la\s+)?(?:decorare|decorazione|guarnire|guarnizione)$/i;
+const GARNISH_FOODS_RE = new RegExp(
+  String.raw`^(?:(?:foglie|foglioline|scorza|granella)\s+(?:di\s+|d'))?(?:` +
+    [
+      "basilico", "prezzemolo", "menta", "rosmarino", "salvia", "timo", String.raw`erba\s+cipollina`, "aneto", "maggiorana",
+      String.raw`limon[ei]`, String.raw`aranc(?:ia|e)`, "lime", "fragole", "lamponi", "mirtilli", "more", "ribes", "melagrana", "kiwi", "pomodorini",
+      "noci", "nocciole", "mandorle", "pistacchi", "pinoli", "capperi", "olive",
+    ].join("|") +
+    String.raw`|semi\s+di\s+\p{L}+)(?=\s|$)`,
+  "iu",
+);
+
+/**
+ * Qualifiers at the end of the name that leave the food as it is only for some foods (§4.1):
+ * «pistacchi non salati» are pistachios, but «ceci al naturale» are a can and «latte condensato
+ * non zuccherato» is another milk. So each rule names its foods, a closed list written by hand,
+ * and the food that remains must be an alias by itself. «Salati» alone is never here: salted
+ * butter and salted pistachios are other foods, and the «non» is part of the qualifier.
+ * The patterns read the comparison key, where «di arachidi» is «d'arachidi».
+ */
+const NO_SALT = String.raw`non\s+salat[oaie]|senza\s+sale(?:\s+aggiunto)?`;
+const NO_SUGAR = String.raw`non\s+zuccherat[oaie]|senza\s+zuccher[oi](?:\s+aggiunt[oi])?`;
+const NUTS = String.raw`(?:granella\s+(?:di\s+|d'))?(?:noci|nocciole|noccioline|mandorle|pistacchi|anacardi|arachidi|pinoli|pecan|macadamia)(?!\s+(?:di\s|d'))`;
+const SEEDS = String.raw`semi\s+di\s+(?:zucca|girasole|sesamo|lino|papavero)|sesamo`;
+/** Bought fresh unless written otherwise. Never pasta, tuna, chilli, porcini, beans, pecorino, oregano: fresh is another food there. */
+const FRESH_HERBS = String.raw`basilico|prezzemolo|rosmarino|salvia|timo|menta|erba\s+cipollina|maggiorana|aneto|alloro|finocchietto`;
+const FRESH = [
+  FRESH_HERBS,
+  String.raw`pomodor[oi]|pomodorin[oi]|spinaci|asparagi|zucchin[ae]|melanzan[ae]|peperon[ei]|carot[ae]|sedano|cipollott[oi]|carciof[oi]|funghi\s+champignon|champignon|rucola|insalata|lattuga`,
+  String.raw`limon[ei]|aranc(?:ia|e)|lime|fragol[ae]|lampon[ei]|mirtill[oi]|more|cilieg(?:ia|ie|e)|albicocc(?:a|he)|pesc(?:a|he)|fic(?:o|hi)|uva|ananas|mango|melon[ei]`,
+  String.raw`ricotta|mozzarella|mascarpone|stracchino|crescenza|robiola|burrata|stracciatella`,
+  String.raw`uov[oa]|gamber[oi]|gamberett[oi]|gamberon[ei]|cozze|vongole|calamar[oi]|seppi[ae]|polp[oi]|salmone|branzin[oi]|orat[ae]|trot[ae]|capesante|scampi`,
+].join("|");
+const SLICED = String.raw`salmone\s+affumicato|prosciutto\s+(?:cotto|crudo)|speck|pancetta(?:\s+\p{L}+)?|guanciale|bresaola|mortadella|salame|lardo|scamorza(?:\s+affumicata)?|provola(?:\s+affumicata)?|mozzarella|fontina|emmental(?:er)?|edamer|provolone|asiago`;
+const HARD_CHEESE = String.raw`parmigiano(?:\s+reggiano)?|grana(?:\s+padano)?|pecorino(?:\s+\p{L}+)?|provolone|caciocavallo|asiago|ricotta\s+salata`;
+const PASTA = String.raw`pasta|spaghett(?:i|oni)|penne|pennette|rigatoni|mezze\s+maniche|mezze\s+penne|paccheri|tortiglioni|maccheroni|fusilli|conchiglie|conchiglioni|ditali|ditaloni|ditalini|bucatini`;
+const FOOD_QUALIFIERS: ReadonlyArray<{ foods: RegExp; tail: RegExp }> = (
+  [
+    [`${NUTS}|${SEEDS}`, String.raw`${NO_SALT}|al\s+naturale|natural[ei]|tostat[ei]|non\s+tostat[ei]|crud[ei]|sgusciat[ei]|pelat[ei]|spellat[ei]|inter[ei]`],
+    [String.raw`burro|margarina`, String.raw`${NO_SALT}|al\s+naturale`],
+    [String.raw`burro\s+d'arachidi|crema\s+d'arachidi`, NO_SUGAR],
+    [String.raw`ricotta|pane|crackers?|grissini|fette\s+biscottate|brodo|dado|passata|polpa\s+di\s+pomodoro|(?:pomodori\s+)?pelati`, NO_SALT],
+    [String.raw`acqua$`, String.raw`${NO_SALT}|naturale|non\s+(?:gassata|frizzante)`],
+    [String.raw`yogurt`, String.raw`${NO_SUGAR}|(?:al\s+)?naturale`],
+    [String.raw`cacao|panna|(?:latte|bevanda)\s+(?:di\s+|d')(?:soia|mandorla|riso|avena|cocco)`, NO_SUGAR],
+    [String.raw`limon[ei]|aranc[ei]|arancia|lime|pompelm[oi]|mandarin[oi]|clementin[ae]`, String.raw`non\s+trattat[oaie]`],
+    [String.raw`pancetta|scamorza|provola`, String.raw`non\s+affumicat[oa]`],
+    [FRESH, String.raw`fresc(?:o|a|hi|he)`],
+    [FRESH_HERBS, String.raw`(?:tritat|spezzettat|sminuzzat)[oaie](?:\s+(?:finemente|a\s+mano))?`],
+    [SLICED, String.raw`a\s+fette(?:\s+sottili)?|affettat[oa]|(?:in\s+un\s+)?pezzo\s+(?:intero|unico)|in\s+una\s+sola\s+fetta`],
+    [HARD_CHEESE, String.raw`(?:in|a)\s+scaglie`],
+    [String.raw`farina`, String.raw`(?:con\s+)?w\s*=?\s*\d{2,3}(?:\s*[-/]\s*\d{2,3})?`],
+    [String.raw`cioccolat[oa]`, String.raw`(?:(?:al|min\.?|minimo)\s+)*\d{2}\s*%(?:\s+(?:di\s+)?cacao)?`],
+    [PASTA, String.raw`rigat[ei]|gross[ei]|quadrati|n(?:\.|°|r\.?)?\s*\d{1,3}`],
+    [String.raw`pane`, String.raw`raffermo`],
+    [String.raw`olive|prugne`, String.raw`(?:denocciolat|snocciolat)[ei]`],
+    [String.raw`pangrattato|pan\s+grattato`, String.raw`grossolano|fine`],
+    [String.raw`cotechino|zampone`, String.raw`precotto`],
+    [String.raw`salame|salsicc(?:ia|e)|paprika`, String.raw`non\s+piccant[ei]`],
+  ] as const
+).map(([foods, tail]) => ({ foods: new RegExp(String.raw`^(?:${foods})(?=\s|$)`, "iu"), tail: new RegExp(String.raw`\s+(?:e\s+)?(${tail})$`, "iu") }));
+
+/** The food left when its harmless qualifiers go, one at a time from the end; null when no alias is left. */
+function withoutFoodQualifiers(index: MatcherIndex, key: string): { ids: readonly string[]; key: string; removed: string[] } | null {
+  const removed: string[] = [];
+  let rest = key;
+  for (;;) {
+    let cut: RegExpExecArray | null = null;
+    for (const { foods, tail } of FOOD_QUALIFIERS) {
+      const m = tail.exec(rest);
+      if (m && foods.test(rest.slice(0, m.index))) {
+        cut = m;
+        break;
+      }
+    }
+    if (!cut) return null;
+    removed.unshift(cut[1]!);
+    rest = rest.slice(0, cut.index);
+    const ids = lookup(index, rest);
+    if (ids.length) return { ids, key: rest, removed };
+  }
+}
+
 interface Found {
   ids: readonly string[];
   method: MatchMethod;
@@ -286,7 +377,7 @@ function findByAlias(index: MatcherIndex, name: string): Found | null {
   const purpose = PURPOSE_RE.exec(key);
   const head = purpose ? key.slice(0, purpose.index).trim() : key;
   const notes = purpose ? [purpose[1]!.trim()] : [];
-  const weak = !!purpose && !HARMLESS_PURPOSE_RE.test(purpose[1]!.trim());
+  const weak = !!purpose && !HARMLESS_PURPOSE_RE.test(purpose[1]!.trim()) && !(GARNISH_RE.test(purpose[1]!.trim()) && GARNISH_FOODS_RE.test(head));
   if (purpose) {
     const ids = lookup(index, head);
     if (ids.length) return { ids, method: "alias", name: head, notes, weak };
@@ -296,13 +387,15 @@ function findByAlias(index: MatcherIndex, name: string): Found | null {
     const ids = lookup(index, neutral.key);
     if (ids.length) return { ids, method: "alias", name: neutral.key, notes: [...neutral.removed, ...notes], weak };
   }
+  const qualified = withoutFoodQualifiers(index, neutral.key);
+  if (qualified) return { ids: qualified.ids, method: "alias", name: qualified.key, notes: [...neutral.removed, ...qualified.removed, ...notes], weak };
   return null;
 }
 
 // ---------------------------------------------------------------------------
 // Step 3: declared varieties and provenances
 
-const varietyKey = (v: string) => matchKey(v).replace(/^(?:di|del|della|dello|dei|delle|d')\s*/, "");
+const varietyKey = (v: string) => matchKey(v).replace(/^tipo\s+/, "").replace(/^(?:di\s|del\s|della\s|dello\s|dei\s|delle\s|d')\s*/, "");
 
 /**
  * «pomodori cuore di bue» → pomodoro, if «cuore di bue» is declared for it;
@@ -320,7 +413,9 @@ function findByVariety(index: MatcherIndex, name: string): Found | null {
     if (!heads || heads.ids.length !== 1) continue;
     if (allergensInName(tail).contains.length) continue;
     const h = heads.ids[0]!;
-    const wanted = varietyKey(tail);
+    // «tipo Roma maturi»: the neutral words may follow the variety too.
+    const wanted = varietyKey(withoutNeutral(tail).key);
+    if (!wanted) continue;
     const owners = [h, ...(index.children.get(h) ?? [])].filter((id) =>
       (index.byId.get(id)!.varieties ?? []).some((v) => varietyKey(v) === wanted),
     );
@@ -650,6 +745,35 @@ function unreadUnit(line: LineInput): { unitText: string; rest: string } | null 
   return m ? { unitText: m[1]!.toLowerCase() === "cm" ? "cm" : "filetto", rest: m[2]! } : null;
 }
 
+/** Written after the quantity, it still says which food it is: «tonno 200 g fresco» is not the canned one. */
+const DECIDING_AFTER_RE = /(?:^|\s)(fresc(?:o|a|hi|he))(?=\s|$)/i;
+
+/**
+ * The name looked up for a line whose text goes on after the quantity (§6.1): name and words
+ * together when they are one food («pasta 250 g fresca», «peperoncino 1 fresco»), else the name
+ * alone («aglio 3 spicchi tritati»), unless the words decide the food: then the line asks. A way of
+ * preparing that would change the food («pomodori 400 g pelati»: canned, or peeled at home?) is
+ * proposed, and the line asks; «fresco» alone says what to buy, and is trusted.
+ */
+function matchLineName(index: MatcherIndex, line: LineInput, options: NameOptions): NameMatch {
+  const whole = nameWithTextAfter(line);
+  if (!whole) return matchName(index, line.name, options);
+  const found = findByAlias(index, whole) ?? findByVariety(index, whole);
+  if (!found && !DECIDING_AFTER_RE.test(whole.slice(line.name.length))) return matchName(index, line.name, options);
+  const base = findByAlias(index, line.name) ?? findByVariety(index, line.name);
+  const fresh = DECIDING_AFTER_RE.exec(whole.slice(line.name.length))?.[1];
+  const trusted = fresh ? findByAlias(index, `${line.name} ${fresh}`) : null;
+  const same = (ids: readonly string[] | undefined) => found?.ids.every((id) => ids?.includes(id));
+  const changed = !!found && !!base && !same(base.ids) && !same(trusted?.ids);
+  const m = decide(index, changed ? { ...found, weak: true } : found, whole, options);
+  if (changed) m.candidates.push(...base.ids.filter((id) => !found.ids.includes(id)).map((id) => ({ id, score: 0.9 })));
+  // The reader already put these words in the note.
+  return { ...m, notes: m.notes.filter((n) => !whole.slice(line.name.length).toLowerCase().includes(n.toLowerCase())) };
+}
+
+/** The name under which a person's choice for the line is remembered (§3.4): with the words after the quantity. */
+export const aliasNameOf = (line: Pick<LineInput, "rawText" | "name">): string => nameWithTextAfter(line) ?? line.name;
+
 const fromFound = (index: MatcherIndex, line: LineInput, found: Found) => decide(index, found, found.name, { text: line.rawText, optional: line.optional });
 
 /** The whole matcher for one line: its reading, the split, every name, the allergen check. */
@@ -667,11 +791,17 @@ export function matchLine(index: MatcherIndex, line: LineInput): LineMatch {
     return { kind: "food", items: [item(line, asFood.name, m, { unit: "piece", unitText: null })] };
   }
   const unread = unreadUnit(line);
-  let m = matchName(index, line.name, options);
+  let m = matchLineName(index, line, options);
   let name = line.name;
   if (unread && m.status !== "inferred" && !m.warning) {
     const rest = matchName(index, unread.rest, options);
     if (rest.status === "inferred" || rest.warning) [m, name] = [rest, unread.rest];
+  }
+  // A line saved before the reader knew it: «pasta sfoglia 1 rotolo rettangolare», with its 230 g.
+  const packed = m.status !== "inferred" && !m.warning ? namePackage(line.name) : null;
+  if (packed) {
+    const rest = matchName(index, packed.name, options);
+    if (rest.status === "inferred" || rest.warning) [m, name] = [{ ...rest, notes: [...rest.notes, packed.pack] }, packed.name];
   }
   const counted = unread && m.status === "inferred" ? { unit: null, unitText: unread.unitText } : {};
   if (m.status === "inferred" || m.warning) return { kind: "food", items: [item(line, name, m, counted)] };
