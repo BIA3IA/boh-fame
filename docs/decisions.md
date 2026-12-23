@@ -6326,3 +6326,30 @@ altro valore raggiunge tutto:
   grandi nasconderebbero una crescita.
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
+
+## «Leggi i passi» in modalità cucina (23/12/2026)
+
+Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo. Questa parte usa la voce del dispositivo
+(`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
+
+**Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
+I file si servono solo con una sessione valida, senza link pubblici. Chi la genera non deve sprecare risorse: solo le ricette
+che servono, ogni testo una volta sola, a gruppi, con un tetto.
+
+Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Spento all'inizio**, e la scelta si ricorda sul dispositivo, non nell'account: il telefono in cucina può leggere e il
+  computer no. Chi usa uno screen reader così non sente tutto due volte; il passo non è `aria-live`.
+- **Solo una voce italiana.** Prima quelle del dispositivo, poi quelle in rete, che possono mandare il testo del passo a chi fa
+  il browser. Se non ce n'è nessuna lo diciamo e non leggiamo: un italiano letto da una voce inglese non si capisce.
+- **Scheda nascosta: la lettura si ferma e non riparte da sola.** Una voce che continua o ricomincia da una scheda che non si
+  vede sorprende; al ritorno c'è «Rileggi». Il suono dei timer resta, il loro nome a voce no.
+- **Dopo un ricaricamento** il browser può volere un tocco: lo scriviamo, e il primo tocco sulla pagina fa partire la lettura.
+  «Ferma» compare solo quando il suono è cominciato davvero.
+- **Un timer finito** suona subito; il suo nome si dice dopo il passo in corso, e sopravvive a un cambio di passo. «Ferma»
+  zittisce tutto.
+- **La sezione si dice quando cambia** rispetto all'ultimo passo letto.
+- **Il testo si prepara nel dominio** (`speakableText`): unità, frazioni e intervalli diventano parole; quello che non è sicuro
+  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», quindi non diventa «tre quarti».
+- **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
+- **Il riconoscimento vocale** (dire «avanti») non c'è.
