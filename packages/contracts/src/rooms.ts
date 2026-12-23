@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BudgetStatus, Coverage } from "./pricing.ts";
+import { BudgetStatus, CostGaps, Coverage } from "./pricing.ts";
 import { LotQuantityState } from "./pantry.ts";
 import { DataSourceType, Id, InviteToken, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Difficulty } from "./recipes.ts";
@@ -204,6 +204,9 @@ export const CandidateEstimate = z.object({
   totalCents: z.int().nonnegative().nullable(),
   estimatedTotalCents: z.int().nonnegative().nullable(),
   knownSubtotalCents: z.int().nonnegative(),
+  /** As in `CostMetric`; missing in rounds started before they existed. */
+  estimatedSubtotalCents: z.int().nonnegative().optional(),
+  gaps: CostGaps.optional(),
   coverage: Coverage,
   budgetStatus: BudgetStatus.nullable(),
   dataMode: DataSourceType,

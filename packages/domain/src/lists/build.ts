@@ -136,21 +136,27 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
 }
 
 /**
- * Determined cost still to buy, and how many rows have none (spec §12.8: no zero for unknown). A
+ * Determined cost still to buy, and how many rows have none (spec §12.8: no zero for unknown).
+ * Apart, the same with the indicative prices too: shown with «circa», it never makes a total complete. A
  * row in another one's package has its price there. The rows as `settlePackages` gives them.
  */
 export function listTotals(items: Array<{ content: ProposedItem | null; checked: boolean; state: "needed" | "not_needed" }>, hasStore: boolean) {
   if (!hasStore) {
     const rows = items.filter((i) => i.content && i.state === "needed").length;
-    return { knownCents: null, undeterminedRows: rows, complete: false };
+    return { knownCents: null, undeterminedRows: rows, estimatedCents: null, unpricedRows: rows, complete: false };
   }
   let known = 0;
   let undetermined = 0;
+  let estimated = 0;
+  let unpriced = 0;
   for (const i of items) {
     if (!i.content || i.state !== "needed" || i.content.uncertainty === "in_other_package") continue;
-    const cost = i.content.product?.costCents;
-    if (cost === undefined || cost === null) undetermined++;
+    const product = i.content.product;
+    const cost = product?.costCents ?? null;
+    if (cost === null) undetermined++;
     else known += cost;
+    if (!product) unpriced++;
+    else estimated += cost ?? product.estimatedCostCents;
   }
-  return { knownCents: known, undeterminedRows: undetermined, complete: undetermined === 0 };
+  return { knownCents: known, undeterminedRows: undetermined, estimatedCents: estimated, unpricedRows: unpriced, complete: undetermined === 0 };
 }

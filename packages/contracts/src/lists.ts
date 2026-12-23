@@ -242,6 +242,10 @@ export const ListTotals = z.object({
   knownCents: z.int().nonnegative().nullable(),
   /** Rows to buy without a determined cost. */
   undeterminedRows: z.int().nonnegative(),
+  /** Determined and indicative row costs together; null when no store. Missing from an older server. */
+  estimatedCents: z.int().nonnegative().nullable().optional(),
+  /** Rows to buy with no price at all, not even an indicative one. Missing from an older server. */
+  unpricedRows: z.int().nonnegative().optional(),
   complete: z.boolean(),
 });
 export type ListTotals = z.infer<typeof ListTotals>;

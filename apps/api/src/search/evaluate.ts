@@ -1,6 +1,6 @@
 import type { Budget, RecipeEvaluation } from "@boh/contracts";
 import type { Database } from "@boh/db";
-import { computeQuote, scaleFactor, toDecimalString, type EngineInput, type EngineLot, type EngineRecipe } from "@boh/domain";
+import { computeQuote, costGaps, scaleFactor, toDecimalString, type EngineInput, type EngineLot, type EngineRecipe } from "@boh/domain";
 import type { Config } from "../config.ts";
 import type { ContextRow } from "../pricing/visibility.ts";
 import { ingredientIdsOfLines, loadConversions, loadEngineLines, loadExclusions, loadMarket, loadPantryLots, type PantryRef } from "../pricing/quote-service.ts";
@@ -99,6 +99,8 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
             totalCents: m.totalCents,
             estimatedTotalCents: m.estimatedTotalCents,
             knownSubtotalCents: m.knownSubtotalCents,
+            estimatedSubtotalCents: m.estimatedSubtotalCents,
+            gaps: costGaps(m),
             coverage: m.coverage,
             coveredGroups: m.coveredGroups,
             totalGroups: m.totalGroups,

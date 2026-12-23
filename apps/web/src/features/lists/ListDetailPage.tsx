@@ -17,12 +17,12 @@ import { listQuery, meQuery, queryKeys } from "../../lib/queries.ts";
 import { DOT, cap } from "../../lib/text.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
-import { euro, observedLabel } from "../pricing/format.ts";
+import { observedLabel } from "../pricing/format.ts";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, openRowsText, withTicks } from "./text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, withTicks } from "./text.ts";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
 import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
@@ -178,6 +178,7 @@ function ListDetailPageContent() {
   const isChecked = (i: ShoppingItem) => queue[i.id]?.checked ?? i.checked;
   const l = { ...list.data, items: withTicks(list.data.items, isChecked) };
   const needed = l.items.filter((i) => i.state === "needed");
+  const total = listTotal(l.totals);
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
   const pendingCount = Object.keys(queue).length;
@@ -261,15 +262,11 @@ function ListDetailPageContent() {
         <div>
           <p className={styles.totalLabel}>Da spendere</p>
           <p className={styles.totalValue}>
-            {l.totals.knownCents === null ? "—" : euro(l.totals.knownCents)}
-            {l.totals.knownCents !== null && !l.totals.complete ? <span className={styles.totalPlus}> + ?</span> : null}
+            {total.amount ?? "—"}
+            {total.amount && total.open ? <span className={styles.totalPlus}> + ?</span> : null}
           </p>
           <p className={styles.totalNote}>
-            {l.totals.knownCents === null
-              ? "Scegli un negozio per vedere i prezzi."
-              : l.totals.complete
-                ? "Confezioni intere, solo quello che manca."
-                : `${openRowsText(l)}: il totale non è completo.`}
+            {listTotalNote(l)}
           </p>
         </div>
         <div className={styles.totalProgress}>

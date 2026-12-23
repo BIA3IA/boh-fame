@@ -32,7 +32,7 @@ import {
   type SuggestionsResponse,
 } from "@boh/contracts";
 import { holdEffectiveIngredients, loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { pickWheelIndex, planRoomSuggestions, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, zonedDate, type EngineResult, type TasteProfile } from "@boh/domain";
+import { costGaps, pickWheelIndex, planRoomSuggestions, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, zonedDate, type EngineResult, type TasteProfile } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -125,13 +125,18 @@ const estimateOf = (ev: Evaluation): CandidateEstimate | null => {
     totalCents: m.totalCents,
     estimatedTotalCents: m.estimatedTotalCents,
     knownSubtotalCents: m.knownSubtotalCents,
+    estimatedSubtotalCents: m.estimatedSubtotalCents,
+    gaps: costGaps(m),
     coverage: m.coverage,
     budgetStatus: ev.result.budget?.status ?? null,
     dataMode: ev.ctx.ctx.dataMode,
   };
 };
 
-/** What makes two quotes "the same proposal" for the recheck: totals and what to buy, at which price. */
+/**
+ * What makes two quotes "the same proposal" for the recheck: totals and what to buy, at which price.
+ * Without `estimatedSubtotalCents`: older quotes don't have it, and the lines already say it.
+ */
 function fingerprint(r: Pick<EngineResult, "costs" | "purchaseLines">): string {
   const m = r.costs.missingPurchase;
   const lines = r.purchaseLines

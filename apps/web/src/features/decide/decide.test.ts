@@ -75,6 +75,15 @@ describe("card estimate label", () => {
     expect(estimateLabel({ ...base, totalCents: null, estimatedTotalCents: null, knownSubtotalCents: 250, coveredGroups: 2, totalGroups: 3, coverage: "partial" })?.value).toMatch(/\+ \?$/);
     expect(estimateLabel({ ...base, totalCents: null, estimatedTotalCents: null, coveredGroups: 0, totalGroups: 2, coverage: "none" })?.value).toBe("Non calcolabile");
   });
+  it("says «circa» with indicative prices, and tells a missing price from an ingredient to confirm", () => {
+    const open = { ...base, totalCents: null, estimatedTotalCents: null, coveredGroups: 2, totalGroups: 4, coverage: "partial" as const };
+    const label = estimateLabel({ ...open, estimatedSubtotalCents: 250, gaps: { prices: 1, toConfirm: 1 } })!;
+    expect(label.value).toMatch(/^circa 2,50.€ \+ \?$/);
+    expect(label.note).toBe("manca 1 prezzo · 1 ingrediente da confermare");
+    expect(estimateLabel({ ...open, knownSubtotalCents: 250, estimatedSubtotalCents: 250, gaps: { prices: 0, toConfirm: 2 } })).toMatchObject({ value: expect.stringMatching(/^2,50/), note: "2 ingredienti da confermare" });
+    // What the pantry covers is «covered», but it is not a price.
+    expect(estimateLabel({ ...open, estimatedSubtotalCents: 0, gaps: { prices: 2, toConfirm: 0 } })).toMatchObject({ value: "Non calcolabile", note: "mancano 2 prezzi" });
+  });
   it("says when there is nothing to buy", () => {
     expect(estimateLabel({ ...base, totalCents: 0, estimatedTotalCents: null, coveredGroups: 0, totalGroups: 0 })?.value).toBe("Hai già tutto");
   });

@@ -440,6 +440,10 @@ dispensa non sono nel conto. Conta le righe, non i soldi: non diciamo «80% del 
 Il totale si legge così: «**17,52 €**» se tutte le righe hanno un prezzo; «**15,20 € + 2 righe senza
 prezzo**» altrimenti. Mai un totale «completo» con buchi dentro.
 
+Con uno o più prezzi indicativi (peso variabile, o una fonte che non è il tuo negozio) la cifra ha davanti «**circa**»:
+«circa 17,52 €», «circa 15,20 € + ?». «Senza prezzo» sono solo le righe che non hanno nemmeno un prezzo indicativo. Se
+nessuna riga ha un prezzo non c'è una cifra: mai «0,00 €». Il budget guarda sempre e solo i prezzi certi (spec §12.7).
+
 ### 6.4 Freschezza
 
 Ogni fonte dice per quanto un prezzo è fresco (`docs/sources.md`): i prezzi tuoi 7 giorni, le

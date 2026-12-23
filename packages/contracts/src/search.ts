@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Budget, BudgetStatus, Coverage, Freshness, MetricQuality } from "./pricing.ts";
+import { Budget, BudgetStatus, CostGaps, Coverage, Freshness, MetricQuality } from "./pricing.ts";
 import { Id } from "./primitives.ts";
 import { Attribute, Category, Difficulty, Occasion, RecipeSummary } from "./recipes.ts";
 
@@ -71,6 +71,9 @@ export const CardEstimate = z.object({
   totalCents: z.int().nonnegative().nullable(),
   estimatedTotalCents: z.int().nonnegative().nullable(),
   knownSubtotalCents: z.int().nonnegative(),
+  /** As in `CostMetric`; missing from an older server. */
+  estimatedSubtotalCents: z.int().nonnegative().optional(),
+  gaps: CostGaps.optional(),
   coverage: Coverage,
   coveredGroups: z.int().nonnegative(),
   totalGroups: z.int().nonnegative(),
