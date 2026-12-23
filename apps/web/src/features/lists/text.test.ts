@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, goneText, groupByDepartment, listAsText, needText, productText, restockText } from "./text.ts";
+import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, needText, openRowsText, productText, restockText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -164,5 +164,34 @@ describe("goneText: a ticked row that is no longer in the list", () => {
     expect(goneText("spaghetti", [], "in dispensa")).toBe("«Spaghetti» non è più nella lista.");
     expect(goneText("spaghetti", ["sale", "Spaghetti"], "in dispensa")).toBe("«Spaghetti» non è più nella lista: è già in dispensa.");
     expect(goneText(null, ["sale"], "in dispensa")).toBe("Una riga che avevi cambiato non è più nella lista.");
+  });
+});
+
+describe("what the pantry may have (spesa.md §4.3)", () => {
+  const { content } = spaghetti;
+  const asked = item({ ...spaghetti, content: { ...content!, missing: null, product: null, uncertainty: "pantry_quantity_unknown", pantryCheck: { reason: "unknown_quantity", ifBought: { missing: content!.missing, product: null, uncertainty: "no_store" } } } });
+  const listOf = (items: ShoppingItem[], undeterminedRows: number) => ({ items, totals: { knownCents: 250, undeterminedRows, complete: false } }) as unknown as ShoppingList;
+
+  it("is a question until answered or put in the cart", () => {
+    expect(asksPantry(asked, false)).toBe(true);
+    expect(asksPantry(asked, true)).toBe(false);
+    expect(asksPantry(item({ ...asked, content: { ...asked.content!, pantryCheck: { ...asked.content!.pantryCheck!, answer: "buy" } } }), false)).toBe(false);
+    expect(asksPantry(spaghetti, false)).toBe(false);
+  });
+
+  it("the total says apart what is to check and what has no price", () => {
+    expect(openRowsText(listOf([asked], 1))).toBe("1 riga da controllare");
+    expect(openRowsText(listOf([asked, item({}), item({})], 3))).toBe("1 riga da controllare e 2 senza prezzo");
+    expect(openRowsText(listOf([item({})], 1))).toBe("1 riga senza prezzo");
+  });
+
+  it("a tick still to send on a row said to be at home shows it as bought", () => {
+    const home = item({ ...asked, state: "not_needed", content: { ...asked.content!, pantryCheck: { ...asked.content!.pantryCheck!, answer: "have" } } });
+    expect(withTicks([home], () => true)[0]!.state).toBe("needed");
+    expect(withTicks([home], () => false)[0]).toBe(home);
+  });
+
+  it("the copied text says to look in the pantry", () => {
+    expect(listAsText({ ...listOf([asked], 1), name: "Spesa", context: { storeName: null } } as unknown as ShoppingList)).toContain("(controlla in dispensa)");
   });
 });

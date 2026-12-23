@@ -1,6 +1,6 @@
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, type RecommendationReason, type RecipeSummary, type TodayPick, type TodayRecommendations } from "@boh/contracts";
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { CalendarHeart, ChevronLeft, ChevronRight, Heart, Leaf } from "lucide-react";
+import { CalendarHeart, ChevronLeft, ChevronRight, Heart, Leaf, Refrigerator } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
@@ -8,6 +8,7 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { usePantryInTime } from "../houses/data.ts";
 import { totalTimeLabel } from "../recipes/format.ts";
 import styles from "./TodayPicks.module.css";
 
@@ -17,13 +18,16 @@ const PICKS = 9;
 /**
  * The picks of the day from the server (docs/decisions.md «La ricetta di oggi»): the time of
  * year for everybody, plus an account's own taste. Signing in or out resets every query;
- * recipe changes refresh it (its key is under "recipes"), and so does what you cook.
+ * recipe changes refresh it (its key is under "recipes"), and so does what you cook. With a
+ * pantry, its food to use soon too: a change of what it holds asks again, keeping the page.
  */
-export const todayQuery = queryOptions({
-  queryKey: queryKeys.today,
-  queryFn: ({ signal }) => api<TodayRecommendations>(`/recommendations/today?limit=${PICKS}`, { signal }),
-  staleTime: 10 * 60_000,
-});
+const todayQuery = (pantry: { id: string; version: number } | null) =>
+  queryOptions({
+    queryKey: [...queryKeys.today, pantry?.id ?? null, pantry?.version ?? null],
+    queryFn: ({ signal }) => api<TodayRecommendations>(`/recommendations/today?limit=${PICKS}${pantry ? `&pantryId=${encodeURIComponent(pantry.id)}` : ""}`, { signal }),
+    staleTime: 10 * 60_000,
+    placeholderData: (previous, query) => (pantry && query?.queryKey[2] === pantry.id ? previous : undefined),
+  });
 
 const href = (r: RecipeSummary) => `/ricette/${r.id}/${r.slug}`;
 const meta = (r: RecipeSummary) =>
@@ -37,9 +41,9 @@ function Picture({ recipe, size }: { recipe: RecipeSummary; size: "normal" | "la
   );
 }
 
-const REASON_ICON = { occasion: CalendarHeart, season: Leaf, taste: Heart } as const;
+const REASON_ICON = { occasion: CalendarHeart, season: Leaf, taste: Heart, expiry: Refrigerator } as const;
 
-/** Why this pick: one short line from the data (a feast near, in season, what you liked). */
+/** Why this pick: one short line from the data (a feast near, in season, what you liked, what to use up). */
 function Reason({ reason }: { reason: RecommendationReason | null }) {
   if (!reason) return null;
   return (
@@ -135,6 +139,7 @@ export function TodayCarousel({ picks }: { picks: TodayPick[] }) {
 
 /** Today's picks: `picks` is `undefined` while loading or after an error, `[]` when there is nothing to show. */
 export function useTodayPicks() {
-  const today = useQuery(todayQuery);
+  const { ready, pantry } = usePantryInTime();
+  const today = useQuery({ ...todayQuery(pantry), enabled: ready });
   return { picks: today.data?.picks, error: today.isError ? today.error : null, retry: () => void today.refetch() };
 }

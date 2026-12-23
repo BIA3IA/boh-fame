@@ -198,6 +198,12 @@ Regole:
 - per sale, pepe e simili («q.b.»), e per le righe con un'unità che non si converte («1 filo
   d'olio»): [Ne ho abbastanza] [Compra una confezione].
 
+**Com'è nel codice dal 22/12/2026** (`docs/decisions.md`, «Frigo, passo 7»): niente card prima dei
+conti. La domanda sta sulla riga della lista, con due risposte, [C'è] e [Da comprare], e si può
+saltare. Si chiede anche per un lotto senza data più vecchio della durata solita del suo alimento, ma
+solo se la sua quantità basterebbe: altrimenti conta per quello che è, e si compra il resto.
+«Ne ho ___» non c'è: la quantità si corregge nella dispensa.
+
 ### 4.4 Pasti già in calendario
 
 Quando fai la spesa per venerdì e sabato, in dispensa c'è anche quello che serve **a mercoledì**,
@@ -597,7 +603,7 @@ restano etichettati `demo`.
 |---|---|---|
 | **S1** Settimana | L'esempio del §3.5 | Fabbisogni della tabella del §3.5; «pizza fuori» in «Non nella spesa» |
 | **S2** Stessa ricetta due volte | Carbonara lunedì per 2 e giovedì per 3; «pepe: ne ho abbastanza» confermato prima, quando c'era solo lunedì | Spaghetti 500 g in una riga; scala del requisito 2,5 (non 1); la conferma sul pepe, data per scala 1, non vale più e si richiede |
-| **S3** Dispensa | Spaghetti 500 g noti, uova «ci sono» | Spaghetti 100 g; uova: una domanda. Domanda saltata: riga «da controllare», senza prezzo, totale non completo |
+| **S3** Dispensa | Spaghetti 500 g noti, uova «ci sono» | Spaghetti 100 g; uova: una domanda. Domanda saltata: riga «da controllare», senza prezzo, totale non completo. «C'è»: la riga va in «Ci sono già». «Da comprare»: 6 uova, con il loro prezzo |
 | **S4** Confezioni | Fixture B della spec: 300 g, 750 g, 1.100 g | 1 × 500 g a 1,20 €; 1 × 1 kg a 2,00 €; 3 × 500 g a 3,60 € (non 1 kg + 500 g) |
 | **S5** Marca | Scelta «Guanciale Marca X 150 g» da A (catena 1). C è della catena 1 e lo vende; D è della catena 1 e vende solo Marca X 250 g; B è della catena 2 e non ha Marca X | Da A e C: quel prodotto anche se costa di più, con la differenza. Da D: Marca X 250 g. Da B: il più economico e «La tua marca qui non c'è» |
 | **S6** Copertura | A: 17,52 € completo; B: 14,09 € + 1 riga senza prezzo | Vince A |

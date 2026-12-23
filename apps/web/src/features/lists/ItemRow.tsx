@@ -10,7 +10,8 @@ import f from "../forms.module.css";
 import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
-import { costText, DEPARTMENT_OPTIONS, needText, productText, restockText, UNCERTAINTY } from "./text.ts";
+import { PantryQuestion } from "./PantryCheck.tsx";
+import { asksPantry, costText, DEPARTMENT_OPTIONS, needText, productText, restockText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -24,6 +25,7 @@ export function ItemRow({
   busy,
   canEditDepartment = true,
   locked = false,
+  shared = false,
   notice = null,
 }: {
   item: ShoppingItem;
@@ -39,6 +41,8 @@ export function ItemRow({
   canEditDepartment?: boolean;
   /** The list is closed: ticks included. */
   locked?: boolean;
+  /** A room's list: made of what everybody brings, not of one pantry. */
+  shared?: boolean;
   /** What happened to this row's tick (`RowNotice`), under its text. */
   notice?: ReactNode;
 }) {
@@ -74,9 +78,31 @@ export function ItemRow({
   const restock = restockText(item);
   const uncertainty = item.content?.uncertainty;
   const notNeeded = item.state === "not_needed";
+  const question = asksPantry(item, checked);
+  // «Da comprare» was a tap: so is changing one's mind, until it is in the cart.
+  const canSayHave = item.content?.pantryCheck?.answer === "buy" && !notNeeded && !checked && !item.checked && !item.addedToPantry;
+  const save = (more: Pick<ItemPatch, "pantryAnswer"> = {}) => {
+    setSaving(true);
+    setSaveError(null);
+    const sent = written;
+    onPatch({
+      ...(written.note !== undefined ? { note: note.trim() || null } : {}),
+      ...(written.department !== undefined && canEditDepartment ? { department } : {}),
+      ...(written.paid !== undefined ? { paidCents: paid.trim() ? parseEuroToCents(paid) : null } : {}),
+      ...more,
+    })
+      .then(() => {
+        // What was typed while it was being saved is still to save: the form stays open with it.
+        const left = Object.entries(latest.current).filter(([field, value]) => value !== sent[field as keyof typeof sent]);
+        setWritten(Object.fromEntries(left));
+        setEditing(left.length > 0);
+      })
+      .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
+      .finally(() => setSaving(false));
+  };
 
   return (
-    <li className={styles.item} data-checked={checked || undefined} data-pending={pending || undefined}>
+    <li className={styles.item} data-checked={checked || undefined} data-pending={pending || undefined} data-item={item.id}>
       <div className={styles.itemMain}>
         <input
           id={`${id}-check`}
@@ -105,7 +131,7 @@ export function ItemRow({
             ) : null}
             {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
             {need ? <span className={styles.muted}>{keepDots(need)}</span> : null}
-            {uncertainty ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
+            {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
             ) : null}
@@ -148,6 +174,7 @@ export function ItemRow({
         </div>
       </div>
       {notice}
+      {question ? <PantryQuestion item={item} shared={shared} busy={busy || locked} onPatch={onPatch} /> : null}
       {item.toCheck && !notNeeded ? (
         <div className={styles.toCheck}>
           <span>Controlla se basta per tutti i pasti.</span>
@@ -184,22 +211,7 @@ export function ItemRow({
             e.preventDefault();
             if (paidInvalid || saving) return;
             if (!unsaved) return setEditing(false);
-            setSaving(true);
-            setSaveError(null);
-            const sent = written;
-            onPatch({
-              ...(written.note !== undefined ? { note: note.trim() || null } : {}),
-              ...(written.department !== undefined && canEditDepartment ? { department } : {}),
-              ...(written.paid !== undefined ? { paidCents: paid.trim() ? parseEuroToCents(paid) : null } : {}),
-            })
-              .then(() => {
-                // What was typed while it was being saved is still to save: the form stays open with it.
-                const left = Object.entries(latest.current).filter(([field, value]) => value !== sent[field as keyof typeof sent]);
-                setWritten(Object.fromEntries(left));
-                setEditing(left.length > 0);
-              })
-              .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
-              .finally(() => setSaving(false));
+            save();
           }}
         >
           <div className={f.field}>
@@ -240,6 +252,11 @@ export function ItemRow({
             >
               Annulla
             </Button>
+            {canSayHave ? (
+              <Button variant="secondary" disabled={busy || saving || paidInvalid} onClick={() => save({ pantryAnswer: "have" })}>
+                C'è già
+              </Button>
+            ) : null}
             {onDelete ? (
               <Button variant="danger" onClick={onDelete} disabled={busy || saving}>
                 Togli dalla lista
