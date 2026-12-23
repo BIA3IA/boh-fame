@@ -83,11 +83,17 @@ const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string
   { kinds: ["remove"], title: "Da togliere" },
 ];
 
+function costText({ beforeCents, afterCents, indicative }: NonNullable<RecalculationChange["cost"]>): string {
+  const about = indicative ? "circa " : "";
+  if (afterCents === null) return "senza prezzo";
+  return beforeCents === null ? `${about}${euro(afterCents)}, prima senza prezzo` : `da ${about}${euro(beforeCents)} a ${euro(afterCents)}`;
+}
+
 function changeText(c: RecalculationChange): string {
   const b = c.before ? qtyLabel(c.before) : null;
   const a = c.after ? qtyLabel(c.after) : null;
   const name = cap(c.name);
-  if (sameAmount(c)) return c.cost ? `${name}: da ${euro(c.cost.beforeCents)} a ${euro(c.cost.afterCents)}` : name;
+  if (sameAmount(c)) return c.cost ? `${name}: ${costText(c.cost)}` : name;
   if (c.kind === "update" && b && a) return `${name}: da ${b} a ${a}`;
   if (c.kind === "top_up" && a) return `${name}: ne mancano ${a} in tutto`; // all that is missing, not on top of the row's «+1,2 kg»
   if (c.kind === "add" && a) return `${name} · ${a}`;

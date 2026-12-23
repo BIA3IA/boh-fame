@@ -6880,5 +6880,6 @@ si può cambiare:**
   restano fuori in tutti i negozi, e la pagina dice quante sono.
 - **I negozi online stanno a parte**, sotto gli altri: consegna e minimo d'ordine non li sappiamo.
 - **Un negozio con due fonti di prezzi compare due volte**, una per fonte: unirle (A.7) chiede di scegliere quale prezzo vale.
+- **L'anteprima dice anche i prezzi che prima mancavano** («Zafferano in polvere: 2,99 €, prima senza prezzo»), o che mancano ora.
 - **Niente si salva**: nessuna migrazione, e il confronto si rifà a ogni apertura, un negozio alla volta.
 - Mancano la proposta dei due negozi, la distanza e «chi ce l'ha» sulle righe senza prezzo (S7, §7.3).

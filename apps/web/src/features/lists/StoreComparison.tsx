@@ -40,6 +40,8 @@ export function StoreComparison({ list }: { list: ShoppingList }) {
     queryFn: ({ signal }) => api<Comparison>(`/shopping-lists/${list.id}/stores`, { signal }),
     enabled: open,
     staleTime: 0,
+    // At a tick the figures stay until the new ones come: the panel never empties under the finger.
+    placeholderData: (before, query) => (query?.queryKey.includes(list.id) ? before : undefined),
   });
   /** The button pressed goes away with the preview: the focus stays in this panel. */
   const close = () => {

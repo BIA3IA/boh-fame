@@ -494,8 +494,8 @@ export const RecalculationChange = z.object({
   name: z.string(),
   before: Quantity.nullable(),
   after: Quantity.nullable(),
-  /** `update` only: the price of the row, when both are known and it changes. */
-  cost: z.object({ beforeCents: z.int().nonnegative(), afterCents: z.int().nonnegative() }).optional(),
+  /** `update` only: the price of the row, when it changes. Null: it had, or has, none. `indicative`: one of the two is («circa»). */
+  cost: z.object({ beforeCents: z.int().nonnegative().nullable(), afterCents: z.int().nonnegative().nullable(), indicative: z.literal(true).optional() }).optional(),
 });
 export type RecalculationChange = z.infer<typeof RecalculationChange>;
 

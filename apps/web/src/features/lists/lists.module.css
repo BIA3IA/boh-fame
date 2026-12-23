@@ -654,6 +654,10 @@ a.selectionTitle {
   padding: var(--space-3) 0;
 }
 
+.stores .muted {
+  font-size: 0.875rem;
+}
+
 .stores > li + li {
   border-top: 1px solid var(--border);
 }
