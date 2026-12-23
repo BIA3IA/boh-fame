@@ -226,7 +226,8 @@ describe("the preview", () => {
   it("an expiring lot pushes one meal, on a day it is still good", async () => {
     const a = await ctx.account();
     const cal = await mineOf(a);
-    for (const n of [1, 2, 3]) await create(a, makeRecipe(`Pasta agli spinaci ${n}`, { categories: ["primi"], ingredientsText: "300 g di spinaci\n200 g di spaghetti" }));
+    // The date only makes a recipe weigh more in the draw: with three of them, one run in eight drew none in time.
+    for (let n = 1; n <= 30; n++) await create(a, makeRecipe(`Pasta agli spinaci ${n}`, { categories: ["primi"], ingredientsText: "300 g di spinaci\n200 g di spaghetti" }));
     const pantry = ((await a.req("GET", "/pantries")).json.items as PantrySummary[])[0] ?? ((await a.req("POST", "/pantries", { name: "Casa" })).json as PantrySummary);
     const lot = await a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: spinaciId, quantityState: "known", quantity: { value: "300", unit: "g" }, expiresOn: WEDNESDAY });
     expect(lot.status, JSON.stringify(lot.json)).toBe(201);
