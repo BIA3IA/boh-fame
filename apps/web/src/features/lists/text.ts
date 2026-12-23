@@ -90,6 +90,19 @@ export function costText(item: ShoppingItem): string | null {
 }
 
 /**
+ * What the choice remembered for this food did here (docs/algoritmi/spesa.md A.4):
+ * «La tua scelta: +0,40 € rispetto al più economico». Null when nothing was chosen.
+ */
+export function choiceText(item: ShoppingItem, house: boolean): string | null {
+  const c = item.content?.product?.choice;
+  if (!c) return null;
+  if (c.outcome === "brand_missing") return `${house ? "La marca della casa" : "La tua marca"} qui non c'è, o non ha un prezzo`;
+  if (c.outcome === "product_missing") return `Il prodotto ${house ? "scelto dalla casa" : "che avevi scelto"} qui non c'è, o non ha un prezzo`;
+  const whose = c.outcome === "brand" ? (house ? "La marca della casa" : "La tua marca") : house ? "La scelta della casa" : "La tua scelta";
+  return c.extraCents ? `${whose}: +${euro(c.extraCents)} rispetto al più economico` : whose;
+}
+
+/**
  * Rows by department, in shop order. A department this page does not know (a newer server, with
  * the page not reloaded yet) goes under «Altro» instead of vanishing.
  */

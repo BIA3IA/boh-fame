@@ -4,7 +4,7 @@ import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
-import { PantryHolds, PriceAttribution, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
@@ -74,8 +74,16 @@ export const ItemProduct = z.object({
   fresh: z.boolean(),
   /** Credit for a price from a real provider (ODbL); absent or null for manual and demo prices. */
   attribution: PriceAttribution.nullable().optional(),
+  choice: ProductChoice.optional(),
 });
 export type ItemProduct = z.infer<typeof ItemProduct>;
+
+/** One of the products a row could be, for the need of that row. */
+export const ProductOption = ItemProduct.omit({ choice: true }).extend({
+  /** Of the package's usable content; null for a price nobody can compare. */
+  unitPrice: z.object({ cents: z.int().nonnegative(), per: z.enum(["kg", "l", "pz"]) }).nullable(),
+});
+export type ProductOption = z.infer<typeof ProductOption>;
 
 export const ItemRecipeRef = z.object({ recipeId: Id, title: z.string() });
 export type ItemRecipeRef = z.infer<typeof ItemRecipeRef>;
@@ -153,6 +161,25 @@ export type ItemState = z.infer<typeof ItemState>;
  */
 export const ItemAuthor = z.object({ name: z.string().nullable(), inHouse: z.boolean() });
 export type ItemAuthor = z.infer<typeof ItemAuthor>;
+
+/** «Cambia prodotto» of one row (docs/algoritmi/spesa.md A.4). */
+export const ItemProducts = z.object({
+  /** Cheapest first. */
+  options: z.array(ProductOption),
+  /** The choice remembered for this food, by whoever owns the list; null: always the cheapest. */
+  chosen: z
+    .object({
+      /** Null when it was made in another chain: here only its brand counts. */
+      productId: Id.nullable(),
+      /** In a house list, who made it; null when they are gone, or in a list of one's own. */
+      by: ItemAuthor.nullable(),
+    })
+    .nullable(),
+});
+export type ItemProducts = z.infer<typeof ItemProducts>;
+
+export const ProductChoiceRequest = z.object({ productId: Id });
+export type ProductChoiceRequest = z.infer<typeof ProductChoiceRequest>;
 
 /**
  * A row proposed by «Da ricomprare» when the list was made (docs/algoritmi/frigo.md §8.2): why,

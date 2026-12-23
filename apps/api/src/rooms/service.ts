@@ -343,7 +343,7 @@ export async function addToRoomList(
     db,
     config,
     room.hostPrincipalId,
-    { recipes, pantryId: null, salesContextId: settings.salesContextId, loyaltyEligibility: false, sufficiencyConfirmations: [] },
+    { recipes, pantryId: null, salesContextId: settings.salesContextId, loyaltyEligibility: false, sufficiencyConfirmations: [], houseId: null },
     now,
     { allowedVersionIds: allowed, lots: evaluation.lots },
   );

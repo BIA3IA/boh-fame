@@ -87,7 +87,7 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
       if (target && body.expectedVersion !== undefined && target.version !== body.expectedVersion) throw versionConflict(target.version);
       if (!target) await assertPantry(db, me, calendar, body.pantryId);
       const week = await weekPlan(db, calendar, target, req);
-      const context = { pantryId: body.pantryId, salesContextId: body.salesContextId, loyaltyEligibility: body.loyaltyEligibility, sufficiencyConfirmations: [] };
+      const context = { pantryId: body.pantryId, salesContextId: body.salesContextId, loyaltyEligibility: body.loyaltyEligibility, sufficiencyConfirmations: [], houseId: calendar.houseId };
       const proposal = await proposeWeek(db, config, me, week, target, context, now);
       const restock = !target && body.restock && proposal.pantryId ? await restockRows(db, me, proposal.pantryId, now) : [];
 

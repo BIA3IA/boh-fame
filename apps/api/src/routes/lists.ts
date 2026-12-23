@@ -6,6 +6,7 @@ import {
   ListPurchasesCreate,
   ManualItemCreate,
   MoveToHouse,
+  ProductChoiceRequest,
   RecalculationRequest,
   ShoppingListCreate,
   ShoppingListPatch,
@@ -46,6 +47,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { chooseProduct, forgetChoices, itemProducts } from "../lists/products.ts";
 import { addPurchases } from "../lists/purchases.ts";
 import { freeEntriesNow, NO_CALENDAR, storedRecipes, withCalendar } from "../lists/week-meals.ts";
 import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storeRecalculation } from "../lists/week.ts";
@@ -94,7 +96,7 @@ async function createList(
   const { db, config } = c.get("deps");
   const now = nowOf(c);
   await assertListPantry(db, { houseId, ownerPrincipalId: houseId ? null : session.principalId }, body.pantryId);
-  const { proposal } = await computeProposal(db, config, session.principalId, body, now);
+  const { proposal } = await computeProposal(db, config, session.principalId, { ...body, houseId }, now);
   // «Da ricomprare» of the pantry the list uses, once, at creation (docs/algoritmi/frigo.md §8.2).
   const restock = body.restock && proposal.pantryId ? await restockRows(db, session.principalId, proposal.pantryId, now) : [];
   const listId = await inTransaction(db, async (tx) => {
@@ -239,6 +241,7 @@ export const listRoutes = new Hono<AppEnv>()
         .set({ ownerPrincipalId: null, houseId: body.houseId, ...pantry, ...NO_CALENDAR, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
         .where(eq(s.shoppingLists.id, id));
       await tx.update(s.listRecipeSelections).set(NO_MEAL).where(eq(s.listRecipeSelections.listId, id));
+      await forgetChoices(tx, id);
     });
     return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
   })
@@ -281,6 +284,7 @@ export const listRoutes = new Hono<AppEnv>()
             // the event or who did it: names belong to the house (condivisione.md §6.4).
             items.map(({ id: _id, listId: _l, version: _v, checkVersion: _cv, createdAt: _c, updatedAt: _u, checkedByPrincipalId: _cb, createdByPrincipalId: _ab, addedToPantryEventId: _ae, addedToPantryByPrincipalId: _ap, ...rest }) => ({ ...rest, listId: copy!.id, createdByPrincipalId: session.principalId })),
           );
+        if (list.houseId) await forgetChoices(tx, copy!.id);
         return copy!.id;
       });
       return { status: 201, body: (await loadList(db, config, session.principalId, copyId, nowOf(c)))! };
@@ -357,6 +361,35 @@ export const listRoutes = new Hono<AppEnv>()
     const row = await inTransaction(db, (tx) => applyCheck(tx, id, itemId, session.principalId, body, itemStillVisible(session.principalId)));
     return c.json(await shownItem(db, session.principalId, list, row, names));
   })
+  /** «Cambia prodotto»: what this row could be in the store of the list (docs/algoritmi/spesa.md A.4). */
+  .get("/shopping-lists/:id/items/:itemId/products", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const itemId = uuidParam(c, "itemId");
+    const { db, config } = c.get("deps");
+    const list = await requireList(db, session.principalId, id);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await itemProducts(db, config, session.principalId, list, await requireItem(db, id, itemId), nowOf(c)));
+  })
+  /** Remembered for whoever owns the list, and put on its rows of that food still to buy. */
+  .put("/shopping-lists/:id/items/:itemId/product", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const itemId = uuidParam(c, "itemId");
+    const { productId } = await jsonBody(c, ProductChoiceRequest);
+    const { db, config } = c.get("deps");
+    await chooseProduct(db, config, session.principalId, id, itemId, productId, nowOf(c));
+    return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
+  })
+  /** «Torna al più economico». */
+  .delete("/shopping-lists/:id/items/:itemId/product", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const itemId = uuidParam(c, "itemId");
+    const { db, config } = c.get("deps");
+    await chooseProduct(db, config, session.principalId, id, itemId, null, nowOf(c));
+    return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
+  })
   .delete("/shopping-lists/:id/items/:itemId", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
@@ -400,7 +433,7 @@ export const listRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const { rows: stored, unclear } = await storedRecipes(db, list, calendar);
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
-    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, body, { list, calendar, unclear }, now);
+    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, { ...body, houseId: list.houseId }, { list, calendar, unclear }, now);
     // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
     const plan = calendar ? { excludedMealIds, freeEntries: await freeEntriesNow(db, calendar, list.planDays) } : { ...NO_CALENDAR, freeEntries: [] };
     const out = await storeRecalculation(db, list, { ...computed, plan }, body, now);

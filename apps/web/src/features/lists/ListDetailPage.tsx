@@ -218,6 +218,8 @@ function ListDetailPageContent() {
         checked={isChecked(i)}
         pending={i.id in queue}
         showRecipes={multi}
+        house={house !== null}
+        productsOf={l.context.salesContextId && l.context.storeUsable ? listId : null}
         busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
         onCheck={(v) => check(i, v)}
         onPatch={patchRow(i)}

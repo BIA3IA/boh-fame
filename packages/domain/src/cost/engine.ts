@@ -1,5 +1,6 @@
 import { isLotExpired } from "../pantry/expiry.ts";
 import type {
+  ChoiceOutcome,
   Availability,
   Budget,
   BudgetResult,
@@ -17,6 +18,8 @@ import type {
   ObservedAtPrecision,
   Promotion,
   PromotionStatus,
+  ProductChoice,
+  ProductOption,
   PurchaseLine,
   Quantity,
   QuantityKind,
@@ -131,6 +134,13 @@ export interface EngineObservation {
   indicative?: boolean;
 }
 
+export interface ProductPreference {
+  /** Chosen in this chain. */
+  productId: string | null;
+  /** Of the last product chosen for this food, in any chain. */
+  brand: string | null;
+}
+
 export interface EngineInput {
   now: string;
   timeZone?: string;
@@ -145,6 +155,8 @@ export interface EngineInput {
   loyaltyEligibility: boolean;
   /** requirementId → productId chosen by the user among compatible ones. */
   productOverrides: Record<string, string>;
+  /** ingredientId → what its reader chose before (docs/algoritmi/spesa.md A.4): never against availability. */
+  preferences?: Record<string, ProductPreference>;
   confirmations: SufficiencyConfirmation[];
   budget: Budget | null;
   people: number | null;
@@ -166,6 +178,13 @@ export interface EngineResult {
 }
 
 const ZERO = new D(0);
+
+/** What a price is compared by on a shelf label. */
+const PRICE_PER: Record<Dimension, { base: number; unit: "kg" | "l" | "pz" }> = {
+  mass: { base: 1000, unit: "kg" },
+  volume: { base: 1000, unit: "l" },
+  count: { base: 1, unit: "pz" },
+};
 
 // ---------------------------------------------------------------------------
 // Units
@@ -665,13 +684,20 @@ interface Candidate {
   priced: PricedObservation | null;
 }
 
+type PricedCandidate = Candidate & { priced: PricedObservation };
+
+/** The part of a requirement that decides its products. */
+type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension">;
+
 interface Selection {
   req: Req;
-  candidate: Candidate & { priced: PricedObservation };
+  candidate: PricedCandidate;
+  choice: ProductChoice | null;
   /** Needed quantity in the requirement's dimension; null for "one package". */
   need: D | null;
 }
 
+type Picked = { ok: true; candidate: PricedCandidate; choice: ProductChoice | null } | { ok: false; reason: UnresolvedReason };
 type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: UnresolvedReason };
 
 /** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
@@ -710,6 +736,11 @@ function isIndicative(p: EngineProduct, obs: EngineObservation): boolean {
   return isLoose(p) || obs.indicative === true;
 }
 
+const roundCents = (v: D): number => v.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
+
+/** «Barilla» and « BARILLA » are one brand. */
+const brandKey = (brand: string | null): string | null => brand?.trim().replace(/\s+/g, " ").toLocaleLowerCase("it") || null;
+
 class Selector {
   private readonly input: EngineInput;
   private readonly now: Date;
@@ -723,7 +754,7 @@ class Selector {
     }
   }
 
-  candidates(req: Req): Candidate[] {
+  candidates(req: Wanted): Candidate[] {
     const out: Candidate[] = [];
     for (const p of this.input.products) {
       const shared = p.ingredientIds.filter((id) => req.accepted.includes(id));
@@ -738,6 +769,25 @@ class Selector {
   }
 
   select(req: Req, need: D | null): SelectOutcome {
+    const out = this.pick(req, need);
+    return out.ok ? { ok: true, selection: { req, candidate: out.candidate, choice: out.choice, need } } : out;
+  }
+
+  /** What the remembered choice leaves among products that can all be bought; null when there is none. */
+  private preferred(req: Wanted, usable: Candidate[]): { outcome: ChoiceOutcome; pool: Candidate[] } | null {
+    const pref = req.ingredientId ? this.input.preferences?.[req.ingredientId] : undefined;
+    if (!pref) return null;
+    const product = usable.filter((c) => c.product.productId === pref.productId);
+    if (product.length) return { outcome: "product", pool: product };
+    const brand = brandKey(pref.brand);
+    if (brand) {
+      const same = usable.filter((c) => brandKey(c.product.brand) === brand);
+      return same.length ? { outcome: "brand", pool: same } : { outcome: "brand_missing", pool: usable };
+    }
+    return pref.productId ? { outcome: "product_missing", pool: usable } : null;
+  }
+
+  pick(req: Wanted, need: D | null): Picked {
     const all = this.candidates(req);
     if (all.length === 0) return { ok: false, reason: "no_product" };
     const withPrice = all.filter((c) => c.priced !== null);
@@ -749,6 +799,17 @@ class Selector {
       const forced = usable.filter((c) => c.product.productId === override);
       if (forced.length) usable = forced;
     }
+    const cheapest = this.cheapest(usable, need);
+    // What was asked for this one computation wins over what is remembered.
+    const preferred = override ? null : this.preferred(req, usable);
+    if (!preferred) return { ok: true, candidate: cheapest, choice: null };
+    const candidate = this.cheapest(preferred.pool, need);
+    const comparable = isIndicative(candidate.product, candidate.priced.obs) === isIndicative(cheapest.product, cheapest.priced.obs);
+    const extra = roundCents(packagesFor(candidate, need).exactCost) - roundCents(packagesFor(cheapest, need).exactCost);
+    return { ok: true, candidate, choice: { outcome: preferred.outcome, extraCents: comparable ? Math.max(0, extra) : null } };
+  }
+
+  private cheapest(usable: Candidate[], need: D | null): PricedCandidate {
     // Determined candidates win over indicative ones: only they can prove a total.
     const determined = usable.filter((c) => !isIndicative(c.product, c.priced!.obs));
     const pool = determined.length ? determined : usable;
@@ -761,8 +822,7 @@ class Selector {
           Date.parse(b.c.priced!.obs.observedAt) - Date.parse(a.c.priced!.obs.observedAt) ||
           a.c.product.productId.localeCompare(b.c.product.productId),
       );
-    const best = ranked[0]!.c as Candidate & { priced: PricedObservation };
-    return { ok: true, selection: { req, candidate: best, need } };
+    return ranked[0]!.c as PricedCandidate;
   }
 }
 
@@ -838,7 +898,7 @@ function purchaseMetric(
     const pk = packagesFor(unit, purchaseNeed);
     const leftover = onePackage > 0 ? null : pk.leftover;
     const indicative = isIndicative(product, priced.obs);
-    const estimated = pk.exactCost.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
+    const estimated = roundCents(pk.exactCost);
     // Known needs pay for what they use; the unknown ones share the rest of the purchase.
     const rest = D.max(pk.purchased.minus(total), ZERO);
     const weights = needs.map((n) => n ?? rest.div(onePackage));
@@ -885,9 +945,63 @@ function purchaseMetric(
       estimatedCostCents: estimated,
       availability: priced.obs.availability,
       shares: group.map((g, i) => ({ requirementId: g.req.id, cents: shares[i]! })),
+      ...(group.length === 1 && first.choice ? { choice: first.choice } : {}),
     });
   }
   return { cells, lines, used, selections };
+}
+
+export interface ProductsFor {
+  /** Every product with a price and not sold out, the cheapest first. */
+  options: Array<Omit<ProductOption, "attribution"> & { observationId: string; uncertainty: "variable_weight" | "indicative_source" | null }>;
+  /** The one a list would have, with the choices remembered. */
+  picked: { productId: string; choice: ProductChoice | null } | null;
+}
+
+/**
+ * The products one shopping row could be, for its need alone (docs/algoritmi/spesa.md A.4), with the
+ * rules of a whole computation. `amount` null: «una confezione basta».
+ */
+export function productsFor(
+  input: Pick<EngineInput, "now" | "products" | "observations" | "conversions" | "loyaltyEligibility" | "preferences">,
+  row: { ingredientId: string; acceptedIngredientIds: string[]; dimension: Dimension; amount: Quantity | null },
+): ProductsFor {
+  const selector = new Selector({ ...input, recipes: [], lots: null, excludedIngredients: [], productOverrides: {}, confirmations: [], budget: null, people: null, evaluationMode: "manual" });
+  const wanted: Wanted = { id: "", ingredientId: row.ingredientId, accepted: row.acceptedIngredientIds, dimension: row.dimension };
+  const need = row.amount ? toBase(row.amount).value : null;
+  const options = selector
+    .candidates(wanted)
+    .filter((c): c is PricedCandidate => c.priced !== null && c.priced.obs.availability !== "unavailable")
+    .map((c) => {
+      const usable = toBase(c.product.usable);
+      const pk = packagesFor({ ...c, usableInReq: usable.value }, need === null ? null : need.times(usable.value).div(c.usableInReq));
+      const cents = roundCents(pk.exactCost);
+      const per = PRICE_PER[usable.dimension];
+      return {
+        exact: pk.exactCost,
+        option: {
+          productId: c.product.productId,
+          name: c.product.name,
+          brand: c.product.brand,
+          packageLabel: c.product.packageLabel,
+          packages: pk.packages,
+          purchased: q(pk.purchased, usable.dimension),
+          leftover: pk.leftover === null ? null : q(D.max(pk.leftover, ZERO), usable.dimension),
+          costCents: isIndicative(c.product, c.priced.obs) ? null : cents,
+          estimatedCostCents: cents,
+          observedAt: c.priced.obs.observedAt,
+          sourceType: c.priced.obs.sourceType,
+          fresh: c.priced.fresh,
+          unitPrice: { cents: roundCents(new D(c.priced.applied).times(per.base).div(usable.value)), per: per.unit },
+          observationId: c.priced.obs.observationId,
+          uncertainty: isLoose(c.product) ? ("variable_weight" as const) : c.priced.obs.indicative ? ("indicative_source" as const) : null,
+        },
+      };
+    })
+    .sort((a, b) => a.exact.comparedTo(b.exact) || a.option.unitPrice.cents - b.option.unitPrice.cents || a.option.productId.localeCompare(b.option.productId))
+    .map((x) => x.option);
+  const picked = options.length ? selector.pick(wanted, need) : null;
+  return { options, picked: picked?.ok ? { productId: picked.candidate.product.productId, choice: picked.choice } : null };
 }
 
 function qualityOf(cells: Cell[]): MetricQuality | null {

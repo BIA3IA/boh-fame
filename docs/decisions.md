@@ -6805,3 +6805,26 @@ non si sprecano risorse. Il resto è **deciso su delega della proprietaria, 23/1
 
 **Ritorno alla versione precedente.** La migrazione 0042 aggiunge solo tabelle, che la versione di prima ignora. Per spegnere la voce
 basta togliere `VOICE_TOKEN`; per cancellare anche i file, dopo averla tolta, `ops voice-delete-all --yes`.
+
+## La spesa: prodotti ricordati (23/12/2026)
+
+Il passo 3 di `docs/algoritmi/spesa.md` §11 (S5, issue #40): da una riga della lista si cambia prodotto, e la scelta vale anche
+per le liste dopo. **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Una tabella sola**, `product_preferences`. La marca è quella dell'ultimo prodotto scelto per quell'alimento, in qualunque
+  catena. Niente `ingredient_preferences` e niente preferenza per «bio» (A.4 le prevedeva): nessuna fonte dice in modo
+  affidabile se un prodotto è bio. Per lo stesso motivo lo spareggio per marca della spec §12.3 non c'è: decide la scelta.
+- **La scelta vale per tutta la catena**; in un negozio senza catena solo lì. Altrove conta la marca, poi il più economico, e la
+  riga lo dice. Un prodotto esaurito o senza prezzo non conta.
+- **La casa ha le sue scelte**, separate da quelle di ciascuno: nelle sue liste valgono solo quelle, e chiunque ci viva le cambia.
+  Il pannello dice chi ha fatto l'ultima. Una lista portata in casa, o copiata da lì, tiene i prodotti ma non dice più di chi era la scelta.
+- **Le scelte di una persona valgono anche nei costi delle ricette e nella ricerca**: il prezzo è di quello che compra davvero.
+  Mai nei gruppi, dove direbbero agli altri che cosa compra; gli ospiti non ne hanno.
+- **La differenza si dice solo tra prezzi ugualmente sicuri**: tra uno certo e uno indicativo non c'è un numero.
+- **La scelta cambia subito tutte le righe di quell'alimento ancora da comprare nella lista aperta**; le altre liste la prendono al
+  prossimo ricalcolo. Due righe che finiscono sullo stesso prodotto restano separate fino ad allora.
+- **«Torna al più economico» toglie la scelta in tutte le catene**, altrimenti la sua marca continuerebbe a contare.
+- **Non si cambia** una riga nel carrello, scritta a mano, già in dispensa, da integrare o senza prezzo.
+- **Si vedono i primi 5 prodotti**, dal più economico per la quantità che serve, poi «Mostra tutti».
+
+**Ritorno alla versione precedente.** La migrazione 0043 aggiunge solo una tabella, che la versione di prima ignora.
