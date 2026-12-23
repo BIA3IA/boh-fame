@@ -303,7 +303,8 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     // The form is gone: the focus lands on the title of what it made.
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa: Dispensa" })).toHaveFocus());
     expect(readPreference("pantryId")).toBe(id(7));
-    expect(screen.getByText("In uso per la spesa")).toBeInTheDocument();
+    // Nothing to choose, so nothing about the shopping.
+    expect(screen.queryByRole("heading", { name: "Per la spesa" })).toBeNull();
   });
 
   it("the list did not load: it does not say there are none", async () => {
@@ -376,11 +377,18 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     writePreference("pantryId", HOME.id);
     renderAt(`/dispense/${CELLAR.id}`, [HOME, CELLAR]);
     await opened(CELLAR);
-    expect(screen.getByText(/ora partono da «Casa»/)).toBeInTheDocument();
+    expect(screen.getByText(/contano quello che c'è in «Casa», non qui/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Usala per la spesa" }));
     expect(readPreference("pantryId")).toBe(CELLAR.id);
-    expect(screen.getByText("In uso per la spesa")).toBeInTheDocument();
-    expect(screen.getByText(/quello che hai già non te lo facciamo ricomprare/)).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Usala per la spesa" })).toBeNull();
+    expect(screen.getByText(/^Fatto: idee, costi e nuove liste ora contano quello che c'è qui/)).toHaveFocus();
+  });
+
+  it("none in use: it says so, and offers this one", async () => {
+    renderAt(`/dispense/${HOME.id}`, [HOME, CELLAR]);
+    await opened(HOME);
+    expect(screen.getByText(/non contano quello che c'è in nessuna dispensa/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Usala per la spesa" })).toBeInTheDocument();
   });
 });
 
