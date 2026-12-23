@@ -28,7 +28,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { pantryVisible } from "../houses/access.ts";
 import { hasCard } from "./loyalty.ts";
 import { loadPreferences } from "./preferences.ts";
-import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
+import { dec, isOfferOnly, latestObservations, loadVisibleContext, matchVisible, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInputSchema>;
@@ -317,11 +317,14 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   const inactiveProviders = new Set(providers.filter((p) => !providerReadable(p.status)).map((p) => p.id));
   // A store of a source that is not active is never priced (spesa.md §10), even when the caller already holds it.
   if (ctx.ctx.providerId && inactiveProviders.has(ctx.ctx.providerId)) return { products, observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
-  const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId, "full", shared);
+  const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId, { shared });
+  // An offer alone may be over on the day of the shopping, or need a card: behind it stays the last full price.
+  const offers = [...latest.values()].filter(isOfferOnly).map((o) => o.productId);
+  const full = await latestObservations(db, ctx.ctx.id, offers, principalId, { role: "full", shared });
   const keys = new Map(providers.map((p) => [p.id, p.key]));
   const observations: EngineObservation[] = [];
   const attributions = new Map<string, PriceAttribution>();
-  for (const o of latest.values()) {
+  for (const o of [...latest.values(), ...full.values()]) {
     // Demo prices never enter a real quote, not even through a public context (AC-53).
     if (!demoContext && (o.sourceType === "demo" || (o.providerId && demoProviders.has(o.providerId)))) continue;
     // latestObservations reads active sources only; checked again here, where prices enter a quote.
@@ -337,6 +340,7 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
       sourceType: o.sourceType,
       availability: o.availability,
       promotion: (o.promotion as EngineObservation["promotion"]) ?? null,
+      ...(isOfferOnly(o) ? { offerOnly: true as const } : {}),
       validUntil: o.validUntil?.toISOString() ?? null,
       maxAgeHours: (o.providerId && maxAge.get(o.providerId)) || config.PRICE_MAX_AGE_HOURS,
       ...(o.providerId && indicativeProviders.has(o.providerId) ? { indicative: true } : {}),

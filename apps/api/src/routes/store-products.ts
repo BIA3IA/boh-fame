@@ -28,7 +28,7 @@ async function storeView(c: Context<AppEnv>): Promise<StoreView> {
   const { db, config } = c.get("deps");
   const row = await loadContextForSession(db, config, uuidParam(c, "id"), c.get("session"));
   if (!row) throw notFound();
-  return { contextId: row.ctx.id, demo: row.ctx.dataMode === "demo", principalId: accountIdOf(c) };
+  return { contextId: row.ctx.id, demo: row.ctx.dataMode === "demo", principalId: accountIdOf(c), now: c.get("deps").now?.() };
 }
 
 /** The page of a store, department by department (docs/decisions.md, «La pagina di un negozio»). */
@@ -47,7 +47,7 @@ export const storeProductRoutes = new Hono<AppEnv>()
     if (cursor && !after) throw new AppError(422, "VALIDATION_FAILED", "Cursore non valido.");
     const { db } = c.get("deps");
     const { rows, total, next } = await storeProducts(db, view, { department, q, after, limit });
-    const items = await withPrices(db, rows, view.contextId, view.principalId);
+    const items = await withPrices(db, rows, view.contextId, view.principalId, view.now);
     c.header("Cache-Control", "private, no-store");
     return c.json({ items, total, nextCursor: next && encodeCursor(next) } satisfies StoreProducts);
   });

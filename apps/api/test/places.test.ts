@@ -179,7 +179,7 @@ const fixtureRoute = (url: URL): Route => {
 describe("OsmClient (unit)", () => {
   it("asks for the widest radius plus the cell's half diagonal, and keys the cache by what it asked", () => {
     expect(OVERPASS_RADIUS_M).toBe(5_800);
-    expect(shopsKey("45.47,9.19")).toBe("overpass:v1-supermarket.convenience-5800:45.47,9.19");
+    expect(shopsKey("45.47,9.19")).toBe("overpass:v2-supermarket.convenience-5800:45.47,9.19");
   });
 
   it("tries the next Overpass endpoint when one answers with an error page", async () => {
@@ -287,6 +287,8 @@ describe("OsmClient (unit)", () => {
 // API (integration, real Postgres, fake OpenStreetMap)
 // ---------------------------------------------------------------------------
 
+const INGEST_TOKEN = `${"t".repeat(20)}-places-token-0123456789`;
+
 describe("nearby stores API", () => {
   let ctx: Awaited<ReturnType<typeof createTestContext>>;
   let route: (url: URL) => Route = fixtureRoute;
@@ -299,7 +301,7 @@ describe("nearby stores API", () => {
     ctx = await createTestContext({
       now: () => clock,
       places: { resolver, transport: net.transport, sleep: async () => {} },
-      env: { OSM_OVERPASS_URLS: "https://overpass.example/api/interpreter", OSM_NOMINATIM_URL: "https://nominatim.example/search" },
+      env: { OSM_OVERPASS_URLS: "https://overpass.example/api/interpreter", OSM_NOMINATIM_URL: "https://nominatim.example/search", INGEST_TOKEN },
     });
   });
   afterAll(async () => {
@@ -345,6 +347,31 @@ describe("nearby stores API", () => {
 
     const wide = (await search(me, { position: HERE, radiusKm: 5 })).json as NearbyResult;
     expect(wide.items.map((x) => x.name)).toEqual(["Esselunga", "Alimentari", "Conad City", "Supermercato Pinco", "Lidl"]);
+  });
+
+  it("says which shops have prices: those of a chain whose list we have", async () => {
+    const me = await ctx.account();
+    const priced = async () => ((await search(me, { position: HERE, radiusKm: 5 })).json as NearbyResult).items.filter((x) => x.hasPrices).map((x) => x.name);
+    expect(await priced()).toEqual([]);
+    const day = (after: number) => new Date(clock.getTime() + after * DAY).toISOString().slice(0, 10);
+    const send = async (product: object) => {
+      const sent = await ctx.app.request("/api/v1/ingest/chains/prices", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${INGEST_TOKEN}` },
+        body: JSON.stringify({ chain: "Lidl", readId: "r1", readDay: day(0), products: [{ brand: null, packageQuantity: { value: "500", unit: "g" }, priceCents: 100, ...product }] }),
+      });
+      expect(await sent.json()).toMatchObject({ stored: 1 });
+    };
+    // A list with nothing to buy is no list: a product still in doubt, an offer already over.
+    await send({ externalId: "farina", name: "Farina 00 della nonna", brand: "Marca Prova" });
+    expect(await priced()).toEqual([]);
+    await send({ externalId: "spaghetti", name: "Spaghetti 500 g", priceCents: null, offer: { priceCents: 70, until: day(1) } });
+    const before = clock;
+    clock = new Date(clock.getTime() + 3 * DAY);
+    expect(await priced()).toEqual([]);
+    clock = before;
+    await send({ externalId: "spaghetti", name: "Spaghetti 500 g" });
+    expect(await priced()).toEqual(["Lidl"]);
   });
 
   it("asks OpenStreetMap once per area and keeps the answer for days, never the position", async () => {

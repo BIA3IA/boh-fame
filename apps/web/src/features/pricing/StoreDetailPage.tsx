@@ -34,7 +34,7 @@ import { useAccess } from "../account/account.ts";
 import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
-import { contextDetails, contextName, coverageLabel, NEARBY_PRICES_NOTE, ONLY_STORE_HINT } from "./labels.ts";
+import { contextDetails, contextName, coverageLabel, offerLabel, ONLY_STORE_HINT } from "./labels.ts";
 import { LoyaltyCheck } from "./LoyaltyCheck.tsx";
 import styles from "./pricing.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
@@ -320,8 +320,7 @@ function ProductRow({ contextId, product, canPrice, latest, editing, wide, onEdi
     else pencil.current?.focus();
   }, [editing]);
   const o = product.observation;
-  const promo = o?.promotion;
-  const promoActive = promo && (!promo.validUntil || new Date(promo.validUntil) > new Date());
+  const offer = o ? offerLabel(o) : null;
   const facts: ReactNode[] = [
     keepUnits(product.packageLabel),
     o && !(latest && seenOn(latest) === seenOn(o.observedAt)) ? `visto il ${observedLabel(o.observedAt, o.observedAtPrecision)}` : null,
@@ -329,12 +328,7 @@ function ProductRow({ contextId, product, canPrice, latest, editing, wide, onEdi
     o?.sourceType === "manual" ? "Inserito da te" : null,
     product.variableWeight ? "peso variabile" : null,
     o?.availability === "unavailable" ? <strong className={styles.soldOut}>Esaurito</strong> : null,
-    promo && promoActive ? (
-      <strong className={styles.offer}>
-        {promo.description ?? "In offerta"}
-        {promo.requiresLoyaltyCard ? ", con carta" : ""}
-      </strong>
-    ) : null,
+    offer ? <strong className={styles.offer}>{offer}</strong> : null,
   ].filter(Boolean);
   return (
     <li ref={row} className={styles.product} data-wide={wide || undefined} tabIndex={-1}>
@@ -584,7 +578,7 @@ export function StoreDetailPage() {
         {suggested && currentId === c.id ? <p className={`${f.hint} ${styles.headNote}`}>{ONLY_STORE_HINT}</p> : null}
         {c.osmId ? (
           <p className={`${f.hint} ${styles.headNote}`}>
-            {NEARBY_PRICES_NOTE} Nome e indirizzo da{" "}
+            Nome e indirizzo da{" "}
             <a href={OSM_ATTRIBUTION.url} target="_blank" rel="noreferrer">
               {OSM_ATTRIBUTION.text}
             </a>

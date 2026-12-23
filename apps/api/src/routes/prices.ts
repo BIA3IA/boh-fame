@@ -15,7 +15,8 @@ import {
   loadVisibleContext,
   matchVisible,
   observationVisible,
-  priceRoleIs,
+  pricePayable,
+  pricesOf,
   productVisible,
   toSalesContext,
   withPrices,
@@ -78,7 +79,7 @@ export const priceRoutes = new Hono<AppEnv>()
       filters.push(or(ilike(s.stores.name, like), ilike(s.stores.city, like), ilike(s.stores.postalCode, like), ilike(s.salesContexts.area, like))!);
     }
     const rows = await loadContexts(db, and(...filters)!);
-    const coverage = await contextCoverage(db, rows.map((r) => r.ctx.id), principalId);
+    const coverage = await contextCoverage(db, rows.map((r) => r.ctx.id), principalId, c.get("deps").now?.());
     c.header("Cache-Control", principalId ? "private, no-store" : "no-cache");
     return c.json({ items: rows.map((r): SalesContext => toSalesContext(r, coverage.get(r.ctx.id))) });
   })
@@ -88,7 +89,7 @@ export const priceRoutes = new Hono<AppEnv>()
     const principalId = accountIdOf(c);
     const row = await loadContextForSession(db, config, id, c.get("session"));
     if (!row) throw notFound();
-    const coverage = await contextCoverage(db, [id], principalId);
+    const coverage = await contextCoverage(db, [id], principalId, c.get("deps").now?.());
     c.header("Cache-Control", "private, no-store");
     return c.json(toSalesContext(row, coverage.get(id)));
   })
@@ -137,6 +138,7 @@ export const priceRoutes = new Hono<AppEnv>()
     const principalId = accountIdOf(c);
     const ctx = await loadContextForSession(db, config, contextId, c.get("session"));
     if (!ctx) throw notFound();
+    const now = c.get("deps").now?.();
     const filters: SQL[] = [productVisible(principalId, ctx.ctx.dataMode === "demo")];
     if (ingredientId) {
       // The ingredient as the caller sees it: a merged one is its target, with the matches left
@@ -154,9 +156,9 @@ export const priceRoutes = new Hono<AppEnv>()
       // Without a filter: only products that have a price here, so the list stays meaningful.
       filters.push(sql`exists (select 1 from ${s.priceObservations} where ${and(
         eq(s.priceObservations.productId, s.products.id),
-        eq(s.priceObservations.contextId, contextId),
+        pricesOf(contextId),
         observationVisible(principalId),
-        priceRoleIs("full"),
+        pricePayable(now),
       )})`);
     }
     const products = await db
@@ -166,7 +168,7 @@ export const priceRoutes = new Hono<AppEnv>()
       .orderBy(asc(s.products.name), asc(s.products.usableQuantity), asc(s.products.id))
       .limit(100);
     c.header("Cache-Control", "private, no-store");
-    return c.json({ items: await withPrices(db, products, contextId, principalId) });
+    return c.json({ items: await withPrices(db, products, contextId, principalId, now) });
   })
   /**
    * Manual price (FR-16): private product, mapping and context created with the
@@ -254,9 +256,9 @@ export const priceRoutes = new Hono<AppEnv>()
         return { contextId, productId: product.id };
       });
       const ctx = (await loadVisibleContext(db, config, ids.contextId, session.principalId))!;
-      const coverage = await contextCoverage(db, [ids.contextId], session.principalId);
+      const coverage = await contextCoverage(db, [ids.contextId], session.principalId, now);
       const [p] = await db.select().from(s.products).where(eq(s.products.id, ids.productId));
-      const [withPrice] = await withPrices(db, [p!], ids.contextId, session.principalId);
+      const [withPrice] = await withPrices(db, [p!], ids.contextId, session.principalId, now);
       const out: ManualPriceResult = { context: toSalesContext(ctx, coverage.get(ids.contextId)), product: withPrice! };
       return { status: 201, body: out };
     });

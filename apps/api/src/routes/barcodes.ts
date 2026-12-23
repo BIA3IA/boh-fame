@@ -30,14 +30,14 @@ export function barcodeRoutes(off: OpenFoodFacts) {
       const session = requireAccount(c);
       enforceLimit(c, LIMITS.barcodeLookups);
       const body = await jsonBody(c, BarcodeLookupRequest);
-      const { db, config } = c.get("deps");
+      const { db, config, now } = c.get("deps");
       const context = body.salesContextId ? await loadContextForSession(db, config, body.salesContextId, session) : null;
       if (body.salesContextId && !context) throw notFound();
       c.header("Cache-Control", "private, no-store");
       const code = parseBarcode(body.code, body.format);
       if (!code.ok) return c.json(notSearched(body.code, null));
       if (code.kind === "not_food") return c.json(notSearched(code.gtin, "not_food"));
-      return c.json(await lookupBarcode({ db, config, off }, session.principalId, code, context));
+      return c.json(await lookupBarcode({ db, config, off, now: now?.() ?? new Date() }, session.principalId, code, context));
     })
     .put("/barcode-foods", async (c) => {
       const session = requireAccount(c);

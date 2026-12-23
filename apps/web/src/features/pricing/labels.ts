@@ -1,5 +1,6 @@
-import { type NearbyStore, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
+import { type NearbyStore, type PriceObservation, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { DOT } from "../../lib/text.ts";
+import { euro } from "./format.ts";
 
 export const CHANNEL: Record<SalesContext["channel"], string> = { physical: "Negozio fisico", online: "Catalogo online per questa area" };
 export const FULFILLMENT: Record<NonNullable<SalesContext["fulfillment"]>, string> = {
@@ -47,5 +48,14 @@ export function distanceLabel(meters: number): string {
   return `${(Math.round(meters / 100) / 10).toLocaleString("it-IT", { maximumFractionDigits: 1 })}\u00a0km`;
 }
 
-/** A store found nearby has the person's own prices only (no chain source is active). */
-export const NEARBY_PRICES_NOTE = "I prezzi di questo negozio non sono automatici: li inserisci tu quando fai la spesa.";
+/** The offer of a price, in words: «In offerta a 1,99 € fino al 31 dicembre, con carta»; null when there is none now. */
+export function offerLabel(o: Pick<PriceObservation, "price" | "promotion" | "offerOnly">, now = new Date()): string | null {
+  const p = o.promotion;
+  if (!p || (p.validUntil && new Date(p.validUntil) <= now)) return null;
+  const card = p.requiresLoyaltyCard ? ", con carta" : "";
+  if (p.description) return `${p.description}${card}`;
+  // The price of the row is already the offer's when the chain says nothing else.
+  const price = !o.offerOnly && p.modeled && p.priceCents !== null && p.priceCents < o.price.amountCents ? ` a ${euro(p.priceCents)}` : "";
+  const until = p.validUntil ? ` fino al ${new Date(p.validUntil).toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "Europe/Rome" })}` : "";
+  return `In offerta${price}${until}${card}`;
+}

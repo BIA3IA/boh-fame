@@ -6,6 +6,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AppError } from "../http/errors.ts";
 import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
+import { pricePayable, productIsFood, READABLE_PROVIDER_STATUSES } from "../pricing/visibility.ts";
 import { RateLimiter } from "../security/rate-limit.ts";
 import { type Geocoded, OVERPASS_QUERY_VERSION, type OsmClient, type OsmShop, PlacesUnavailableError } from "./osm.ts";
 
@@ -116,7 +117,7 @@ export class PlacesService {
       .filter((x) => x.distance <= radiusM)
       .sort((a, b) => a.distance - b.distance || a.shop.name.localeCompare(b.shop.name, "it") || a.shop.osmId.localeCompare(b.shop.osmId));
     const shown = near.slice(0, MAX_NEARBY_STORES);
-    const mine = await this.myContexts(shown.map((x) => x.shop.osmId), principalId);
+    const [mine, priced] = await Promise.all([this.myContexts(shown.map((x) => x.shop.osmId), principalId), this.pricedChains()]);
     await this.fillPositions(shown.flatMap((x) => (mine.has(x.shop.osmId) ? [x.shop] : [])));
 
     return {
@@ -134,6 +135,7 @@ export class PlacesService {
           city: shop.city,
           postalCode: shop.postalCode,
           distanceMeters: distance,
+          hasPrices: shop.chain !== null && priced.has(shop.chain),
           contextId: mine.get(shop.osmId) ?? null,
         }),
       ),
@@ -175,7 +177,7 @@ export class PlacesService {
       const [ctx] = await tx
         .insert(s.salesContexts)
         .values({
-          // Prices here are the person's own: no chain source is active (docs/sources.md).
+          // Prices written here are the person's own; the chain's list, if any, is read beside them.
           providerId: manual.id,
           storeId,
           channel: "physical",
@@ -219,6 +221,23 @@ export class PlacesService {
       const shop = shops.find((x) => x.osmId === osmId)!;
       await this.db.update(s.stores).set({ latitude: shop.lat, longitude: shop.lon }).where(eq(s.stores.id, id));
     }
+  }
+
+  /** The chains whose price list has something to buy today: a food, at a price or an offer not over. Nearby shops are for accounts, like the lists. */
+  private async pricedChains(): Promise<Set<string>> {
+    const rows = await this.db
+      .select({ chain: s.retailers.name })
+      .from(s.salesContexts)
+      .innerJoin(s.retailers, eq(s.retailers.id, s.salesContexts.retailerId))
+      .innerJoin(s.priceProviders, eq(s.priceProviders.id, s.salesContexts.providerId))
+      .where(
+        and(
+          inArray(s.priceProviders.status, [...READABLE_PROVIDER_STATUSES]),
+          sql`exists (select 1 from ${s.priceObservations} inner join ${s.products} on ${s.products.id} = ${s.priceObservations.productId}
+            where ${s.priceObservations.contextId} = ${s.salesContexts.id} and ${pricePayable(this.now())} and ${productIsFood(null)})`,
+        ),
+      );
+    return new Set(rows.map((r) => r.chain));
   }
 
   /** The caller's own contexts for these shops, by OSM id. */

@@ -378,6 +378,34 @@ describe("products, promotions and variable weight", () => {
     expect(card.costs.fullPurchase.totalCents).toBe(300);
   });
 
+  it("a price known only for its offer counts while the offer does, and is no price otherwise", () => {
+    const pasta = product("pasta", { value: "1", unit: "piece" }, { productId: "p" });
+    const cost = (promo: object, extra: Partial<EngineInput> = {}) =>
+      computeQuote(
+        input({
+          products: [pasta],
+          observations: [observation(pasta, 50, { offerOnly: true, promotion: { kind: "price_cut", priceCents: 50, requiresLoyaltyCard: false, validFrom: null, validUntil: null, description: null, modeled: true, ...promo } })],
+          recipes: [recipe([line("pasta", "pasta", "1", "piece")])],
+          ...extra,
+        }),
+      );
+    expect(cost({}).costs.fullPurchase.totalCents).toBe(50);
+    expect(cost({}).purchaseLines[0]!.promotion!.status).toBe("applied");
+    expect(cost({ requiresLoyaltyCard: true }).unresolvedRequirements).toContainEqual(expect.objectContaining({ reason: "missing_price" }));
+    expect(cost({ requiresLoyaltyCard: true }, { loyaltyEligibility: true }).costs.fullPurchase.totalCents).toBe(50);
+    const ends = { validUntil: "2026-12-17T22:59:59.999Z" };
+    expect(cost(ends, { shoppingAt: "2026-12-17T12:00:00Z" }).costs.fullPurchase.totalCents).toBe(50);
+    expect(cost(ends, { shoppingAt: "2026-12-18T12:00:00Z" }).costs.fullPurchase.totalCents).toBeNull();
+    // Behind it, the full price for when the offer does not apply.
+    const both = (promo: object) => {
+      const full = observation(pasta, 80);
+      const offer = observation(pasta, 50, { observationId: "offer", offerOnly: true, promotion: { kind: "price_cut", priceCents: 50, requiresLoyaltyCard: false, validFrom: null, validUntil: null, description: null, modeled: true, ...promo } });
+      return cost({}, { observations: [offer, full] }).costs.fullPurchase.totalCents;
+    };
+    expect(both({})).toBe(50);
+    expect(both({ requiresLoyaltyCard: true })).toBe(80);
+  });
+
   it("an offer counts if it is on the day of the shopping, and the line says when it is not on both days", () => {
     const [ends, starts, stays] = ["a", "b", "c"].map((id) => product(id, { value: "1", unit: "piece" }, { productId: `p-${id}` })) as [ReturnType<typeof product>, ReturnType<typeof product>, ReturnType<typeof product>];
     const promo = (validFrom: string | null, validUntil: string | null) => ({ kind: "price_cut" as const, priceCents: 50, requiresLoyaltyCard: false, validFrom, validUntil, description: "Sconto", modeled: true });

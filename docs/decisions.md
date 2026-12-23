@@ -6888,6 +6888,7 @@ si può cambiare:**
   restano fuori in tutti i negozi, e la pagina dice quante sono.
 - **I negozi online stanno a parte**, sotto gli altri: consegna e minimo d'ordine non li sappiamo.
 - **Un negozio con due fonti di prezzi compare due volte**, una per fonte: unirle (A.7) chiede di scegliere quale prezzo vale.
+  Il listino di una catena invece è già dentro ai suoi negozi («Un listino per catena»).
 - **L'anteprima dice anche i prezzi che prima mancavano** («Zafferano in polvere: 2,99 €, prima senza prezzo»), o che mancano ora.
 - **Niente si salva**: nessuna migrazione, e il confronto si rifà a ogni apertura, un negozio alla volta.
 - La proposta dei due negozi, la distanza e «chi ce l'ha» sulle righe senza prezzo (S7, §7.3) sono nella sezione qui sotto.
@@ -7024,6 +7025,46 @@ La proprietaria ha chiesto di togliere `/fonti` («Boh, fonti e limiti dei prezz
 - **Il vecchio indirizzo dà «Pagina non trovata»**, senza rimando: quella pagina porta già alla home e alle ricette. *Deciso su delega
   della proprietaria, si può cambiare.*
 - Le decisioni più vecchie che nominano la pagina Fonti restano scritte com'erano.
+
+## Un listino per catena (23/12/2026)
+
+I negozi vicini si trovavano, ma senza prezzi. Ora i prezzi di una catena valgono in ogni suo negozio. Li legge un
+programma della proprietaria, a parte, una volta a settimana; lo storico resta lì e qui arriva solo quello che si paga
+adesso (`docs/ingest.md`, «Listino di una catena»; provenienza in `docs/sources.md#chain-lists`).
+
+**Deciso dalla proprietaria, 23/12/2026:**
+
+- **Un prezzo vale per la catena.** Un negozio vicino di quella catena usa il suo listino. Prende il posto della
+  decisione 9 di `docs/algoritmi/spesa.md`: questi prezzi non sono «indicativi».
+- **Anche le offerte.** Un'offerta senza prezzo pieno (i volantini) è il prezzo finché dura, poi il prodotto è di nuovo
+  senza prezzo. Prende il posto della decisione 3 di `spesa.md`.
+- **I prodotti in dubbio si risolvono**, non si scartano: aspettano nella pagina operatore con il loro prezzo. Fino ad
+  allora nessun costo li usa. Quelli che la catena non vende più escono dalla coda.
+- **Nessun avviso** che i prezzi possono cambiare o sono indicativi.
+- **iN's e Italmark** sono tra le catene riconosciute.
+- **Un negozio di cui non abbiamo prezzi si vede e basta**: «Nessun prezzo», e non si sceglie per i calcoli da lì.
+- **Solo a chi ha un account** (`accountOnly`): ospiti, visitatori e stanze non ne vedono niente.
+
+**Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Si tengono solo i prodotti che somigliano a un nostro alimento**, non i cataloghi interi.
+- **Tra il listino e un prezzo tuo vale il più recente**, e nello stesso giorno il tuo. Se il più recente è una sola
+  offerta che quel giorno non vale (finita, o con una carta che non hai), torna l'ultimo prezzo pieno.
+- **Un'offerta senza scadenza dura fino alla lettura dopo**: sette giorni, compreso quello della lettura.
+- **Il listino è un `sales_contexts` senza negozio**, con `retailer_id`: nessuno lo può scegliere. Lo leggono i negozi
+  della catena scelti da chi ha un account, non i negozi demo.
+- **I prezzi del listino si aggiornano sul posto**: è l'unica fonte che lo fa. I preventivi salvati hanno la loro copia.
+- **Quello che manca dalla lettura si toglie solo a lettura completa**, e solo se i conti tornano: se si è persa una
+  richiesta resta il listino di prima.
+- **Lo sfuso costa quanto se ne prende**, a passi di 50 g. Resta una stima, come tutto quello che si pesa.
+- **Righe doppie della stessa catena si uniscono** al primo listino («IN'S Mercato» e «iN's»), con le carte e le scelte.
+
+Finché di una catena non c'è almeno un alimento abbinato con un prezzo che vale oggi, i suoi negozi vicini dicono «Nessun
+prezzo».
+
+**Ritorno alla versione precedente.** La migrazione aggiunge una colonna vuota, un indice e due controlli. La versione di
+prima però non sa che un listino non è un negozio, e a chi ha un account lo mostrerebbe senza nome tra quelli da scegliere:
+**prima di tornare indietro** `ops provider-status chain-lists disabled`. I negozi tornano senza prezzi, e i tuoi restano.
 
 ## Codice a barre, passo 5: dal codice alla dispensa (23/12/2026, issue #42)
 

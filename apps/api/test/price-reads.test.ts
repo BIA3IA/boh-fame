@@ -55,7 +55,7 @@ describe("full prices and offers (spesa.md A.5, A.10 item 6)", () => {
 
     const full = await latestObservations(ctx.db, base.contextId, [base.productId], null);
     expect(full.get(base.productId)!.id).toBe(base.id);
-    const offers = await latestObservations(ctx.db, base.contextId, [base.productId], null, "offer_only");
+    const offers = await latestObservations(ctx.db, base.contextId, [base.productId], null, { role: "offer_only" });
     expect(offers.get(base.productId)!.id).toBe(offer!.id);
 
     // A product with only an offer has no price for the coverage of the store.

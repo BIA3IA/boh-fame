@@ -1,12 +1,14 @@
 /**
  * The main Italian supermarket chains, recognised from OpenStreetMap tags
- * (`brand`, `brand:wikidata`, `name`). Only a label for the list: a chain says
- * nothing about prices, which belong to one store (spec §11.1).
+ * (`brand`, `brand:wikidata`, `name`). The name also ties a shop to the price list
+ * of its chain, when there is one (docs/decisions.md, «Un listino per catena»).
  */
 interface Chain {
   name: string;
   /** Lowercase words, matched as whole words in the normalised brand or name. */
   aliases: readonly string[];
+  /** The same, but only when it is the whole text: words too common to look for inside a name. */
+  exact?: readonly string[];
 }
 
 export const ITALIAN_CHAINS: readonly Chain[] = [
@@ -27,6 +29,9 @@ export const ITALIAN_CHAINS: readonly Chain[] = [
   { name: "Crai", aliases: ["crai"] },
   { name: "Sigma", aliases: ["sigma"] },
   { name: "Famila", aliases: ["famila"] },
+  // "iN's" reads as "in s", which is also in «Alimentari in S. Rocco».
+  { name: "iN's", aliases: ["in s mercato", "ins mercato"], exact: ["in s", "ins"] },
+  { name: "Italmark", aliases: ["italmark"] },
 ];
 
 /**
@@ -50,9 +55,10 @@ export function normaliseShopText(text: string): string {
 
 function chainIn(text: string | null | undefined): string | null {
   if (!text) return null;
-  const padded = ` ${normaliseShopText(text)} `;
+  const normal = normaliseShopText(text);
+  const padded = ` ${normal} `;
   for (const chain of ITALIAN_CHAINS) {
-    if (chain.aliases.some((a) => padded.includes(` ${a} `))) return chain.name;
+    if (chain.aliases.some((a) => padded.includes(` ${a} `)) || chain.exact?.includes(normal)) return chain.name;
   }
   return null;
 }
