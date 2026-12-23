@@ -15,7 +15,7 @@ import own from "./options.module.css";
 export type PickedOption = { option: OptionInput; title: string; share: boolean };
 
 /**
- * «Aggiungi un'opzione» and «Proponi un'alternativa» (docs/algoritmi/calendario-proposte.md
+ * «Aggiungi un'opzione» and «Proponi un altro piatto» (docs/algoritmi/calendario-proposte.md
  * §12.4): three recipes from the engine for that place, a free text or a recipe one looks for, each row with its own button. Several options can go in
  * without closing; the ones already there say «Aggiunta». `mode` alternative: the first pick
  * opens the choice, and the sheet goes.

@@ -72,9 +72,8 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await openNextWeek(bruno, house);
   await mondayDinner(bruno).getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
   panel = dinnerPanel(bruno);
-  await openRow(panel, "Modifica");
-  await panel.getByRole("button", { name: "Proponi un'alternativa" }).click();
-  const sheet = panel.getByRole("region", { name: "Proponi un'alternativa" });
+  await panel.getByRole("button", { name: "Proponi un altro piatto" }).click();
+  const sheet = panel.getByRole("region", { name: "Proponi un altro piatto" });
   await sheet.getByLabel("Voce libera").fill("Pizza fuori");
   await sheet.getByRole("button", { name: "Proponi", exact: true }).click();
   await expect(panel.getByText("Hai proposto Pizza fuori: ora il pasto è da decidere.")).toBeVisible();
@@ -161,7 +160,6 @@ test.describe("telefono", () => {
 
     await panel.getByRole("button", { name: "Scegli questa: Spaghetti alla carbonara" }).click();
     await expect(panel.getByText("Scelto tra le tue opzioni.")).toBeVisible();
-    await openRow(panel, "Modifica");
     await expect(panel.getByRole("button", { name: "Aggiungi un'alternativa" })).toBeVisible();
     const { scrollWidth, screenWidth } = await width.widest();
     expect(scrollWidth).toBeLessThanOrEqual(screenWidth);

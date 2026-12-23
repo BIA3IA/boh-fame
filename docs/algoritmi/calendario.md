@@ -789,6 +789,10 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 
 ### 13.4 I commenti
 
+> Dal 23/12/2026 sono una conversazione con i messaggi a sinistra e a destra, sempre in vista nel
+> pannello (`calendario-giornaliero.md` §6.1, `decisions.md` «Il pannello di un pasto è una
+> conversazione»). Il resto di questo paragrafo vale ancora.
+
 - Sotto il titolo «Commenti (3)» (i commenti con il loro testo: non i tolti né le righe del sistema),
   in ordine dal più vecchio. Ogni commento: nome in casa, ora
   («oggi 18:42», «ieri», «lun 21»), testo, «modificato» se serve. Sui propri: «Modifica», «Elimina».

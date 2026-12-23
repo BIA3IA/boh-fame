@@ -7052,6 +7052,29 @@ qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambia
 - Finito un prodotto **torna il lettore**, pronto per il successivo.
 - **«Non è un alimento»** ricorda la risposta e non mette niente in dispensa.
 
+## Il pannello di un pasto è una conversazione (23/12/2026)
+
+La proprietaria, guardando il pannello di un pasto nel calendario: «magari riusciamo più che altro a farlo sembrare un forum con
+messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propongono dei piatti e poi si votano?».
+
+**Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **L'ordine del pannello**: il piatto, «Proponi un altro piatto» (o le opzioni da votare), la conversazione, poi le altre cose in righe
+  chiuse.
+- **La conversazione è sempre in vista nel pannello**: gli altri a sinistra con iniziale, nome e ora, i miei a destra con «Tu». Il campo
+  con «Invia» resta in basso mentre si scorre.
+- **Le righe del sistema** («Marco ha proposto…») stanno al centro della conversazione, piccole: spiegano di cosa si parla.
+- **Nella vista Giorno la conversazione è la prima riga, chiusa**: lì ci sono più pasti insieme, e aprirli tutti segnerebbe come letti
+  messaggi che nessuno ha guardato. Nel pannello si segnano letti quando l'ultimo è arrivato sullo schermo.
+- **«Vai ai commenti»** sta sotto il titolo quando ce ne sono di nuovi («3 nuovi») o quando le opzioni da votare spingono la
+  conversazione più in basso dello schermo.
+- **Nei pasti personali** restano appunti: niente nome, niente lati, perché li scrive e li legge una persona sola.
+- **«Proponi un'alternativa» diventa «Proponi un altro piatto»** ed esce da «Modifica»: sta sotto il piatto, con accanto cosa succede
+  dopo («Poi ognuno vota i piatti che gli vanno»). Il modulo si apre lì.
+- **«Aggiungi un altro pasto»** ora dice anche dove («a cena»), per non sembrare una proposta.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
 ## Codice a barre, passo 6: spuntare la lista (23/12/2026, issue #42)
 
 «Spunta con il codice» nelle liste tue, di casa e di gruppo (`algoritmi/codice-a-barre.md` §6). Nessuna migrazione:
