@@ -10,7 +10,8 @@ proprietaria. In fondo ci sono le cose ancora da fare e la prova dei comandi a v
 
 1. **Il sito non chiama nessuno.** Chi genera chiede al sito quali testi mancano e carica i file.
 2. **Si genera solo quello che serve**, una volta sola e con un tetto.
-3. **Se un audio manca, legge il dispositivo.** Chi cucina non aspetta e non vede errori.
+3. **Se un audio manca, legge il dispositivo.** Chi cucina non aspetta e non vede errori. Se il dispositivo non ha una voce
+   italiana, le registrazioni si sentono lo stesso e, quando mancano, la pagina lo dice.
 4. **La sente chiunque abbia fatto l'accesso** (decisione della proprietaria, 23/12/2026), mai chi è anonimo.
 
 ## Un testo, un audio
@@ -141,7 +142,12 @@ un audio o la rete, o se il file non parte: il passo ricomincia da capo, tutto c
 aspetta al massimo 2 secondi. Mentre si ascolta un passo si scarica solo quello dopo.
 
 - La pagina scarica ogni file intero con la sessione e lo suona dalla memoria: niente richieste a pezzi (`Range`).
-- Serve comunque un dispositivo con una voce italiana: senza, «Leggi i passi» non si accende, come nella parte 1.
+- **La voce italiana del dispositivo non serve** (corretto il 23/12/2026). Se manca, se non si conosce ancora o se il browser non sa
+  leggere, chi ha l'accesso sente comunque le registrazioni e la richiesta parte lo stesso, quindi la ricetta entra in coda. Un
+  passo che nessuno può leggere resta muto, ma una riga dice perché: l'audio non è ancora pronto; la ricetta non ne ha (`404`,
+  per esempio se è privata); non si riesce a scaricarlo; il file non è partito. Dopo 2 secondi senza file la pagina dice che lo sta
+  aspettando e lo suona appena arriva. Se la voce del dispositivo compare dopo, legge lei quel passo dall'inizio.
+- Senza la voce del dispositivo i nomi dei timer non si dicono: restano il suono e l'avviso scritto.
 
 ## Ancora da fare
 
