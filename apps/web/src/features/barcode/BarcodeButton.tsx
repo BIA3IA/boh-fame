@@ -154,7 +154,7 @@ export function BarcodeButton({ onCode, onStart }: { onCode: (code: ScannedCode)
             }}
           />
         </div>
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="secondary" className="fill-narrow">
           Usa il numero
         </Button>
       </form>

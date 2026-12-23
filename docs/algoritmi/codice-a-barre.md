@@ -641,7 +641,7 @@ export const BarcodeLookup = z.object({
 // PUT  /barcode-foods  { code, format?, ingredientId | isFood: false, name?, brand?, quantity?, salesContextId? }
 //        → il tuo codice (§4, §5). Non accetta una scelta segnata con avviso allergeni.
 // POST /pantries/:id/lots  + gtin?, productId?, declaredAllergens?   → contratto esistente, campi in più
-// POST /shopping-lists/:id/scan-matches { gtin, ingredientId? }      → righe candidate, non cambia niente
+// POST /shopping-lists/:id/scan-matches { gtin, ingredientId? }      → { toBuy, taken }: righe candidate, non cambia niente
 // PUT  /shopping-lists/:id/items/:itemId/check { checked, gtin? }    → spunta di oggi + codice preso
 // POST /rooms/:id/list/scan-matches { gtin, ingredientId? }          → come sopra, per la lista di gruppo
 // PUT  /rooms/:id/list/items/:itemId/check { checked }               → rotta di oggi, nessun codice salvato
@@ -749,7 +749,8 @@ Ogni passo è una PR con i suoi test.
    Permissions-Policy.
    **Fatto**: lettore e campo a mano (20/12/2026, `docs/decisions.md`, «Codice a barre, il lettore»); scheda del
    prodotto, conferma dell'alimento, lotto con codice e allergeni (23/12/2026, «Codice a barre, passo 5»).
-6. Spunta con il codice nelle liste personali e di gruppo.
+6. Spunta con il codice nelle liste personali e di gruppo. **Fatto** (23/12/2026, `docs/decisions.md`, «Codice a
+   barre, passo 6»).
 7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti.
 8. Prova a mano (§F) e accensione.
 

@@ -1,4 +1,4 @@
-import type { ItemCheck, ItemSeen } from "@boh/contracts";
+import type { ItemSeen, ListItemCheck } from "@boh/contracts";
 
 /**
  * The ticks of a shopping list not yet saved (docs/algoritmi/condivisione.md
@@ -14,32 +14,34 @@ import type { ItemCheck, ItemSeen } from "@boh/contracts";
  *
  * A tick, and not one taken away, always carries the amount on screen when it was put (`seen`): it
  * may leave much later, and must not count for another amount. Missing in a queue of a page before.
+ * `gtin`: the code it was put with, if it was scanned.
  */
-export type QueuedCheck = { checked: boolean; base: number; offline: boolean; seen?: ItemSeen };
+export type QueuedCheck = { checked: boolean; base: number; offline: boolean; seen?: ItemSeen; gtin?: string };
 export type CheckQueue = Readonly<Record<string, QueuedCheck>>;
 
 export const EMPTY_QUEUE: CheckQueue = {};
 
 /** A new wanted state for a row. `counter` is the row's tick counter on screen now, `seen` how much it asks for. */
-export function queueCheck(q: CheckQueue, itemId: string, checked: boolean, counter: number, offline: boolean, seen?: ItemSeen): CheckQueue {
+export function queueCheck(q: CheckQueue, itemId: string, checked: boolean, counter: number, offline: boolean, seen?: ItemSeen, gtin?: string): CheckQueue {
   const prev = q[itemId];
-  return { ...q, [itemId]: { checked, base: prev ? prev.base : counter, offline: (prev?.offline ?? false) || offline, ...(checked && seen ? { seen } : {}) } };
+  return { ...q, [itemId]: { checked, base: prev ? prev.base : counter, offline: (prev?.offline ?? false) || offline, ...(checked && seen ? { seen } : {}), ...(checked && gtin ? { gtin } : {}) } };
 }
 
 /** What the PUT …/check carries for this entry. */
-export function checkBody(entry: QueuedCheck): ItemCheck {
-  return { checked: entry.checked, ...(entry.offline ? { expectedCheckVersion: entry.base } : {}), ...(entry.seen ? { seen: entry.seen } : {}) };
+export function checkBody(entry: QueuedCheck): ListItemCheck {
+  return { checked: entry.checked, ...(entry.offline ? { expectedCheckVersion: entry.base } : {}), ...(entry.seen ? { seen: entry.seen } : {}), ...(entry.gtin ? { gtin: entry.gtin } : {}) };
 }
 
 /**
  * The server saved `sent`. The entry goes, unless the person changed their mind
  * while the request travelled: then it stays, counted from the server's new
- * counter, so the next send does not conflict with this very tick.
+ * counter, so the next send does not conflict with this very tick. The same when they ticked it
+ * again with another code: `sentGtin` is the one the server has.
  */
-export function settleCheck(q: CheckQueue, itemId: string, sent: boolean, serverCheckVersion: number): CheckQueue {
+export function settleCheck(q: CheckQueue, itemId: string, sent: boolean, serverCheckVersion: number, sentGtin?: string): CheckQueue {
   const entry = q[itemId];
   if (!entry) return q;
-  if (entry.checked === sent) return dropCheck(q, itemId);
+  if (entry.checked === sent && (!entry.gtin || entry.gtin === sentGtin)) return dropCheck(q, itemId);
   return { ...q, [itemId]: { ...entry, base: serverCheckVersion } };
 }
 

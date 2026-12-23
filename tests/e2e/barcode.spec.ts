@@ -161,3 +161,61 @@ test("a code by hand, then from the camera: checked, shown, and remembered once 
   expect(elsewhere).toEqual([]);
   expect(blocked).toEqual([]);
 });
+
+/** «Spunta con il codice» (§6): a known product ticks its row, an unknown one asks, and what is not in the list goes in already taken. */
+test("the list, ticked with the code: at once, undone, and added when it was not there", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page, "/liste");
+  const headers = { origin: new URL(page.url()).origin };
+  const send = async (method: "POST" | "PUT", path: string, data: unknown) => {
+    const res = await page.request.fetch(`/api/v1${path}`, { method, headers, data });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  };
+  const recipe = await send("POST", "/recipes", {
+    title: "Toast di prova",
+    description: null,
+    yield: { raw: "2 persone", kind: "servings", value: "2" },
+    times: { prepMinutes: 5, cookMinutes: 5, restMinutes: null, activeMinutes: null, totalMinutes: 10, totalIsDerived: false },
+    difficulty: "easy",
+    categories: [],
+    occasions: [],
+    attributes: [],
+    ingredients: [
+      { rawText: "50 g di burro", name: "burro", section: null, ingredientId: null, quantityKind: "exact", quantityMin: "50", quantityMax: "50", unit: "g", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear" },
+    ],
+    steps: [{ section: null, text: "Tostate e servite.", timerSeconds: null }],
+    visibility: "private",
+  });
+  const list = await send("POST", "/shopping-lists", { recipes: [{ recipeVersionId: recipe.shownVersion.id }] });
+  const { items } = (await (await page.request.get("/api/v1/ingredients/suggest?q=burro")).json()) as { items: { id: string; name: string }[] };
+  const butter = items.find((i) => i.name.toLowerCase() === "burro")!;
+  await send("PUT", "/barcode-foods", { code: TYPED, ingredientId: butter.id, name: "Burro di prova" });
+
+  await page.goto(`/liste/${list.id}`);
+  await page.getByRole("button", { name: "Spunta con il codice" }).click();
+  const panel = page.getByRole("group", { name: "Spunta con il codice" });
+  const field = panel.getByLabel("Oppure scrivi il numero");
+  const row = page.getByRole("checkbox", { name: /burro/i });
+  await field.fill(TYPED);
+  await field.press("Enter");
+  await expect(panel.getByRole("status")).toContainText("Spuntato: Burro");
+  await expect(row).toBeChecked();
+  await panel.getByRole("button", { name: "Annulla" }).click();
+  await expect(row).not.toBeChecked();
+
+  // Nobody knows this one: nothing is ticked by itself.
+  await field.fill(FILMED);
+  await field.press("Enter");
+  await expect(panel.getByText("Non è in lista.")).toBeVisible();
+  await expect(row).not.toBeChecked();
+  await panel.getByLabel("Lo aggiungo come già preso?").fill("Tovaglioli");
+  await panel.getByRole("button", { name: "Aggiungi come preso" }).click();
+  await expect(panel.getByRole("status")).toContainText("Aggiunto come già preso: «Tovaglioli».");
+  await expect(page.getByRole("checkbox", { name: /Tovaglioli/ })).toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: /Tovaglioli/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /burro/i })).not.toBeChecked();
+});

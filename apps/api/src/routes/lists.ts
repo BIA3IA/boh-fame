@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import {
   ApplyRecalculation,
-  ItemCheck,
   ItemPatch,
+  ListItemCheck,
+  ListManualItemCreate,
   ListPurchasesCreate,
-  ManualItemCreate,
   MoveToHouse,
   ProductChoiceRequest,
   RecalculationRequest,
+  ScanMatchesRequest,
   ShoppingListCreate,
   ShoppingListPatch,
   UpdateListPrices,
@@ -15,7 +16,7 @@ import {
   type ShoppingList,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type Context, Hono } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -51,6 +52,7 @@ import { houseAccess, listVisible } from "../houses/access.ts";
 import { listPrices, updateListPrices } from "../lists/prices.ts";
 import { compareListStores } from "../lists/stores.ts";
 import { chooseProduct, forgetChoices, itemProducts } from "../lists/products.ts";
+import { isPersonal, scanMatches, scannedCode, stillPersonal, takenBy } from "../lists/scan.ts";
 import { addPurchases } from "../lists/purchases.ts";
 import { freeEntriesNow, NO_CALENDAR, storedRecipes, withCalendar } from "../lists/week-meals.ts";
 import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storeRecalculation } from "../lists/week.ts";
@@ -245,6 +247,8 @@ export const listRoutes = new Hono<AppEnv>()
         .where(eq(s.shoppingLists.id, id));
       await tx.update(s.listRecipeSelections).set(NO_MEAL).where(eq(s.listRecipeSelections.listId, id));
       await forgetChoices(tx, id);
+      // What one bought, code by code, stays one's own: in a house's list only the ticks.
+      await tx.update(s.shoppingItems).set({ purchasedGtin: null }).where(and(eq(s.shoppingItems.listId, id), isNotNull(s.shoppingItems.purchasedGtin)));
     });
     return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
   })
@@ -299,12 +303,14 @@ export const listRoutes = new Hono<AppEnv>()
   .post("/shopping-lists/:id/items", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
-    const body = await jsonBody(c, ManualItemCreate);
+    const body = await jsonBody(c, ListManualItemCreate);
+    const code = body.gtin === undefined ? null : scannedCode(body.gtin);
     const { db, config } = c.get("deps");
     const result = await withIdempotency(c, session.principalId, `lists.items.create:${id}`, body, async () => {
       await inTransaction(db, async (tx) => {
-        await requireList(tx, session.principalId, id, true);
-        await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, createdByPrincipalId: session.principalId });
+        const list = await requireList(tx, session.principalId, id, true);
+        const taken = body.checked ? { ...takenBy(session.principalId), purchasedGtin: isPersonal(list) ? (code?.gtin ?? null) : null } : {};
+        await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, createdByPrincipalId: session.principalId, ...taken });
         await bumpList(tx, id);
       });
       return { status: 201, body: (await loadList(db, config, session.principalId, id, nowOf(c)))! };
@@ -358,12 +364,26 @@ export const listRoutes = new Hono<AppEnv>()
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
     const itemId = uuidParam(c, "itemId");
-    const body = await jsonBody(c, ItemCheck);
+    const body = await jsonBody(c, ListItemCheck);
+    const code = body.checked && body.gtin !== undefined ? scannedCode(body.gtin) : null;
     const { db } = c.get("deps");
     const list = await requireList(db, session.principalId, id);
     const names = await namesFor(db, list);
-    const row = await inTransaction(db, (tx) => applyCheck(tx, id, itemId, session.principalId, body, itemStillVisible(session.principalId)));
+    const row = await inTransaction(db, async (tx) => {
+      const gtin = code && (await stillPersonal(tx, id)) ? code.gtin : null;
+      return applyCheck(tx, id, itemId, session.principalId, body, itemStillVisible(session.principalId), gtin);
+    });
     return c.json(await shownItem(db, session.principalId, list, row, names));
+  })
+  /** «Spunta con il codice»: which rows this product is. It changes nothing (docs/algoritmi/codice-a-barre.md §6). */
+  .post("/shopping-lists/:id/scan-matches", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, ScanMatchesRequest);
+    const { db } = c.get("deps");
+    const list = await requireList(db, session.principalId, id);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await scanMatches(db, session.principalId, list, body));
   })
   /** «Cambia prodotto»: what this row could be in the store of the list (docs/algoritmi/spesa.md A.4). */
   .get("/shopping-lists/:id/items/:itemId/products", async (c) => {

@@ -1,6 +1,6 @@
 import type { BarcodeFood, BarcodeFoodPut, BarcodeLookup, BarcodeLookupRequest } from "@boh/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { api, ApiError } from "../../lib/api.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import type { ScannedCode } from "./code.ts";
@@ -22,11 +22,24 @@ async function withStore<T>(storeId: string | null, send: (store: { salesContext
   }
 }
 
-/** What a code is. It never fails: a code we can't ask about still lets you go on by hand. Only the last one asked for is told. */
-export function useBarcodeLookup(onScan: (scan: Scan) => void) {
-  const [storeId] = usePreference("salesContextId");
+/**
+ * What a code is. It never fails: a code we can't ask about still lets you go on by hand. Only the
+ * last one asked for is told. `store`: a list's own, instead of the one in use; null when it has none.
+ */
+export function useBarcodeLookup(onScan: (scan: Scan) => void, store?: string | null) {
+  const [preferred] = usePreference("salesContextId");
+  const storeId = store === undefined ? preferred : store;
   const last = useRef<ScannedCode | null>(null);
+  // Whoever asked is gone: a late answer has nobody to tell.
+  useEffect(
+    () => () => {
+      last.current = null;
+    },
+    [],
+  );
   const lookup = useMutation({
+    // Without a connection it fails at once, instead of waiting for it and answering much later.
+    networkMode: "always",
     mutationFn: async (code: ScannedCode): Promise<Scan> => {
       try {
         const lookup = await withStore(storeId, (store) => api<BarcodeLookup>("/barcode-lookups", { method: "POST", body: { code: code.gtin, ...store } satisfies BarcodeLookupRequest }));

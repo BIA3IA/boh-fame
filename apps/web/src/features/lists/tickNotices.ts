@@ -11,6 +11,8 @@ import { ApiError } from "../../lib/api.ts";
 export type TickNotice = {
   itemId: string;
   wanted: boolean;
+  /** The code it was put with, for «Rimetti la mia». */
+  gtin?: string;
   /** The row as it was on this screen. Null when it never was: a tick still queued from before a reload of the tab. */
   was: Place | null;
   amount?: { seen: ItemSeen; now: ItemSeen };
