@@ -19,6 +19,9 @@ export const ContextCoverage = z.object({
 export type ContextCoverage = z.infer<typeof ContextCoverage>;
 
 /** A price belongs to a sales context, not just a chain (spec §11.1). */
+/** The most stores one answer of `GET /sales-contexts` lists. */
+export const SALES_CONTEXTS_MAX = 50;
+
 export const SalesContext = z.object({
   id: Id,
   providerId: Id.nullable(),
@@ -40,6 +43,8 @@ export const SalesContext = z.object({
    * Its prices are still the caller's own: no chain source is active yet.
    */
   osmId: z.string().nullable(),
+  /** Prices read from the chain's site: only people with an account see this store, and no room can use it. */
+  accountOnly: z.literal(true).optional(),
   coverage: ContextCoverage.optional(),
 });
 export type SalesContext = z.infer<typeof SalesContext>;

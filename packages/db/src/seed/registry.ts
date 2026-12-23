@@ -121,7 +121,18 @@ export interface PriceProviderSeed {
   isDemo: boolean;
   capabilities: string[];
   /** Freshness limit for "entro il budget stimato" (spec §11.7: configurable per provider). */
-  policy: { freshnessMaxAgeHours: number; refresh?: ProviderRefreshPolicy };
+  policy: {
+    freshnessMaxAgeHours: number;
+    /**
+     * Stores, products and prices only for people with an account, and never in a room: to set on
+     * every source we read from a chain's own site (docs/decisions.md, «I prezzi letti dai siti
+     * delle catene solo a chi ha un account»). The API enforces it (`pricing/visibility.ts`).
+     * Set it before the source is enabled, never on one already in use: a round
+     * already started with one of its stores could not be closed any more (404 at the choice).
+     */
+    accountOnly?: true;
+    refresh?: ProviderRefreshPolicy;
+  };
   notes: string;
 }
 

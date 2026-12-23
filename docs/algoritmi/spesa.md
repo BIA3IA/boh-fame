@@ -703,10 +703,15 @@ fa una persona, e lo annota in `docs/sources.md` con data e prodotti.
 | **I prezzi tuoi** (`manual`) | accesa | Il prezzo di un prodotto in un negozio, privato. Fresco 7 giorni |
 | **Open Prices** | in valutazione | Niente finché non passa il controllo (in Langa oggi zero negozi) |
 | **Esselunga** online | in valutazione, adapter spento (PR #48) | Niente finché la proprietaria non fa il confronto (decisione 4) |
-| **Aldi** | prossima candidata, nessun adapter | Prezzi per punto vendita, quando ci sarà |
-| **Penny, Lidl** | dopo Aldi; Penny solo offerte, Lidl soprattutto offerte | Offerte sopra un prezzo pieno (§6.6); i prezzi normali della vetrina Lidl come prezzi pieni |
-| **Eurospin** | solo offerte, non in programma | Come sopra |
+| **Aldi** | non fatta: alla proprietaria non interessa (23/12/2026) | — |
+| **Lidl** | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 3 alimenti |
+| **Eurospin**, offerte | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 2 alimenti |
+| **Penny** | non in programma, solo offerte | Offerte sopra un prezzo pieno (§6.6) |
 | Coop, Conad, Carrefour, Pam | non fattibili oggi (PR #48) | — |
+
+Una fonte letta dal sito di una catena ha `accountOnly` nel registro: negozi e prezzi li vede solo chi
+ha un account, e in una stanza non si usano mai (`decisions.md`, «I prezzi letti dai siti delle catene
+solo a chi ha un account»).
 
 Una fonte in valutazione **non compare mai** nel sito. Quando una fonte si accende, chi lo fa
 scrive data, campione e motivo in `docs/sources.md`.
@@ -755,7 +760,8 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
    (Penny, Lidl, Eurospin) si usano solo come offerte **sopra un prezzo pieno** di un'altra fonte,
    mai come unico prezzo; i pochi prezzi normali della vetrina Lidl valgono come prezzi pieni
    (§6.6).
-   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.* Il 23/12/2026 la proprietaria
+   ha tolto Aldi, e Lidl è stata misurata e non fatta (§10).
 4. **Esselunga.** Usiamo l'API del sito, come la proprietaria aveva già deciso («per me possiamo
    anche usare le API del sito», `docs/decisions.md`). La fonte resta **`evaluating`** finché la
    proprietaria **stessa** non fa il confronto della spec §11.8: verifica il suo indirizzo sul
