@@ -737,8 +737,9 @@ Su telefono è il foglio dal basso (`--radius-l`), su desktop il pannello a dest
 - sotto il titolo, come è stato deciso: «Deciso col voto: 3 voti su 3», «Scelto da Bianca», «Ha deciso
   la ruota», «Deciso alla scadenza»;
 - per 10 secondi dopo la decisione, il messaggio con «Annulla» (come l'eliminazione);
-- tra le azioni, **«Proponi un'alternativa»** (nel personale «Aggiungi un'alternativa»), che apre il
-  foglio di ricerca;
+- sotto il piatto, **«Proponi un altro piatto»** (nel personale «Aggiungi un'alternativa»), che apre lì il
+  foglio di ricerca. Fino al 23/12/2026 si chiamava «Proponi un'alternativa», come ancora in queste
+  pagine, e stava dentro «Modifica»;
 - la tendina chiusa «Opzioni scartate».
 
 ### 12.4 Il foglio «Aggiungi un'opzione»

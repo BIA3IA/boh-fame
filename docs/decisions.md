@@ -7024,3 +7024,24 @@ La proprietaria ha chiesto di togliere `/fonti` («Boh, fonti e limiti dei prezz
 - **Il vecchio indirizzo dà «Pagina non trovata»**, senza rimando: quella pagina porta già alla home e alle ricette. *Deciso su delega
   della proprietaria, si può cambiare.*
 - Le decisioni più vecchie che nominano la pagina Fonti restano scritte com'erano.
+
+## Il pannello di un pasto è una conversazione (23/12/2026)
+
+La proprietaria, guardando il pannello di un pasto nel calendario: «magari riusciamo più che altro a farlo sembrare un forum con
+messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propongono dei piatti e poi si votano?».
+
+**Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **L'ordine del pannello**: il piatto, «Proponi un altro piatto» (o le opzioni da votare), la conversazione, poi le altre cose in righe
+  chiuse.
+- **La conversazione è sempre in vista nel pannello**: gli altri a sinistra con iniziale, nome e ora, i miei a destra con «Tu». Il campo
+  con «Invia» resta in basso mentre si scorre.
+- **Le righe del sistema** («Marco ha proposto…») stanno al centro della conversazione, piccole: spiegano di cosa si parla.
+- **Nella vista Giorno la conversazione è la prima riga, chiusa**: lì ci sono più pasti insieme, e aprirli tutti segnerebbe come letti
+  messaggi che nessuno ha guardato. Nel pannello, aperto apposta su un pasto, si segnano letti subito.
+- **Nei pasti personali** restano appunti: niente nome, niente lati, perché li scrive e li legge una persona sola.
+- **«Proponi un'alternativa» diventa «Proponi un altro piatto»** ed esce da «Modifica»: sta sotto il piatto, con accanto cosa succede
+  dopo («Poi ognuno vota i piatti che gli vanno»). Il modulo si apre lì.
+- **«Aggiungi un altro pasto»** ora dice anche dove («a cena»), per non sembrare una proposta.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.

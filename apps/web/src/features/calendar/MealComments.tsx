@@ -14,12 +14,13 @@ import { calendarKeys, commentsQuery, commentTime, systemLine } from "./data.ts"
 import styles from "./calendar.module.css";
 
 /**
- * The comments of a house meal, or the private notes on a personal one, inside their row
- * (docs/algoritmi/calendario.md §7, §13.4; calendario-giornaliero.md §6): oldest
- * first, each signed with the name in the house and the time; «Modifica» and «Elimina» on one's
- * own, «Togli» on the others' for who manages the house; the lines of the system in italics.
- * They are asked for and marked read, for me only, while the row is open (`active`); the new ones
- * keep a plum rule until it closes.
+ * The comments of a house meal, or the private notes on a personal one
+ * (docs/algoritmi/calendario.md §7, §13.4; calendario-giornaliero.md §6): a conversation, oldest
+ * first, the others' on the left and one's own on the right, each signed with the name in the house
+ * and the time; the lines of the system in the middle, in italics. Notes have one writer: no sides.
+ * «Modifica» and «Elimina» on one's own, «Togli» on the others' for who manages the house.
+ * They are asked for and marked read, for me only, while they are in sight (`active`: always in the
+ * panel, with the row open in a card of the day); the new ones keep a plum rule until they close.
  * Text stays text: no links, no formatting. What is half written outlives the panel (`useMealDrafts`).
  */
 
@@ -33,7 +34,20 @@ function problem(err: unknown): string {
 /** The last ones on screen at first; the new ones always are (§6.1). */
 const SHOWN = 10;
 
-export function MealComments({ meal, today, active, onChanged }: { meal: Meal; today: string; active: boolean; onChanged: () => void }) {
+export function MealComments({
+  meal,
+  today,
+  active,
+  pinned = false,
+  onChanged,
+}: {
+  meal: Meal;
+  today: string;
+  active: boolean;
+  /** The field stays at the bottom of the panel while the messages scroll. */
+  pinned?: boolean;
+  onChanged: () => void;
+}) {
   const qc = useQueryClient();
   const list = useQuery({ ...commentsQuery(meal.id), enabled: active });
   const [notice, setNotice] = useState<Notice>(null);
@@ -137,7 +151,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
               Riprova
             </Button>
           </div>
-        ) : shown.length === 0 ? (
+        ) : shown.length === 0 && !list.data.open ? null : shown.length === 0 ? (
           <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
         ) : (
           <>
@@ -156,7 +170,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
             <ol ref={listRef} tabIndex={-1} className={styles.commentList} aria-label="Commenti">
               {shown.map(({ comment, deleted }, index) =>
                 index < from ? null : deleted ? (
-                  <li key={comment.id} className={styles.comment}>
+                  <li key={comment.id} className={styles.comment} data-side="middle">
                     <p className={styles.commentSystem}>Hai eliminato il tuo commento.</p>
                     <div className={styles.commentActions}>
                       <Button
@@ -178,6 +192,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
                     key={comment.id}
                     comment={comment}
                     today={today}
+                    personal={!meal.houseId}
                     fresh={fresh.has(comment.id)}
                     firstNew={index === firstNew && meal.houseId !== null}
                     onDeleted={(c) => {
@@ -193,7 +208,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
           </>
         )}
       </div>
-      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} list={data} onNotice={setNotice} onSent={refresh} /> : null}
+      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} pinned={pinned} list={data} onNotice={setNotice} onSent={refresh} /> : null}
     </div>
   );
 }
@@ -201,6 +216,7 @@ export function MealComments({ meal, today, active, onChanged }: { meal: Meal; t
 function CommentRow({
   comment: c,
   today,
+  personal,
   fresh,
   firstNew,
   onDeleted,
@@ -209,6 +225,7 @@ function CommentRow({
 }: {
   comment: MealComment;
   today: string;
+  personal: boolean;
   fresh: boolean;
   /** The first of the new ones: «Nuovi da qui» goes above it. */
   firstNew: boolean;
@@ -279,7 +296,7 @@ function CommentRow({
 
   if (c.kind !== "text") {
     return (
-      <li className={styles.comment} data-fresh={fresh || undefined}>
+      <li className={styles.comment} data-side="middle" data-fresh={fresh || undefined}>
         {newFrom}
         <p className={styles.commentSystem}>
           {systemLine(c)} <span className={styles.commentTime}>{time}</span>
@@ -287,10 +304,12 @@ function CommentRow({
       </li>
     );
   }
-  const name = c.author?.inHouse === null ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
+  // In a house one's own come with the name in the house: `me` is what tells them.
+  const mine = !!c.author?.me;
+  const name = mine ? "Tu" : c.author ? authorLabel({ ...c.author, inHouse: c.author.inHouse ?? false }) : "una persona che non è più in casa";
   if (c.removed) {
     return (
-      <li ref={removedLine} tabIndex={-1} className={styles.comment}>
+      <li ref={removedLine} tabIndex={-1} className={styles.comment} data-side="middle">
         <p className={styles.commentSystem}>
           Commento tolto da {c.removed.by ? authorLabel(c.removed.by) : "una persona che non è più in casa"}. <span className={styles.commentTime}>{time}</span>
         </p>
@@ -306,14 +325,14 @@ function CommentRow({
     menuButton.current?.focus({ preventScroll: true });
   };
   return (
-    <li className={styles.comment} data-fresh={fresh || undefined}>
+    <li className={styles.comment} data-side={personal ? undefined : mine ? "mine" : "theirs"} data-fresh={fresh || undefined}>
       {newFrom}
       <div className={styles.commentText}>
-        <Initial name={c.author?.name ?? null} />
-        <div className={styles.commentMain}>
+        {personal || mine ? null : <Initial name={c.author?.name ?? null} />}
+        <div className={styles.commentMain} data-wide={editing || confirmRemove || undefined}>
           <div className={styles.commentHeadRow}>
             <p className={styles.commentHead}>
-              <span className={styles.commentAuthor}>{name.charAt(0).toUpperCase() + name.slice(1)}</span> <span className={styles.commentTime}>{time}</span>
+              {personal ? null : <span className={styles.commentAuthor}>{name.charAt(0).toUpperCase() + name.slice(1)}</span>} <span className={styles.commentTime}>{time}</span>
               {c.edited ? <span className={styles.commentTime}> · modificato</span> : null}
               {fresh ? <span className="visually-hidden">, nuovo</span> : null}
             </p>
@@ -324,7 +343,7 @@ function CommentRow({
                 className={styles.commentMore}
                 aria-expanded={menuOpen}
                 aria-controls={menuOpen ? menuId : undefined}
-                aria-label={`${c.author?.inHouse === null ? "Azioni sul tuo commento" : `Azioni sul commento di ${name}`}, ${commentTime(c.createdAt, today)}`}
+                aria-label={`${mine ? "Azioni sul tuo commento" : `Azioni sul commento di ${name}`}, ${commentTime(c.createdAt, today)}`}
                 onClick={() => setMenuOpen((v) => !v)}
                 onKeyDown={closeMenu}
               >
@@ -434,7 +453,7 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: string; personal: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
+function CommentForm({ mealId, personal, pinned, list, onNotice, onSent }: { mealId: string; personal: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
   const [drafts, updateDrafts] = useMealDrafts(mealId);
   const text = drafts.comment ?? "";
   const fieldId = useId();
@@ -459,41 +478,42 @@ function CommentForm({ mealId, personal, list, onNotice, onSent }: { mealId: str
   if (!list.open) return <p className={f.hint}>Non si commenta più: il pasto è di più di una settimana fa.</p>;
   if (list.full) return <p className={f.hint}>Questo pasto ha già {CALENDAR_LIMITS.commentsPerMeal} commenti.</p>;
   return (
-    <form
-      className={styles.commentForm}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (body && body.length <= CALENDAR_LIMITS.commentLength) send.mutate({ body, written: text });
-      }}
-      noValidate
-    >
-      <div className={`${f.field} ${styles.commentField}`}>
-        <label htmlFor={fieldId} className={f.label}>
-          Scrivi un commento
-        </label>
-        <textarea
-          id={fieldId}
-          className={`${f.input} ${styles.textarea}`}
-          value={text}
-          rows={2}
-          maxLength={CALENDAR_LIMITS.commentLength}
-          aria-describedby={personal ? undefined : hintId}
-          placeholder={personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
-          onChange={(e) => updateDrafts((d) => ({ ...d, comment: e.target.value }))}
-        />
-        <Counter length={text.length} />
-        {/* Dietary needs belong in the private table fields, never in the conversation. */}
-        {personal ? null : (
-          <p id={hintId} className={f.hint}>
-            Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.
-          </p>
-        )}
-      </div>
-      <div className={`${styles.commentActions} fill-rows`}>
+    <>
+      <form
+        className={`${styles.commentForm} ${styles.composer}`}
+        data-pinned={pinned || undefined}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (body && body.length <= CALENDAR_LIMITS.commentLength) send.mutate({ body, written: text });
+        }}
+        noValidate
+      >
+        <div className={`${f.field} ${styles.commentField}`}>
+          <label htmlFor={fieldId} className={f.label}>
+            Scrivi un commento
+          </label>
+          <textarea
+            id={fieldId}
+            className={`${f.input} ${styles.textarea}`}
+            value={text}
+            rows={2}
+            maxLength={CALENDAR_LIMITS.commentLength}
+            aria-describedby={personal ? undefined : hintId}
+            placeholder={personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
+            onChange={(e) => updateDrafts((d) => ({ ...d, comment: e.target.value }))}
+          />
+          <Counter length={text.length} />
+        </div>
         <Button type="submit" variant="accent" disabled={!body || send.isPending}>
           {send.isPending ? "Invio…" : "Invia"}
         </Button>
-      </div>
-    </form>
+      </form>
+      {/* Dietary needs belong in the private table fields, never in the conversation. */}
+      {personal ? null : (
+        <p id={hintId} className={f.hint}>
+          Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.
+        </p>
+      )}
+    </>
   );
 }

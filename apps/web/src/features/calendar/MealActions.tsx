@@ -1,7 +1,7 @@
 import type { Meal, MealSlot } from "@boh/contracts";
 import { MEAL_SLOTS } from "@boh/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { type Ref, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -18,7 +18,7 @@ import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
 
 /** The one whose form takes the place of the actions. */
-export type EditAction = "recipe" | "alternative" | "link" | "free" | "move" | "copy" | "delete";
+export type EditAction = "recipe" | "link" | "free" | "move" | "copy" | "delete";
 
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
 
@@ -33,10 +33,8 @@ export function MealActions({
   slotSize,
   window,
   today,
-  alternative,
   action,
   onAction,
-  pickerRef,
   onNotice,
   onChanged,
   onDeleted,
@@ -47,12 +45,8 @@ export function MealActions({
   slotSize: number;
   window: { from: string; to: string };
   today: string;
-  /** «Proponi un'alternativa», when one can. */
-  alternative: string | null;
   action: EditAction | null;
   onAction: (a: EditAction | null) => void;
-  /** Where `MealChoice` puts the form of the alternative. */
-  pickerRef: Ref<HTMLDivElement>;
   onNotice: (n: PanelNotice | null) => void;
   onChanged: () => Promise<unknown>;
   onDeleted: (meal: Meal) => void;
@@ -70,8 +64,8 @@ export function MealActions({
   useEffect(() => {
     const before = last.current;
     last.current = action;
-    // The button pressed is gone, with the grid: the form says where one is. The alternative has its own title.
-    if (action && action !== "alternative") title.current?.focus();
+    // The button pressed is gone, with the grid: the form says where one is.
+    if (action) title.current?.focus();
     if (before && !action && document.activeElement === document.body) buttons.current.get(before)?.focus({ preventScroll: true });
   }, [action]);
 
@@ -136,15 +130,12 @@ export function MealActions({
       Scambia
     </Button>
   );
-  const title_ = TITLE[action ?? "move"];
   if (action) {
     return (
-      <div id={formId} className={styles.actionPanel} role="group" aria-labelledby={action === "alternative" ? undefined : titleId} aria-label={action === "alternative" ? "Proponi un'alternativa" : undefined}>
-        {action === "alternative" ? null : (
-          <p ref={title} id={titleId} tabIndex={-1} className={styles.actionTitle}>
-            {title_}
-          </p>
-        )}
+      <div id={formId} className={styles.actionPanel} role="group" aria-labelledby={titleId}>
+        <p ref={title} id={titleId} tabIndex={-1} className={styles.actionTitle}>
+          {TITLE[action]}
+        </p>
         {action === "recipe" && meal.kind === "recipe" ? (
           <>
             <SlotSuggestions
@@ -177,7 +168,6 @@ export function MealActions({
             </div>
           </>
         ) : null}
-        {action === "alternative" ? <div ref={pickerRef} /> : null}
         {action === "move" || action === "copy" ? (
           <MoveForm
             key={action}
@@ -209,7 +199,7 @@ export function MealActions({
     );
   }
 
-  // Two to a row, even on a phone; an odd one out, and the alternative, take the whole row.
+  // Two to a row, even on a phone; an odd one out takes the whole row.
   // What was cooked stays what and when it was (calendario.md §4.4).
   const cooked = !!meal.cooked;
   const pairs = [
@@ -219,7 +209,6 @@ export function MealActions({
   ];
   return (
     <div className={styles.actions}>
-      {alternative ? <div className={styles.actionWide}>{opener("alternative", alternative)}</div> : null}
       {meal.kind === "leftovers" && !cooked ? (
         <>
           <div className={styles.actionWide}>{opener("link", "Collega a un altro pasto")}</div>
@@ -252,7 +241,6 @@ export function MealActions({
 
 const TITLE: Record<EditAction, string> = {
   recipe: "Cambia ricetta",
-  alternative: "Proponi un'alternativa",
   link: "Collega a un altro pasto",
   free: "Trasforma in voce libera",
   move: "Sposta",

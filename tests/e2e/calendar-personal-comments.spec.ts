@@ -3,7 +3,7 @@ import { signIn } from "./account.ts";
 import { openRow } from "./meal.ts";
 
 // Run on Drago Bianco against synthetic data, after the production build.
-test("appunti personali: Tu, modifica, elimina, Annulla e persistenza", async ({ page }, testInfo) => {
+test("appunti personali: modifica, elimina, Annulla e persistenza", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, "/calendario");
@@ -22,7 +22,7 @@ test("appunti personali: Tu, modifica, elimina, Annulla e persistenza", async ({
   await panel.getByLabel("Scrivi un commento").fill("La prossima volta meno pepe");
   await panel.getByRole("button", { name: "Invia", exact: true }).click();
   const list = panel.getByRole("list", { name: "Commenti" });
-  await expect(list.getByText("Tu", { exact: true })).toBeVisible();
+  await expect(list.getByText("La prossima volta meno pepe")).toBeVisible();
   await expect(panel.getByText("Nuovi da qui")).toHaveCount(0);
   // The actions of a comment are behind its «…»; on one's own note there is no «Togli».
   await list.getByRole("button", { name: /^Azioni sul tuo commento/ }).click();
@@ -37,9 +37,8 @@ test("appunti personali: Tu, modifica, elimina, Annulla e persistenza", async ({
   await expect(list.getByText("Meno sale", { exact: true })).toBeVisible();
   await page.reload();
   await cell.getByRole("button", { name: /^Appunto personale/ }).click();
-  // The last one is on the closed row too.
-  await expect(panel.getByRole("button", { name: "Commenti (1), Tu: Meno sale" })).toBeVisible();
-  await openRow(panel, "Commenti");
+  // In sight as soon as the panel opens.
+  await expect(panel.getByRole("heading", { name: "Commenti (1)" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Commenti" }).getByText("Meno sale", { exact: true })).toBeVisible();
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });

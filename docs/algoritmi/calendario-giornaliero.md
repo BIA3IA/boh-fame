@@ -171,14 +171,17 @@ La stessa nel giorno e nel pannello della settimana (`MealPanel`); nel pannello 
 
 - **Sempre in vista**: foto, titolo (è il link alla ricetta), «2 a tavola, 5 porzioni», la nota, chi l'ha
   messo, gli avvisi su allergie e ricette non disponibili, «In lista: …». Per un pasto da decidere anche
-  le opzioni: sono il contenuto. Una voce libera non ha foto.
-- **Sotto, righe richiudibili**, tutte chiuse all'inizio, con un riassunto: «A tavola» (chi c'è),
-  «Commenti» («1 nuovo» e l'ultimo commento), «Modifica» (nota e azioni). Si aprono in modo indipendente.
+  le opzioni: sono il contenuto. Una voce libera non ha foto. Dal 23/12/2026 anche «Proponi un altro
+  piatto» (nel personale «Aggiungi un'alternativa»), sotto il titolo: il modulo si apre al suo posto.
+- **La conversazione** (§6): nel pannello della settimana è sempre in vista, tra il piatto e le righe
+  (23/12/2026). Nelle schede del giorno è la prima riga, chiusa.
+- **Sotto, righe richiudibili**, tutte chiuse all'inizio, con un riassunto: «Commenti» (solo nel
+  giorno: «1 nuovo» e l'ultimo commento), «A tavola» (chi c'è), «Modifica» (nota e azioni). Si aprono in modo indipendente.
 - **«Modifica»**: la nota (e il testo di una voce libera), poi le azioni come parole con un filetto:
-  «Cambia ricetta», «Proponi un'alternativa», «Sposta», «Scambia con un altro pasto», «Copia in un altro
+  «Cambia ricetta», «Sposta», «Scambia con un altro pasto», «Copia in un altro
   giorno», «Prima» e «Dopo» se il posto ha più pasti, «Elimina». Il modulo di ognuna si apre lì sotto, uno
   alla volta.
-- Nel pannello, in fondo, «Aggiungi un altro pasto» nello stesso posto, se ce n'è ancora (tre al massimo) e
+- Nel pannello, in fondo, «Aggiungi un altro pasto a cena» nello stesso posto, se ce n'è ancora (tre al massimo) e
   il giorno non è passato. Nel giorno c'è già «Aggiungi» sotto le schede.
 - Quello che si sta scrivendo resta se la riga si chiude e se il polling rilegge il pasto. Commento, modifica
   di un proprio commento, nota e voce libera restano, pasto per pasto, anche quando il pannello si chiude o
@@ -230,7 +233,10 @@ scrive «Foto non disponibile»: la pagina non deve scusarsi per una foto che no
 
 ### 6.1 Come si legge
 
-- Sotto ogni pasto, il pulsante «Commenti (3)» apre il filo. Chiuso, mostra l'ultima riga scritta,
+- Dal 23/12/2026 il filo è una **conversazione**: i messaggi degli altri a sinistra con iniziale, nome e
+  ora, i miei a destra («Tu»), le righe del sistema al centro. Miei sono quelli con `author.me`. Nel
+  pannello di un pasto è sempre aperta: si carica e si segna letta quando si apre il pannello.
+- Nella vista Giorno, sotto ogni pasto, la riga «Commenti (3)» apre il filo. Chiuso, mostra l'ultima riga scritta,
   per esempio «Giulia: compro io il pesce»; aperto, mostra i commenti in ordine dal più vecchio al
   più recente, come il pannello di oggi.
 - Ogni riga ha autore, ora e testo. Le righe del sistema («Giulia ha spostato il pasto…», «Hai
@@ -241,7 +247,7 @@ scrive «Foto non disponibile»: la pagina non deve scusarsi per una foto che no
 - «Nuovi da qui» segna il primo commento arrivato dopo l'ultima apertura, come il contatore «2
   nuovi». Aprire il filo segna letti i commenti mostrati, con `lastCommentId` come oggi: uno
   arrivato mentre la pagina è aperta resta nuovo e arriva col polling.
-- Aprire la vista Giorno **non** segna tutto come letto: si segna solo il filo che si apre. Chi ha
+- Aprire la vista Giorno **non** segna tutto come letto: si segna solo il filo che si apre (o il pasto aperto nel pannello). Chi ha
   «3 commenti nuovi» in cima può ancora trovare da dove partire.
 - In cima al calendario di casa restano gli avvisi di oggi, con «Vedi» che porta al primo pasto con
   commenti nuovi, in settimana o in giorno. In «Mie» non c'è il contatore «nuovi»: ci sono solo i
@@ -249,7 +255,8 @@ scrive «Foto non disponibile»: la pagina non deve scusarsi per una foto che no
 
 ### 6.2 Come si scrive
 
-- In fondo al filo, «Scrivi un commento» con contatore dei caratteri (500) e «Invia». «Annulla»
+- In fondo al filo, «Scrivi un commento» con contatore dei caratteri (500) e «Invia» accanto; nel
+  pannello il campo resta in basso mentre i messaggi scorrono. «Annulla»
   vale finché non si invia; dopo l'invio la riga appare subito e si può ancora modificare o
   eliminare secondo §7 di `calendario.md`.
 - I commenti restano testo semplice: si va a capo, gli indirizzi web non diventano link, niente

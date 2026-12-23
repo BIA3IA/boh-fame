@@ -211,7 +211,7 @@ describe("a meal to be decided on the page", () => {
     const sent = fetchMock.mock.calls.find(([url, init]) => url.endsWith("/decision") && init?.method === "POST");
     expect(bodyOf(sent?.[1])).toEqual({ optionId: O1, expectedRound: 1 });
     expect(await within(dialog).findByText("Scelto da Bianca.")).toBeVisible();
-    expect(within((await openRow(user, dialog, "Modifica")).content).getByRole("button", { name: "Proponi un'alternativa" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Proponi un altro piatto" })).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Annulla" }));
     expect(await within(dialog).findByText("Scelta annullata: si torna a votare.")).toBeVisible();
     expect(undone[0]).toContain("round=1&decidedVersion=1");
@@ -284,15 +284,14 @@ describe("a meal to be decided on the page", () => {
       },
     }));
     const dialog = await press(user, /^Carbonara/);
-    await openRow(user, dialog, "Modifica");
-    await user.click(within(dialog).getByRole("button", { name: "Proponi un'alternativa" }));
-    expect(within(dialog).getByRole("heading", { name: "Proponi un'alternativa" })).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Proponi un altro piatto" }));
+    expect(within(dialog).getByRole("heading", { name: "Proponi un altro piatto" })).toHaveFocus();
     await user.type(within(dialog).getAllByRole("textbox", { name: "Voce libera" })[0]!, "Pizza fuori");
     await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
     expect(await within(dialog).findByText("Hai proposto Pizza fuori: ora il pasto è da decidere.")).toBeVisible();
     expect(sent).toEqual({ expectedVersion: 3, option: { kind: "free", text: "Pizza fuori" } });
     expect(await within(dialog).findByRole("list", { name: "Opzioni (2)" })).toBeVisible();
-    expect(within(dialog).queryByRole("heading", { name: "Proponi un'alternativa" })).toBeNull();
+    expect(within(dialog).queryByRole("heading", { name: "Proponi un altro piatto" })).toBeNull();
     // The form is gone: the focus is on the title, which now says «Da decidere».
     expect(within(dialog).getByRole("heading", { level: 3, name: "Da decidere" })).toHaveFocus();
   });
@@ -377,7 +376,6 @@ describe("a meal to be decided on the page", () => {
     expect(within(dialog).getByRole("list", { name: "Opzioni (1)" })).toBeVisible();
     await openRow(user, dialog, "Commenti");
     const notes = within(await within(dialog).findByRole("list", { name: "Commenti" }));
-    expect(notes.getByText("Tu", { exact: true })).toBeVisible();
     expect(notes.getByText("Ho voglia di brodo")).toBeVisible();
     expect(screen.queryByText(/novità|nuov[oi]/)).toBeNull();
   });
@@ -474,10 +472,9 @@ describe("a meal to be decided on the page", () => {
     const { user } = open([recipeMeal()]);
     const dialog = await press(user, /^Carbonara/);
     expect(within(dialog).queryByRole("region", { name: "Alternative" })).toBeNull();
-    await openRow(user, dialog, "Modifica");
-    await user.click(within(dialog).getByRole("button", { name: "Proponi un'alternativa" }));
+    await user.click(within(dialog).getByRole("button", { name: "Proponi un altro piatto" }));
     await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
-    expect(within(dialog).getByRole("button", { name: "Proponi un'alternativa" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Proponi un altro piatto" })).toHaveFocus();
     expect(within(dialog).queryByRole("heading", { name: "Come è stato deciso" })).toBeNull();
   });
 

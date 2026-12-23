@@ -154,6 +154,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByRole("link", { name: "Apri in Casa Milano" })).toHaveAttribute("href", houseCalendarHref(HOUSE, monday));
     expect(within(panel).queryByRole("button", { name: /^(Modifica|Commenti|Porzioni)/ })).toBeNull();
+    expect(within(panel).queryByRole("region", { name: /^Commenti/ })).toBeNull();
     expect(within(panel).queryByText(/troppo lontano/)).toBeNull();
   });
 
