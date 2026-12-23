@@ -247,6 +247,7 @@ describe("«Leggi i passi»", () => {
     renderCook([]);
     await userEvent.click(await toggle());
     expect(screen.getByText(/non c'è una voce italiana/)).toBeVisible();
+    expect(screen.getByText(/non c'è una voce italiana/)).toHaveAttribute("role", "status");
     expect(await toggle()).toHaveAccessibleDescription(/voce italiana/);
     expect(screen.queryByRole("button", { name: "Rileggi" })).toBeNull();
     expect(speech.spoken).toEqual([]);
@@ -267,5 +268,52 @@ describe("«Leggi i passi»", () => {
     expect(speech.speaking()).toBe("Passo 3.");
     speech.finish();
     expect(speech.texts()).toEqual(["Passo 3.", "Passaggio numero 3.", "Timer finito: Passo 1, 5 minuti."]);
+  });
+
+  const finished = () => timer({ label: "Passo 1 · 5 min", endsAt: new Date(Date.now() - 1000).toISOString() });
+  const pause = () => new Promise((r) => setTimeout(r, 50));
+
+  it("names a timer that finished while the voices were loading, after the step", async () => {
+    localStorage.setItem("bohfame.cookVoice", "1");
+    const speech = fakeSpeech([]);
+    renderCook([finished()]);
+    await screen.findByRole("alert");
+    await pause();
+    speech.voicesArrive([ITALIAN]);
+    speech.finish();
+    expect(speech.texts()).toEqual(["Passo 3.", "Passaggio numero 3.", "Timer finito: Passo 1, 5 minuti."]);
+  });
+
+  it("does not name a timer after «Azzera», nor after «Ferma»", async () => {
+    localStorage.setItem("bohfame.cookVoice", "1");
+    const speech = fakeSpeech([ITALIAN]);
+    renderCook([finished()]);
+    await screen.findByRole("alert");
+    await pause();
+    await userEvent.click(screen.getByRole("button", { name: /Azzera/ }));
+    speech.finish();
+    expect(speech.texts()).toEqual(["Passo 3.", "Passaggio numero 3."]);
+    view.unmount();
+
+    sessionStorage.clear();
+    const again = fakeSpeech([ITALIAN]);
+    renderCook([finished()]);
+    await screen.findByRole("alert");
+    await pause();
+    again.start();
+    await userEvent.click(screen.getByRole("button", { name: "Ferma" }));
+    await pause();
+    expect(again.texts()).toEqual(["Passo 3."]);
+  });
+
+  it("says nothing more after «Ho finito», even if a timer ends", async () => {
+    localStorage.setItem("bohfame.cookVoice", "1");
+    const speech = fakeSpeech([ITALIAN]);
+    renderCook([timer({ endsAt: new Date(Date.now() + 1500).toISOString() })]);
+    await userEvent.click(await screen.findByRole("button", { name: "Ho finito" }));
+    const before = speech.spoken.length;
+    await screen.findByRole("alert", {}, { timeout: 5000 });
+    await pause();
+    expect(speech.spoken).toHaveLength(before);
   });
 });

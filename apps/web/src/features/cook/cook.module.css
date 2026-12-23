@@ -71,6 +71,11 @@
   margin: 0;
 }
 
+/* Out of the row, not `display: none`: a live region must exist before its text. */
+.notice:empty {
+  position: absolute;
+}
+
 .on {
   color: var(--success);
 }

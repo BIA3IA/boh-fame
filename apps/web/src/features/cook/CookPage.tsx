@@ -178,7 +178,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const now = useNow(running);
   const index = progress?.stepIndex ?? 0;
   const step = steps[index];
-  const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1);
+  const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers);
   const voiceNotice = useId();
 
   // A timer that reaches zero rings once, with a visual equivalent always.
@@ -304,11 +304,10 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
             </span>
           </label>
           {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
-          {voice.notice ? (
-            <p id={voiceNotice} className={`${f.hint} ${styles.notice}`}>
-              {voice.notice}
-            </p>
-          ) : null}
+          {/* Always here, so that a line that comes later is announced. */}
+          <p id={voiceNotice} role="status" className={`${f.hint} ${styles.notice}`}>
+            {voice.notice}
+          </p>
         </div>
 
         {alarm}

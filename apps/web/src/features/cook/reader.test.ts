@@ -5,8 +5,8 @@ import { createDeviceReader, italianVoice } from "./reader.ts";
 const voice = (over: Partial<SpeechSynthesisVoice>) => ({ ...ITALIAN, ...over }) as SpeechSynthesisVoice;
 
 let leave = () => {};
-function connected(voices: SpeechSynthesisVoice[]) {
-  const speech = fakeSpeech(voices);
+function connected(voices: SpeechSynthesisVoice[], options?: { oldSafari: boolean }) {
+  const speech = fakeSpeech(voices, options);
   const reader = createDeviceReader();
   leave = reader.subscribe(() => {});
   return { speech, reader };
@@ -59,13 +59,13 @@ describe("createDeviceReader", () => {
     const { speech, reader } = connected([ITALIAN]);
     reader.read(["Primo."]);
     speech.start();
-    reader.announce(["Timer finito."]);
+    reader.announce(["Timer finito."], "t1");
     expect(speech.speaking()).toBe("Primo.");
     reader.read(["Secondo."]);
     speech.finish();
     expect(speech.texts()).toEqual(["Primo.", "Secondo.", "Timer finito."]);
     reader.read(["Terzo."]);
-    reader.announce(["Timer finito."]);
+    reader.announce(["Timer finito."], "t1");
     reader.stop();
     speech.finish();
     expect(speech.texts().at(-1)).toBe("Terzo.");
@@ -89,10 +89,85 @@ describe("createDeviceReader", () => {
   });
 
   it("says so when the sound never starts", () => {
-    const { reader } = connected([ITALIAN]);
+    const { speech, reader } = connected([ITALIAN]);
     reader.read(["Uno."]);
     vi.advanceTimersByTime(4_000);
+    // One more try, then the truth.
+    expect(speech.texts()).toEqual(["Uno.", "Uno."]);
+    expect(reader.snapshot().problem).toBeNull();
+    vi.advanceTimersByTime(4_000);
+    expect(speech.texts()).toHaveLength(2);
     expect(reader.snapshot()).toMatchObject({ reading: false, problem: "failed" });
+  });
+
+  it("works where the voices are not an event target (Safari up to 15)", () => {
+    const { speech, reader } = connected([], { oldSafari: true });
+    speech.voicesArrive([ITALIAN]);
+    expect(reader.snapshot().voice).toBe("ready");
+    leave();
+    leave = () => {};
+    speech.voicesArrive([]);
+    expect(reader.snapshot().voice).toBe("ready");
+  });
+
+  it("says again, once, a sentence that the engine lost", () => {
+    const { speech, reader } = connected([ITALIAN]);
+    reader.read(["Uno."]);
+    speech.lose();
+    vi.advanceTimersByTime(1_000);
+    expect(speech.texts()).toEqual(["Uno.", "Uno."]);
+    speech.start();
+    expect(reader.snapshot()).toMatchObject({ reading: true, problem: null });
+    speech.finish();
+    reader.read(["Due."]);
+    speech.fail("interrupted");
+    expect(speech.speaking()).toBe("Due.");
+    speech.fail("interrupted");
+    expect(speech.speaking()).toBeNull();
+    expect(speech.texts()).toEqual(["Uno.", "Uno.", "Due.", "Due."]);
+  });
+
+  it("goes on when the engine never says that it has finished", () => {
+    const { speech, reader } = connected([ITALIAN]);
+    reader.read(["Uno.", "Due."]);
+    speech.start();
+    vi.advanceTimersByTime(4_000);
+    expect(speech.speaking()).toBe("Uno.");
+    vi.advanceTimersByTime(2_000);
+    expect(speech.speaking()).toBe("Due.");
+    speech.start();
+    vi.advanceTimersByTime(6_000);
+    expect(reader.snapshot()).toMatchObject({ reading: false, problem: null });
+  });
+
+  it("tells which pieces were heard to the end", () => {
+    const { speech, reader } = connected([ITALIAN]);
+    const heard: number[] = [];
+    reader.read(["Uno.", "Due. Ancora due.", "Tre."], (i) => heard.push(i));
+    speech.start();
+    speech.end();
+    speech.start();
+    speech.end();
+    expect(heard).toEqual([0]);
+    speech.start();
+    speech.end();
+    reader.stop();
+    expect(heard).toEqual([0, 1]);
+  });
+
+  it("forgets an announcement, also when a change of step would repeat it", () => {
+    const { speech, reader } = connected([ITALIAN]);
+    reader.read(["Uno."]);
+    reader.announce(["Timer A."], "a");
+    reader.announce(["Timer B."], "b");
+    reader.forget("a");
+    speech.start();
+    speech.end();
+    expect(speech.speaking()).toBe("Timer B.");
+    reader.forget("b");
+    reader.read(["Due."]);
+    speech.finish();
+    expect(speech.texts()).toEqual(["Uno.", "Timer B.", "Due."]);
   });
 
   it("goes quiet with the page hidden and does not start again by itself", () => {

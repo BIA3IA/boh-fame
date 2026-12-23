@@ -11,9 +11,9 @@ const RING_MS = 1_100;
 
 const sentence = (text: string) => (/[.!?…:]$/.test(text) ? text : `${text}.`);
 
-/** «Passo 3.», the section when it is not the one read before, the text of the step. */
-export function stepPieces(step: Step, number: number, sectionBefore: string | null): string[] {
-  const section = step.section && step.section !== sectionBefore ? [sentence(speakableText(step.section))] : [];
+/** «Passo 3.», the section when it is not the last one heard, the text of the step. */
+export function stepPieces(step: Step, number: number, sectionHeard: string | null): string[] {
+  const section = step.section && step.section !== sectionHeard ? [sentence(speakableText(step.section))] : [];
   return [`Passo ${number}.`, ...section, speakableText(step.text)].filter((p) => p !== "");
 }
 
@@ -22,9 +22,9 @@ export const timerPieces = (t: CookingTimer) => [sentence(`Timer finito: ${speak
 
 /**
  * «Leggi i passi»: reads the step on screen, and again whenever it changes. `step` is null when
- * there is nothing to read (loading, or the cooking is over).
+ * there is nothing to read (loading, or the cooking is over): then finished timers are not named either.
  */
-export function useStepVoice(step: Step | null, number: number) {
+export function useStepVoice(step: Step | null, number: number, timers: CookingTimer[] | undefined) {
   // The one place that chooses who reads (docs/algoritmi/voce-cucina.md).
   const [reader] = useState(createDeviceReader);
   const { voice, reading, problem } = useSyncExternalStore(reader.subscribe, reader.snapshot);
@@ -34,39 +34,72 @@ export function useStepVoice(step: Step | null, number: number) {
   const on = wanted && voice === "ready";
 
   const last = useRef<{ step: Step; pieces: string[] } | null>(null);
+  const sectionHeard = useRef<string | null>(null);
   const waitsForTap = problem === "gesture";
+  const readLast = useCallback(() => {
+    if (!last.current) return;
+    const { step: said, pieces } = last.current;
+    // The piece after «Passo 3.» is the section, or the text of a step that did not need it.
+    reader.read(pieces, (piece) => {
+      if (piece === 1) sectionHeard.current = said.section;
+    });
+  }, [reader]);
   useEffect(() => {
     if (!on || !step || waitsForTap) {
       reader.stop();
       return;
     }
     // The same step again («Rileggi», the switch off and on) is said the same way, section included.
-    if (last.current?.step.id !== step.id) last.current = { step, pieces: stepPieces(step, number, last.current?.step.section ?? null) };
-    reader.read(last.current.pieces);
-  }, [reader, on, step, number, waitsForTap]);
+    if (last.current?.step.id !== step.id) last.current = { step, pieces: stepPieces(step, number, sectionHeard.current) };
+    readLast();
+  }, [reader, on, step, number, waitsForTap, readLast]);
 
-  const rings = useRef(new Set<number>());
-  useEffect(() => {
-    const pending = rings.current;
-    return () => {
-      for (const id of pending) window.clearTimeout(id);
-      pending.clear();
-    };
-  }, [on]);
+  /** Finished timers still to be named: while the beeps last, or (`wait` null) until the voices are known. */
+  const due = useRef(new Map<string, { timer: CookingTimer; wait: number | null }>());
+  const forgetAll = useCallback(() => {
+    for (const { wait } of due.current.values()) if (wait !== null) window.clearTimeout(wait);
+    due.current.clear();
+  }, []);
+  const names = wanted && step !== null && (voice === "ready" || voice === "waiting");
+  useEffect(() => (names ? forgetAll : undefined), [names, forgetAll]);
   const announceTimer = useCallback(
     (timer: CookingTimer, rang: boolean) => {
-      if (!on) return;
-      const id = window.setTimeout(
+      if (!names) return;
+      const wait = window.setTimeout(
         () => {
-          rings.current.delete(id);
-          reader.announce(timerPieces(timer));
+          if (reader.snapshot().voice === "ready") {
+            due.current.delete(timer.id);
+            reader.announce(timerPieces(timer), timer.id);
+          } else due.current.set(timer.id, { timer, wait: null });
         },
         rang ? RING_MS : 0,
       );
-      rings.current.add(id);
+      due.current.set(timer.id, { timer, wait });
     },
-    [on, reader],
+    [names, reader],
   );
+  // After the effect that reads the step: the names come after it.
+  useEffect(() => {
+    if (!on) return;
+    for (const [id, { timer, wait }] of due.current) {
+      if (wait !== null) continue;
+      due.current.delete(id);
+      reader.announce(timerPieces(timer), id);
+    }
+  }, [on, reader]);
+  // «Azzera»: that timer has nothing more to say.
+  const known = useRef<string[]>([]);
+  useEffect(() => {
+    const ids = (timers ?? []).map((t) => t.id);
+    for (const id of known.current) {
+      if (ids.includes(id)) continue;
+      const wait = due.current.get(id)?.wait;
+      if (wait != null) window.clearTimeout(wait);
+      due.current.delete(id);
+      reader.forget(id);
+    }
+    known.current = ids;
+  }, [timers, reader]);
 
   return {
     supported,
@@ -86,10 +119,14 @@ export function useStepVoice(step: Step | null, number: number) {
             ? "La voce non è partita. Riprova con «Rileggi»."
             : null,
     announceTimer,
-    stop: reader.stop,
+    /** «Ferma»: silence, also for the timers that were about to be named. */
+    stop: () => {
+      forgetAll();
+      reader.stop();
+    },
     again: () => {
       // While it waits for a tap, this very tap makes the effect above read.
-      if (last.current && !waitsForTap) reader.read(last.current.pieces);
+      if (!waitsForTap) readLast();
     },
   };
 }

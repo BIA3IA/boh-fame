@@ -9,10 +9,15 @@ import { speechSentences } from "@boh/domain";
  * step is a piece of its own so that a recording can be looked up by its text alone.
  */
 export interface Reader {
-  /** Stops what is being read and reads this. Announcements not finished yet come after it. */
-  read(pieces: string[]): void;
-  /** Says this once what is being read is over, without cutting it. */
-  announce(pieces: string[]): void;
+  /**
+   * Stops what is being read and reads this. Announcements not finished yet come after it.
+   * `onHeard` gets the index of each piece once it has been said to its end.
+   */
+  read(pieces: string[], onHeard?: (piece: number) => void): void;
+  /** Says this once what is being read is over, without cutting it. `id` is for `forget`. */
+  announce(pieces: string[], id: string): void;
+  /** Drops the announcement with this id, unless it is already being said. */
+  forget(id: string): void;
   /** Silence, and nothing left to say. */
   stop(): void;
   /** The reader works from the first subscriber to the last: then it stops and lets go. */
@@ -34,6 +39,10 @@ export interface ReaderState {
 const VOICES_WAIT_MS = 3_000;
 /** Asked to speak and still silent after this long: something is wrong, and the page must say so. */
 const START_WAIT_MS = 4_000;
+/** Some engines lose an utterance that comes right after a `cancel()`: by now it would be in their queue. */
+const LOST_AFTER_MS = 1_000;
+/** Some engines never say that they have finished. Far more than the slowest voice needs. */
+const endWaitMs = (text: string) => 5_000 + text.length * 200;
 
 /** An Italian voice, never another language: first the ones on the device, then Italy's, then the default. */
 export function italianVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
@@ -43,8 +52,10 @@ export function italianVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSyn
 
 interface Sentence {
   text: string;
-  /** An announcement outlives a change of step. */
-  announcement: boolean;
+  /** The id of an announcement, which outlives a change of step; null in a step. */
+  announcement: string | null;
+  /** Said to its end. */
+  heard?: () => void;
 }
 
 export function createDeviceReader(): Reader {
@@ -56,7 +67,8 @@ export function createDeviceReader(): Reader {
   /** Kept until it ends: Chrome drops the events of an utterance nobody holds. */
   let current: { sentence: Sentence; utterance: SpeechSynthesisUtterance } | null = null;
   let voicesTimer: number | undefined;
-  let startTimer: number | undefined;
+  /** Waits for the start of `current`, then for its end. */
+  let watchdog: number | undefined;
 
   const set = (next: Partial<ReaderState>) => {
     if ((Object.keys(next) as Array<keyof ReaderState>).every((k) => state[k] === next[k])) return;
@@ -77,7 +89,7 @@ export function createDeviceReader(): Reader {
 
   /** Stops the sound; `queue` is the caller's business. */
   const hush = () => {
-    window.clearTimeout(startTimer);
+    window.clearTimeout(watchdog);
     if (!current) return;
     // First forget it, so that the events of its end are nobody's.
     current = null;
@@ -90,45 +102,69 @@ export function createDeviceReader(): Reader {
   };
 
   const next = () => {
+    window.clearTimeout(watchdog);
+    current = null;
     const sentence = queue.shift();
-    if (!sentence) {
-      set({ reading: false });
-      return;
-    }
+    if (sentence) say(sentence, true);
+    else set({ reading: false });
+  };
+
+  const say = (sentence: Sentence, firstTry: boolean) => {
     const utterance = new SpeechSynthesisUtterance(sentence.text);
     utterance.voice = voice;
     utterance.lang = voice!.lang.replace("_", "-");
+    let started = false;
     const mine = () => current?.utterance === utterance;
-    utterance.onstart = () => {
-      if (!mine()) return;
-      window.clearTimeout(startTimer);
-      set({ reading: true, problem: null });
-    };
-    utterance.onend = () => {
-      if (!mine()) return;
-      window.clearTimeout(startTimer);
-      current = null;
+    const over = () => {
+      sentence.heard?.();
       next();
     };
+    utterance.onstart = () => {
+      if (!mine()) return;
+      started = true;
+      window.clearTimeout(watchdog);
+      watchdog = window.setTimeout(() => {
+        if (!mine()) return;
+        hush();
+        over();
+      }, endWaitMs(sentence.text));
+      set({ reading: true, problem: null });
+    };
+    utterance.onend = () => mine() && over();
     utterance.onerror = (e) => {
       if (!mine()) return;
+      const stopped = e.error === "interrupted" || e.error === "canceled";
+      // Stopped before a sound: the echo of our own `cancel()`, on some engines.
+      if (stopped && !started && firstTry) return say(sentence, false);
       current = null;
       silence();
       // Stopped from outside (another tab of the site): nothing to explain.
-      if (e.error === "interrupted" || e.error === "canceled") return;
-      set({ problem: e.error === "not-allowed" ? "gesture" : "failed" });
+      if (!stopped) set({ problem: e.error === "not-allowed" ? "gesture" : "failed" });
     };
-    current = { sentence, utterance };
-    window.clearTimeout(startTimer);
-    startTimer = window.setTimeout(() => {
+    const neverStarted = () => {
       if (!mine()) return;
+      if (firstTry && touched()) {
+        hush();
+        say(sentence, false);
+        return;
+      }
       silence();
       set({ problem: touched() ? "failed" : "gesture" });
-    }, START_WAIT_MS);
+    };
+    current = { sentence, utterance };
+    window.clearTimeout(watchdog);
+    watchdog = window.setTimeout(() => {
+      if (!mine()) return;
+      if (firstTry && !synth!.speaking && !synth!.pending) say(sentence, false);
+      else watchdog = window.setTimeout(neverStarted, START_WAIT_MS - LOST_AFTER_MS);
+    }, LOST_AFTER_MS);
     synth!.speak(utterance);
   };
 
-  const sentences = (pieces: string[], announcement: boolean) => pieces.flatMap((p) => speechSentences(p)).map((text): Sentence => ({ text, announcement }));
+  const sentences = (pieces: string[], announcement: string | null, onHeard?: (piece: number) => void) =>
+    pieces.flatMap((piece, i) =>
+      speechSentences(piece).map((text, j, all): Sentence => ({ text, announcement, heard: j === all.length - 1 ? () => onHeard?.(i) : undefined })),
+    );
   /** False only when the browser says that nobody has touched the page yet. */
   const touched = () => navigator.userActivation?.hasBeenActive ?? true;
   const canSpeak = () => listeners.size > 0 && voice !== null && document.visibilityState !== "hidden";
@@ -140,7 +176,9 @@ export function createDeviceReader(): Reader {
 
   const connect = () => {
     if (!synth) return;
-    synth.addEventListener("voiceschanged", onVoices);
+    // Up to Safari 15 `speechSynthesis` is not an event target.
+    if (synth.addEventListener) synth.addEventListener("voiceschanged", onVoices);
+    else synth.onvoiceschanged = onVoices;
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", silence);
     window.addEventListener("click", onGesture);
@@ -152,7 +190,8 @@ export function createDeviceReader(): Reader {
     if (!synth) return;
     silence();
     window.clearTimeout(voicesTimer);
-    synth.removeEventListener("voiceschanged", onVoices);
+    if (synth.removeEventListener) synth.removeEventListener("voiceschanged", onVoices);
+    else synth.onvoiceschanged = null;
     document.removeEventListener("visibilitychange", onHidden);
     window.removeEventListener("pagehide", silence);
     window.removeEventListener("click", onGesture);
@@ -160,11 +199,11 @@ export function createDeviceReader(): Reader {
   };
 
   return {
-    read(pieces) {
+    read(pieces, onHeard) {
       if (!canSpeak()) return;
-      const pending = [...(current ? [current.sentence] : []), ...queue].filter((s) => s.announcement);
+      const pending = [...(current ? [current.sentence] : []), ...queue].filter((s) => s.announcement !== null);
       hush();
-      queue = [...sentences(pieces, false), ...pending];
+      queue = [...sentences(pieces, null, onHeard), ...pending];
       if (!touched()) {
         silence();
         set({ problem: "gesture" });
@@ -173,10 +212,15 @@ export function createDeviceReader(): Reader {
       set({ problem: null });
       next();
     },
-    announce(pieces) {
+    announce(pieces, id) {
       if (!canSpeak() || !touched()) return;
-      queue.push(...sentences(pieces, true));
+      queue.push(...sentences(pieces, id));
       if (!current) next();
+    },
+    forget(id) {
+      queue = queue.filter((s) => s.announcement !== id);
+      // Already being said: it may finish, but a change of step does not say it again.
+      if (current?.sentence.announcement === id) current.sentence.announcement = null;
     },
     stop: silence,
     subscribe(onChange) {
