@@ -5985,6 +5985,48 @@ Il resto è deciso su delega della proprietaria, 22/12/2026, si può cambiare:
 - **Il link all'originale è `nofollow ugc`**: lo sceglie chi importa, non è un sito che abbiamo controllato.
 - **Una voce spenta non si riapre da qui**: un sito con una voce sua segue le sue regole.
 
+## Esselunga senza confronto a mano (23/12/2026, issue #28)
+
+La spec §11.8 chiede di confrontare a mano una ventina di prezzi con il negozio prima di mostrare una fonte. Per
+Esselunga la proprietaria ha risposto: «non la confronto, mi fido di te».
+
+**È una rinuncia, non un controllo superato.** Nessuno ha confrontato questi prezzi con un negozio, e il sito non
+dice di quale negozio sono. Vale solo per Esselunga: per lei non vale più il punto «Il gate della spec §11.8
+resta» di «Prezzi delle catene dalle API dei loro siti». Gli altri divieti di quella sezione restano tutti.
+
+Al posto del confronto:
+
+- ogni associazione tra prodotto e alimento è guardata una per una: 20 guardate, 19 approvate, 1 scartata;
+- Open Prices come indicazione: un solo prezzo di un Esselunga, vecchio di oltre due anni e mezzo. Non prova niente;
+- **se la confezione sul sito cambia, il prezzo si salta e si conta**;
+- il nome è «Esselunga online, prezzi indicativi», e la pagina Fonti dice che nel proprio negozio possono essere
+  diversi.
+
+La fonte resta **spenta**: si accende con una modifica a parte (`docs/sources.md`, «Per accenderla»).
+
+Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
+
+- **Il tonno resta fuori**: non è chiaro se il prezzo vada riferito al peso con l'olio o sgocciolato.
+- **Ceci, cannellini e mozzarella valgono per il peso sgocciolato**; i pelati per il peso con il succo.
+- **Una confezione che non si riesce a leggere si salta** come una cambiata: meglio nessun prezzo che uno sbagliato.
+- **Accanto a ogni prezzo c'è solo il nome della fonte**; la spiegazione intera è nella pagina Fonti.
+- **Un prodotto cambiato o sparito perde subito anche il prezzo vecchio**, invece di tenerlo finché invecchia. Il
+  prezzo non si cancella: resta segnato come ritirato, e torna valido se il prodotto torna quello approvato.
+- **Un codice a barre diverso vale come un altro prodotto**, ma solo tra due EAN veri: i codici interni di
+  Esselunga non si confrontano.
+- **Se non si riconosce nessun prodotto, la fonte si ferma** (`degraded`) e i prezzi salvati restano.
+- **I prezzi indicativi sono sempre stime.** Un preventivo che ne usa anche uno solo non dice mai «Entro il budget
+  stimato»: dice che non si può sapere. Lo decide la fonte (`policy.indicative`), non il singolo prezzo.
+- **Panna e passata si convertono tra ml e grammi** con due densità prese da FAO/INFOODS e USDA
+  (`docs/sources.md`, «Alimenti e unità»).
+
+**Le altre catene.** Aldi esce dalle candidate: la proprietaria non è interessata. Sono state guardate MD, In's,
+Unes/U2, Il Gigante, Tigros e Bennet. MD era già in programma; le altre (delega come sopra) sono le quattro con più
+negozi su OpenStreetMap tra Milano e Acqui Terme, più Bennet perché è in tutte e due le zone. Nessuna dà
+oggi prezzi leggibili senza scegliere una zona o aprire un PDF. Dettagli in `docs/sources.md`.
+
+**Ritorno alla versione precedente.** Nessuna migrazione, e la fonte è spenta prima e dopo.
+
 ## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
 
 Il passo 7 di `calendario.md` §14, migrazione 0037 `meal-cooked`. Dove i documenti lasciavano una scelta
@@ -6384,44 +6426,34 @@ cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da 
 **Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
 dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
 
-## Esselunga senza confronto a mano (23/12/2026, issue #28)
+## «Leggi i passi» in modalità cucina (23/12/2026)
 
-La spec §11.8 chiede di confrontare a mano una ventina di prezzi con il negozio prima di mostrare una fonte. Per
-Esselunga la proprietaria ha risposto: «non la confronto, mi fido di te».
+Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo. Questa parte usa la voce del dispositivo
+(`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
 
-**È una rinuncia, non un controllo superato.** Nessuno ha confrontato questi prezzi con un negozio, e il sito non
-dice di quale negozio sono. Vale solo per Esselunga: per lei non vale più il punto «Il gate della spec §11.8
-resta» di «Prezzi delle catene dalle API dei loro siti». Gli altri divieti di quella sezione restano tutti.
+**Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
+I file si servono solo con una sessione valida, senza link pubblici. Non si sprecano risorse: solo le ricette
+che servono, ogni testo una volta sola, con un tetto.
 
-Al posto del confronto:
+Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
 
-- ogni associazione tra prodotto e alimento è guardata una per una: 20 guardate, 19 approvate, 1 scartata;
-- Open Prices come indicazione: un solo prezzo di un Esselunga, vecchio di oltre due anni e mezzo. Non prova niente;
-- **se la confezione sul sito cambia, il prezzo si salta e si conta**;
-- il nome è «Esselunga online, prezzi indicativi», e la pagina Fonti dice che nel proprio negozio possono essere
-  diversi.
-
-La fonte resta **spenta**: si accende con una modifica a parte (`docs/sources.md`, «Per accenderla»).
-
-Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
-
-- **Il tonno resta fuori**: non è chiaro se il prezzo vada riferito al peso con l'olio o sgocciolato.
-- **Ceci, cannellini e mozzarella valgono per il peso sgocciolato**; i pelati per il peso con il succo.
-- **Una confezione che non si riesce a leggere si salta** come una cambiata: meglio nessun prezzo che uno sbagliato.
-- **Accanto a ogni prezzo c'è solo il nome della fonte**; la spiegazione intera è nella pagina Fonti.
-- **Un prodotto cambiato o sparito perde subito anche il prezzo vecchio**, invece di tenerlo finché invecchia. Il
-  prezzo non si cancella: resta segnato come ritirato, e torna valido se il prodotto torna quello approvato.
-- **Un codice a barre diverso vale come un altro prodotto**, ma solo tra due EAN veri: i codici interni di
-  Esselunga non si confrontano.
-- **Se non si riconosce nessun prodotto, la fonte si ferma** (`degraded`) e i prezzi salvati restano.
-- **I prezzi indicativi sono sempre stime.** Un preventivo che ne usa anche uno solo non dice mai «Entro il budget
-  stimato»: dice che non si può sapere. Lo decide la fonte (`policy.indicative`), non il singolo prezzo.
-- **Panna e passata si convertono tra ml e grammi** con due densità prese da FAO/INFOODS e USDA
-  (`docs/sources.md`, «Alimenti e unità»).
-
-**Le altre catene.** Aldi esce dalle candidate: la proprietaria non è interessata. Sono state guardate MD, In's,
-Unes/U2, Il Gigante, Tigros e Bennet. MD era già in programma; le altre (delega come sopra) sono le quattro con più
-negozi su OpenStreetMap tra Milano e Acqui Terme, più Bennet perché è in tutte e due le zone. Nessuna dà
-oggi prezzi leggibili senza scegliere una zona o aprire un PDF. Dettagli in `docs/sources.md`.
-
-**Ritorno alla versione precedente.** Nessuna migrazione, e la fonte è spenta prima e dopo.
+- **Spento all'inizio**, e la scelta si ricorda sul dispositivo, non nell'account: il telefono in cucina può leggere e il
+  computer no. Chi usa uno screen reader così non sente tutto due volte; il passo non è `aria-live`.
+- **Solo una voce italiana.** Prima quelle del dispositivo, poi quelle in rete, che possono mandare il testo del passo a chi fa
+  il browser. Se non ce n'è nessuna lo diciamo e non leggiamo: un italiano letto da una voce inglese non si capisce.
+- **Scheda nascosta: la lettura si ferma e non riparte da sola.** Una voce che continua o ricomincia da una scheda che non si
+  vede sorprende; al ritorno c'è «Rileggi». Il suono dei timer resta, il loro nome a voce no.
+- **Dopo un ricaricamento** il browser può volere un tocco: lo scriviamo, e il primo tocco sulla pagina fa partire la lettura.
+  «Ferma» compare solo quando il suono è cominciato davvero.
+- **Un timer finito** suona subito; il suo nome si dice dopo il passo in corso, e sopravvive a un cambio di passo. «Ferma»
+  zittisce tutto, anche i nomi in attesa; «Azzera» toglie quello del suo timer. Dopo «Ho finito» la voce tace: restano il
+  suono e l'avviso scritto.
+- **La sezione si dice quando cambia** rispetto all'ultima sentita fino in fondo.
+- **Se il motore vocale perde una frase** la ripetiamo una volta sola; se non parte nemmeno allora, lo diciamo. Se non segnala
+  mai la fine, dopo un tempo largo passiamo alla frase dopo.
+- **Il testo si prepara nel dominio** (`speakableText`): unità, frazioni e intervalli diventano parole; quello che non è sicuro
+  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», e «1/2 cucchiai» «1 o 2»: non
+  diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
+  minuti»).
+- **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
+- **Il riconoscimento vocale** (dire «avanti») non c'è.
