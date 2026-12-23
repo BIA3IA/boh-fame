@@ -244,7 +244,7 @@ describe("GET /sales-contexts/:id/products", () => {
       [
         { name: "Tavoletta finta", foods: [food["cioccolato-latte"]!] },
         { name: "Farina finissima di riso", foods: [food["farina-riso"]!] },
-        { name: "Trancio di tonno", foods: [food["tonno-fresco", "cioccolato-latte", "farina-riso"]!] },
+        { name: "Trancio di tonno", foods: [food["tonno-fresco"]!] },
       ],
       shop,
     );
@@ -315,7 +315,7 @@ describe("one's own price of the day", () => {
     const today = zonedDate(new Date());
     const noon = zonedHour(today, 0).getTime() + 60_000;
     const catalogue = (priceCents: number, observedAt: Date) => ({
-      productId: id!, contextId: shop, priceCents, usableQuantity: "500", usableUnit: "g" as const, observedAt, observedAtPrecision: "datetime" as const,
+      productId: id!, contextId: shop, priceCents, usableQuantity: "500", usableUnit: "g" as const, observedAt, observedAtPrecision: "instant" as const,
       fetchedAt: observedAt, sourceType: "provider" as const, providerId: provider, availability: "available" as const,
     });
     await ctx.db.insert(s.priceObservations).values(catalogue(300, new Date(noon)));
