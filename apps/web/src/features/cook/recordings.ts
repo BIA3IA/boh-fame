@@ -17,19 +17,26 @@ export interface Recordings {
   clips(pieces: string[]): Promise<Blob[] | Absence> | Absence;
 }
 
+const ASK_AGAIN_MS = 60_000;
+
 /**
  * The recordings of one recipe (docs/algoritmi/voce-cucina.md), only for who has an account. The
  * list is asked at the first step read aloud, never before: asking is also what puts a recipe in
- * the queue. Files stay in memory until the page is closed, so «Rileggi» does not download again.
+ * the queue. When a piece is missing it is asked again, at most once a minute: recordings arrive
+ * while the page is open, and nobody should have to reload it. Files stay in memory until the page
+ * is closed, so «Rileggi» does not download again.
  */
 export function createRecordings(recipeId: string): Recordings {
   let asked: Promise<void> | null = null;
+  let askedAt = 0;
   let voices: RecipeVoices["voices"] | null = null;
   let refused = false;
   const files = new Map<string, Promise<Blob>>();
 
-  const ask = () =>
-    (asked ??= api<RecipeVoices>(`/recipes/${recipeId}/voice`, { method: "POST" }).then(
+  const ask = () => {
+    if (asked) return asked;
+    askedAt = Date.now();
+    return (asked = api<RecipeVoices>(`/recipes/${recipeId}/voice`, { method: "POST" }).then(
       (r) => {
         voices = r.voices;
       },
@@ -43,6 +50,14 @@ export function createRecordings(recipeId: string): Recordings {
         else asked = null;
       },
     ));
+  };
+
+  /** In the background: the answer is for the next step, or for this one read again. */
+  const askAgain = () => {
+    if (refused || !navigator.onLine || Date.now() - askedAt < ASK_AGAIN_MS) return;
+    asked = null;
+    void ask();
+  };
 
   const file = (key: string) => {
     let blob = files.get(key);
@@ -71,7 +86,10 @@ export function createRecordings(recipeId: string): Recordings {
       const none = () => (refused ? "refused" : "missing");
       if (pieces.length === 0) return none();
       const known = keysOf(pieces);
-      if (voices && !known) return none();
+      if (voices && !known) {
+        askAgain();
+        return none();
+      }
       // Files already here play without a network too.
       if (!navigator.onLine && !known?.every((k) => files.has(k))) return "connection";
       return (async () => {
