@@ -153,7 +153,9 @@ Cosa funziona oggi (M0–M6):
 - **Modalità cucina** (`/cucina/:id`): un passaggio alla volta con indice e frecce della
   tastiera, timer per le durate scritte nei passaggi o inserite a mano (istante di fine, ripresi
   dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
-  acceso a richiesta, avanzamento salvato per revisione. «Hai cucinato?» registra nello storico e,
+  acceso a richiesta, avanzamento salvato per revisione. «Leggi i passi» (spento all'inizio) legge ogni
+  passo con la voce italiana del dispositivo e dice quale timer è finito; una voce registrata è solo un
+  progetto (`docs/algoritmi/voce-cucina.md`). «Hai cucinato?» registra nello storico e,
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
 - **Calendario** (`/calendario`): i pasti della settimana o di un giorno, per te («Il mio») o per una
   casa: ricette o voci libere, chi è a tavola, ospiti, commenti, «Proposte per questo posto». Un pasto
