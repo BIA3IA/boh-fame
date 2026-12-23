@@ -1,16 +1,29 @@
-import { type ComponentPropsWithRef, type ReactNode, useId, useState } from "react";
+import { type ComponentPropsWithRef, type ReactNode, useEffect, useId, useState } from "react";
 import { useOnline } from "../../lib/online.ts";
 import styles from "./Controls.module.css";
+
+/** A save that takes less is not news: the banner would only push the page down and back up at every tick. */
+const SAVE_MS = 2000;
 
 /** Lost connection (spec §5.6, §15.5): what is on screen stays, nothing is claimed as saved. */
 export function ConnectionBanner({ pending = 0 }: { pending?: number }) {
   const online = useOnline();
-  if (online && pending === 0) return null;
+  const saving = online && pending > 0;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!saving) return;
+    const timer = setTimeout(() => setLate(true), SAVE_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [saving]);
+  if (online && !(saving && late)) return null;
   return (
     <p className={styles.banner} role="status" data-tone={online ? "pending" : "offline"}>
       <span className={styles.bannerDot} aria-hidden="true" />
       {online
-        ? `${pending === 1 ? "1 modifica" : `${pending} modifiche`} non ancora salvata${pending === 1 ? "" : "e"}: riproviamo.`
+        ? `${pending === 1 ? "1 modifica" : `${pending} modifiche`} non ancora ${pending === 1 ? "salvata" : "salvate"}: riproviamo.`
         : pending > 0
           ? `Sei offline. ${pending === 1 ? "1 modifica non salvata" : `${pending} modifiche non salvate`}: restano su questa pagina e le inviamo quando torna la connessione.`
           : "Sei offline. Quello che vedi resta qui, ma non possiamo salvare nuove modifiche finché non torna la connessione."}
