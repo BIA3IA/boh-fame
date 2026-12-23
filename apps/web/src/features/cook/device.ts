@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePreference } from "../../lib/preferences.ts";
 
 const REFUSED = "Il browser non tiene acceso lo schermo: può essere il risparmio energetico o la batteria scarica.";
+const TAP = "Tocca un punto della pagina per tenere acceso lo schermo.";
 
 /**
- * Screen wake lock (spec §27 M4): asked only on an explicit toggle, asked
- * again when the tab becomes visible (browsers drop it when hidden).
+ * Screen wake lock (spec §27 M4): asked only once turned on, which this browser remembers for the
+ * next recipes (the owner, 23/12/2026). Asked again when the tab becomes visible (browsers drop it
+ * when hidden) and, after a no, at the next tap: some browsers want one before they say yes.
  */
 export function useWakeLock() {
   const supported = typeof navigator !== "undefined" && "wakeLock" in navigator;
-  const [wanted, setWanted] = useState(false);
+  const [stored, setStored] = usePreference("cookAwake");
+  const wanted = supported && stored === "1";
+  /** Turned on here, by a tap: not remembered from another recipe. */
+  const switched = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!wanted || !supported) return;
+    if (!wanted) return;
+    let tapped = switched.current;
+    let refused = false;
     let over = false;
     let asking = false;
     let held: WakeLockSentinel | null = null;
@@ -27,14 +35,20 @@ export function useWakeLock() {
         // Switched off, or left the page, while the browser was answering.
         if (over) return void lock.release();
         held = lock;
+        refused = false;
         setError(null);
         lock.addEventListener("release", () => {
           // Hidden page: it is asked again on the way back. In sight, the system took it away.
-          if (!over && document.visibilityState === "visible") setError(REFUSED);
+          if (over || document.visibilityState !== "visible") return;
+          refused = true;
+          setError(REFUSED);
         });
       } catch {
         // Hidden meanwhile: not a refusal, it is asked again on the way back.
-        if (!over && document.visibilityState === "visible") setError(REFUSED);
+        if (!over && document.visibilityState === "visible") {
+          refused = true;
+          setError(tapped ? REFUSED : TAP);
+        }
       } finally {
         asking = false;
       }
@@ -44,16 +58,26 @@ export function useWakeLock() {
       }
     };
     const onVisible = () => void acquire();
+    const onTap = () => {
+      tapped = true;
+      if (refused) void acquire();
+    };
     void acquire();
+    document.addEventListener("click", onTap);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       over = true;
+      document.removeEventListener("click", onTap);
       document.removeEventListener("visibilitychange", onVisible);
       void held?.release();
       setError(null);
     };
-  }, [wanted, supported]);
+  }, [wanted]);
 
+  const setWanted = (on: boolean) => {
+    switched.current = on;
+    setStored(on ? "1" : null);
+  };
   return { supported, wanted, setWanted, error };
 }
 
