@@ -4,6 +4,7 @@ export { runMigrations, MIGRATIONS_FOLDER } from "./migrate.ts";
 export { seedRegistry, seedDemo } from "./seed/index.ts";
 export { cleanStepPhotoMarkers } from "./seed/step-markers.ts";
 export { seedProviderMappings, applyProviderMappings, ProviderMappingFile } from "./seed/provider-mappings.ts";
+export { seedOffCategories, applyOffCategories, OffCategoryFile, OFF_CATEGORIES_PATH } from "./seed/off-categories.ts";
 export type { ProviderRefreshPolicy, RefreshArea } from "./seed/registry.ts";
 export { DEMO_IDS } from "./seed/demo.ts";
 export { acceptedByParent, seedTags, seedIngredients, seedConversions, seedCatalog, removeSampleCatalog, catalogEntryToInput, CatalogRecipeFile, SEED_DATA_DIR } from "./seed/catalog.ts";

@@ -1,0 +1,1 @@
+ALTER TABLE "off_category_ingredients" ALTER COLUMN "ingredient_id" DROP NOT NULL;

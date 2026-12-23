@@ -254,7 +254,8 @@ alimenti (catalogo, §1). Il legame si cerca così, e ci si ferma al primo che r
    catene.
 3. **La categoria di Open Food Facts**, attraverso una tabella scritta da noi, corta e rivista:
    «passate di pomodoro» → passata di pomodoro, «latte intero» → latte intero. Solo categorie
-   precise; una categoria larga («salse») non propone niente.
+   precise; una categoria larga («salse») non propone niente. Una categoria più stretta che è un'altra
+   cosa («cioccolato fondente ripieno») ferma quelle più larghe.
 4. **Il nome del prodotto** letto con l'abbinatore del catalogo (catalogo, §6), togliendo marca e
    quantità. Solo per sinonimo o varietà dichiarata, mai per ricerca approssimata da sola: quella
    propone candidati, non sceglie.
@@ -585,7 +586,7 @@ solo un indice su `products.gtin` e non usa `product_matches`.
 | Riga `open-food-facts` nel registro delle fonti (`price_providers`, `seed/registry.ts`), `capabilities: ["products"]`, stato `evaluating` finché la voce di `docs/sources.md` non c'è | stato, errori e interruttore come le altre fonti. Non dà mai osservazioni di prezzo |
 | Nuova `off_products`: `gtin` (chiave), `outcome` `found`/`not_found`, `name`, `brand`, `quantity_label`, `net_quantity` e `net_unit` (nullable), `categories`, `allergens`, `traces` (array di tag), `lang`, `source_modified_at`, `checked_at`. **Senza principal**, nessun legame con le altre tabelle dei prodotti | la cache del §3.5, compresi «non lo hanno» e i prodotti senza quantità; i dati di Open Food Facts restano separati, com'erano |
 | Nuova `barcode_foods`: `scope` e `owner_principal_id` (come `products`: privata ⇔ proprietario), `gtin`, `retailer_id` (nullable: solo per i codici del negozio), `ingredient_id` (nullable), `is_food`, `name`, `brand`, `quantity`, `unit` (nullable: scritti dalla persona per un codice sconosciuto), `created_at`, `updated_at`. Unica su (`owner_principal_id`, `gtin`, `retailer_id`) nulls not distinct | «conferma una volta, poi si ricorda» (riga privata) e il legame rivisto dall'operatrice (riga pubblica); i codici sconosciuti del §5. Non tocca `product_matches`, quindi non cambia i preventivi |
-| Nuova `off_category_ingredients` (categoria → `ingredient_id`), scritta dal seed da un file rivisto | il passo 3 del §4 |
+| Nuova `off_category_ingredients` (categoria → `ingredient_id`, vuoto se la categoria non è un alimento nostro), scritta dal seed da un file rivisto | il passo 3 del §4 |
 | `pantry_lots.gtin` (nullable) e `pantry_lots.declared_allergens` (jsonb nullable: `{ contains, mayContain, incomplete }`) | il lotto ricorda il codice e gli allergeni del prodotto (§4.1). `product_id` si riempie solo quando il prodotto è una riga di `products` |
 | `shopping_items.purchased_gtin` (nullable) | il prodotto preso davvero (spec §15.2), solo nelle liste personali |
 | `products`: indice su `gtin` | passi 1 e 2 del §3.2 |
@@ -751,7 +752,8 @@ Ogni passo è una PR con i suoi test.
    prodotto, conferma dell'alimento, lotto con codice e allergeni (23/12/2026, «Codice a barre, passo 5»).
 6. Spunta con il codice nelle liste personali e di gruppo. **Fatto** (23/12/2026, `docs/decisions.md`, «Codice a
    barre, passo 6»).
-7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti.
+7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti. **Fatto**
+   (23/12/2026, `docs/decisions.md`, «Codice a barre, passo 7»).
 8. Prova a mano (§F) e accensione.
 
 Il passo 4 del §4 (nome del prodotto attraverso l'abbinatore) arriva quando c'è l'abbinatore del
