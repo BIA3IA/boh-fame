@@ -1,5 +1,5 @@
 import { ALLERGEN_HINTS, ALLERGEN_KEYS, ALLERGEN_LABELS, type Allergen, type DietaryCheck, type IngredientRef } from "@boh/contracts";
-import { CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IngredientPicker } from "../ingredients/IngredientPicker.tsx";
 import { Chip } from "../ui/Controls.tsx";
@@ -91,12 +91,39 @@ export function DietaryBadge({ check }: { check: DietaryCheck | null | undefined
   return <Badge tone="warning">Da controllare</Badge>;
 }
 
+/** Up to this many names are all said; of a longer list the first ones, then a button. */
+const NAMES_SHOWN = 4;
+const NAMES_FIRST = 3;
+
+/** Which lines nobody can check: always by name, so the person knows what to look at. */
+function Unrecognised({ names }: { names: readonly string[] }) {
+  const [open, setOpen] = useState(false);
+  const long = names.length > NAMES_SHOWN;
+  const shown = long && !open ? names.slice(0, NAMES_FIRST) : names;
+  const quoted = shown.map((n) => `«${n}»`).join(", ");
+  return (
+    <>
+      {names.length === 1 ? "Non riconosciamo un ingrediente: " : `Non riconosciamo ${names.length} ingredienti: `}
+      {quoted}
+      {long && !open ? "…" : "."}
+      {long ? (
+        <button type="button" className={styles.more} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Mostra meno" : `Mostra gli altri ${names.length - NAMES_FIRST}`}
+          <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The recipe page: the same verdict with its reasons. Worded as data, never as
  * a guarantee (spec §9.7): «in base ai dati che abbiamo».
  */
 export function DietaryNotice({ check }: { check: DietaryCheck | null | undefined }) {
   if (!check) return null;
+  // An API one release older doesn't send the names.
+  const unrecognised = check.unrecognised ?? [];
   const title =
     check.status === "incompatible"
       ? `Contiene: ${check.contains.join(", ")}`
@@ -108,8 +135,13 @@ export function DietaryNotice({ check }: { check: DietaryCheck | null | undefine
     <section className={styles.notice} data-status={check.status} aria-label="Allergie e cibi che non mangi">
       <Icon as={glyph} className={styles.noticeIcon} />
       <p className={styles.noticeTitle}>{title}</p>
-      {check.notes.length > 0 ? (
+      {check.notes.length > 0 || unrecognised.length > 0 ? (
         <ul className={styles.noticeNotes}>
+          {unrecognised.length > 0 ? (
+            <li>
+              <Unrecognised names={unrecognised} />
+            </li>
+          ) : null}
           {check.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}

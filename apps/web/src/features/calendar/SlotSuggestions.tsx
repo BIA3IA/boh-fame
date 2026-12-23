@@ -133,7 +133,7 @@ export function SlotSuggestions({
             <div className={styles.suggestionInfo}>
               <span className={styles.suggestionTitle}>{item.recipe.title}</span>
               <span className={styles.suggestionMeta}>
-                {item.recipe.times.totalMinutes !== null ? <span className="num">{formatMinutes(item.recipe.times.totalMinutes)}</span> : null}
+                {item.recipe.times.totalMinutes ? <span className="num">{formatMinutes(item.recipe.times.totalMinutes)}</span> : null}
                 {item.reason ? <span>{item.reason.text}</span> : null}
               </span>
             </div>

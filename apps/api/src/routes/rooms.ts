@@ -32,7 +32,7 @@ import {
   type SuggestionsResponse,
 } from "@boh/contracts";
 import { holdEffectiveIngredients, loadEffectiveIngredients, publicRecipeSql, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { costGaps, pickWheelIndex, planRoomSuggestions, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, zonedDate, type EngineResult, type TasteProfile } from "@boh/domain";
+import { compatibilityNotes, costGaps, pickWheelIndex, planRoomSuggestions, recipeCompatibility, RESULT_RULES_VERSION, sameConstraints, splitByDietary, WHEEL_MAX_ENTRIES, deriveRoundResults, zonedDate, type Compatibility, type EngineResult, type TasteProfile } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -117,6 +117,9 @@ async function validateSettings(c: C, settings: RoomSettings) {
   }
   await validateConstraints(db, settings.representedGuestConstraints, "settings.representedGuestConstraints", requireSession(c).principalId);
 }
+
+/** What the room reads of it: everything in sentences. */
+const roomCompatibility = (c: Compatibility) => ({ status: c.status, notes: compatibilityNotes(c), contains: c.contains });
 
 const estimateOf = (ev: Evaluation): CandidateEstimate | null => {
   if (!ev.ctx) return null;
@@ -724,7 +727,7 @@ export const roomRoutes = new Hono<AppEnv>()
         totalMinutes: card.totalMinutes,
         difficulty: card.difficulty,
         isPublic: card.isPublic,
-        compatibility: candidate.compatibility,
+        compatibility: roomCompatibility(candidate.compatibility),
         extras: ev.extras.extraMax,
         estimateCents: ev.estimate?.totalCents ?? null,
       });
@@ -813,7 +816,7 @@ export const roomRoutes = new Hono<AppEnv>()
           totalMinutes: card.totalMinutes,
           difficulty: card.difficulty,
           isPublic: card.isPublic,
-          compatibility: compatibilities[i]!,
+          compatibility: roomCompatibility(compatibilities[i]!),
           estimate,
           frozenBudgetStatus: estimate?.budgetStatus ?? null,
           input,

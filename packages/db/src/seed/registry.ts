@@ -228,8 +228,9 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     // On 23/12/2026 the owner waived the hand comparison of spec §11.8 for this source: nobody has
     // checked these prices against a store. They belong to an unnamed default store that the site
     // itself hides; choosing one needs the reCAPTCHA address check, which is never automated.
-    // Still off: turning it on is a separate change (docs/sources.md#esselunga).
-    status: "evaluating",
+    // On in the code; nothing is read until the server has PROVIDER_REFRESH_ENABLED=true
+    // (docs/sources.md#esselunga). Migration 0041 turns it on where the row already exists.
+    status: "enabled",
     isDemo: false,
     capabilities: ["contexts", "observations", "promotions"],
     policy: {
@@ -237,7 +238,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
       accountOnly: true,
       indicative: true,
       refresh: {
-        enabled: false,
+        enabled: true,
         // One product page every 2 s within a job, a daily run, approved codes only.
         rateLimitPerMinute: 30,
         timeoutMs: 15_000,
@@ -248,7 +249,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
         areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
       },
     },
-    notes: "Prezzi indicativi, letti dal sito della spesa online. Il sito non dice di quale negozio sono: nel tuo possono essere diversi, e nessuno li ha confrontati con un negozio. Li vede solo chi ha un account. Collegata ma non ancora attiva.",
+    notes: "Prezzi indicativi, letti dal sito della spesa online. Il sito non dice di quale negozio sono: nel tuo possono essere diversi, e nessuno li ha confrontati con un negozio. Li vede solo chi ha un account.",
   },
   {
     key: "ingest",

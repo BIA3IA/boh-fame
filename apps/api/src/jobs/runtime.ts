@@ -20,6 +20,9 @@ export interface JobRuntimeOptions extends Omit<ImportRuntimeOptions, "config"> 
   providerFor?: RefreshDeps["providerFor"];
 }
 
+/** The pause between two requests of the same call: one every 60/rateLimitPerMinute seconds. */
+export const requestIntervalMs = (policy: { rateLimitPerMinute: number }) => Math.ceil(60_000 / policy.rateLimitPerMinute);
+
 /**
  * The single in-process worker of the server (spec §22.1): imports, price
  * refreshes, the daily retention cleanup, the re-reading of recipe lines and the deadlines of the
@@ -40,8 +43,7 @@ export function createJobRuntime(options: JobRuntimeOptions): JobWorker {
         limits: {
           timeoutMs: policy.timeoutMs,
           maxResponseBytes: policy.maxResponseBytes,
-          // One request per 60/rateLimitPerMinute seconds within a call.
-          minIntervalMs: Math.ceil(60_000 / policy.rateLimitPerMinute),
+          minIntervalMs: requestIntervalMs(policy),
         },
         now: options.now,
       }));

@@ -4,6 +4,7 @@ import {
   classify,
   justCooked,
   neverCooked,
+  compatibilityNotes,
   nextMainMeal,
   nextRanked,
   pickSurprise,
@@ -142,7 +143,7 @@ export const searchRoutes = new Hono<AppEnv>()
         why: [],
       };
       const verdict = classify(cand, options);
-      const toCheck = dietary && toCheckRows.has(row) ? [`Da controllare per le tue allergie: ${dietary.notes.join(" ")}`] : [];
+      const toCheck = dietary && toCheckRows.has(row) ? [`Da controllare per le tue allergie: ${compatibilityNotes(dietary).join(" ")}`] : [];
       if (verdict.kind === "strict" && toCheck.length === 0) strict.push(cand);
       else if (verdict.kind === "strict") indicative.push({ ...cand, why: toCheck });
       else if (verdict.kind === "indicative") indicative.push({ ...cand, why: [...toCheck, ...verdict.why] });

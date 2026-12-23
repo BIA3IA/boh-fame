@@ -120,13 +120,15 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   // Times: each phase separately; the total only when the source declares it (spec §7.5).
   const prep = parseIsoDurationMinutes(x.prepTime);
   const cook = parseIsoDurationMinutes(x.cookTime);
-  const total = parseIsoDurationMinutes(x.totalTime);
+  const declaredTotal = parseIsoDurationMinutes(x.totalTime);
+  // Sites with no total often write «PT0M»: nothing takes zero minutes, so it is unknown.
+  const total = declaredTotal || null;
   resolutions.times = {
     original: [x.prepTime && `prep ${x.prepTime}`, x.cookTime && `cook ${x.cookTime}`, x.totalTime && `total ${x.totalTime}`].filter(Boolean).join(", ") || null,
     method: origin.methods.times,
     status: total !== null ? "confirmed" : "unresolved",
   };
-  if (total === null && (prep !== null || cook !== null)) {
+  if (total === null && (prep || cook)) {
     notes.push({
       field: "times",
       level: "info",
@@ -258,6 +260,6 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   // look like a change of the source (re-imports of unchanged pages stay «already imported»).
   // Steps as the page has them, photo numbers included: cleaning them is our doing too.
   const rawSteps = steps.map((st, i) => ({ ...st, text: clip(kept[i]!.text, RecipeLimits.stepText) }));
-  const asExtracted: RecipeInput = { ...recipe, steps: rawSteps, difficulty: "unknown", categories: declaredOnly(x.categories) };
+  const asExtracted: RecipeInput = { ...recipe, times: { ...recipe.times, totalMinutes: declaredTotal }, steps: rawSteps, difficulty: "unknown", categories: declaredOnly(x.categories) };
   return { recipe, resolutions, notes, sourceContentHash: createHash("sha256").update(JSON.stringify(asExtracted)).digest("hex") };
 }

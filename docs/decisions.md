@@ -5956,6 +5956,28 @@ proprietaria, 22/12/2026, si può cambiare*:
   riga, e sotto i 360 px il terzo va a capo.
 - **«Fermata» non torna nell'elenco**: chi ferma una pagina ha già risposto.
 
+## La pagina della ricetta (23/12/2026)
+
+Chiesto dalla proprietaria guardando una ricetta importata sul computer: la foto occupava mezzo schermo con il vuoto
+accanto, il costo era un blocco enorme, l'avviso delle allergie diceva quanti ingredienti non erano riconosciuti ma non
+quali, il totale diceva 35 minuti con 30 di riposo a parte, e ogni riga senza dose occupava due righe. Le scelte qui
+sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**; le regole sono in `design.md`, «La
+pagina di una ricetta».
+
+- **Il costo sta tra il blocco in alto e gli ingredienti**, come riga chiusa. Sotto gli ingredienti si troverebbe solo
+  scorrendo; accanto alla foto toglierebbe posto a quello che si guarda prima. Niente è stato tolto: conferme, dettaglio,
+  «Aggiorna stima», dispensa, carta fedeltà e budget sono dentro.
+- **La riga chiusa dice «Circa» anche quando ci sono tutti i prezzi**: è una stima. Con dei prezzi che mancano dice «Almeno»
+  e quanti ne mancano; se non ne sa nessuno non dice una cifra. Un ingrediente senza dose o non riconosciuto non è un
+  prezzo che manca: è «da confermare», come nel pannello.
+- **«Calcola il costo» non è più il pulsante pieno**: quello della pagina è «Cucina passo passo».
+- **Il totale non si corregge, si spiega.** Il dato della fonte resta quello, nel database e nei filtri; cambiano solo le
+  parole sulla pagina della ricetta. Schede, filtri per tempo e suggerimenti usano ancora il totale della fonte.
+- **`unrecognised` nell'API** (`DietaryCheck`): i nomi, come li scrive la ricetta, delle righe che non riconosciamo. Li vede solo
+  chi può già leggere la ricetta, e solo se ha allergie o cibi che non mangia. Nei gruppi la frase resta tra le note, con i nomi.
+
+**Ritorno alla versione precedente.** Nessuna migrazione: il campo in più nella risposta si può togliere e rimettere.
+
 ## I prezzi caricati si vedono (22/12/2026)
 
 La proprietaria ha chiesto di mostrare i prezzi veri. La fonte `ingest` passa da «in valutazione» ad «attiva».
@@ -5985,7 +6007,7 @@ prendiamo solo per uso personale»; e poi «aldi non mi interessa in realtà».
 account il negozio non c'è: 404 se lo chiede, nessun costo «0». La pagina Fonti, pubblica, nomina la fonte ma non i
 suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.*
 
-- **La prima fonte con `accountOnly` è Esselunga**, ancora spenta: chi accende la prossima catena lo mette nel registro. Per `ingest`,
+- **La prima fonte con `accountOnly` è Esselunga** (accesa più tardi, «Esselunga si accende»): chi accende la prossima catena lo mette nel registro. Per `ingest`,
   `open-prices`, i prezzi propri e la demo non cambia niente.
 - **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
   i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). *Deciso su delega della
@@ -6050,7 +6072,7 @@ Al posto del confronto:
 - il nome è «Esselunga online, prezzi indicativi», e la pagina Fonti dice che nel proprio negozio possono essere
   diversi.
 
-La fonte resta **spenta**: si accende con una modifica a parte (`docs/sources.md`, «Per accenderla»).
+La fonte era rimasta **spenta** in quella modifica. La accende quella dopo: «Esselunga si accende», qui sotto.
 
 Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
 
@@ -6095,6 +6117,23 @@ Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
   «manca 1 prezzo · 2 ingredienti da confermare».
 - **I campi nuovi sono facoltativi**: i preventivi e i turni di voto già salvati non li hanno, e si leggono come prima.
   La versione del motore resta 3: gli altri risultati non cambiano.
+
+## Esselunga si accende (23/12/2026, issue #28)
+
+Segue la rinuncia al confronto («Esselunga senza confronto a mano»): nessuno ha confrontato questi prezzi con un
+negozio, e accenderla non cambia questo.
+
+- **Il codice e la migrazione 0041 non bastano.** Senza `PROVIDER_REFRESH_ENABLED=true` sul server non parte nessuna
+  richiesta: chi gestisce il server decide quando.
+- **La migrazione cambia solo una fonte in valutazione**, come la 0036: se qualcuno l'ha spenta, resta spenta.
+- **Il ritmo resta quello già scritto**: una volta al giorno, solo i 19 prodotti approvati, 2 secondi prima di ognuno,
+  con uno User-Agent che dice chi siamo.
+- **Open Prices resta spento**, anche con la variabile accesa.
+
+**Ritorno alla versione precedente.** La migrazione cambia solo lo stato. Il seed della versione vecchia rimette
+`refresh.enabled: false`, quindi le letture si fermano; i prezzi già letti restano visibili a chi ha un account finché
+non si mette la fonte `disabled`. Tornando ancora più indietro, a una versione che non conosce `accountOnly`, li vedrebbero
+tutti: prima va messa `disabled`.
 
 ## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
 

@@ -179,7 +179,7 @@ describe("Boh, storico", { timeout: 20_000 }, () => {
   });
 
   it("avvisa di quello che chi legge non mangia", async () => {
-    const check = (status: "incompatible" | "unverified", contains: string[]) => ({ status, contains, notes: [] });
+    const check = (status: "incompatible" | "unverified", contains: string[]) => ({ status, contains, notes: [], unrecognised: [] });
     show([
       record(1, "Carbonara", at(today), { recipe: { ...recipe("1", "Carbonara"), dietary: check("incompatible", ["glutine", "uova"]) } }),
       record(2, "Risotto", at(today), { recipe: { ...recipe("2", "Risotto"), dietary: check("unverified", []) } }),
