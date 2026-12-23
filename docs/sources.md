@@ -827,8 +827,14 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
   parte, ed Eurospin ha anche i prezzi pieni.
 - **Il controllo a mano della spec §11.8 non è fatto**: la proprietaria ha accettato che un prezzo valga per tutta la
   catena sapendo questi limiti.
-- Condizioni d'uso: valgono le note di ogni catena qui sopra. Quelle di Glovo e CosìComodo non sono state lette per
-  questa fonte.
+- Condizioni d'uso: valgono le note di ogni catena qui sopra. Per le altre due pagine, lette il 23/12/2026:
+  - **Glovo** (`https://glovoapp.com/docs/it/legal/terms/`, versione del 6/11/2023): nessuna clausola nomina la
+    lettura automatica, ma è vietato copiare, riutilizzare o elaborare i contenuti «per scopi pubblici o commerciali»
+    senza autorizzazione scritta. `robots.txt` non esclude le pagine dei negozi. Questi prezzi li vede
+    solo chi ha un account; mostrarli a tutti si avvicinerebbe di più a quel divieto.
+  - **CosìComodo** (`https://www.cosicomodo.it/spesa-online/pagine/condizioni-generali-d-uso`): nessuna clausola su
+    lettura automatica o riuso; chi non è iscritto può guardare i prodotti. Le condizioni di vendita del negozio
+    Italmark non sono state lette: la pagina chiede prima di scegliere un negozio.
 - Freschezza: 9 giorni, una lettura a settimana più un margine.
 - Si tengono solo i prodotti che somigliano a un alimento del catalogo, e solo il prezzo di adesso. Niente foto e
   niente storico.

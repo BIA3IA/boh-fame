@@ -27,7 +27,7 @@ import { CHANGING_STEMS, LINK_WORDS, NEUTRAL_PHRASES, NEUTRAL_STEMS, type Shelf,
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 5;
+export const PRODUCT_MATCHER_VERSION = 6;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -290,7 +290,7 @@ const HARMLESS = new RegExp(
       "bio", "biologic(?:o|a|i|he)", "da agricoltura biologica", "dop", "d o p", "igp", "i g p", "stg", "igt", "docg?",
       "(?:100 ?% )?italian[oaie]", "origine italia", "prodotto in italia", "(?:di )?alta qualità", "(?:prima|i|1) categoria", "(?:categoria|cat) (?:extra|a|i{1,2}|1)",
       "uht", "pastorizzat[oaie]", "a lunga conservazione",
-      "confezione famiglia", "(?:in )?confezione", "conf", "(?:in )?bottiglia", "(?:in )?brick", "(?:in )?rete", "pacco", "vassoio", "sottovuoto", "sfus[oaie]", "circa", "al (?:kg|pezzo)", "in mazzetto",
+      "confezione famiglia", "(?:in )?confezione", "conf", "(?:in )?bottiglia", "(?:in )?brick", "(?:in )?rete", "pacco", "vassoio", "sottovuoto", "sfus[oaie]", "circa", "al (?:kg|pezzo)", "in mazzetto", "xxl", "al cucchiaio",
     ].join("|") +
     String.raw`)(?!\p{L})`,
   "gu",
@@ -560,6 +560,8 @@ const GENERIC: ReadonlySet<string> = new Set(["pasta", "riso", "farina", "latte"
 /** For these a word that is harmless elsewhere is another food: «Farina tipo 1», «Farina di riso». */
 const STRICT = /^(?:farina|latte|riso)/;
 
+const POULTRY_STEMS = stemsOf("pollo tacchino");
+
 /** The food another one is made into: «Farina di castagne», «Pasta di acciughe», «Insalata di mare». */
 const KIND_STEMS = stemsOf("farina pasta insalata olio latte riso macinato burger hamburger");
 
@@ -571,7 +573,7 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   const inside = brandInName(index, full);
   const bare = [brand, inside?.brand ?? ""].filter(Boolean).reduce((text, b) => tidy(` ${text} `.replace(` ${b} `, " ")) || text, full);
   const said = stemsOf(bare);
-  if (STAND_IN_BRANDS.test(brand.trim()) || stemsOf(brand).has("veg") || (/(?<!\p{L})senza(?!\p{L})/u.test(brand) && !/lattosio/.test(brand))) return none;
+  if (!shelf.plant && (STAND_IN_BRANDS.test(brand.trim()) || stemsOf(brand).has("veg") || (/(?<!\p{L})senza(?!\p{L})/u.test(brand) && !/lattosio/.test(brand)))) return none;
 
   const found = shelf.foods.flatMap((key) => {
     const food = index.byKey.get(key);
@@ -583,6 +585,10 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   const specific = found.some((f) => !GENERIC.has(f.food.key)) ? found.filter((f) => !GENERIC.has(f.food.key) || f.best.size > 1) : found;
   const longest = Math.max(...specific.map((f) => f.best.size));
   const winners = specific.filter((f) => f.best.size === longest);
+  // Its name says no food, but nothing else is sold here: «Chianti Classico» among the red wines.
+  // A code, or «Articolo generico», is no name at all.
+  const rest = winners.length || !shelf.rest || !/\p{L}/u.test(full) || full.includes("articolo generico") ? undefined : index.byKey.get(shelf.rest);
+  if (rest) winners.push({ food: rest, best: new Set() });
   if (!winners.length) return none;
   const doubt = (why: ProductCandidate["why"]): ProductMatch => ({ ingredientId: null, candidates: candidates(winners.map((w) => w.food.id), why) });
   if (winners.length > 1) return doubt("several_foods");
@@ -592,11 +598,14 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   const plain = stemsOf(shelf.plain ?? "");
   const not = stemsOf(shelf.not ?? "");
   const varieties = new Set((food.varieties ?? []).flatMap((v) => [...stemsOf(v)]));
-  const left = [...stemsOf(bare.replace(NEUTRAL_PHRASES, " "))].filter((w) => !best.has(w) && !varieties.has(w) && !plain.has(w) && !NEUTRAL_STEMS.has(w) && !(/^\d+%?$|^%$/.test(w) && !(strict && /^\d{1,2}$/.test(w))));
+  const left = [...stemsOf(bare.replace(NEUTRAL_PHRASES, " "))].filter((w) => !best.has(w) && (not.has(w) || (!varieties.has(w) && !plain.has(w) && !NEUTRAL_STEMS.has(w))) && !(/^\d+%?$|^%$/.test(w) && !(strict && /^\d{1,2}$/.test(w))));
   // A word that makes it something else, or another food beside this one: «Yogurt fragola».
   if (left.some((w) => CHANGING_STEMS.has(w) || not.has(w) || KIND_STEMS.has(w) || index.foodWords.has(w))) return none;
+  // «Hamburger di pollo» is no beef burger, and no food of ours.
+  if (food.key === "hamburger" && left.some((w) => POULTRY_STEMS.has(w))) return none;
   if (left.length && !shelf.open) return doubt("extra_words");
-  if (strangeAllergens(food, bare)) return doubt("allergens");
+  // Where nothing else is sold, «Cannonau di Sardegna» is no fish and «avena senza lattosio» no milk.
+  if (!shelf.rest && !shelf.plant && strangeAllergens(food, bare)) return doubt("allergens");
   const pack = packOf(input);
   if (strangeUnit(food, input.name.toLowerCase(), pack)) return doubt("unit");
   if (!input.variableWeight && !packFits(food, pack)) return doubt("pack_size");
