@@ -14,6 +14,7 @@ import { cap } from "../../lib/text.ts";
 import { labelText } from "../barcode/labelText.ts";
 import f from "../forms.module.css";
 import { parseAmount, qtyLabel } from "../pricing/format.ts";
+import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { DraftsContext, useDraft } from "./drafts.ts";
 import { type Gone, DiscardPanel, FinishedButton } from "./LotActions.tsx";
 import { type Mode, ModeToggle, QuantityFields } from "./LotFields.tsx";
@@ -198,7 +199,7 @@ function LotPanel({
           options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
         />
       ) : null}
-      {lot.declaredAllergens ? <p className={f.hint}>{labelText(lot.declaredAllergens, "Open Food Facts")} Letto quando è entrato in dispensa.</p> : null}
+      {lot.declaredAllergens ? <p className={f.hint}>{labelText(lot.declaredAllergens, "Open Food Facts")} Letto quando è entrato in dispensa.<PriceCredit attribution={lot.allergensAttribution} prefix=" Fonte: " /></p> : null}
       {view === "still_good" ? <StillGoodPanel {...panel} /> : null}
       {view === "open_lot" ? <OpenLotPanel {...panel} /> : null}
       {view === "discard" ? <DiscardPanel {...panel} onGone={onGone} onLost={onLost} /> : null}

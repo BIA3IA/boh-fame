@@ -450,14 +450,14 @@ describe("a lot with its code (§4.1, §H step 5)", () => {
     await ctx.db.insert(s.offProducts).values({ gtin: code, outcome: "found", name: "Riso di prova", allergens: ["en:milk"], traces: ["en:soybeans"], checkedAt: new Date(clock) });
     const res = await a.req("POST", `/pantries/${p.id}/lots`, { ingredientId: riso, quantityState: "known", quantity: { value: "500", unit: "g" }, gtin: ` ${code}`, declaredAllergens: { contains: [], mayContain: [], incomplete: false } });
     expect(res.status).toBe(201);
-    expect((res.json as PantryDetail).lots[0]!.declaredAllergens).toEqual(milk);
+    expect((res.json as PantryDetail).lots[0]!).toMatchObject({ declaredAllergens: milk, allergensAttribution: { licence: "ODbL", url: `https://world.openfoodfacts.org/product/${code}` } });
     expect(await lotsIn(p.id)).toMatchObject([{ gtin: code, declaredAllergens: milk }]);
 
     // A code nobody knows, a shop's own, and no code: nobody told us, which is not «senza».
     for (const gtin of [testGtin(++n), testShopCode(++n), null]) {
       const q = await newPantry(a);
       const added = (await a.req("POST", `/pantries/${q.id}/lots`, { ingredientId: riso, quantityState: "present_unknown", gtin })).json as PantryDetail;
-      expect(added.lots[0]!.declaredAllergens).toBeNull();
+      expect(added.lots[0]!).toMatchObject({ declaredAllergens: null, allergensAttribution: null });
       expect((await lotsIn(q.id))[0]!.gtin).toBe(gtin);
     }
     expect(net.calls).toHaveLength(0);

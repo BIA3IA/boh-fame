@@ -35,7 +35,7 @@ const lot = (id: string, name: string, over: Partial<PantryLot> = {}): PantryLot
   packageQuantity: null,
   expired: false,
   note: null,
-  declaredAllergens: null,
+  declaredAllergens: null, allergensAttribution: null,
   lastEvent: null,
   version: 1,
   createdAt: NOW,
@@ -384,9 +384,11 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000
     const user = userEvent.setup();
     const { setPantry, client } = renderPantry();
     await screen.findByRole("button", { name: "Correggi riso" }, LAZY);
-    setPantry(pantry({ version: 2, lots: [lot("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "riso", { declaredAllergens: { contains: [], mayContain: [], incomplete: false } })] }));
+    setPantry(pantry({ version: 2, lots: [lot("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "riso", { declaredAllergens: { contains: [], mayContain: [], incomplete: false }, allergensAttribution: off(8) })] }));
     await act(() => client.refetchQueries({ queryKey: ["pantries", PANTRY] }));
     await user.click(screen.getByRole("button", { name: "Correggi riso" }));
-    expect(screen.getByText("Open Food Facts non dichiara allergeni: controlla l'etichetta. Letto quando è entrato in dispensa.")).toBeVisible();
+    expect(screen.getByText(/^Open Food Facts non dichiara allergeni: controlla l'etichetta. Letto quando è entrato in dispensa./)).toHaveTextContent("Fonte: Open Food Facts, licenza ODbL");
+    // ODbL: the credit, with its link, stays beside the data.
+    expect(screen.getByRole("link", { name: "Open Food Facts" })).toHaveAttribute("href", off(8).url);
   });
 });

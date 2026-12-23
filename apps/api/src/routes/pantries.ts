@@ -21,6 +21,7 @@ import {
   type PantrySummary,
   type PurchaseAdjustment,
   type Quantity,
+  openFoodFactsAttribution,
 } from "@boh/contracts";
 import { effectiveIngredients, holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { D, defaultStorageFor, fromBase, isLotExpired, parseBarcode, suggestExpiry, toBase, toDecimalString, zonedDate } from "@boh/domain";
@@ -83,6 +84,7 @@ function toLot(l: LotRow, ingredientName: string, today: string, lastEvent: LotL
     note: l.note,
     // Written in a way we no longer read: it may say anything, so «da controllare».
     declaredAllergens: DeclaredAllergens.nullable().catch({ contains: [], mayContain: [], incomplete: true }).parse(l.declaredAllergens),
+    allergensAttribution: l.declaredAllergens && l.gtin ? openFoodFactsAttribution(l.gtin) : null,
     lastEvent,
     version: l.version,
     createdAt: l.createdAt.toISOString(),
