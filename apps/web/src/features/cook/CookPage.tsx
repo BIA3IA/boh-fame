@@ -142,13 +142,12 @@ const SAID_MS = 2500;
 
 /**
  * One of the two things cook mode can do for you while your hands are busy. Only the icon
- * (the owner, 23/12/2026): the words come on hover, and for a moment after each press, over
- * the page so that nothing moves.
+ * (the owner, 23/12/2026): the words come on hover, and for a moment after each press (`Cook`
+ * shows them, one line for both switches).
  */
 function CookSwitch({
   icon,
   label,
-  said,
   supported,
   checked,
   onChange,
@@ -156,19 +155,11 @@ function CookSwitch({
 }: {
   icon: LucideIcon;
   label: string;
-  /** What just happened, in words. */
-  said: { on: string; off: string };
   supported: boolean;
   checked: boolean;
   onChange: (next: boolean) => void;
   describedBy: string | undefined;
 }) {
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    if (!shown) return;
-    const t = window.setTimeout(() => setShown(0), SAID_MS);
-    return () => window.clearTimeout(t);
-  }, [shown]);
   const name = supported ? label : `${label}: non supportato da questo browser`;
   return (
     <label className={styles.tool} title={name}>
@@ -179,18 +170,9 @@ function CookSwitch({
         checked={checked}
         disabled={!supported}
         aria-describedby={describedBy}
-        onChange={(e) => {
-          onChange(e.target.checked);
-          setShown((n) => n + 1);
-        }}
+        onChange={(e) => onChange(e.target.checked)}
       />
       <Icon as={icon} size={22} />
-      {/* A screen reader already hears the switch change. Not when a line on the page says it did not work. */}
-      {shown && !describedBy ? (
-        <span className={styles.said} aria-hidden="true">
-          {checked ? said.on : said.off}
-        </span>
-      ) : null}
     </label>
   );
 }
@@ -240,6 +222,21 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers, personalVoice ? r.id : null, steps[index + 1] ?? null);
   const voiceNotice = useId();
   const wakeNotice = useId();
+  // The switch pressed last: a new object at each press, so the words stay their full time.
+  const [pressed, setPressed] = useState<{ tool: "wake" | "voice" } | null>(null);
+  useEffect(() => {
+    if (!pressed) return;
+    const t = window.setTimeout(() => setPressed(null), SAID_MS);
+    return () => window.clearTimeout(t);
+  }, [pressed]);
+  const press = (tool: "wake" | "voice", setWanted: (on: boolean) => void) => (on: boolean) => {
+    setWanted(on);
+    setPressed({ tool });
+  };
+  // Nothing when a line on the page already says it did not work.
+  let said: string | null = null;
+  if (pressed?.tool === "wake" && !wake.error) said = wake.wanted ? "Lo schermo resta acceso" : "Lo schermo può spegnersi";
+  if (pressed?.tool === "voice" && !voice.notice) said = voice.wanted ? "Leggo i passi" : "Non leggo più i passi";
 
   // A timer that reaches zero rings once, with a visual equivalent always.
   const { announceTimer } = voice;
@@ -334,8 +331,14 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
         <h1 className={styles.title}>{r.title}</h1>
         {steps.length === 0 || finished ? null : (
           <div className={styles.tools}>
-            <CookSwitch icon={wake.wanted ? Monitor : MonitorOff} label="Schermo acceso" said={{ on: "Lo schermo resta acceso", off: "Lo schermo può spegnersi" }} supported={wake.supported} checked={wake.wanted} onChange={wake.setWanted} describedBy={wake.error ? wakeNotice : undefined} />
-            <CookSwitch icon={voice.wanted ? Volume2 : VolumeX} label="Leggi i passi" said={{ on: "Leggo i passi", off: "Non leggo più i passi" }} supported={voice.supported} checked={voice.wanted} onChange={voice.setWanted} describedBy={voice.notice ? voiceNotice : undefined} />
+            <CookSwitch icon={wake.wanted ? Monitor : MonitorOff} label="Schermo acceso" supported={wake.supported} checked={wake.wanted} onChange={press("wake", wake.setWanted)} describedBy={wake.error ? wakeNotice : undefined} />
+            <CookSwitch icon={voice.wanted ? Volume2 : VolumeX} label="Leggi i passi" supported={voice.supported} checked={voice.wanted} onChange={press("voice", voice.setWanted)} describedBy={voice.notice ? voiceNotice : undefined} />
+            {/* A screen reader already hears the switch change. */}
+            {said ? (
+              <span className={styles.said} aria-hidden="true">
+                {said}
+              </span>
+            ) : null}
           </div>
         )}
         <Link to={recipeHref} className={styles.exit}>

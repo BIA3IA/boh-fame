@@ -103,6 +103,7 @@ function renderCook(timers: CookingTimer[], saving?: Promise<void>, lastStep?: s
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, "wakeLock");
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -241,6 +242,18 @@ describe("«Leggi i passi»", () => {
     await userEvent.click(await toggle());
     expect(screen.getByText("Non leggo più i passi")).toBeVisible();
     await waitFor(() => expect(screen.queryByText("Non leggo più i passi")).toBeNull(), { timeout: 4000 });
+  });
+
+  it("shows the words of one switch at a time", async () => {
+    fakeSpeech([ITALIAN]);
+    const lock = () => Promise.resolve(Object.assign(new EventTarget(), { released: false, release: () => Promise.resolve() }));
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: lock } });
+    renderCook([]);
+    await userEvent.click(await screen.findByRole("switch", { name: "Schermo acceso" }));
+    expect(screen.getByText("Lo schermo resta acceso")).toBeVisible();
+    await userEvent.click(await toggle());
+    expect(screen.getByText("Leggo i passi")).toBeVisible();
+    expect(screen.queryByText("Lo schermo resta acceso")).toBeNull();
   });
 
   it("remembers the choice and starts when the voices arrive late", async () => {
