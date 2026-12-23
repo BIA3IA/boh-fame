@@ -157,6 +157,18 @@ export class OpenFoodFacts {
     return { on: (await this.status()) !== null, row: await this.copy(gtin) };
   }
 
+  /**
+   * For the owner's trial by hand before switching it on (docs/sources.md): one request, whatever the switches
+   * say. Nothing is written, not even in the registry; whoever calls keeps to `OFF_PER_MINUTE`. With `stop` they
+   * told us to go away: no more requests.
+   */
+  async trial(gtin: string): Promise<{ row: OffRow } | { failure: string; stop: boolean }> {
+    const reading = await this.read(gtin);
+    if ("facts" in reading) return { row: { gtin, ...reading.facts, checkedAt: dayOf(this.now()) } };
+    const { code, pauseMs, blocked } = reading.failure;
+    return { failure: code, stop: pauseMs !== undefined || blocked === true };
+  }
+
   private async copy(gtin: string): Promise<OffRow | null> {
     const [row] = await this.db.select().from(s.offProducts).where(eq(s.offProducts.gtin, gtin));
     return row ?? null;

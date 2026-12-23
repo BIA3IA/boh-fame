@@ -827,8 +827,14 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
   parte, ed Eurospin ha anche i prezzi pieni.
 - **Il controllo a mano della spec §11.8 non è fatto**: la proprietaria ha accettato che un prezzo valga per tutta la
   catena sapendo questi limiti.
-- Condizioni d'uso: valgono le note di ogni catena qui sopra. Quelle di Glovo e CosìComodo non sono state lette per
-  questa fonte.
+- Condizioni d'uso: valgono le note di ogni catena qui sopra. Per le altre due pagine, lette il 23/12/2026:
+  - **Glovo** (`https://glovoapp.com/docs/it/legal/terms/`, versione del 6/11/2023): nessuna clausola nomina la
+    lettura automatica, ma è vietato copiare, riutilizzare o elaborare i contenuti «per scopi pubblici o commerciali»
+    senza autorizzazione scritta. `robots.txt` non esclude le pagine dei negozi. Questi prezzi li vede
+    solo chi ha un account; mostrarli a tutti si avvicinerebbe di più a quel divieto.
+  - **CosìComodo** (`https://www.cosicomodo.it/spesa-online/pagine/condizioni-generali-d-uso`): nessuna clausola su
+    lettura automatica o riuso; chi non è iscritto può guardare i prodotti. Le condizioni di vendita del negozio
+    Italmark non sono state lette: la pagina chiede prima di scegliere un negozio.
 - Freschezza: 9 giorni, una lettura a settimana più un margine.
 - Si tengono solo i prodotti che somigliano a un alimento del catalogo, e solo il prezzo di adesso. Niente foto e
   niente storico.
@@ -860,7 +866,8 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
      (22/12/2026), solo con risposte scritte a mano: nessuna richiesta vera è ancora partita da questo codice;
   3. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da lei: gli agenti
      non vedono codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con l'alimento
-     proposto giusto: **da fare**, quando c'è la scheda del prodotto (resto del passo 5);
+     proposto giusto: **da fare**. Il comando è pronto (`ops.js off-trial`, `docs/deploy.md`): chiede anche a fonte
+     spenta, con gli stessi limiti, e non salva niente. Qui si scrivono solo i conteggi, mai i codici;
   4. i due interruttori di `docs/deploy.md`.
 
 ## Luoghi

@@ -30,7 +30,10 @@ export function PageHeader({
   // Not when only the detail changes: a pantry renamed from its own form keeps the focus there.
   const comes = useRef(arrived);
   useEffect(() => {
-    if (comes.current || (document.activeElement && document.activeElement !== document.body)) ref.current?.focus({ preventScroll: true });
+    const at = document.activeElement;
+    // A menu of the header opened while the page was still loading: taking the focus would close it.
+    if (at?.matches('[aria-expanded="true"]') && !at.closest("main")) return;
+    if (comes.current || (at && at !== document.body)) ref.current?.focus({ preventScroll: true });
   }, [title]);
   const heading = (
     <h1 ref={ref} tabIndex={-1} className={styles.title}>

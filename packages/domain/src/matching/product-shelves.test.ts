@@ -53,6 +53,70 @@ describe("the shelf never turns one food into another", () => {
   });
 });
 
+describe("a shelf that sells one thing", () => {
+  it("is that food even when the name doesn't say it", () => {
+    expect(food("Vini e spumanti > Vini rossi", "Barbera d'Asti DOCG 75 cl", { amount: 75, unit: "cl" })).toBe("vino-rosso");
+    expect(food("Vini e spumanti > Vini bianchi", "Falanghina del Sannio 75 cl", { amount: 75, unit: "cl" })).toBe("vino-bianco");
+    expect(food("Grappa", "Riserva del Nonno 700 ml", { amount: 700, unit: "ml" })).toBe("grappa");
+  });
+  it("keeps a grape that makes wine of both colours where the shop puts it", () => {
+    for (const name of ["Pinot nero della valle 75 cl", "Cabernet sauvignon 75 cl"]) expect(food("Vini e spumanti > Vini rossi", name, { amount: 75, unit: "cl" })).toBe("vino-rosso");
+    expect(food("Birra", "Birra bionda doppio malto 33 cl", { amount: 33, unit: "cl" })).toBe("birra");
+  });
+  it.each([
+    ["Vini e spumanti > Vini rossi", "Chiaretto del lago 75 cl", 75, "cl"],
+    ["Vini e spumanti > Vini bianchi", "Bollicine dealcolate 75 cl", 75, "cl"],
+    ["Vini e spumanti > Vini rossi", "8001234567890", 75, "cl"],
+    ["Vini e spumanti > Vini rossi", "Articolo generico", 75, "cl"],
+    ["Vini e spumanti > Vini rossi", "Pinot grigio del colle 75 cl", 75, "cl"],
+    ["Vini e spumanti > Vini bianchi", "Merlot del colle 75 cl", 75, "cl"],
+    ["Birra", "Birra artigianale alla pesca 33 cl", 33, "cl"],
+    ["Birra", "Tripla d'abbazia 75 cl + 2 bicchieri", 75, "cl"],
+    ["Grappa", "Grappa al pino mugo 700 ml", 700, "ml"],
+    ["Grappa", "Liquore al mirtillo 500 ml", 500, "ml"],
+    ["Caffè macinato", "Miscela decaffeinata 250 g", 250, "g"],
+  ] as const)("not what only stands next to it: %s, %s", (category, name, amount, unit) => expect(food(category, name, { amount, unit })).toBeNull());
+
+  it("plant drinks are the drink they name, whoever makes them", () => {
+    const l = { amount: 1, unit: "l" } as const;
+    expect(food("Bevande vegetali > Avena", "Bevanda avena senza zuccheri aggiunti 1 l", { ...l, brand: "Alpro" })).toBe("bevanda-avena");
+    expect(food("Bevande vegetali > Avena", "Avena matcha 1 l", l)).toBeNull();
+    expect(food("Latte fresco", "Bevanda avena 1 l", l)).toBeNull();
+  });
+});
+
+describe("other shops' words for the same shelves", () => {
+  it.each([
+    ["Latte UHT", "Latte P.S. lunga conservazione 1 l", 1, "l", "latte-parzialmente-scremato"],
+    ["Latte UHT", "Latte alta digeribilità senza lattosio scremato 1 l", 1, "l", "latte-senza-lattosio"],
+    ["Farina", "Farina Oo Mulino Inventato 1 kg", 1, "kg", "farina-00"],
+    ["Zucchero", "Zucchero di canna demerara in bustine 500 g", 500, "g", "zucchero-canna"],
+    ["Pasta fresca e basi > Sfoglie e semilavorati", "Pasta sfoglia rettangolare rotolo 230 g", 230, "g", "pasta-sfoglia"],
+    ["Carne > Pollo e tacchino", "Sovracosce di pollo lenta crescita 600 g", 600, "g", "cosce-pollo"],
+    ["Carne > Pollo e tacchino", "Filetto intero di pollo 600 g", 600, "g", "petto-pollo"],
+    ["Cracker, grissini, gallette", "Cracker non salati in superficie 500 g", 500, "g", "crackers"],
+  ] as const)("%s: %s", (category, name, amount, unit, key) => expect(food(category, name, { amount, unit })).toBe(key));
+
+  it.each([
+    ["Yogurt magro", "Yogurt greco magro pesca 150 g", 150, "g"],
+    ["Latte fresco", "Latte e cacao 1 l", 1, "l"],
+    ["Latte UHT", "Latte di capra 1 l", 1, "l"],
+    ["Farina", "Farina tipo 1 macinata a pietra 1 kg", 1, "kg"],
+    ["Farina", "Farina d'avena 1 kg", 1, "kg"],
+    ["Altra farina", "Farina per polenta taragna 500 g", 500, "g"],
+    ["Surgelati > Vegetali surgelati", "Spinaci filanti 450 g", 450, "g"],
+    ["Zucchero", "Zucchero e stevia 400 g", 400, "g"],
+    ["Miele", "Miele e zenzero 250 g", 250, "g"],
+    ["Conserve carne > Carne in scatola", "Trippa al sugo 420 g", 420, "g"],
+    ["Altra carne", "Hamburger di pollo 200 g", 200, "g"],
+    ["Carne > Pollo e tacchino", "Alette di pollo piccanti 400 g", 400, "g"],
+    ["Pasta fresca ripiena", "Tortellini panna e prosciutto 220 g", 220, "g"],
+    ["Pasta fresca non ripiena", "Gnocchi alla romana 500 g", 500, "g"],
+    ["Besciamella", "Besciamella vegetale di soia 500 ml", 500, "ml"],
+    ["Fette biscottate", "Fette biscottate integrali 300 g", 300, "g"],
+  ] as const)("still no link: %s, %s", (category, name, amount, unit) => expect(food(category, name, { amount, unit })).toBeNull());
+});
+
 it("a category nobody has listed leaves the name to decide, as without one", () => {
   expect(shelfOf("Reparto inventato")).toBeNull();
   for (const brand of [null, "Marca Inventata"]) expect(food("Reparto inventato", "Farina 00 1 kg", { brand, amount: 1000 })).toBe(food(null, "Farina 00 1 kg", { brand, amount: 1000 }));
