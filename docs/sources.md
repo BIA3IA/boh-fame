@@ -310,10 +310,12 @@ sfida anti-bot aggirata: dove c'era, ci siamo fermati alla prima risposta. Nessu
 letto esclude gli agenti di Anthropic (quello di Aldi li ammette esplicitamente).
 
 **Aggiunta del 23/12/2026**: MD e altre cinque catene (In's, Unes/U2, Il Gigante, Tigros, Bennet),
-più un ricontrollo di Coop e Carrefour. Stessi limiti e stesso modo di leggere. Richieste: 13 per
+più un ricontrollo di Coop e Carrefour. Stessi limiti, con lo User-Agent `BohFame-ricerca/0.2 (valutazione
+fonti prezzi per un ricettario privato; poche richieste a mano)` e almeno 2,5 s tra due richieste. Richieste: 13 per
 MD, 7 per In's, 9 per Unes, 11 per Il Gigante, 3 per Tigros, 1 per Bennet, 2 per Coop, 1 per
-Carrefour. Le cinque sono state scelte contando i negozi su OpenStreetMap (© i contributori di
-OpenStreetMap, ODbL) a circa 13 km da Milano e a circa 20 km da Acqui Terme:
+Carrefour. MD era già in programma. Le altre vengono dal conteggio dei negozi su OpenStreetMap (© i contributori
+di OpenStreetMap, ODbL) a circa 13 km da Milano e a circa 20 km da Acqui Terme: le quattro con più negozi, più
+Bennet. Bennet ne ha meno di Famila e Iper, ma è presente in tutte e due le zone:
 
 | Catena | Milano | Acqui Terme e dintorni |
 |---|---|---|
@@ -570,7 +572,7 @@ anche fonti di sole offerte; Aldi no. Resta da decidere solo se provare Unes/U2 
 
 - Stato: **evaluating**, aggiornamento **spento** (`policy.refresh.enabled = false`). Capacità
   dichiarate: `contexts`, `observations`, `promotions`. Adapter `apps/api/src/providers/esselunga.ts`
-  (versione `2`), provato con fixture sintetiche. Finché è spenta, nessun prezzo Esselunga compare nel sito.
+  (versione `3`), provato con fixture sintetiche. Finché è spenta, nessun prezzo Esselunga compare nel sito.
 - **Rinuncia al confronto a mano (23/12/2026).** La proprietaria: «non la confronto, mi fido di te». Rinuncia
   al confronto della spec §11.8, solo per Esselunga. **Non è un confronto fatto né un controllo superato:
   nessuno ha confrontato questi prezzi con un negozio.** Al suo posto ci sono i controlli qui sotto
@@ -656,7 +658,8 @@ nessun CAPTCHA toccato.
 
 #### Controlli del 23/12/2026
 
-Trenta richieste (12 ricerche, 18 schede), il limite che ci eravamo dati: per questo i prodotti guardati sono
+Trenta richieste (12 ricerche, 18 schede) con lo User-Agent `BohFame-ricerca/0.2 (valutazione fonti prezzi per un
+ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. È il limite che ci eravamo dati: per questo i prodotti guardati sono
 20 e non una trentina. Il repo è pubblico: i prezzi letti non sono scritti qui.
 
 - **Associazioni**: 20 guardate, **19 approvate**. Per ognuna: stesso alimento, confezione dichiarata uguale a
@@ -676,7 +679,7 @@ Trenta richieste (12 ricerche, 18 schede), il limite che ci eravamo dati: per qu
 - Una volta al giorno (quando sarà accesa) o con `pnpm ops refresh esselunga`: una lettura della
   navigazione per sapere il negozio predefinito (un solo contesto pubblico, canale `online`,
   «Esselunga online, prezzi indicativi»), poi **una scheda per codice approvato**,
-  una ogni 2 s (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
+  con 2 s di pausa prima di ogni lettura, anche della prima (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
   al massimo ~50 s (nessuna lettura che possa finire oltre); se restano codici il job si riprende da solo dopo un minuto.
 - Teniamo: prezzo pieno in centesimi, l'istante della lettura (`observedAtPrecision: instant`),
   disponibilità come la dice il sito, l'offerta, il link alla scheda e una provenienza con
@@ -688,7 +691,18 @@ Trenta richieste (12 ricerche, 18 schede), il limite che ci eravamo dati: per qu
   fine dell'ultimo giorno, ora di Roma.
 - Saltati e contati: peso variabile, prezzo assente o zero, importi non in centesimi, prodotto
   diverso da quello chiesto, codici malformati, prodotti spariti (404), **confezione diversa da quella
-  approvata** (`package_changed`) o non leggibile (`package_unknown`).
+  approvata** (`package_changed`) o non leggibile (`package_unknown`), **codice a barre diverso da quello
+  approvato** (`barcode_changed`). I codici a barre si confrontano senza gli zeri davanti e solo se sono tutti e due
+  EAN veri: un codice interno di Esselunga non dimostra niente.
+- **Prezzo vecchio di un prodotto saltato**: se il prodotto non è più quello approvato (confezione, codice a barre,
+  peso variabile, altro prodotto) o è sparito (404), anche i prezzi già salvati smettono di valere subito. Restano
+  nel database con `priceRole: "withdrawn"` e il motivo, così i preventivi già fatti non cambiano. Tornano validi
+  quando il prodotto torna quello di prima. Se manca solo il prezzo, o non è in centesimi, il vecchio resta e
+  invecchia come gli altri.
+- **Se nessun prodotto si trova, o di nessuno si legge la confezione**, il problema è nostro o del sito, non dei
+  prodotti: la fonte diventa `degraded` e nessun prezzo viene ritirato.
+- **Prezzi indicativi** (`policy.indicative`): ogni costo fatto con questi prezzi è una stima. Non prova mai che si
+  sta nel budget, qualunque sia la cifra.
 - Errori: 403/401 o redirect → fonte `degraded` e stop; 429 → `Retry-After`; 5xx e rete →
   nuovi tentativi con attesa. Nessun aggiramento.
 - Prodotto ↔ ingrediente: solo le righe `approved` di
@@ -706,7 +720,7 @@ Trenta richieste (12 ricerche, 18 schede), il limite che ci eravamo dati: per qu
 | Accesso e condizioni verificati | Accesso anonimo sì; condizioni senza divieti espliciti; rischio accettato dalla proprietaria il 18/12/2026 |
 | Selezione ripetibile di negozio/area | **No**: solo il negozio predefinito `SULT`, senza nome né zona; sceglierne un altro richiede il reCAPTCHA. Accettato come «prezzi indicativi» (23/12/2026) |
 | Identificazione stabile | Sì: codice Esselunga + barcode |
-| Quantità e prezzo senza ambiguità | Sì per confezioni e pezzi; peso variabile escluso; se la confezione sul sito non è più quella approvata, il prezzo si salta e si conta |
+| Quantità e prezzo senza ambiguità | In parte: confezioni e pezzi controllati a ogni lettura contro quelli approvati, peso variabile escluso. Che il prezzo sia quello giusto nessuno l'ha verificato |
 | Assenze, offerte, scadenze, indisponibilità | Sì (test) |
 | Aggiornamento idempotente e guasti | Sì (test) |
 | Campione di ≥ 20 prodotti | 20 guardati, 19 approvati: controllo di prodotto e confezione, non del prezzo |
@@ -851,7 +865,7 @@ Il catalogo degli alimenti del seed (`packages/db/seed-data/ingredients.json`) e
 alimenti: tutto sta nei file del repository. Decisione 1 di `docs/algoritmi/alimenti.md` (§3.3);
 il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
 
-- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni scritti da noi, a mano,
+- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (150 dal 23/12/2026) scritti da noi, a mano,
   come conoscenza comune della cucina italiana di casa: nomi, plurali, sinonimi, nomi regionali,
   varietà, reparti, stagioni, allergeni, pesi medi e stime («stima editoriale», «peso medio
   indicativo», «formato tipico», con il numero nella provenienza di ogni conversione). **Nessun
@@ -859,6 +873,13 @@ il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
   CREA, né le tassonomie di Open Food Facts. Wikidata, USDA e FoodKeeper restano aiuti ammessi
   (§3.3) per un passo futuro: chi li usa scrive qui la data della verifica e la provenienza su
   ogni riga che ne viene.
+- **Due densità da fonti esterne** (23/12/2026), le uniche: servono perché le ricette scrivono panna e passata sia
+  in ml sia in grammi. Ne prendiamo un numero ciascuna, arrotondato, con la fonte sulla riga.
+  - Panna fresca, 0,98 g/ml: FAO/INFOODS Density Database, versione 2.0 (2012), panna al 38% di grassi, 0,984
+    (<https://www.fao.org/4/ap815e/ap815e.pdf>).
+  - Passata di pomodoro, 1,06 g/ml: USDA FoodData Central 170460, purea di pomodoro senza sale, 250 g per tazza da
+    236,6 ml. Letta il 23/12/2026 su una copia
+    (<https://foodstruct.com/food/tomatoproducts-canned-puree-withoutsaltadded/calcium>), non sul sito USDA.
 - **Reg. (UE) 1169/2011, allegato II** (EUR-Lex, contenuti CC BY 4.0, riuso consentito dalla
   Decisione 2011/833/UE): le 14 categorie di allergeni e le loro eccezioni. Ne prendiamo solo le
   categorie, che sono l'enum `allergen`; l'assegnazione a ogni alimento l'abbiamo scritta e

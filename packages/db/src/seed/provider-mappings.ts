@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
 import { loadPublicIngredientsByKey } from "../ingredients.ts";
@@ -17,6 +17,8 @@ const Unit = z.enum(["mg", "g", "kg", "ml", "cl", "l", "piece"]);
 export const ProviderMappingFile = z.object({
   provider: z.string(),
   about: z.string(),
+  /** The day the rows were last checked: a file changed later says so here. */
+  reviewedAt: z.iso.date(),
   mappings: z.array(
     z.object({
       gtin: z.string().regex(/^[0-9]{8,14}$/),
@@ -50,7 +52,8 @@ export async function seedProviderMappings(db: Database, dir = join(SEED_DATA_DI
   return n;
 }
 
-export async function applyProviderMappings(db: Database, data: ProviderMappingFile, reviewedAt = new Date("2026-12-17T00:00:00Z")): Promise<number> {
+export async function applyProviderMappings(db: Database, data: ProviderMappingFile): Promise<number> {
+  const reviewedAt = new Date(`${data.reviewedAt}T00:00:00Z`);
   const [provider] = await db.select({ id: s.priceProviders.id }).from(s.priceProviders).where(eq(s.priceProviders.key, data.provider));
   if (!provider) throw new Error(`Provider sconosciuto nel file di associazioni: ${data.provider}`);
   const keys = [...new Set(data.mappings.map((m) => m.ingredient))];
@@ -74,6 +77,13 @@ export async function applyProviderMappings(db: Database, data: ProviderMappingF
       reviewNote: m.note,
       reviewedAt: m.status === "candidate" ? null : reviewedAt,
     };
+    // The provider's code now belongs to another barcode: the old row lets go of it first (one code, one row).
+    if (m.externalCode) {
+      await db
+        .update(s.providerProductMappings)
+        .set({ externalCode: null, status: "rejected", updatedAt: sql`now()` })
+        .where(and(eq(s.providerProductMappings.providerId, provider.id), eq(s.providerProductMappings.externalCode, m.externalCode), ne(s.providerProductMappings.gtin, m.gtin)));
+    }
     // The file is the reviewed record: re-seeding applies its decisions.
     await db
       .insert(s.providerProductMappings)

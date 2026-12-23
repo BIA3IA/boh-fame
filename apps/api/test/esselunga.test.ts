@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import type { Quantity } from "@boh/contracts";
+import type { Quantity, Quote, RecipeDetail, SalesContext } from "@boh/contracts";
 import { applyProviderMappings, schema as s } from "@boh/db";
-import { zonedDate, zonedStartOfDay } from "@boh/domain";
+import { parseIngredientsText, zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
@@ -10,6 +10,7 @@ import { scheduleDailyJobs } from "../src/jobs/scheduler.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import {
   ESSELUNGA_USER_AGENT,
+  barcodeChanged,
   checkPackage,
   EsselungaCache,
   EsselungaProvider,
@@ -21,7 +22,8 @@ import {
 } from "../src/providers/esselunga.ts";
 import { refreshGate, syncMappings } from "../src/providers/refresh.ts";
 import { getPriceProvider } from "../src/providers/registry.ts";
-import { createTestContext } from "./harness.ts";
+import type { ApprovedProduct } from "../src/providers/types.ts";
+import { Client, createTestContext } from "./harness.ts";
 
 /**
  * Esselunga Spesa Online adapter (docs/sources.md#esselunga) with synthetic
@@ -32,14 +34,18 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/es
 const product = (code: string) => fixture(`detail-${code}.json`).displayableProduct as EsselungaProductJson;
 const NOW = new Date("2026-12-18T10:30:00Z");
 const PLACE = "spesaonline-PRVA";
+/** Two made-up barcodes with the form of real ones (GS1's 952 prefix is kept for examples). */
+const EAN_A = "9520000000011";
+const EAN_B = "9520000000028";
+const reviewed = (value: string, unit: Quantity["unit"], gtin: string | null = null): ApprovedProduct => ({ usable: { value, unit }, gtin });
 /** The approved package of each synthetic product, as the reviewed mappings would give it. */
-const PACKAGES = new Map<string, Quantity>([
-  ["900001", { value: "1000", unit: "g" }],
-  ["900002", { value: "1000", unit: "g" }],
-  ["900003", { value: "12", unit: "piece" }],
-  ["900005", { value: "1000", unit: "g" }],
-  ["900006", { value: "1000", unit: "ml" }],
-  ["900007", { value: "700", unit: "g" }],
+const PACKAGES = new Map<string, ApprovedProduct>([
+  ["900001", reviewed("1000", "g")],
+  ["900002", reviewed("1000", "g")],
+  ["900003", reviewed("12", "piece")],
+  ["900005", reviewed("1000", "g")],
+  ["900006", reviewed("1000", "ml")],
+  ["900007", reviewed("700", "g")],
 ]);
 
 // ---------------------------------------------------------------------------
@@ -47,7 +53,7 @@ const PACKAGES = new Map<string, Quantity>([
 // ---------------------------------------------------------------------------
 
 describe("Esselunga mapping (unit)", () => {
-  const ctx = (code: string) => ({ requestedCode: code, locationExternalId: PLACE, now: NOW, approvedPackage: PACKAGES.get(code) });
+  const ctx = (code: string) => ({ requestedCode: code, locationExternalId: PLACE, now: NOW, approved: PACKAGES.get(code) });
 
   it("maps a plain price read now, with the shop's package in provenance", () => {
     const m = mapProduct(product("900001"), ctx("900001"));
@@ -129,6 +135,24 @@ describe("Esselunga mapping (unit)", () => {
 
     expect(mapProduct({ ...product("900001"), unitText: "g", unitValue: "900" }, ctx("900001"))).toEqual({ skip: "package_changed" });
     expect(mapProduct({ ...product("900001"), unitValue: null }, ctx("900001"))).toEqual({ skip: "package_unknown" });
+  });
+
+  it("tells another product under the same code by its barcode, when both are real ones", () => {
+    expect(barcodeChanged(EAN_A, EAN_A)).toBe(false);
+    expect(barcodeChanged(EAN_B, EAN_A)).toBe(true);
+    // Leading zeros are the same number.
+    expect(barcodeChanged(`0${EAN_A}`, EAN_A)).toBe(false);
+    // The shop's own numbers (11 digits, or a 2… code) and a missing one prove nothing.
+    expect(barcodeChanged("12345678901", EAN_A)).toBe(false);
+    expect(barcodeChanged("2000000900011", EAN_A)).toBe(false);
+    expect(barcodeChanged(null, EAN_A)).toBe(false);
+    expect(barcodeChanged(EAN_B, null)).toBe(false);
+
+    const approved = reviewed("1000", "g", EAN_A);
+    // Same package, other product: no price.
+    expect(mapProduct({ ...product("900001"), barcode: EAN_B }, { ...ctx("900001"), approved })).toEqual({ skip: "barcode_changed" });
+    expect(mapProduct({ ...product("900001"), barcode: EAN_A }, { ...ctx("900001"), approved })).toMatchObject({ priceCents: 499 });
+    expect(mapProduct(product("900001"), { ...ctx("900001"), approved })).toMatchObject({ priceCents: 499 });
   });
 
   it("states stock only as the shop does", () => {
@@ -239,7 +263,8 @@ describe("Esselunga adapter (fake network)", () => {
       expect(r.headers["x-page-path"]).toBe("supermercato");
       expect(r.headers.cookie).toBeUndefined();
     }
-    expect(pauses).toEqual([2_000, 2_000]);
+    // Before the first one too: the navigation, or an earlier call, may just have been read.
+    expect(pauses).toEqual([2_000, 2_000, 2_000]);
   });
 
   it("never lets extra headers replace our User-Agent or carry credentials", async () => {
@@ -282,22 +307,45 @@ describe("Esselunga adapter (fake network)", () => {
     route = () => ({ status: 404 });
     const res = await adapter().observations(PLACE, ["900001", "900002"], "2026-12-17", PACKAGES);
     expect(res).toMatchObject({ status: "unavailable", failure: { kind: "incompatible", code: "all_not_found" } });
+    // Our fault or theirs, not the products': nothing to withdraw.
+    expect(res.withdrawn).toBeUndefined();
+  });
+
+  it("degrades when no package can be read any more (the fields changed), also from the cache", async () => {
+    route = (url) => {
+      if (url.pathname.endsWith("/900099")) return { status: 404 };
+      const body = structuredClone(defaultRoutes(url).body) as { displayableProduct: EsselungaProductJson };
+      body.displayableProduct.unitText = null;
+      return { status: 200, body };
+    };
+    const cache = new EsselungaCache();
+    const failure = { kind: "incompatible", code: "all_package_unknown" };
+    expect(await adapter(cache).observations(PLACE, ["900001", "900002"], "2026-12-17", PACKAGES)).toMatchObject({ status: "unavailable", data: null, failure });
+    expect(await adapter(cache).observations(PLACE, ["900001", "900002", "900099"], "2026-12-17", PACKAGES)).toMatchObject({ failure });
+    // One product alone says nothing about the endpoint.
+    expect((await adapter(cache).observations(PLACE, ["900001"], "2026-12-17", PACKAGES)).status).toBe("ok");
   });
 
   it("counts skipped products and refuses malformed codes without asking", async () => {
     const res = await adapter().observations(PLACE, ["900005", "900007", "../x", "900006"], "2026-12-17", PACKAGES);
     expect(res.limits).toEqual(["skipped:bad_code=1", "skipped:no_price=1", "skipped:variable_weight=1"]);
+    // Without a price today the last one just ages; sold by weight, it is another product.
+    expect(res.withdrawn).toEqual([{ productCode: "900005", reason: "variable_weight" }]);
     expect(res.data!.map((o) => [o.productCode, o.availability])).toEqual([["900006", "unavailable"]]);
     expect(requests).toHaveLength(3);
   });
 
   it("skips and counts a product whose package changed on the site, and keeps the others", async () => {
-    const packages = new Map(PACKAGES).set("900001", { value: "900", unit: "g" });
+    const packages = new Map(PACKAGES).set("900001", reviewed("900", "g"));
     packages.delete("900003");
     const res = await adapter().observations(PLACE, ["900001", "900002", "900003"], "2026-12-17", packages);
     expect(res.status).toBe("ok");
     expect(res.data!.map((o) => o.productCode)).toEqual(["900002"]);
     expect(res.limits).toEqual(["skipped:package_changed=1", "skipped:package_unknown=1"]);
+    expect(res.withdrawn).toEqual([
+      { productCode: "900001", reason: "package_changed" },
+      { productCode: "900003", reason: "package_unknown" },
+    ]);
   });
 
   it("stops the whole call on a refusal, a rate limit or a login redirect (spec §22.3)", async () => {
@@ -339,6 +387,7 @@ const sharedCache = new EsselungaCache();
 
 const TEST_POLICY = {
   freshnessMaxAgeHours: 24,
+  indicative: true,
   refresh: {
     enabled: true,
     rateLimitPerMinute: 30,
@@ -381,6 +430,7 @@ describe("Esselunga refresh (integration)", () => {
     await applyProviderMappings(ctx.db, {
       provider: "esselunga",
       about: "test",
+      reviewedAt: "2026-12-23",
       mappings: [
         m("900001", "2000000900011", "riso-carnaroli", "approved", "1000", "g"),
         m("900002", "2000000900028", "riso-arborio", "approved", "1000", "g"),
@@ -486,11 +536,98 @@ describe("Esselunga refresh (integration)", () => {
     expect([await count("900001"), await count("900002")]).toEqual([before[0], before[1]! + 1]);
   });
 
+  it("a product that changed or vanished loses its old price in quotes too, until it is good again", async () => {
+    const [row] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId));
+    expect(row!.status).toBe("enabled");
+    const [place] = await ctx.db.select({ id: s.salesContexts.id }).from(s.salesContexts).where(eq(s.salesContexts.providerId, providerId));
+    const refresh = async (key: string, answer?: (body: { displayableProduct: EsselungaProductJson }) => Route) => {
+      sharedCache.clear();
+      route = (url) => {
+        const r = defaultRoutes(url);
+        return answer && url.pathname.endsWith("/900001") ? answer(structuredClone(r.body) as { displayableProduct: EsselungaProductJson }) : r;
+      };
+      await ctx.db.insert(s.jobs).values({ type: "price_refresh.place", payload: { provider: "esselunga", contextId: place!.id }, dedupeKey: `esselunga-${key}` });
+      await settle();
+    };
+    const c = new Client(ctx.app);
+    await ctx.account(c);
+    const recipe = (
+      await c.req("POST", "/recipes", {
+        title: "Riso in bianco",
+        description: null,
+        yield: { raw: "2 persone", kind: "servings", value: "2" },
+        times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+        difficulty: "easy",
+        categories: [],
+        occasions: [],
+        attributes: [],
+        ingredients: parseIngredientsText("200 g di riso carnaroli"),
+        steps: [],
+      })
+    ).json as RecipeDetail;
+    const quote = async () => {
+      const res = await c.req("POST", "/quotes", { recipes: [{ recipeVersionId: recipe.shownVersion.id }], salesContextId: place!.id, budget: { amountCents: 100_000 } });
+      expect(res.status).toBe(201);
+      return res.json as Quote;
+    };
+    const priced = async () => ((await c.req("GET", "/sales-contexts")).json.items as SalesContext[]).find((x) => x.id === place!.id)!.coverage!.pricedProducts;
+    const rows = async () =>
+      (await ctx.db.select().from(s.priceObservations).where(eq(s.priceObservations.providerId, providerId))).filter((o) => (o.provenance as { productCode: string }).productCode === "900001");
+
+    await refresh("good");
+    const good = await quote();
+    // Indicative source: an estimate, which proves no budget however large.
+    expect(good.costs.missingPurchase).toMatchObject({ totalCents: null, estimatedTotalCents: 499, unresolved: [] });
+    expect(good.budget).toMatchObject({ status: "unknown", reason: "Alcuni prezzi sono indicativi: non provano il budget." });
+    expect(good.purchaseLines[0]).toMatchObject({ indicativeSource: true, variableWeight: false, costCents: null, estimatedCostCents: 499 });
+    const stored = (await rows()).length;
+    const everything = await priced();
+
+    const bad: [string, string, (body: { displayableProduct: EsselungaProductJson }) => Route][] = [
+      ["package", "package_changed", (body) => ({ status: 200, body: { displayableProduct: { ...body.displayableProduct, unitText: "g", unitValue: "900" } } })],
+      ["gone", "not_found", () => ({ status: 404 })],
+    ];
+    for (const [key, reason, answer] of bad) {
+      await refresh(key, answer);
+      const without = await quote();
+      expect(without.costs.missingPurchase).toMatchObject({ totalCents: null, estimatedTotalCents: null, coveredGroups: 0 });
+      expect(without.costs.missingPurchase.unresolved.map((u) => u.reason)).toEqual(["missing_price"]);
+      expect(await priced()).toBe(everything - 1);
+      const after = await rows();
+      // Kept, with the reason, never deleted: a saved quote does not change.
+      expect(after).toHaveLength(stored);
+      expect(after.every((o) => (o.provenance as { priceRole?: string }).priceRole === "withdrawn")).toBe(true);
+      expect(after.some((o) => (o.provenance as { withdrawnReason?: string }).withdrawnReason === reason)).toBe(true);
+      expect((await c.req("GET", `/quotes/${good.quoteId}`)).json).toEqual(good);
+
+      // The same price on the same day comes back on the row it had: nothing is stored twice.
+      await refresh(`${key}-back`);
+      expect((await quote()).costs.missingPurchase.estimatedTotalCents).toBe(499);
+      expect(await priced()).toBe(everything);
+      expect(await rows()).toHaveLength(stored);
+    }
+
+    // When nothing can be read, the fault is not the products': the prices stay and the source stops.
+    sharedCache.clear();
+    route = (url) => {
+      const body = structuredClone(defaultRoutes(url).body) as { displayableProduct: EsselungaProductJson };
+      body.displayableProduct.unitText = null;
+      return { status: 200, body };
+    };
+    await ctx.db.insert(s.jobs).values({ type: "price_refresh.place", payload: { provider: "esselunga", contextId: place!.id }, dedupeKey: "esselunga-unreadable" });
+    await settle();
+    const [stopped] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId));
+    expect(stopped).toMatchObject({ status: "degraded", lastError: "all_package_unknown" });
+    expect((await rows()).some((o) => (o.provenance as { priceRole?: string }).priceRole === undefined)).toBe(true);
+    await ctx.db.update(s.priceProviders).set({ status: "enabled" }).where(eq(s.priceProviders.id, providerId));
+  });
+
   it("drops the public match of a product whose code is no longer approved", async () => {
     // The same barcode now points to another shop code: the old product must stop counting.
     await applyProviderMappings(ctx.db, {
       provider: "esselunga",
       about: "test",
+      reviewedAt: "2026-12-23",
       mappings: [
         { gtin: "2000000900011", externalCode: "900008", ingredient: "riso-carnaroli", status: "approved", name: "Riso nuovo codice", brand: null, packageLabel: "1000 g", usable: { value: "1000", unit: "g" }, variableWeight: false, note: "test" },
       ],
@@ -503,6 +640,23 @@ describe("Esselunga refresh (integration)", () => {
       .innerJoin(s.products, eq(s.products.id, s.productMatches.productId))
       .where(and(eq(s.products.providerId, providerId), sql`${s.productMatches.ownerPrincipalId} is null`));
     expect(matched.map((r) => r.externalId)).toEqual(["900008"]);
+  });
+
+  it("takes a reviewed barcode change: the code moves to the new row, dated by its file", async () => {
+    await applyProviderMappings(ctx.db, {
+      provider: "esselunga",
+      about: "test",
+      reviewedAt: "2026-12-24",
+      mappings: [
+        { gtin: EAN_A, externalCode: "900008", ingredient: "riso-carnaroli", status: "approved", name: "Riso nuovo barcode", brand: null, packageLabel: "1000 g", usable: { value: "1000", unit: "g" }, variableWeight: false, note: "test" },
+      ],
+    });
+    const byGtin = new Map((await ctx.db.select().from(s.providerProductMappings).where(eq(s.providerProductMappings.providerId, providerId))).map((m) => [m.gtin, m]));
+    expect(byGtin.get("2000000900011")).toMatchObject({ status: "rejected", externalCode: null });
+    expect(byGtin.get(EAN_A)).toMatchObject({ status: "approved", externalCode: "900008", reviewedAt: new Date("2026-12-24T00:00:00Z") });
+    const approved = await syncMappings(ctx.db, providerId);
+    const [p] = await ctx.db.select({ gtin: s.products.gtin }).from(s.products).where(eq(s.products.id, approved.get("900008")!));
+    expect(p!.gtin).toBe(EAN_A);
   });
 
   it("degrades the provider on 403 and never retries around a refusal", async () => {

@@ -60,7 +60,8 @@ export function observationVisible(principalId: string | null): SQL {
  * What a stored price is, as its adapter wrote it in `provenance.priceRole`
  * (docs/algoritmi/spesa.md A.5): a full price, or only an offer (Penny, Eurospin,
  * Lidl leaflets) that is never a base price. Without the key it is a full price:
- * every source so far gives full prices.
+ * every source so far gives full prices. A price taken out of use has the role
+ * "withdrawn" (`withdrawPrices`), which is neither: no reader asks for it.
  */
 export type PriceRole = "full" | "offer_only";
 

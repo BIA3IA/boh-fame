@@ -348,7 +348,8 @@ confronto, non due.
 
 Un prezzo del sito online usato per un negozio fisico (Esselunga) è **indicativo**: in negozio può
 essere diverso (le condizioni di Esselunga dicono che la vendita online ha prezzi suoi). Vale come
-stima, non prova il budget e non entra nella proposta dei due negozi (decisione 9).
+stima, non prova il budget e non entra nella proposta dei due negozi (decisione 9). Dal 23/12/2026 lo dice la
+fonte stessa (`policy.indicative`): ogni costo fatto con i suoi prezzi è stimato, e il budget resta «non si sa».
 
 I **negozi online** (Esselunga Spesa Online) si mostrano in un riquadro a parte, «Online», con il
 loro totale degli ingredienti e «consegna e minimo d'ordine non noti». Non si mescolano con i
@@ -639,8 +640,8 @@ fa una persona, e lo annota in `docs/sources.md` con data e prodotti.
 | **demo** | accesa, solo con `DEMO_MODE=true` | Due negozi inventati, per provare. Sempre etichettata «demo» |
 | **I prezzi tuoi** (`manual`) | accesa | Il prezzo di un prodotto in un negozio, privato. Fresco 7 giorni |
 | **Open Prices** | in valutazione | Niente finché non passa il controllo (in Langa oggi zero negozi) |
-| **Esselunga** online | in valutazione, adapter spento (PR #48) | Niente finché la proprietaria non fa il confronto (decisione 4) |
-| **Aldi** | prossima candidata, nessun adapter | Prezzi per punto vendita, quando ci sarà |
+| **Esselunga** online | in valutazione, adapter spento (PR #48, #162) | Niente finché è spenta. Poi prezzi indicativi, senza confronto a mano: la proprietaria ci ha rinunciato il 23/12/2026 (decisione 4) |
+| **Aldi** | non più candidata dal 23/12/2026, nessun adapter | Niente: alla proprietaria non interessa |
 | **Penny, Lidl** | dopo Aldi; Penny solo offerte, Lidl soprattutto offerte | Offerte sopra un prezzo pieno (§6.6); i prezzi normali della vetrina Lidl come prezzi pieni |
 | **Eurospin** | solo offerte, non in programma | Come sopra |
 | Coop, Conad, Carrefour, Pam | non fattibili oggi (PR #48) | — |
@@ -688,12 +689,15 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
    quell'alimento; se il prodotto non c'è, la stessa marca in un altro formato, poi di nuovo il più
    economico (§5.2). Lo stesso vale per «preferisco bio».
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
-3. **Le catene dopo Esselunga.** Prima **Aldi**, poi **Penny** e **Lidl**. Le fonti di sole offerte
+3. **Le catene dopo Esselunga.** *Superata in parte il 23/12/2026: Aldi non è più candidata (`docs/decisions.md`,
+   «Esselunga senza confronto a mano»). La regola sulle offerte resta.* Prima **Aldi**, poi **Penny** e **Lidl**. Le fonti di sole offerte
    (Penny, Lidl, Eurospin) si usano solo come offerte **sopra un prezzo pieno** di un'altra fonte,
    mai come unico prezzo; i pochi prezzi normali della vetrina Lidl valgono come prezzi pieni
    (§6.6).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
-4. **Esselunga.** Usiamo l'API del sito, come la proprietaria aveva già deciso («per me possiamo
+4. **Esselunga.** *Superata il 23/12/2026: la proprietaria ha rinunciato al confronto («non la confronto, mi fido
+   di te»). È una rinuncia, il confronto non è stato fatto (`docs/decisions.md`, «Esselunga senza confronto a
+   mano»). Il testo qui sotto resta come storia.* Usiamo l'API del sito, come la proprietaria aveva già deciso («per me possiamo
    anche usare le API del sito», `docs/decisions.md`). La fonte resta **`evaluating`** finché la
    proprietaria **stessa** non fa il confronto della spec §11.8: verifica il suo indirizzo sul
    sito e confronta almeno 20 prodotti con quello che vede per il suo negozio. Gli agenti non
@@ -798,7 +802,8 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
   `shoppingAt` per le date dell'offerta; `isFresh` resta su `now` (l'età di un prezzo si misura
   da oggi). `recheckAfter` tiene conto delle offerte che finiscono prima di `shoppingAt`.
 - **Sole offerte**: ogni osservazione dice se è un prezzo pieno o solo un'offerta, nella sua
-  `provenance` (jsonb) come `priceRole: "full" | "offer_only"`, scritto dall'adapter. Penny ed
+  `provenance` (jsonb) come `priceRole: "full" | "offer_only" | "withdrawn"`, scritto dall'adapter; `withdrawn`
+  (23/12/2026) lo scrive l'aggiornamento, quando il prodotto non è più quello approvato. Penny ed
   Eurospin scrivono sempre `offer_only`; Lidl scrive `full` per i prodotti in vetrina a prezzo
   normale e `offer_only` per le offerte. Le osservazioni `offer_only` non sono mai prezzi base: si
   uniscono come `promotion` all'osservazione base dello stesso prodotto nei contesti dello stesso

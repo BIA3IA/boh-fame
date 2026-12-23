@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type { Quantity } from "@boh/contracts";
 import { schema as s, type Database, type ProviderRefreshPolicy } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -8,7 +7,7 @@ import type { Config } from "../config.ts";
 import type { SourceRateLimiter } from "../import/rate-limit.ts";
 import type { JobHandler, JobOutcome, JobRow } from "../jobs/worker.ts";
 import type { Logger } from "../log.ts";
-import type { AreaQuery, PriceProvider, ProviderFailure, ProviderLocation } from "./types.ts";
+import type { ApprovedProduct, AreaQuery, PriceProvider, ProviderFailure, ProviderLocation } from "./types.ts";
 
 /**
  * Scheduled price refresh (spec §22.1–22.4), in two kinds of jobs:
@@ -19,6 +18,9 @@ import type { AreaQuery, PriceProvider, ProviderFailure, ProviderLocation } from
  * - `price_refresh.place`: fetches the prices of the reviewed product codes at
  *   that place and appends them as observations, keyed on the provider's price
  *   id, so a job that runs twice (crash, lease expiry) never stores a price twice.
+ *
+ * A product the provider now shows as something else, or no longer has, keeps its stored
+ * prices but no quote uses them (`withdrawPrices`), until a good read brings it back.
  *
  * Every job re-checks the gate first, so the kill switch also stops work that
  * was already queued.
@@ -89,7 +91,7 @@ export async function approvedMappings(db: Database, providerId: string) {
     .where(and(eq(s.providerProductMappings.providerId, providerId), eq(s.providerProductMappings.status, "approved")))
     .orderBy(s.providerProductMappings.gtin);
   const version = createHash("sha256")
-    .update(rows.map((r) => `${r.externalCode ?? r.gtin}:${r.ingredientId}:${r.usableQuantity}:${r.usableUnit}`).join("|"))
+    .update(rows.map((r) => `${r.externalCode ?? ""}:${r.gtin}:${r.ingredientId}:${r.usableQuantity}:${r.usableUnit}`).join("|"))
     .digest("hex")
     .slice(0, 12);
   return { rows, version };
@@ -116,6 +118,7 @@ export async function syncMappings(db: Database, providerId: string): Promise<Ma
       continue;
     }
     const values = {
+      gtin: m.gtin,
       name: m.name,
       brand: m.brand,
       packageLabel: m.packageLabel,
@@ -125,7 +128,7 @@ export async function syncMappings(db: Database, providerId: string): Promise<Ma
     };
     const [product] = await db
       .insert(s.products)
-      .values({ ...values, providerId, externalId, gtin: m.gtin, scope: "public", ownerPrincipalId: null })
+      .values({ ...values, providerId, externalId, scope: "public", ownerPrincipalId: null })
       .onConflictDoUpdate({
         target: [s.products.providerId, s.products.externalId],
         targetWhere: sql`${s.products.externalId} is not null`,
@@ -192,6 +195,28 @@ export async function upsertPlace(db: Database, providerId: string, areaLabel: s
       .returning({ id: s.salesContexts.id });
     return ctx!.id;
   });
+}
+
+/**
+ * Takes the stored prices of one product at one place out of use: `priceRole: "withdrawn"` in
+ * their provenance is not a full price, so quotes, coverage and price lists skip them. Nothing is
+ * deleted, and saved quotes keep their own snapshot. Returns how many prices changed.
+ */
+export async function withdrawPrices(db: Database, where: { providerId: string; contextId: string; productId: string }, reason: string, at: Date): Promise<number> {
+  const mark = JSON.stringify({ priceRole: "withdrawn", withdrawnAt: at.toISOString(), withdrawnReason: reason });
+  const rows = await db
+    .update(s.priceObservations)
+    .set({ provenance: sql`coalesce(${s.priceObservations.provenance}, '{}'::jsonb) || ${mark}::jsonb` })
+    .where(
+      and(
+        eq(s.priceObservations.providerId, where.providerId),
+        eq(s.priceObservations.contextId, where.contextId),
+        eq(s.priceObservations.productId, where.productId),
+        sql`coalesce(${s.priceObservations.provenance}->>'priceRole', 'full') <> 'withdrawn'`,
+      ),
+    )
+    .returning({ id: s.priceObservations.id });
+  return rows.length;
 }
 
 function areaQuery(area: ProviderRefreshPolicy["areas"][number], limit: number): AreaQuery {
@@ -296,19 +321,19 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
       if (!slot.ok) return { kind: "defer", until: new Date(slot.retryAt) };
 
       const productRows = await deps.db
-        .select({ id: s.products.id, usableQuantity: s.products.usableQuantity, usableUnit: s.products.usableUnit })
+        .select({ id: s.products.id, usableQuantity: s.products.usableQuantity, usableUnit: s.products.usableUnit, gtin: s.products.gtin })
         .from(s.products)
         .where(inArray(s.products.id, [...products.values()]));
       const byId = new Map(productRows.map((p) => [p.id, p]));
-      const packages = new Map<string, Quantity>();
+      const approved = new Map<string, ApprovedProduct>();
       for (const [code, id] of products) {
         const p = byId.get(id);
-        if (p?.usableQuantity && p.usableUnit) packages.set(code, { value: p.usableQuantity, unit: p.usableUnit });
+        if (p?.usableQuantity && p.usableUnit) approved.set(code, { usable: { value: p.usableQuantity, unit: p.usableUnit }, gtin: p.gtin });
       }
 
       const at = now();
       const sinceDate = zonedDate(new Date(at.getTime() - gate.policy.lookbackDays * DAY_MS));
-      const result = await deps.providerFor(row.key, gate.policy).observations(ctx.externalId, [...products.keys()], sinceDate, packages);
+      const result = await deps.providerFor(row.key, gate.policy).observations(ctx.externalId, [...products.keys()], sinceDate, approved);
       if (result.failure) return onFailure(row, job, result.failure);
       const observations = result.data ?? [];
 
@@ -317,38 +342,44 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
         const productId = products.get(o.productCode);
         const product = productId ? byId.get(productId) : undefined;
         if (!productId || !product) continue;
+        const read = {
+          priceCents: o.priceCents,
+          usableQuantity: product.usableQuantity,
+          usableUnit: product.usableUnit,
+          // The provider's instant when it has one; otherwise only the day is known, so the
+          // price ages from the start of that day in Rome (spec §11.7). fetchedAt never makes
+          // an old price look fresh.
+          observedAt: o.observedAt ? new Date(o.observedAt) : zonedStartOfDay(o.observedOn),
+          observedAtPrecision: o.observedAt ? ("instant" as const) : ("date" as const),
+          fetchedAt: at,
+          sourceUrl: o.sourceUrl,
+          promotion: o.promotion,
+          availability: o.availability ?? ("unknown" as const),
+          provenance: o.provenance,
+        };
         const rows = await deps.db
           .insert(s.priceObservations)
-          .values({
-            productId,
-            contextId: ctx.id,
-            priceCents: o.priceCents,
-            currency: "EUR",
-            usableQuantity: product.usableQuantity,
-            usableUnit: product.usableUnit,
-            // The provider's instant when it has one; otherwise only the day is known, so the
-            // price ages from the start of that day in Rome (spec §11.7). fetchedAt never makes
-            // an old price look fresh.
-            observedAt: o.observedAt ? new Date(o.observedAt) : zonedStartOfDay(o.observedOn),
-            observedAtPrecision: o.observedAt ? "instant" : "date",
-            fetchedAt: at,
-            sourceType: "provider",
-            sourceUrl: o.sourceUrl,
-            providerId: row.id,
-            promotion: o.promotion,
-            availability: o.availability ?? "unknown",
-            externalId: o.externalId,
-            provenance: o.provenance,
+          .values({ ...read, productId, contextId: ctx.id, currency: "EUR", sourceType: "provider", providerId: row.id, externalId: o.externalId })
+          // Already stored: left as it is, unless it had been withdrawn and the product is good again.
+          .onConflictDoUpdate({
+            target: [s.priceObservations.providerId, s.priceObservations.externalId],
+            targetWhere: sql`${s.priceObservations.externalId} is not null`,
+            set: read,
+            setWhere: sql`${s.priceObservations.provenance}->>'priceRole' = 'withdrawn'`,
           })
-          .onConflictDoNothing({ target: [s.priceObservations.providerId, s.priceObservations.externalId], where: sql`${s.priceObservations.externalId} is not null` })
           .returning({ id: s.priceObservations.id });
         inserted += rows.length;
+      }
+      let withdrawn = 0;
+      for (const w of result.withdrawn ?? []) {
+        const productId = products.get(w.productCode);
+        if (productId) withdrawn += await withdrawPrices(deps.db, { providerId: row.id, contextId: ctx.id, productId }, w.reason, at);
       }
       await deps.db.update(s.priceProviders).set({ lastSuccessAt: at, updatedAt: at }).where(eq(s.priceProviders.id, row.id));
       // The adapter ran out of its time budget (job lease): run again shortly for the rest.
       // It only says so after reading something new, so this cannot loop without progress.
       if (result.more) {
-        log?.info("refresh_place_continues", { provider: row.key, contextId: ctx.id, jobId: job.id, inserted });
+        log?.info("refresh_place_continues", { provider: row.key, contextId: ctx.id, jobId: job.id, inserted, withdrawn });
         return { kind: "defer", until: new Date(now().getTime() + 60_000) };
       }
       log?.info("refresh_place", {
@@ -358,6 +389,7 @@ export function createRefreshHandlers(deps: RefreshDeps): Record<string, JobHand
         codes: products.size,
         fetched: observations.length,
         inserted,
+        withdrawn,
         status: result.status,
         notes: result.limits,
       });

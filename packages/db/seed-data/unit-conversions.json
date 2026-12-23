@@ -146,5 +146,7 @@
   { "ingredient": "pollo-intero", "from": "piece", "to": "g", "factor": "1500", "provenance": "peso medio indicativo (1 pollo intero ≈ 1500 g)" },
   { "ingredient": "prosciutto-cotto", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta ≈ 20 g)" },
   { "ingredient": "prosciutto-crudo", "from": "fetta", "to": "g", "factor": "12", "provenance": "stima editoriale (1 fetta ≈ 12 g)" },
-  { "ingredient": "pane-carre", "from": "fetta", "to": "g", "factor": "25", "provenance": "stima editoriale (1 fetta ≈ 25 g)" }
+  { "ingredient": "pane-carre", "from": "fetta", "to": "g", "factor": "25", "provenance": "stima editoriale (1 fetta ≈ 25 g)" },
+  { "ingredient": "panna-fresca", "from": "ml", "to": "g", "factor": "0.98", "provenance": "densità indicativa (1 ml ≈ 0,98 g; FAO/INFOODS Density Database 2.0, panna 38% di grassi)" },
+  { "ingredient": "passata-pomodoro", "from": "ml", "to": "g", "factor": "1.06", "provenance": "densità indicativa (1 ml ≈ 1,06 g; USDA FoodData Central 170460, passata: 250 g per tazza)" }
 ]

@@ -6353,9 +6353,19 @@ Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
 - **Ceci, cannellini e mozzarella valgono per il peso sgocciolato**; i pelati per il peso con il succo.
 - **Una confezione che non si riesce a leggere si salta** come una cambiata: meglio nessun prezzo che uno sbagliato.
 - **Accanto a ogni prezzo c'è solo il nome della fonte**; la spiegazione intera è nella pagina Fonti.
+- **Un prodotto cambiato o sparito perde subito anche il prezzo vecchio**, invece di tenerlo finché invecchia. Il
+  prezzo non si cancella: resta segnato come ritirato, e torna valido se il prodotto torna quello approvato.
+- **Un codice a barre diverso vale come un altro prodotto**, ma solo tra due EAN veri: i codici interni di
+  Esselunga non si confrontano.
+- **Se non si riconosce nessun prodotto, la fonte si ferma** (`degraded`) e i prezzi salvati restano.
+- **I prezzi indicativi sono sempre stime.** Un preventivo che ne usa anche uno solo non dice mai «Entro il budget
+  stimato»: dice che non si può sapere. Lo decide la fonte (`policy.indicative`), non il singolo prezzo.
+- **Panna e passata si convertono tra ml e grammi** con due densità prese da FAO/INFOODS e USDA
+  (`docs/sources.md`, «Alimenti e unità»).
 
 **Le altre catene.** Aldi esce dalle candidate: la proprietaria non è interessata. Sono state guardate MD, In's,
-Unes/U2, Il Gigante, Tigros e Bennet, scelte (delega come sopra) dai negozi presenti su OpenStreetMap: nessuna dà
+Unes/U2, Il Gigante, Tigros e Bennet. MD era già in programma; le altre (delega come sopra) sono le quattro con più
+negozi su OpenStreetMap tra Milano e Acqui Terme, più Bennet perché è in tutte e due le zone. Nessuna dà
 oggi prezzi leggibili senza scegliere una zona o aprire un PDF. Dettagli in `docs/sources.md`.
 
 **Ritorno alla versione precedente.** Nessuna migrazione, e la fonte è spenta prima e dopo.

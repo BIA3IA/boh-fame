@@ -203,6 +203,7 @@ beforeAll(async () => {
   await applyProviderMappings(ctx.db, {
     provider: "open-prices",
     about: "test",
+    reviewedAt: "2026-12-23",
     mappings: [
       { gtin: LATTE, ingredient: "latte-intero", status: "approved", name: "Latte intero prova", brand: null, packageLabel: "1 l", usable: { value: "1000", unit: "ml" }, variableWeight: false, note: "test" },
       { gtin: PASSATA, ingredient: "passata-pomodoro", status: "approved", name: "Passata prova", brand: null, packageLabel: "700 g", usable: { value: "700", unit: "g" }, variableWeight: false, note: "test" },
@@ -372,6 +373,7 @@ describe("Open Prices refresh (integration)", () => {
     await applyProviderMappings(ctx.db, {
       provider: "open-prices",
       about: "test",
+      reviewedAt: "2026-12-23",
       mappings: [
         { gtin: LATTE, ingredient: "latte-intero", status: "approved", name: "Latte intero prova", brand: null, packageLabel: "1 l", usable: { value: "1000", unit: "ml" }, variableWeight: false, note: "test" },
         { gtin: PASSATA, ingredient: "passata-pomodoro", status: "candidate", name: "Passata prova", brand: null, packageLabel: "700 g", usable: { value: "700", unit: "g" }, variableWeight: false, note: "riaperta" },
