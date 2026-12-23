@@ -12,11 +12,12 @@ export async function cardsOf(db: Db, principalId: string): Promise<string[]> {
 
 /**
  * Whether prices with the card count in this store: who computes has the card of its chain
- * (docs/algoritmi/spesa.md §6.5). `asked` is the single switch of before, still kept in old lists.
+ * (docs/algoritmi/spesa.md §6.5). `asked` is a guest's switch: an account's cards are the only ones
+ * that count for it, whatever a request or an old list says.
  */
 export async function hasCard(db: Db, principalId: string | null, ctx: ContextRow | null, asked = false): Promise<boolean> {
-  if (asked) return true;
-  if (!principalId || !ctx?.retailer) return false;
+  if (!principalId) return asked;
+  if (!ctx?.retailer) return false;
   const mine = and(eq(s.loyaltyCards.principalId, principalId), eq(s.loyaltyCards.retailerId, ctx.retailer.id));
   return (await db.select({ id: s.loyaltyCards.retailerId }).from(s.loyaltyCards).where(mine)).length > 0;
 }

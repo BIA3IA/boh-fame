@@ -6841,8 +6841,10 @@ si può cambiare:**
   calcola ha la carta di quella catena. Il confronto tra negozi farà un calcolo per negozio.
 - **Vale nei costi, nelle proposte e nelle liste**, anche in quelle di casa: lì conta la carta di chi crea o ricalcola la lista.
   Prima le proposte non la guardavano mai. Nei gruppi no: lo direbbe agli altri.
-- **Una lista già fatta non cambia da sola** quando si segna una carta: i prezzi nuovi arrivano al prossimo ricalcolo.
-- **L'interruttore di prima**, uno solo nel browser, resta per chi non ha un account. Per chi ce l'ha conta ancora in tutte le
-  catene finché non si tocca la casella nuova; da lì contano solo le carte segnate.
+- **Una lista già fatta non cambia da sola** quando si segna una carta: i prezzi nuovi arrivano la prossima volta che si
+  ricalcola. Oggi succede cambiando ricette, dosi, negozio o dispensa, o i pasti; aggiornare i soli prezzi è il passo 7 (S13).
+- **L'interruttore di prima**, uno solo nel browser, resta per chi non ha un account. Per chi ce l'ha non conta più, nemmeno nelle
+  liste che lo ricordano: la carta va segnata una volta per catena. A.5 lo teneva come riserva per un rilascio, ma avrebbe
+  mostrato la casella accesa con le proposte a prezzo pieno, e in casa avrebbe dato la carta di uno a tutti.
 
 **Ritorno alla versione precedente.** La migrazione 0044 aggiunge solo una tabella, che la versione di prima ignora.

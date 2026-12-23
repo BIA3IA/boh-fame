@@ -2,8 +2,8 @@ import type { ItemProducts, Quote, RecipeEstimateResponse, ShoppingList, Suggest
 import { DEMO_IDS, schema as s } from "@boh/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Client, createTestContext } from "./harness.ts";
-import { input, recipe, row } from "./week.ts";
+import { Client, createTestContext } from "./harness.ts";
+import { apply, get, houseOf, input, recipe, row } from "./week.ts";
 
 /** «Ho la carta», per chain (docs/algoritmi/spesa.md §6.5, S8). At Beta the spaghetti are 1,09 €, 0,87 € with the card. */
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
@@ -82,6 +82,35 @@ describe("cards per chain (S8)", () => {
     await say(a, DEMO_IDS.contextBeta, true);
     expect(before - (await estimate())).toBe(22);
     expect(await inRoom()).toEqual(group);
+  });
+
+  it("in a house it is the card of who recomputes, whatever the list remembers", async () => {
+    const [a, b] = [await ctx.operator(), await ctx.operator()];
+    const { house } = await houseOf(a, b);
+    const r = await recipe(a, input("Spaghetti di casa", 2, "200 g di spaghetti"), "public");
+    const made = await a.req("POST", `/houses/${house.id}/shopping-lists`, { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextBeta, loyaltyEligibility: true });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const list = made.json as ShoppingList;
+    const cost = (l: ShoppingList) => row(l, "spaghetti").content!.product!.costCents;
+    expect(cost(list)).toBe(109);
+    await say(b, DEMO_IDS.contextBeta, true);
+    const again = async (c: Client) => {
+      const now = await get(c, list.id);
+      const preview = await c.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextBeta, loyaltyEligibility: true });
+      expect(preview.status, JSON.stringify(preview.json)).toBe(201);
+      return cost(await apply(c, now, preview.json));
+    };
+    expect(await again(b)).toBe(87);
+    expect(await again(a)).toBe(109);
+  });
+
+  it("a guest has the switch of the request", async () => {
+    const [a, g] = [await ctx.operator(), new Client(ctx.app)];
+    await g.guest();
+    const r = await recipe(a, input("Spaghetti per tutti", 2, "200 g di spaghetti"), "public");
+    const quoted = async (loyaltyEligibility: boolean) =>
+      ((await g.req("POST", "/quotes", { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextBeta, loyaltyEligibility })).json as Quote).purchaseLines[0]!.appliedPriceCents;
+    expect([await quoted(false), await quoted(true)]).toEqual([109, 87]);
   });
 
   it("each person has their own, a store without a chain has none, an unknown store is 404", async () => {

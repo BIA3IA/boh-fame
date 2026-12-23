@@ -324,13 +324,13 @@ export const progressQuery = (versionId: string) =>
     staleTime: Infinity,
   });
 
-/** The account's own AI key, for TikTok: provider, last 4 characters, date and state. Never the key. */
 /** The chains whose card this person has: accounts only. */
 export const loyaltyCardsQuery = queryOptions({
   queryKey: queryKeys.loyaltyCards,
   queryFn: ({ signal }) => api<LoyaltyCards>("/me/loyalty-cards", { signal }),
 });
 
+/** The account's own AI key, for TikTok: provider, last 4 characters, date and state. Never the key. */
 export const aiKeyQuery = queryOptions({
   queryKey: queryKeys.aiKey,
   queryFn: ({ signal }) => api<AiKeyStatus>("/me/ai-key", { signal }),

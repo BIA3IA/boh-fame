@@ -87,10 +87,9 @@ afterEach(() => {
 });
 
 describe("the page of a store", () => {
-  it("«Ho la carta» is said for the chain, and replaces the single switch of before", async () => {
+  it("«Ho la carta» is said for the chain, kept on the server; the visitor's switch of this browser does not count", async () => {
     const chain = () => json(store(0, { retailerId: uuid(9), retailerName: "Catena Finta" }));
     const save = vi.fn((init?: RequestInit) => json({ retailerIds: JSON.parse(String(init?.body)).has ? [uuid(9)] : [] }));
-    // The single switch of before still counts, until this one is touched.
     writePreference("loyalty", "1");
     open({
       "GET /me": () => json(account),
@@ -100,13 +99,13 @@ describe("the page of a store", () => {
     });
     const check = await screen.findByRole("checkbox", { name: "Ho la carta fedeltà di Catena Finta" }, { timeout: 5000 });
     await waitFor(() => expect(check).toBeEnabled());
-    expect(check).toBeChecked();
-    await userEvent.click(check);
-    await waitFor(() => expect(localStorage.getItem("bohfame.loyalty")).toBeNull());
     expect(check).not.toBeChecked();
     await userEvent.click(check);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(check).toBeChecked());
+    await userEvent.click(check);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect(check).toBeChecked();
+    await waitFor(() => expect(check).not.toBeChecked());
   });
 
   it("no card to say in a store without a chain", async () => {

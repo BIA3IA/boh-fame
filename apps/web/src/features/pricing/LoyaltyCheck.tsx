@@ -9,7 +9,7 @@ import styles from "./cost.module.css";
 
 /**
  * «Ho la carta»: for an account it is said per chain and kept there (docs/algoritmi/spesa.md §6.5);
- * a visitor has one switch in this browser. The old switch still counts for an account, until it is touched here.
+ * a visitor has one switch in this browser.
  */
 export function LoyaltyCheck({ store }: { store: SalesContext | null }) {
   const access = useAccess();
@@ -28,19 +28,17 @@ export function LoyaltyCheck({ store }: { store: SalesContext | null }) {
 
 function ChainCard({ store, retailerId }: { store: SalesContext; retailerId: string }) {
   const qc = useQueryClient();
-  const [everywhere, setEverywhere] = usePreference("loyalty");
   const cards = useQuery(loyaltyCardsQuery);
   const save = useMutation({
     mutationFn: (has: boolean) => api<LoyaltyCards>(`/sales-contexts/${encodeURIComponent(store.id)}/loyalty-card`, { method: "PUT", body: { has } }),
     onSuccess: (now) => {
       qc.setQueryData(queryKeys.loyaltyCards, now);
-      setEverywhere(null);
       // Every cost computed on the server reads the card.
       for (const queryKey of [queryKeys.quotes, queryKeys.recipes, queryKeys.search, queryKeys.estimates]) void qc.invalidateQueries({ queryKey });
     },
   });
   if (cards.isError && !cards.data) return <ErrorState error={cards.error} onRetry={() => void cards.refetch()} />;
-  const has = everywhere === "1" || (cards.data?.retailerIds.includes(retailerId) ?? false);
+  const has = cards.data?.retailerIds.includes(retailerId) ?? false;
   return (
     <>
       <label className={styles.check}>

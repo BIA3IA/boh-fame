@@ -869,9 +869,8 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
 - **Carte** (**fatto**, `decisions.md`, «La spesa: carte per catena»): tabella `loyalty_cards
   (principal_id, retailer_id)`, nessun numero. Un calcolo è di un negozio solo, quindi il motore
   tiene `loyaltyEligibility: boolean` e lo decide il server, dalla carta di chi calcola per la
-  catena di quel negozio. `shopping_lists.loyalty_eligibility` resta per le liste vecchie; le nuove
-  leggono le carte di chi calcola. Il preferito del browser `loyalty` resta per un rilascio come riserva, poi
-  sparisce.
+  catena di quel negozio. `shopping_lists.loyalty_eligibility` e il
+  preferito del browser `loyalty` non contano più per chi ha un account.
 - **Catena del contesto**: `sales_contexts` oggi ha `store_id` o `area`. I contesti di catena
   (Esselunga online, Penny nazionale) non hanno un negozio: colonna nuova, nullable,
   `sales_contexts.retailer_id`.
