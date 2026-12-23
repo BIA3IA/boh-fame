@@ -1,4 +1,4 @@
-import { buildMatcherIndex, type LineInput, MATCHER_VERSION, type MatcherIndex, type RelinkAction, relinkLine, type RereadResult } from "@boh/domain";
+import { buildMatcherIndex, type LineInput, MATCHER_VERSION, type MatcherIndex, type LineReading, type RelinkAction, relinkLine, rereadLine, type RereadResult } from "@boh/domain";
 import { PUBLIC_VISIBILITIES } from "@boh/contracts";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Database, Tx } from "../client.ts";
@@ -14,9 +14,12 @@ import { type LineResolution, loadMatcherCatalog, resolveWithIndex } from "./res
  * - an unrecognised line with one sure match gets it;
  * - a line matched without asking that would now go elsewhere keeps its ingredient and is marked
  *   «da rivedere» for the recipe's owner;
- * - a line a person confirmed is never touched.
+ * - a line a person confirmed is never touched;
+ * - a line saved without its amount because the reader did not understand it («cipolle 1») gets the
+ *   amount, name and note of today's reading of its text (`rereadLine`), only while it is still what
+ *   the old reader left; it is then matched as it now reads.
  *
- * Only the match changes, never the text, and no revision is created. A public recipe is read with
+ * The text itself (`raw_text`) never changes, and no revision is created. A public recipe is read with
  * public aliases and ingredients only; a private one as its owner reads it. Without `apply` it only
  * counts (the trial run of §10 step 8): nothing is written. Counts carry no ids, names or text.
  */
@@ -33,6 +36,8 @@ export interface RelinkCounts {
   marked: number;
   /** Marks removed because the matcher agrees again with the stored ingredient. */
   cleared: number;
+  /** Lines that got their amount back from their text; they may also be among the ones above. */
+  reread: number;
   /** Left as they were. */
   unchanged: number;
 }
@@ -47,6 +52,13 @@ export interface RelinkOptions {
 
 export const RELINK_AUDIT_ACTION = "catalog.relink";
 
+interface Decision {
+  row: Row;
+  /** What the text of the line says today, when it was saved without its amount. */
+  reading: LineReading | null;
+  action: RelinkAction;
+}
+
 interface Row {
   lineId: string;
   recipeId: string;
@@ -60,6 +72,7 @@ interface Row {
   unit: LineInput["unit"];
   unitText: string | null;
   preparationNote: string | null;
+  scaling: LineReading["scaling"];
   optional: boolean;
   ingredientId: string | null;
   status: "confirmed" | "inferred" | "unresolved";
@@ -77,7 +90,7 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
   const apply = options.apply ?? false;
   const pageSize = options.pageSize ?? 200;
   const now = options.now ?? new Date();
-  const counts: RelinkCounts = { recipes: 0, lines: 0, confirmed: 0, linked: 0, marked: 0, cleared: 0, unchanged: 0 };
+  const counts: RelinkCounts = { recipes: 0, lines: 0, confirmed: 0, linked: 0, marked: 0, cleared: 0, reread: 0, unchanged: 0 };
 
   const undone = await undoneMerges(db);
   // One catalogue for public recipes and for owners without private names; one per owner who has some.
@@ -126,6 +139,7 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
         unit: s.recipeIngredients.unit,
         unitText: s.recipeIngredients.unitText,
         preparationNote: s.recipeIngredients.preparationNote,
+        scaling: s.recipeIngredients.scaling,
         optional: s.recipeIngredients.optional,
         ingredientId: s.recipeIngredients.ingredientId,
         status: s.recipeIngredients.resolutionStatus,
@@ -154,12 +168,16 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
 
     // Decide first (reads only), then write the page in one transaction with its audit event: a
     // run that fails half-way has recorded every line it changed, and a retry goes on from there.
-    const decided: Array<{ row: Row; action: Exclude<RelinkAction, { kind: "keep" }> }> = [];
+    const decided: Decision[] = [];
     for (const g of groups.values()) {
-      const input = g.rows.map((r): LineInput => ({
-        rawText: r.rawText, name: r.name, quantityKind: r.quantityKind, quantityMin: r.quantityMin, quantityMax: r.quantityMax,
-        unit: r.unit, unitText: r.unitText, preparationNote: r.preparationNote, optional: r.optional,
-      }));
+      const readings = g.rows.map((r) => rereadLine(r));
+      const input = g.rows.map((r, i): LineInput => {
+        const l = readings[i] ?? r;
+        return {
+          rawText: r.rawText, name: l.name, quantityKind: l.quantityKind, quantityMin: l.quantityMin, quantityMax: l.quantityMax,
+          unit: l.unit, unitText: l.unitText, preparationNote: l.preparationNote, optional: r.optional,
+        };
+      });
       const results = resolveWithIndex(await indexFor(g.principal, g.publicRecipe), input);
       const stored = await loadEffectiveIngredients(db, g.rows.flatMap((r) => (r.ingredientId ? [r.ingredientId] : [])), g.principal);
       // A public recipe saved with its author's private names (§3.4: they still point at public
@@ -178,17 +196,19 @@ export async function relinkRecipeLines(db: Database, options: RelinkOptions = {
           const byAuthor = relinkLine(line, toReread((await authorReading())[i]!));
           if (byAuthor.kind === "keep" || byAuthor.kind === "clear") action = byAuthor;
         }
-        if (action.kind === "keep") counts.unchanged++;
-        else decided.push({ row: r, action });
+        const reading = readings[i]!;
+        if (action.kind === "keep" && !reading) counts.unchanged++;
+        else decided.push({ row: r, reading, action });
       }
     }
 
     const done = apply ? await writePage(db, decided, now, undone) : decided;
     counts.unchanged += decided.length - done.length;
-    for (const { action } of done) {
+    for (const { reading, action } of done) {
+      if (reading) counts.reread++;
       if (action.kind === "link") counts.linked++;
       else if (action.kind === "review") counts.marked++;
-      else counts.cleared++;
+      else if (action.kind === "clear") counts.cleared++;
     }
     if (page.length < pageSize) break;
   }
@@ -204,32 +224,71 @@ const undoneMerges = (db: Database | Tx) => db.$count(s.auditEvents, eq(s.auditE
  * Returns what was actually written. When a merge was undone since the catalogue was read, no line is
  * linked: it could go to the food that stayed instead of the one that came back. The next run does it.
  */
-async function writePage(db: Database, decided: Array<{ row: Row; action: Exclude<RelinkAction, { kind: "keep" }> }>, now: Date, undone: number) {
+async function writePage(db: Database, decided: Decision[], now: Date, undone: number): Promise<Decision[]> {
   if (decided.length === 0) return [];
   return db.transaction(async (tx) => {
     await holdVocabulary(tx);
     const stale = (await undoneMerges(tx)) !== undone;
-    const done: typeof decided = [];
-    for (const d of decided) if (!(stale && d.action.kind === "link") && (await write(tx, d.row, d.action, now))) done.push(d);
+    const done: Decision[] = [];
+    for (const d of decided) {
+      // Somebody changed the line meanwhile: what was decided on it no longer holds.
+      if (d.reading && !(await writeReading(tx, d.row, d.reading))) continue;
+      const acted = !(stale && d.action.kind === "link") && (await write(tx, d.row, d.action, now));
+      if (d.reading || acted) done.push(acted ? d : { ...d, action: { kind: "keep" } });
+    }
     if (done.length) {
       const linked: Array<{ line: string; ingredient: string; method: string }> = [];
       const marked: Array<{ line: string; ingredient: string | null; candidates: string[] }> = [];
       const cleared: string[] = [];
-      for (const { row, action } of done) {
+      // Amounts only: the words are in the line's own text, and the log outlives a deleted recipe.
+      const reread: Array<{ line: string; was: Row["quantityKind"] } & Pick<LineReading, "quantityKind" | "quantityMin" | "quantityMax" | "unit" | "unitText">> = [];
+      for (const { row, reading, action } of done) {
+        if (reading) {
+          const { quantityKind, quantityMin, quantityMax, unit, unitText } = reading;
+          reread.push({ line: row.lineId, was: row.quantityKind, quantityKind, quantityMin, quantityMax, unit, unitText });
+        }
         if (action.kind === "link") linked.push({ line: row.lineId, ingredient: action.ingredientId, method: action.method });
         else if (action.kind === "review") marked.push({ line: row.lineId, ingredient: row.ingredientId, candidates: action.candidateIds });
-        else cleared.push(row.lineId);
+        else if (action.kind === "clear") cleared.push(row.lineId);
       }
       await tx.insert(s.auditEvents).values({
         actorPrincipalId: null,
         action: RELINK_AUDIT_ACTION,
         resourceType: "recipe_ingredients",
         resourceId: null,
-        diff: { matcherVersion: MATCHER_VERSION, linked, marked, cleared },
+        diff: { matcherVersion: MATCHER_VERSION, linked, marked, cleared, reread },
       });
     }
     return done;
   });
+}
+
+/** Today's reading of the line, guarded like `write`: every value it replaces must still be the one that was read. */
+async function writeReading(db: Tx, r: Row, reading: LineReading): Promise<boolean> {
+  const t = s.recipeIngredients;
+  const rows = await db
+    .update(t)
+    .set(reading)
+    .where(
+      and(
+        eq(t.id, r.lineId),
+        eq(t.resolutionStatus, r.status),
+        ne(t.resolutionStatus, "confirmed"),
+        eq(t.rawText, r.rawText),
+        eq(t.name, r.name),
+        eq(t.quantityKind, r.quantityKind),
+        eq(t.scaling, r.scaling),
+        isNull(t.quantityMin),
+        isNull(t.quantityMax),
+        isNull(t.unit),
+        isNull(t.unitText),
+        r.preparationNote === null ? isNull(t.preparationNote) : eq(t.preparationNote, r.preparationNote),
+        r.ingredientId === null ? isNull(t.ingredientId) : eq(t.ingredientId, r.ingredientId),
+        sql`exists (select 1 from ${s.recipes} where ${s.recipes.currentVersionId} = ${t.recipeVersionId})`,
+      ),
+    )
+    .returning({ id: t.id });
+  return rows.length > 0;
 }
 
 /**

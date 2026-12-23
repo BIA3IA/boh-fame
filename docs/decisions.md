@@ -6251,6 +6251,68 @@ antipasto di pesce resta un antipasto. Con poche ricette restano vuoti più post
 **Migrazione e ritorno indietro.** Solo una tabella nuova. La versione vecchia non la conosce: propone senza guardare le regole, che
 restano per quando si torna avanti. Provato: i test API del codice di main (66b05cb6) sullo schema nuovo passano tutti, 1663.
 
+## «Pistacchi non salati» (23/12/2026)
+
+La proprietaria ha visto «Un ingrediente non è riconosciuto: «Pistacchi non salati»», ma i pistacchi sono nel catalogo.
+
+**Scelte** (deciso su delega della proprietaria, 23/12/2026, si può cambiare):
+
+- **Una regola, non un sinonimo.** «Non salato», «senza sale», «al naturale», «tostato» e simili si tolgono solo dalla
+  fine del nome e solo per gli alimenti in cui non cambiano niente. La tabella è in `algoritmi/alimenti.md` §4.1.
+- **«Salati» non si toglie.** «Pistacchi salati» resta non riconosciuto e «burro salato» resta il suo alimento.
+- **«Tostato» e «crudo» per tutta la frutta secca**: il catalogo lo faceva già per arachidi e nocciole.
+- **L'avviso dice l'allergene anche per una riga facoltativa** o con un'alternativa: prima c'era solo il nome
+  dell'alimento.
+
+L'abbinatore passa alla versione 2. Le ricette già salvate le corregge la rilettura della notte (§6.8), senza una
+revisione nuova. Il corpus ha 12 righe in più; la precisione resta al 100%.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Le righe già riconosciute tengono il loro alimento, ma la
+rilettura della versione vecchia le segna «da rivedere».
+
+## Più ingredienti riconosciuti (23/12/2026)
+
+La proprietaria vedeva spesso «Da controllare per le tue allergie: 4 ingredienti non sono riconosciuti» su ricette
+normali. Nelle 137 ricette pubbliche c'erano 1.567 righe, 344 non riconosciute. La rilettura della notte ne avrebbe
+sistemate 121. Ne restavano 223, in 100 ricette. Con questo lavoro ne restano 34, in 29 ricette.
+
+**Scelte** (deciso su delega della proprietaria, 23/12/2026, si può cambiare):
+
+- **La quantità dopo il nome si legge anche senza unità** («cipolle 1») e con altre parole dopo («latte di cocco 250 ml
+  non zuccherato»). Solo le parole di un elenco chiuso vanno nella nota. Le altre, dopo una misura, tornano nel nome:
+  «burro 50 g salato» è burro salato. Se il numero può far parte del nome («farina tipo 1», «spaghetti n. 5») non si
+  legge nessuna quantità. Le regole sono in `algoritmi/alimenti.md` §6.1.
+- **Un numero senza unità conta pezzi solo per gli alimenti che si contano, e fino a 12.** «Burro 80» e «farfalle 65»
+  (il numero del formato) restano senza quantità, col numero nella nota. Una riga già letta con una dose non si
+  rilegge più, quindi una dose sbagliata resterebbe. Un alimento aggiunto a mano nel catalogo non è nell'elenco: il suo
+  numero va nella nota.
+- **«Savoiardi 1 pacco» è un pacco**, non un biscotto: il peso resta ignoto.
+- **«Pomodori 400 g pelati» e «cocco 50 g grattugiato» chiedono**: possono essere un altro prodotto o un lavoro da fare
+  in casa. «Fresco» invece dice cosa comprare, e basta.
+- **«Stinco» da solo resta non riconosciuto**: può essere di maiale o di vitello.
+- **«Anice stellato 1 bacca» è un pezzo, con «bacca» nella nota.** Il catalogo delle unità non ha la bacca, e
+  aggiungerla avrebbe chiesto una migrazione.
+- **Le ricette già salvate riprendono la dose** con la rilettura della notte, solo se la riga è ancora come l'aveva
+  lasciata uno dei lettori di prima e nessuno l'ha confermata. Il testo originale non cambia. Il registro tiene la
+  quantità, non le parole, perché resta anche quando una ricetta viene cancellata.
+- **«Olio d'oliva» è un alimento suo**, non un sinonimo dell'extravergine: il prezzo è diverso. L'extravergine è un suo
+  figlio accettato, quindi chi ce l'ha in dispensa è coperto quando la ricetta chiede olio d'oliva. Il contrario no.
+- **Il garam masala segue il curry**: può contenere sedano e senape.
+- **Il ghiaccio è acqua**, senza costo.
+- **Gli zuccherini colorati non hanno allergeni rivisti**: cambiano troppo da una marca all'altra. L'app dice «da
+  controllare».
+- **La Nutella resta non riconosciuta.** La nostra crema di nocciole «può contenere» soia, la Nutella la contiene.
+- **Restano domande** i nomi che indicano più alimenti: «peperoncino» (fresco o secco), «olive», «panna», «pollo»,
+  «fagioli borlotti». Lo stesso vale per i tagli e i formaggi che non abbiamo, come la noce di vitello o la ricotta di
+  pecora.
+
+L'abbinatore resta alla versione 2, la stessa di «Pistacchi non salati»: escono insieme. Il corpus ha altre 24 righe e
+la precisione resta al 100%.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Le dosi recuperate restano, e la versione vecchia le legge
+come tutte le altre. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio toglie i sinonimi nuovi: la sua
+rilettura segna «da rivedere» le righe che li usano.
+
 ## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
 
 Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
@@ -6456,4 +6518,5 @@ Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si p
   diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
   minuti»).
 - **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
-- **Il riconoscimento vocale** (dire «avanti») non c'è.
+- **Il riconoscimento vocale** (dire «avanti») non c'è. Provato il 23/12/2026: troppi falsi «avanti»
+  (`docs/algoritmi/voce-cucina.md`, «Comandi a voce»).
