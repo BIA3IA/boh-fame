@@ -11,6 +11,7 @@ import styles from "./OpenInPlace.module.css";
 export function OpenInPlace({
   label,
   lead,
+  card = false,
   onOpenChange,
   buttonRef,
   children,
@@ -18,6 +19,8 @@ export function OpenInPlace({
   label: string;
   /** One line under the title of the open form. */
   lead?: ReactNode;
+  /** Closed it looks like a `LinkRow`, as big as the ones beside it: for a grid of those. */
+  card?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** For a page that gives the focus to the closed button. */
   buttonRef?: RefObject<HTMLButtonElement | null>;
@@ -40,6 +43,16 @@ export function OpenInPlace({
     else button.current?.focus();
   }, [open, button]);
   if (!open) {
+    if (card) {
+      return (
+        <button ref={button} type="button" className={styles.card} onClick={() => change(true)}>
+          <span className={styles.cardIcon} aria-hidden="true">
+            <Icon as={Plus} size={22} />
+          </span>
+          {label}
+        </button>
+      );
+    }
     return (
       <Button ref={button} variant="secondary" className={`${styles.opener} fill-narrow`} onClick={() => change(true)}>
         <Icon as={Plus} size={18} /> {label}

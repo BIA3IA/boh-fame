@@ -6,7 +6,7 @@ import { useNavigate } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { LinkRow } from "../../components/ui/LinkRow.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
-import { PageHeader, Reading } from "../../components/ui/Page.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
@@ -92,25 +92,27 @@ export function NewHouseForm({ first, onCancel }: { first: boolean; onCancel?: (
 function HousesPageContent() {
   const houses = useQuery(housesQuery);
   return (
-    <Reading>
+    <>
       <PageHeader title="Boh, casa" lead="Dispensa e liste della spesa in comune con chi vive con te. Le tue cose personali restano tue." />
       {houses.isPending ? (
         <Loading />
       ) : houses.isError ? (
         <ErrorState error={houses.error} onRetry={() => void houses.refetch()} />
       ) : houses.data.items.length === 0 ? (
-        <section className={styles.panel} aria-labelledby="new-house">
-          <h2 id="new-house" className={styles.panelTitle}>
-            Crea la tua prima casa
-          </h2>
-          <p className={styles.panelLead}>
-            Poi mandi un link a chi vive con te. Fino a 6 persone per casa: ognuna vede e cambia dispense, liste e calendario della casa, mai i tuoi personali.
-          </p>
+        <section className={`${styles.panel} ${styles.first}`} aria-labelledby="new-house">
+          <div className={styles.stack}>
+            <h2 id="new-house" className={styles.panelTitle}>
+              Crea la tua prima casa
+            </h2>
+            <p className={styles.panelLead}>
+              Poi mandi un link a chi vive con te. Fino a 6 persone per casa: ognuna vede e cambia dispense, liste e calendario della casa, mai i tuoi personali.
+            </p>
+          </div>
           <NewHouseForm first />
         </section>
       ) : (
-        <div className={styles.stack}>
-          <ul className={styles.houses} aria-label="Le tue case">
+        <div className={styles.grid}>
+          <ul className={styles.houses} role="list" aria-label="Le tue case">
             {houses.data.items.map((h) => (
               <LinkRow
                 key={h.id}
@@ -137,15 +139,17 @@ function HousesPageContent() {
             ))}
           </ul>
           {houses.data.items.length < houses.data.maxHouses ? (
-            <OpenInPlace label="Crea un'altra casa" lead="Le scorte di case diverse non si sommano mai: il latte a Milano non è il latte dai tuoi.">
-              {(close) => <NewHouseForm first={false} onCancel={close} />}
-            </OpenInPlace>
+            <div className={styles.create}>
+              <OpenInPlace card label="Crea un'altra casa" lead="Le scorte di case diverse non si sommano mai: il latte a Milano non è il latte dai tuoi.">
+                {(close) => <NewHouseForm first={false} onCancel={close} />}
+              </OpenInPlace>
+            </div>
           ) : (
-            <p className={f.hint}>Sei già in {houses.data.maxHouses} case, il massimo: per entrare in un'altra esci prima da una di queste.</p>
+            <p className={`${f.hint} ${styles.full}`}>Sei già in {houses.data.maxHouses} case, il massimo: per entrare in un'altra esci prima da una di queste.</p>
           )}
         </div>
       )}
-    </Reading>
+    </>
   );
 }
 
