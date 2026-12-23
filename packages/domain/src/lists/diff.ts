@@ -54,7 +54,7 @@ export type RecalculationOp =
   /** Bought row that did its job, nothing left to buy for it: an old top-up goes. */
   | { op: "settle"; itemId: string }
   /** Bought row whose missing part can't be known: everything stays, and the row says to check. Null: the answer is on another row of the same need. */
-  | { op: "to_check"; itemId: string; check: Check | null }
+  | { op: "to_check"; itemId: string; check: Check | null; reserved?: ProposedItem["reserved"] }
   /** Checked row no longer needed: kept in "già acquistato, non più necessario". */
   | { op: "not_needed"; itemId: string }
   /** Unchecked row no longer needed. */
@@ -429,7 +429,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
         if (r.topUp ? topUp !== "unknown" : r.toCheck || r.state === "not_needed") ops.push({ op: "settle", itemId: r.id });
         changes.push({ kind: "unchanged_checked", itemId: r.id, name: r.content!.name, before: amount(r.content), after: amount(r.content) });
       }
-      if (topUp === "unknown") ops.push({ op: "to_check", itemId: e.id, check });
+      if (topUp === "unknown") ops.push({ op: "to_check", itemId: e.id, check, ...(p.reserved ? { reserved: p.reserved } : {}) });
       else ops.push({ op: "keep_checked", itemId: e.id, item: now, topUp, check });
       if (check?.open && (topUp === "unknown" || topUp === null)) changes.push({ kind: "to_check", itemId: e.id, name: p.name, before: amount(e.content), after: null });
       else if (topUp === "unknown") changes.push({ kind: "unchanged_checked", itemId: e.id, name: p.name, before: amount(e.content), after: amount(now) });

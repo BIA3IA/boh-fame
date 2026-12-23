@@ -248,6 +248,8 @@ export const listRoutes = new Hono<AppEnv>()
         .where(eq(s.shoppingLists.id, id));
       await tx.update(s.listRecipeSelections).set(NO_MEAL).where(eq(s.listRecipeSelections.listId, id));
       await forgetChoices(tx, id);
+      // The meals eaten alone go with the calendar: not even their ids in the rows.
+      await tx.update(s.shoppingItems).set({ content: sql`${s.shoppingItems.content} - 'reserved'` }).where(and(eq(s.shoppingItems.listId, id), sql`${s.shoppingItems.content} ? 'reserved'`));
       // What one bought, code by code, stays one's own: in a house's list only the ticks.
       await tx.update(s.shoppingItems).set({ purchasedGtin: null }).where(and(eq(s.shoppingItems.listId, id), isNotNull(s.shoppingItems.purchasedGtin)));
     });
@@ -496,7 +498,7 @@ export const listRoutes = new Hono<AppEnv>()
     const { rows: stored, unclear } = await storedRecipes(db, list, calendar);
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
     const releasedMealIds = body.releasedMealIds ?? list.releasedMealIds;
-    const ahead = calendar ? { calendar, planDays: list.planDays, released: releasedMealIds } : null;
+    const ahead = calendar ? { calendar, planDays: list.planDays, released: releasedMealIds, listId: list.id } : null;
     const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, { ...body, shoppingDate: body.shoppingDate === undefined ? list.shoppingDate : body.shoppingDate, houseId: list.houseId }, { list, calendar, unclear }, now, ahead);
     // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
     const plan = calendar ? { excludedMealIds, releasedMealIds, freeEntries: await freeEntriesNow(db, calendar, list.planDays) } : { ...NO_CALENDAR, freeEntries: [] };

@@ -6992,7 +6992,10 @@ scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può
 - **Nella riga, una frase**: «400 g in dispensa già per mercoledì 23 a cena», o «per 2 pasti prima della spesa». I nomi stanno in
   «Ricette e dosi», sotto «Tenuto da parte per i pasti prima della spesa»: tolta la spunta a un pasto, la sua parte torna alla
   lista, passando dall'anteprima di sempre. La scelta resta nella lista (`shopping_lists.released_meal_ids`).
-- **Se quel pasto cambia o si salta**, lo dice «La dispensa è cambiata», riaprendo la lista. Cucinarlo togliendo il cibo dalla
+- **Quello che hai comprato con la lista resta della lista**, anche messo in dispensa: i pasti di prima non lo prendono. Prendono
+  quello buono e non il cibo vecchio da controllare: la domanda la fa la lista.
+- **Se il calendario non ha una dispensa scelta** e ce n'è più d'una, vale quella della lista.
+- **Se quel pasto cambia o si salta**, anche tra l'anteprima e «Applica», lo dice «La dispensa è cambiata», riaprendo la lista. Cucinarlo togliendo il cibo dalla
   dispensa non cambia il conto, quindi non dice niente.
 - **Non tiene da parte niente** quello che non ha una quantità (q.b., «c'è ma non so quanto»), né un pasto lasciato fuori
   apposta nei giorni della lista. Nella riga un alimento già coperto del tutto non compare: non c'è la riga.

@@ -760,6 +760,14 @@ describe("the pantry after the meals before the shopping (spesa.md §4.4)", () =
     expect(lots[0]!.quantity).toEqual({ value: "300", unit: "g" });
   });
 
+  it("what is set aside is not for them, and stays in the pantry", () => {
+    const lots = [lot("pasta", { value: "500", unit: "g" }, { lotId: "both" }), lot("pasta", { value: "400", unit: "g" }, { lotId: "bought", createdAt: "2026-12-10T10:00:00.000Z" })];
+    const aside = new Map([["both", { value: "0.4", unit: "kg" as const }], ["bought", { value: "400", unit: "g" as const }]]);
+    const out = commitPantry({ ...ctx, lots, aside }, [{ mealId: "wed", recipe: pasta("200") }]);
+    expect(out.reserved.map((r) => [r.lotId, r.quantity.value])).toEqual([["both", "100"]]);
+    expect(out.lots).toEqual([{ ...lots[0], quantity: { value: "400", unit: "g" } }, lots[1]]);
+  });
+
   it("never takes more than there is, and leaves alone what has no amount or is past its date", () => {
     const lots = [
       lot("pasta", { value: "50", unit: "g" }),

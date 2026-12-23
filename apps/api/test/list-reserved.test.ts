@@ -50,6 +50,8 @@ const body = (l: ShoppingList, pantryId: string | null, over: object = {}) => ({
   salesContextId: l.context.salesContextId,
   ...over,
 });
+/** As if the pantry had last been touched before any list here was computed: the server's clock is the real one. */
+const untouched = (pantryId: string) => ctx.db.update(s.pantries).set({ updatedAt: new Date("2026-12-19T10:00:00.000Z") }).where(eq(s.pantries.id, pantryId));
 async function recalculate(c: Client, l: ShoppingList, b: object) {
   const res = await c.req("POST", `/shopping-lists/${l.id}/recalculate`, b);
   expect(res.status, JSON.stringify(res.json)).toBe(201);
@@ -98,6 +100,8 @@ describe("what is at home and already for a meal before the shopping", () => {
   it("a meal skipped, cooked, changed or taken away stops keeping it; one with the list on another pantry never does", async () => {
     const w = await week();
     const list = await shop(w.c, w.cal.id, { from: THU, to: SAT, pantryId: w.pantry.id });
+    // Nobody touches the pantry: it is the calendar that moves.
+    await untouched(w.pantry.id);
     await ctx.db.update(s.meals).set({ skippedAt: NOW }).where(eq(s.meals.id, w.mon.id));
     const live = await get(w.c, list.id);
     // The row waits for the next count; its meal is no longer among those of the calendar.
@@ -116,6 +120,39 @@ describe("what is at home and already for a meal before the shopping", () => {
     const elsewhere = await recalculate(w.c, next, body(next, second.id));
     expect(missing(elsewhere)).toEqual(g("100"));
     expect(kept(elsewhere)).toEqual([]);
+  });
+
+  it("what was bought for the list is not for the meals before it", async () => {
+    const c = await ctx.account();
+    const cal = await calendarOf(c, "me");
+    const pantry = await pantryOf(c);
+    const r = await pasta(c);
+    const wed = await put(c, cal.id, WED, "dinner", r, 2);
+    await put(c, cal.id, THU, "dinner", r, 4);
+    const list = await shop(c, cal.id, { from: THU, to: SAT, pantryId: pantry.id });
+    expect(missing(list)).toEqual(g("400"));
+    const bought = await c.req("POST", `/shopping-lists/${list.id}/purchases`, { operationId: "spesa-di-giovedi", pantryId: pantry.id, lines: [{ itemId: row(list, "spaghetti").id, quantity: g("400"), expiresOn: null }] });
+    expect(bought.status, JSON.stringify(bought.json)).toBeLessThan(300);
+    expect(((await c.req("GET", `/shopping-lists/${list.id}/pantry-change`)).json as ListPantryChange).rows).toBe(0);
+    // 100 more at home: Wednesday takes those, and nothing of Thursday's.
+    await stock(c, pantry.id, "100");
+    const live = await get(c, list.id);
+    const next = await recalculate(c, live, body(live, pantry.id));
+    expect(row(next, "spaghetti").topUp).toBeNull();
+    // With more to buy, the bought row says why, and the meal can be told to keep nothing.
+    await put(c, cal.id, SAT, "dinner", r, 2);
+    const { list: more } = await refresh(c, list.id);
+    expect(row(more, "spaghetti").topUp).toEqual(g("200"));
+    expect(kept(more)).toEqual([[wed.id, "100"]]);
+    expect(more.calendar!.reserved!.map((m) => m.id)).toEqual([wed.id]);
+  });
+
+  it("two pantries and none chosen for the calendar: the one of the list", async () => {
+    const w = await week();
+    await pantryOf(w.c);
+    const list = await shop(w.c, w.cal.id, { from: THU, to: SAT, pantryId: w.pantry.id });
+    expect(missing(list)).toEqual(g("300"));
+    expect(kept(list)).toHaveLength(2);
   });
 
   it("with a store: its prices and the comparison count the same need", async () => {
@@ -162,5 +199,9 @@ describe("the pantry of a house", () => {
     expect(kept(list)).toEqual([[alone.id, "200"], [shared.id, "200"]]);
     expect(missing(list)).toEqual(g("300"));
     expect(list.calendar!.reserved!.map((m) => m.id)).toEqual([alone.id, shared.id]);
+    // «Porta in casa»: the others don't get even the ids of what one eats alone.
+    const moved = await h.bianca.req("POST", `/shopping-lists/${list.id}/move-to-house`, { houseId: h.house.id });
+    expect(moved.status, JSON.stringify(moved.json)).toBe(200);
+    expect(JSON.stringify((await get(h.giulia, list.id)))).not.toContain(alone.id);
   });
 });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
+import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quantity, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   commitPantry,
@@ -419,12 +419,13 @@ export interface EvaluationRequest {
    */
   doubtOldFood?: boolean;
   /** For a list with a calendar: the meals before it, in order, that take their part of the pantry first (spesa.md §4.4). */
-  earlier?: readonly EarlierMeal[] | undefined;
+  earlier?: EarlierMeals | undefined;
 }
 
-export interface EarlierMeal {
-  mealId: string;
-  input: RecipeInput;
+export interface EarlierMeals {
+  meals: ReadonlyArray<{ mealId: string; input: RecipeInput }>;
+  /** What was bought for the list itself, by the lot it went in: not for them. */
+  bought: ReadonlyMap<string, Quantity>;
 }
 
 /**
@@ -468,7 +469,7 @@ export async function loadNeeds(db: Db, principalId: string | null, body: Evalua
   const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion, now) : null;
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
   const excludedIngredients = await loadExclusions(db);
-  const left = pantryData?.lots.length && body.earlier?.length ? await afterMeals(db, principalId, body.earlier, pantryData.lots, excludedIngredients, now) : null;
+  const left = pantryData?.lots.length && body.earlier?.meals.length ? await afterMeals(db, principalId, body.earlier, pantryData.lots, body.doubtOldFood ? pantryData.pastLotIds : new Set(), excludedIngredients, now) : null;
   return {
     recipes,
     pantry: pantryData?.pantry ?? null,
@@ -481,12 +482,16 @@ export async function loadNeeds(db: Db, principalId: string | null, body: Evalua
   };
 }
 
-/** The lots once those meals are cooked. Whoever chose them has checked that their recipes can be read. */
-async function afterMeals(db: Db, principalId: string | null, earlier: readonly EarlierMeal[], lots: EngineLot[], excludedIngredients: EngineInput["excludedIngredients"], now: Date) {
-  const inputs = earlier.map((m) => m.input);
+/**
+ * The lots once those meals are cooked. Old food nobody has looked at is not promised to them: they
+ * take the good one, and the list asks about the old. Whoever chose them has checked that their recipes can be read.
+ */
+async function afterMeals(db: Db, principalId: string | null, { meals, bought }: EarlierMeals, lots: EngineLot[], pastLotIds: ReadonlySet<string>, excludedIngredients: EngineInput["excludedIngredients"], now: Date) {
+  const inputs = meals.map((m) => m.input);
+  const aside = new Map([...bought, ...lots.flatMap((l) => (l.quantity && pastLotIds.has(l.lotId) ? [[l.lotId, l.quantity] as const] : []))]);
   const recipes = await loadQuoteRecipes(db, principalId, inputs, new Set(inputs.map((r) => r.recipeVersionId)));
   const conversions = await loadConversions(db, ingredientIdsOf(recipes.map((r) => r.engine)));
-  return commitPantry({ now: now.toISOString(), lots, conversions, excludedIngredients }, recipes.map((r, i) => ({ mealId: earlier[i]!.mealId, recipe: r.engine })));
+  return commitPantry({ now: now.toISOString(), lots, aside, conversions, excludedIngredients }, recipes.map((r, i) => ({ mealId: meals[i]!.mealId, recipe: r.engine })));
 }
 
 /** One engine run of those needs in one store; null: no store, so no products and no costs. */

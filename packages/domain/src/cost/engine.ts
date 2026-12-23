@@ -665,27 +665,41 @@ export interface Reservation {
  * The pantry once some meals have been cooked (docs/algoritmi/spesa.md §4.4): one after the other, in
  * the order given, each takes its part of the lots as a list would, and the next finds what is left.
  * What has no amount, in the recipe or in the pantry, takes nothing and stays as it is.
+ *
+ * `aside`: how much of a lot, by its id, those meals can't take.
  */
 export function commitPantry(
-  input: Pick<EngineInput, "now" | "timeZone" | "conversions" | "excludedIngredients"> & { lots: EngineLot[] },
+  input: Pick<EngineInput, "now" | "timeZone" | "conversions" | "excludedIngredients"> & { lots: EngineLot[]; aside?: ReadonlyMap<string, Quantity> },
   meals: ReadonlyArray<{ mealId: string; recipe: EngineRecipe }>,
 ): { lots: EngineLot[]; reserved: Reservation[] } {
-  let lots = input.lots;
+  /** The lots with less in them; one with nothing left is as if it had never been there. */
+  const without = (lots: EngineLot[], less: ReadonlyMap<string, { dimension: Dimension; value: D }>) =>
+    lots.flatMap((lot) => {
+      const out = less.get(lot.lotId);
+      if (!out || !lot.quantity) return [lot];
+      const { dimension, value } = toBase(lot.quantity);
+      const left = dimension === out.dimension ? value.minus(out.value) : new D(0);
+      return left.gt(0) ? [{ ...lot, quantity: fromBase({ dimension, value: left }) }] : [];
+    });
+  let free = without(input.lots, new Map([...(input.aside ?? [])].map(([id, q]) => [id, toBase(q)])));
+  const taken = new Map<string, { dimension: Dimension; value: D }>();
   const reserved: Reservation[] = [];
   for (const { mealId, recipe } of meals) {
     const { reqs } = buildRequirements({ ...input, recipes: [recipe] });
-    const { capacity } = allocate({ ...input, lots, confirmations: [] }, reqs);
-    lots = lots.flatMap((lot) => {
+    const { capacity } = allocate({ ...input, lots: free, confirmations: [] }, reqs);
+    const now = new Map<string, { dimension: Dimension; value: D }>();
+    for (const lot of free) {
       const left = capacity.get(lot.lotId);
-      if (!left || !lot.quantity) return [lot];
-      const used = toBase(lot.quantity).value.minus(left.value);
-      if (used.lte(0)) return [lot];
-      reserved.push({ mealId, lotId: lot.lotId, ingredientId: lot.ingredientId, quantity: fromBase({ dimension: left.dimension, value: used }) });
-      // Finished by then: as if it had never been there.
-      return left.value.gt(0) ? [{ ...lot, quantity: fromBase(left) }] : [];
-    });
+      if (!left || !lot.quantity) continue;
+      const used = { dimension: left.dimension, value: toBase(lot.quantity).value.minus(left.value) };
+      if (used.value.lte(0)) continue;
+      now.set(lot.lotId, used);
+      taken.set(lot.lotId, { ...used, value: used.value.plus(taken.get(lot.lotId)?.value ?? 0) });
+      reserved.push({ mealId, lotId: lot.lotId, ingredientId: lot.ingredientId, quantity: fromBase(used) });
+    }
+    free = without(free, now);
   }
-  return { lots, reserved };
+  return { lots: without(input.lots, taken), reserved };
 }
 
 // ---------------------------------------------------------------------------

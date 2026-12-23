@@ -7,8 +7,9 @@ import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { MERGE_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound } from "../http/errors.ts";
-import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type EarlierMeal, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type EarlierMeals, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
+import { ofList } from "./reserved.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
 import { holdRecipes } from "../transaction.ts";
@@ -29,7 +30,7 @@ export interface ListInputs {
   /** Revisions already in the list: readable for its recalculation even if no longer shared. */
   allowedVersionIds?: ReadonlySet<string>;
   /** The meals before the list that its pantry is for too: `earlierInputs`. */
-  earlier?: readonly EarlierMeal[] | undefined;
+  earlier?: EarlierMeals | undefined;
   /** Only to compare: no quote is kept. */
   dry?: boolean;
 }
@@ -621,8 +622,7 @@ export async function pantryEntries(db: Db, listId: string, items: readonly Item
   const events = await db
     .select({ pantryId: s.inventoryEvents.pantryId, adjustments: s.inventoryEvents.adjustments, result: s.inventoryEvents.result })
     .from(s.inventoryEvents)
-    // By prefix, and with these operators, so that `inventory_events_operation_idx` is used (';' comes after ':').
-    .where(and(sql`${s.inventoryEvents.operationId} ~>=~ ${`list:${listId}:`}`, sql`${s.inventoryEvents.operationId} ~<~ ${`list:${listId};`}`, eq(s.inventoryEvents.type, "purchase")))
+    .where(ofList(listId))
     .orderBy(asc(s.inventoryEvents.createdAt), asc(s.inventoryEvents.id));
   const several = new Set(items.filter(boughtForSeveral).map((i) => i.id));
   for (const e of events) {
@@ -768,6 +768,10 @@ const backInPantry = {
 export const LOOKED_AT = { toCheck: false, checkedFor: null };
 const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
 
+/** Of a bought row only the note of what other meals keep moves: it is why there may be more to buy. */
+const reservedNow = (reserved: ProposedItem["reserved"]) =>
+  sql`case when ${s.shoppingItems.content} is null then null else ${s.shoppingItems.content} - 'reserved' || ${JSON.stringify(reserved ? { reserved } : {})}::jsonb end`;
+
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
   for (const op of ops) {
@@ -797,6 +801,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .update(s.shoppingItems)
         .set({
           state: "needed",
+          content: reservedNow(op.item.reserved),
           topUp: op.topUp,
           ...checkValues(op.check),
           ...(op.topUp ? { addedToPantryAt: null, addedToPantryByPrincipalId: null } : backInPantry),
@@ -816,6 +821,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .update(s.shoppingItems)
         .set({
           state: "needed",
+          content: reservedNow(op.reserved),
           topUp: sql`case when ${s.shoppingItems.addedToPantryAt} is null then ${s.shoppingItems.topUp} end`,
           ...checkValues(op.check),
           version: sql`${s.shoppingItems.version} + 1`,

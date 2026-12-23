@@ -83,13 +83,13 @@ export async function proposeRecipes(
   before: ListBefore | null,
   now: Date,
   /** Whose days they are, for the meals before them that use the same pantry (spesa.md §4.4). */
-  ahead: Ahead | null = before?.calendar ? { calendar: before.calendar, planDays: before.list.planDays, released: before.list.releasedMealIds } : null,
+  ahead: Ahead | null = before?.calendar ? { calendar: before.calendar, planDays: before.list.planDays, released: before.list.releasedMealIds, listId: before.list.id } : null,
 ): Promise<Proposal> {
   const allowedVersionIds = new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : [])));
   const today = zonedDate(now);
   const { live, pastOf } = stillToCook(recipes, stored, today);
   const inList = [...stored, ...recipes].flatMap((r) => (r.meal?.id ? [r.meal.id] : []));
-  const earlier = ahead ? await earlierInputs(db, principalId, { ...ahead, pantryId: context.pantryId, inList }, today) : [];
+  const earlier = ahead ? await earlierInputs(db, principalId, { ...ahead, pantryId: context.pantryId, inList }, today) : undefined;
   const { proposal } = await computeProposal(db, config, principalId, { ...context, earlier, recipes: live.map((r) => r.input), allowedVersionIds }, now);
   let next = 0;
   const selections = recipes.map((r, position): StoredSelection => {
@@ -237,7 +237,7 @@ export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | 
 }
 
 export async function proposeWeek(db: Database, config: Config, principalId: string, week: WeekPlan, list: ListRow | null, context: Omit<ListInputs, "recipes" | "allowedVersionIds">, now: Date): Promise<Proposal> {
-  const ahead = { calendar: week.calendar, planDays: week.plan.planDays, released: week.plan.releasedMealIds };
+  const ahead = { calendar: week.calendar, planDays: week.plan.planDays, released: week.plan.releasedMealIds, listId: list?.id ?? null };
   const proposal = await proposeRecipes(db, config, principalId, week.recipes, week.stored, list ? await contextOf(db, config, principalId, list) : context, week.before, now, ahead);
   return { ...proposal, plan: week.plan };
 }
