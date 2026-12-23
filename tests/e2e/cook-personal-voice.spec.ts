@@ -4,6 +4,9 @@ import { signIn } from "./account.ts";
 import { fakeVoice, spoken } from "./fake-voice.ts";
 import { VOICE_TOKEN } from "./voice-token.ts";
 
+// The queue of texts is one for the whole site: two tests emptying it together take each other's.
+test.describe.configure({ mode: "default" });
+
 /**
  * «Una voce personale» (docs/algoritmi/voce-cucina.md): the test is also the outside generator.
  * The recordings are synthetic and silent; Chromium really plays them, nobody's voice is here.
