@@ -1,4 +1,5 @@
 import type { Availability, Promotion, Quantity } from "@boh/contracts";
+import type { LatLon } from "@boh/domain";
 
 /**
  * Adapter contracts (spec §20.8). Adapters never write public recipes and
@@ -83,6 +84,8 @@ export interface ProviderLocation {
   city: string | null;
   postalCode: string | null;
   countryCode: string | null;
+  /** Missing when the provider does not say where it is. */
+  position?: LatLon;
   priceCount: number;
 }
 

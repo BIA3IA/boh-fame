@@ -22,6 +22,7 @@ export * from "./lists/build.ts";
 export * from "./lists/diff.ts";
 export * from "./lists/pantry-check.ts";
 export * from "./lists/compare.ts";
+export * from "./lists/split.ts";
 export { type FoodsNow, foodsBoughtFor, foodsOfRequirement, lineOfRequirement, NO_MERGES, readRows } from "./lists/merged.ts";
 export * from "./lists/purchases.ts";
 export * from "./lists/guided.ts";

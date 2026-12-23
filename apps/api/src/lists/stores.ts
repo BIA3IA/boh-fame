@@ -1,10 +1,11 @@
-import type { StoreComparison, StoreTotal } from "@boh/contracts";
+import type { SalesContext, StoreComparison } from "@boh/contracts";
 import { ingredientOrMergedInto, schema as s, type Database } from "@boh/db";
-import { compareStores, readRows, storeFigures, zonedDate, type ExistingItem, type SettledNeeds } from "@boh/domain";
+import { compareStores, distanceMeters, pricedElsewhere, readRows, storeFigures, suggestSplit, zonedDate, type ExistingItem, type SettledNeeds, type SplitStore } from "@boh/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { evaluateAt, loadNeeds } from "../pricing/quote-service.ts";
 import { contextVisible, loadContexts, loadVisibleContext, matchVisible, observationVisible, priceRoleIs, productVisible, toSalesContext, type ContextRow } from "../pricing/visibility.ts";
+import { twoStoresOf } from "../pricing/two-stores.ts";
 import { existingOf, foodsNow, requestOf, rowsOf, type ListRow } from "./service.ts";
 import { storedRecipes, withCalendar } from "./week-meals.ts";
 import { asStored, stillToCook } from "./week.ts";
@@ -46,6 +47,18 @@ async function storesWith(db: Database, config: Config, principalId: string, foo
   return [...(current ? [current] : []), ...others];
 }
 
+interface Compared extends SplitStore {
+  context: SalesContext;
+  current: boolean;
+}
+
+const splitStore = ({ ctx, store }: ContextRow): Pick<SplitStore, "id" | "storeId" | "retailerId" | "position"> => ({
+  id: ctx.id,
+  storeId: ctx.storeId,
+  retailerId: store?.retailerId ?? null,
+  position: store && store.latitude !== null && store.longitude !== null ? { lat: store.latitude, lon: store.longitude } : null,
+});
+
 /** What the rows of the list already say. A ticked row that later needs more is left out whole. */
 function settledBy(rows: readonly ExistingItem[]): SettledNeeds {
   const needs = rows.flatMap((r) => (r.content ? [{ ...r, content: r.content }] : []));
@@ -60,10 +73,12 @@ function settledBy(rows: readonly ExistingItem[]): SettledNeeds {
  * choosing a store goes through the preview, like any other change.
  */
 export async function compareListStores(db: Database, config: Config, principalId: string, asked: ListRow, now: Date): Promise<StoreComparison> {
+  const twoStores = await twoStoresOf(db, principalId);
+  const none = { stores: [], split: null, twoStores, elsewhere: [] };
   const { list, calendar } = await withCalendar(db, asked);
   const { rows: stored } = await storedRecipes(db, list, calendar);
   const { live } = stillToCook(stored.map(asStored), stored, zonedDate(now));
-  if (live.length === 0) return { stores: [], toCheck: 0 };
+  if (live.length === 0) return { ...none, toCheck: 0 };
   const items = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.listId, list.id), eq(s.shoppingItems.origin, "recipe")));
   const request = requestOf({
     recipes: live.map((r) => r.input),
@@ -77,7 +92,7 @@ export async function compareListStores(db: Database, config: Config, principalI
   });
   const needs = await loadNeeds(db, principalId, request, now);
   const current = list.salesContextId ? await loadVisibleContext(db, config, list.salesContextId, principalId) : null;
-  const stores: Array<StoreTotal & { id: string }> = [];
+  const stores: Compared[] = [];
   let settled: SettledNeeds | null = null;
   let toCheck = 0;
   // One at a time: a comparison never takes every connection.
@@ -87,12 +102,25 @@ export async function compareListStores(db: Database, config: Config, principalI
     settled ??= settledBy(readRows(items.map((i) => existingOf(i)), built.items, await foodsNow(db, items, { items: built.items })));
     const { toCheck: open, ...figures } = storeFigures(built.items, settled);
     toCheck = open;
-    if (figures.rows === 0) return { stores: [], toCheck };
+    if (figures.rows === 0) return { ...none, toCheck };
     const here = ctx.ctx.id === list.salesContextId;
     // Its products were matched, but none is right for these needs: nothing to compare.
-    if (here || figures.estimatedCents !== null) stores.push({ id: ctx.ctx.id, context: toSalesContext(ctx), current: here, ...figures });
+    if (here || figures.estimatedCents !== null) stores.push({ ...splitStore(ctx), context: toSalesContext(ctx), current: here, ...figures });
   }
-  const online = (x: StoreTotal) => Number(x.context.channel === "online");
-  stores.sort((a, b) => online(a) - online(b) || compareStores(a, b));
-  return { stores: stores.map(({ id: _id, ...x }) => x), toCheck };
+  stores.sort(compareStores);
+  const physical = stores.filter((x) => x.context.channel !== "online");
+  const online = stores.filter((x) => x.context.channel === "online");
+  const here = stores.find((x) => x.current);
+  const from = here?.position;
+  return {
+    stores: [...physical, ...online].map(({ id: _id, storeId: _shop, retailerId: _chain, position, open: _open, ...x }) => ({
+      ...x,
+      distanceMeters: from && position && !x.current ? distanceMeters(from, position) : null,
+    })),
+    toCheck,
+    // Delivery and minimum order are not known: an online store is never half of a pair.
+    split: suggestSplit(physical, twoStores),
+    twoStores,
+    elsewhere: here ? pricedElsewhere(here, physical.filter((x) => x !== here)) : [],
+  };
 }

@@ -14,9 +14,10 @@ export const DEMO_IDS = {
   pantryB: "00000000-0000-4000-8000-0000000000e2",
 } as const;
 
+/** Invented places, 600 m apart. */
 export const DEMO_STORES = [
-  { id: DEMO_IDS.storeAlfa, name: "Bottega Demo Alfa", city: "Borgo Demo", postalCode: "00000", address: "Via dei Dati Finti 1" },
-  { id: DEMO_IDS.storeBeta, name: "Mercato Demo Beta", city: "Borgo Demo", postalCode: "00000", address: "Piazza Sintetica 2" },
+  { id: DEMO_IDS.storeAlfa, name: "Bottega Demo Alfa", city: "Borgo Demo", postalCode: "00000", address: "Via dei Dati Finti 1", latitude: 45, longitude: 9 },
+  { id: DEMO_IDS.storeBeta, name: "Mercato Demo Beta", city: "Borgo Demo", postalCode: "00000", address: "Piazza Sintetica 2", latitude: 45.0054, longitude: 9 },
 ];
 
 type U = "g" | "ml" | "piece";

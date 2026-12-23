@@ -42,6 +42,8 @@ const LocationJson = z.object({
   osm_address_city: z.string().nullish(),
   osm_address_postcode: z.string().nullish(),
   osm_address_country_code: z.string().nullish(),
+  osm_lat: z.number().min(-90).max(90).nullish().catch(null),
+  osm_lon: z.number().min(-180).max(180).nullish().catch(null),
   price_count: z.int().nullish(),
 });
 type LocationJson = z.infer<typeof LocationJson>;
@@ -83,6 +85,7 @@ export function mapLocation(loc: LocationJson): ProviderLocation | null {
     city: loc.osm_address_city?.trim() || null,
     postalCode: loc.osm_address_postcode?.trim() || null,
     countryCode: loc.osm_address_country_code?.trim().toUpperCase() || null,
+    ...(loc.osm_lat != null && loc.osm_lon != null ? { position: { lat: loc.osm_lat, lon: loc.osm_lon } } : {}),
     priceCount: loc.price_count ?? 0,
   };
 }

@@ -172,7 +172,8 @@ export async function upsertPlace(db: Database, providerId: string, areaLabel: s
       const [r] = await tx.select({ id: s.retailers.id }).from(s.retailers).where(eq(s.retailers.name, place.brand)).limit(1);
       retailerId = r?.id ?? (await tx.insert(s.retailers).values({ name: place.brand }).returning({ id: s.retailers.id }))[0]!.id;
     }
-    const store = { name: place.name, city: place.city, postalCode: place.postalCode, retailerId };
+    const at = place.position ? { latitude: place.position.lat, longitude: place.position.lon } : {};
+    const store = { name: place.name, city: place.city, postalCode: place.postalCode, retailerId, ...at };
     if (existing?.storeId) {
       await tx.update(s.stores).set(store).where(eq(s.stores.id, existing.storeId));
       await tx.update(s.salesContexts).set({ area: areaLabel }).where(eq(s.salesContexts.id, existing.id));

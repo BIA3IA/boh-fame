@@ -1,4 +1,4 @@
-import { LoyaltyCardUpdate, type LoyaltyCards, ManualContextCreate, ManualPriceCreate, ProductQuery, SearchText, type ManualPriceResult, type SalesContext } from "@boh/contracts";
+import { LoyaltyCardUpdate, type LoyaltyCards, ManualContextCreate, ManualPriceCreate, ProductQuery, SearchText, type ManualPriceResult, type SalesContext, TwoStoresPolicy } from "@boh/contracts";
 import { ingredientOrMergedInto, loadEffectiveIngredients, loadPublicIngredientsByKey, schema as s, type Tx } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
@@ -21,6 +21,7 @@ import {
   withPrices,
 } from "../pricing/visibility.ts";
 import { cardsOf } from "../pricing/loyalty.ts";
+import { saveTwoStores } from "../pricing/two-stores.ts";
 import { packageLabel } from "../pricing/package-label.ts";
 import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -108,6 +109,13 @@ export const priceRoutes = new Hono<AppEnv>()
     if (has) await db.insert(s.loyaltyCards).values(card).onConflictDoNothing();
     else await db.delete(s.loyaltyCards).where(and(eq(s.loyaltyCards.principalId, card.principalId), eq(s.loyaltyCards.retailerId, card.retailerId)));
     return c.json<LoyaltyCards>({ retailerIds: await cardsOf(db, session.principalId) });
+  })
+  /** «Proponimi due negozi»; read with the comparison of a list. */
+  .put("/me/two-stores", async (c) => {
+    const session = requireAccount(c);
+    const policy = await jsonBody(c, TwoStoresPolicy);
+    await saveTwoStores(c.get("deps").db, session.principalId, policy);
+    return c.json<TwoStoresPolicy>(policy);
   })
   .post("/sales-contexts/manual", async (c) => {
     const session = requireAccount(c);

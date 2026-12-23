@@ -14,6 +14,8 @@ export interface StoreFigures {
   freshness: Freshness;
   oldestObservedAt: string | null;
   credits: PriceAttribution[];
+  /** The rows to buy, those in another one's package too. */
+  open: ProposedItem[];
 }
 
 export interface SettledNeeds {
@@ -33,7 +35,8 @@ export function storeFigures(items: readonly ProposedItem[], { done, answers }: 
       return { content, state: stateOfItem(content) satisfies ItemState, checked: false };
     });
   const settled = settlePackages(open).filter((r) => r.state === "needed");
-  const rows = settled.filter((r) => !isPantryQuestion(r) && r.content.uncertainty !== "in_other_package");
+  const toBuy = settled.filter((r) => !isPantryQuestion(r));
+  const rows = toBuy.filter((r) => r.content.uncertainty !== "in_other_package");
   const totals = listTotals(rows, true);
   const products = rows.flatMap((r) => (r.content.product ? [r.content.product] : []));
   const fresh = products.filter((p) => p.fresh).length;
@@ -45,6 +48,7 @@ export function storeFigures(items: readonly ProposedItem[], { done, answers }: 
     freshness: products.length === 0 ? "not_applicable" : fresh === products.length ? "fresh" : fresh === 0 ? "stale" : "mixed",
     oldestObservedAt: products.reduce<string | null>((old, p) => (old === null || Date.parse(p.observedAt) < Date.parse(old) ? p.observedAt : old), null),
     credits: [...new Map(products.flatMap((p) => (p.attribution ? [[p.attribution.providerKey, p.attribution] as const] : []))).values()],
+    open: toBuy.map((r) => r.content),
     toCheck: settled.filter(isPantryQuestion).length,
   };
 }

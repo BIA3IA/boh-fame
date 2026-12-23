@@ -498,6 +498,14 @@ describe("nearby stores API", () => {
     const found = (await search(me, { position: HERE })).json as NearbyResult;
     expect(found.items.find((x) => x.osmId === "node/9000000001")!.contextId).toBe(store.id);
 
+    // Where it is stays with the shop; one chosen before we kept it gets it from the next search.
+    const where = async () => (await ctx.db.select({ lat: s.stores.latitude, lon: s.stores.longitude }).from(s.stores).where(eq(s.stores.osmId, "node/9000000001")))[0]!;
+    const position = await where();
+    expect(position.lat).toBeTypeOf("number");
+    await ctx.db.update(s.stores).set({ latitude: null, longitude: null }).where(eq(s.stores.osmId, "node/9000000001"));
+    await search(me, { position: HERE });
+    expect(await where()).toEqual(position);
+
     // Somebody else choosing the same shop gets their own store on the same physical shop.
     const friend = await ctx.account();
     expect((await friend.req("GET", "/sales-contexts")).json.items.map((x: SalesContext) => x.id)).not.toContain(store.id);
