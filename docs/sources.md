@@ -860,7 +860,8 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
      (22/12/2026), solo con risposte scritte a mano: nessuna richiesta vera è ancora partita da questo codice;
   3. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da lei: gli agenti
      non vedono codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con l'alimento
-     proposto giusto: **da fare**, quando c'è la scheda del prodotto (resto del passo 5);
+     proposto giusto: **da fare**. Il comando è pronto (`ops.js off-trial`, `docs/deploy.md`): chiede anche a fonte
+     spenta, con gli stessi limiti, e non salva niente. Qui si scrivono solo i conteggi, mai i codici;
   4. i due interruttori di `docs/deploy.md`.
 
 ## Luoghi
