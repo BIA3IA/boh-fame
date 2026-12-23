@@ -159,6 +159,7 @@ export function MealPanel({
   const tableToggle = useRef<HTMLButtonElement>(null);
   const commentsToggle = useRef<HTMLButtonElement>(null);
   const commentsTitle = useRef<HTMLHeadingElement>(null);
+  const newFrom = useRef<HTMLParagraphElement>(null);
   const proposeButton = useRef<HTMLButtonElement>(null);
   const commentsId = useId();
   const proposeId = useId();
@@ -310,6 +311,11 @@ export function MealPanel({
   const comments = meal.readOnly ? undefined : meal.comments;
   const commentsName = comments && comments.count > 0 ? `Commenti (${comments.count})` : "Commenti";
 
+  const goTo = (el: HTMLElement | null) => {
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: "start" });
+  };
+
   const portionRows = portions ? (
     <form
       onSubmit={(e) => {
@@ -391,6 +397,12 @@ export function MealPanel({
           ) : !writable ? (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
           ) : null}
+          {/* Long options, or old messages, can keep the conversation or what is new in it off screen. */}
+          {comments && !inline && (comments.unread > 0 || undecided) ? (
+            <Button variant="secondary" className={styles.rowButton} onClick={() => goTo(newFrom.current ?? commentsTitle.current)}>
+              Vai ai commenti{comments.unread > 0 ? ` (${newLabel(comments)})` : ""}
+            </Button>
+          ) : null}
           {headAction}
         </div>
       </div>
@@ -435,7 +447,7 @@ export function MealPanel({
           <h4 ref={commentsTitle} id={commentsId} tabIndex={-1} className={styles.sectionTitle}>
             {commentsName}
           </h4>
-          <MealComments meal={meal} today={today} active pinned onChanged={() => void onChanged()} />
+          <MealComments meal={meal} today={today} active pinned newFrom={newFrom} onChanged={() => void onChanged()} />
         </section>
       ) : null}
       <div className={styles.rows}>

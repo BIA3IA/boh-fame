@@ -1,7 +1,7 @@
 import type { Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { CALENDAR_LIMITS, normalizeCommentBody } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -19,8 +19,9 @@ import styles from "./calendar.module.css";
  * first, the others' on the left and one's own on the right, each signed with the name in the house
  * and the time; the lines of the system in the middle, in italics. Notes have one writer: no sides.
  * «Modifica» and «Elimina» on one's own, «Togli» on the others' for who manages the house.
- * They are asked for and marked read, for me only, while they are in sight (`active`: always in the
- * panel, with the row open in a card of the day); the new ones keep a plum rule until they close.
+ * They are asked for while `active`: always in the panel, with the row open in a card of the day.
+ * There they are marked read, for me only, at once; in the panel when the last one is on screen.
+ * The new ones keep a plum rule until they close.
  * Text stays text: no links, no formatting. What is half written outlives the panel (`useMealDrafts`).
  */
 
@@ -39,6 +40,7 @@ export function MealComments({
   today,
   active,
   pinned = false,
+  newFrom,
   onChanged,
 }: {
   meal: Meal;
@@ -46,6 +48,8 @@ export function MealComments({
   active: boolean;
   /** The field stays at the bottom of the panel while the messages scroll. */
   pinned?: boolean;
+  /** «Nuovi da qui», for who takes one there. */
+  newFrom?: Ref<HTMLParagraphElement>;
   onChanged: () => void;
 }) {
   const qc = useQueryClient();
@@ -53,6 +57,9 @@ export function MealComments({
   const [notice, setNotice] = useState<Notice>(null);
   const [all, setAll] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  // Sent from the field at the bottom: once in the list, one's own comment is brought on screen.
+  const sent = useRef(false);
   // Around the comments or, with none left, what is said in their place: it takes the focus of «Annulla» and stays.
   const talk = useRef<HTMLDivElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
@@ -90,8 +97,26 @@ export function MealComments({
     if ((!unreadKey && meal.houseId) || !lastId) return;
     setFresh((prev) => new Set([...prev, ...unreadKey.split(",").filter(Boolean)]));
     // Only a new set of unread comments marks again.
-    markRead.mutate(lastId);
-  }, [active, unreadKey, lastId]);
+    const last = end.current;
+    if (!pinned || !last || typeof IntersectionObserver === "undefined") return markRead.mutate(lastId);
+    // What is behind the field at the bottom has not been seen.
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        seen.disconnect();
+        markRead.mutate(lastId);
+      },
+      { rootMargin: "0px 0px -64px 0px" },
+    );
+    seen.observe(last);
+    return () => seen.disconnect();
+  }, [active, unreadKey, lastId, pinned]);
+
+  useEffect(() => {
+    if (!sent.current) return;
+    sent.current = false;
+    end.current?.scrollIntoView?.({ block: "nearest" });
+  }, [lastId]);
 
   useEffect(() => {
     if (!undo) return;
@@ -195,6 +220,7 @@ export function MealComments({
                     personal={!meal.houseId}
                     fresh={fresh.has(comment.id)}
                     firstNew={index === firstNew && meal.houseId !== null}
+                    newFromRef={newFrom}
                     onDeleted={(c) => {
                       setUndo({ comment: c, index });
                       refresh();
@@ -205,10 +231,25 @@ export function MealComments({
                 ),
               )}
             </ol>
+            <div ref={end} className={styles.commentEnd} aria-hidden="true" />
           </>
         )}
       </div>
-      {data ? <CommentForm mealId={meal.id} personal={!meal.houseId} pinned={pinned} list={data} onNotice={setNotice} onSent={refresh} /> : null}
+      {data ? (
+        <CommentForm
+          mealId={meal.id}
+          personal={!meal.houseId}
+          compact={pinned}
+          // One field at a time: while editing a comment this one doesn't stay on top of it.
+          pinned={pinned && !Object.keys(drafts.edits ?? {}).length}
+          list={data}
+          onNotice={setNotice}
+          onSent={(ok) => {
+            sent.current = ok && pinned;
+            refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -219,6 +260,7 @@ function CommentRow({
   personal,
   fresh,
   firstNew,
+  newFromRef,
   onDeleted,
   onNotice,
   onChanged,
@@ -229,6 +271,7 @@ function CommentRow({
   fresh: boolean;
   /** The first of the new ones: «Nuovi da qui» goes above it. */
   firstNew: boolean;
+  newFromRef: Ref<HTMLParagraphElement> | undefined;
   onDeleted: (c: MealComment) => void;
   onNotice: (n: Notice) => void;
   onChanged: () => void;
@@ -266,7 +309,7 @@ function CommentRow({
   useEffect(() => {
     if (isRemoved && takenAway.current && document.activeElement === document.body) removedLine.current?.focus({ preventScroll: true });
   }, [isRemoved]);
-  const newFrom = firstNew ? <p className={styles.newFrom}>Nuovi da qui</p> : null;
+  const newFrom = firstNew ? <p ref={newFromRef} tabIndex={-1} className={styles.newFrom}>Nuovi da qui</p> : null;
   const time = <time dateTime={c.createdAt}>{commentTime(c.createdAt, today)}</time>;
 
   const save = useMutation({
@@ -453,7 +496,7 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ mealId, personal, pinned, list, onNotice, onSent }: { mealId: string; personal: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: () => void }) {
+function CommentForm({ mealId, personal, compact, pinned, list, onNotice, onSent }: { mealId: string; personal: boolean; compact: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: (ok: boolean) => void }) {
   const [drafts, updateDrafts] = useMealDrafts(mealId);
   const text = drafts.comment ?? "";
   const fieldId = useId();
@@ -472,7 +515,7 @@ function CommentForm({ mealId, personal, pinned, list, onNotice, onSent }: { mea
       onNotice(null);
     },
     onError: (err) => onNotice({ tone: "error", text: problem(err) }),
-    onSettled: onSent,
+    onSettled: (_sent, err) => onSent(!err),
   });
 
   if (!list.open) return <p className={f.hint}>Non si commenta più: il pasto è di più di una settimana fa.</p>;
@@ -481,6 +524,7 @@ function CommentForm({ mealId, personal, pinned, list, onNotice, onSent }: { mea
     <>
       <form
         className={`${styles.commentForm} ${styles.composer}`}
+        data-compact={compact || undefined}
         data-pinned={pinned || undefined}
         onSubmit={(e) => {
           e.preventDefault();
@@ -489,17 +533,18 @@ function CommentForm({ mealId, personal, pinned, list, onNotice, onSent }: { mea
         noValidate
       >
         <div className={`${f.field} ${styles.commentField}`}>
-          <label htmlFor={fieldId} className={f.label}>
+          {/* In the panel, one line: its words are in the field. */}
+          <label htmlFor={fieldId} className={compact ? "visually-hidden" : f.label}>
             Scrivi un commento
           </label>
           <textarea
             id={fieldId}
             className={`${f.input} ${styles.textarea}`}
             value={text}
-            rows={2}
+            rows={compact ? 1 : 2}
             maxLength={CALENDAR_LIMITS.commentLength}
             aria-describedby={personal ? undefined : hintId}
-            placeholder={personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
+            placeholder={compact ? "Scrivi un commento" : personal ? "Es. la prossima volta meno sale" : "Es. compro io il pesce"}
             onChange={(e) => updateDrafts((d) => ({ ...d, comment: e.target.value }))}
           />
           <Counter length={text.length} />

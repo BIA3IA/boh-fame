@@ -7038,7 +7038,9 @@ messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propong
   con «Invia» resta in basso mentre si scorre.
 - **Le righe del sistema** («Marco ha proposto…») stanno al centro della conversazione, piccole: spiegano di cosa si parla.
 - **Nella vista Giorno la conversazione è la prima riga, chiusa**: lì ci sono più pasti insieme, e aprirli tutti segnerebbe come letti
-  messaggi che nessuno ha guardato. Nel pannello, aperto apposta su un pasto, si segnano letti subito.
+  messaggi che nessuno ha guardato. Nel pannello si segnano letti quando l'ultimo è arrivato sullo schermo.
+- **«Vai ai commenti»** sta sotto il titolo quando ce ne sono di nuovi («3 nuovi») o quando le opzioni da votare spingono la
+  conversazione più in basso dello schermo.
 - **Nei pasti personali** restano appunti: niente nome, niente lati, perché li scrive e li legge una persona sola.
 - **«Proponi un'alternativa» diventa «Proponi un altro piatto»** ed esce da «Modifica»: sta sotto il piatto, con accanto cosa succede
   dopo («Poi ognuno vota i piatti che gli vanno»). Il modulo si apre lì.

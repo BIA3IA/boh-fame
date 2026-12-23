@@ -221,6 +221,32 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     expect(within(list).queryByRole("button", { name: "Modifica" })).toBeNull();
   });
 
+  it("in the panel, marks them read only once the last one is on screen; «Vai ai commenti» goes to the new ones", async () => {
+    const user = userEvent.setup();
+    let see: (() => void) | null = null;
+    class Observer {
+      constructor(cb: IntersectionObserverCallback) {
+        see = () => cb([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", Observer);
+    try {
+      const fetchMock = render({ list: () => ({ items: [comment(C1), comment(C2, { body: "E il pecorino" })], count: 2, open: true, full: false }) });
+      await user.click(await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 2 commenti, 2 nuovi" }, LAZY));
+      const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+      const first = await within(panel).findByText("Nuovi da qui");
+      expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(0);
+      await user.click(within(panel).getByRole("button", { name: "Vai ai commenti (2 nuovi)" }));
+      expect(first).toHaveFocus();
+      act(() => see!());
+      await waitFor(() => expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("writes a comment as plain text, with the dietary line and the counter from 400 characters", async () => {
     const user = userEvent.setup();
     let items: MealComment[] = [];

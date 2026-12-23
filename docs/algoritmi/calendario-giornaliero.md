@@ -235,7 +235,8 @@ scrive «Foto non disponibile»: la pagina non deve scusarsi per una foto che no
 
 - Dal 23/12/2026 il filo è una **conversazione**: i messaggi degli altri a sinistra con iniziale, nome e
   ora, i miei a destra («Tu»), le righe del sistema al centro. Miei sono quelli con `author.me`. Nel
-  pannello di un pasto è sempre aperta: si carica e si segna letta quando si apre il pannello.
+  pannello di un pasto è sempre aperta: si carica con il pannello e si segna letta quando l'ultimo
+  messaggio è sullo schermo. «Vai ai commenti (3 nuovi)», sotto il titolo, porta a «Nuovi da qui».
 - Nella vista Giorno, sotto ogni pasto, la riga «Commenti (3)» apre il filo. Chiuso, mostra l'ultima riga scritta,
   per esempio «Giulia: compro io il pesce»; aperto, mostra i commenti in ordine dal più vecchio al
   più recente, come il pannello di oggi.

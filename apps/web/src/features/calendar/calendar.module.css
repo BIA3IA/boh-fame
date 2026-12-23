@@ -718,6 +718,22 @@ textarea.textarea {
   max-width: 100%;
 }
 
+/* Where the messages end: on screen, they have been read. */
+.commentEnd {
+  height: 1px;
+  margin-top: -1px;
+}
+
+/* What gets the focus, or is brought on screen, stops above the field at the bottom. */
+.conversation .talk :is(button, textarea, [tabindex]),
+.conversation .commentEnd {
+  scroll-margin-bottom: 5rem;
+}
+
+.newFrom:focus {
+  outline: none;
+}
+
 .commentMain {
   display: flex;
   flex-direction: column;
@@ -787,7 +803,7 @@ textarea.textarea {
 }
 
 .comment[data-side="mine"] .commentBody {
-  background: var(--primary-soft);
+  background: color-mix(in srgb, var(--primary) 24%, var(--surface));
 }
 
 /* New for me when it was shown: a plum rule on the left until the comments close. */
@@ -799,6 +815,10 @@ textarea.textarea {
   margin: 0;
   font-style: italic;
   color: var(--text-muted);
+}
+
+.commentSystem .commentTime {
+  font-style: inherit;
 }
 
 .commentActions {
@@ -840,11 +860,25 @@ textarea.textarea {
   min-width: 0;
 }
 
+/* One line that grows with what is written. */
+.composer[data-compact] textarea {
+  min-height: var(--tap);
+  max-height: 8rem;
+  field-sizing: content;
+  resize: none;
+}
+
+.composer[data-compact] textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Down to the edge of the panel, over its bottom padding: nothing shows under it. */
 .composer[data-pinned] {
   position: sticky;
-  bottom: 0;
+  bottom: calc(-1 * (var(--space-5) + env(safe-area-inset-bottom)));
   z-index: 1;
-  padding-block: var(--space-3);
+  padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
   background: var(--surface);
   border-top: 1px solid var(--border-soft);
 }
