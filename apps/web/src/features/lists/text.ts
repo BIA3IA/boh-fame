@@ -1,4 +1,5 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { isAtHome, isPantryQuestion } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
@@ -12,6 +13,7 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   unavailable: "esaurito in questo negozio",
   variable_weight: "peso variabile: prezzo indicativo",
   no_store: "nessun negozio scelto",
+  in_other_package: "già nella confezione di un'altra riga",
 };
 
 const RESTOCK_REASON: Record<RestockReason, string> = {
@@ -98,6 +100,23 @@ export function groupByDepartment(items: ShoppingItem[]) {
   );
 }
 
+/** A row that waits for «C'è» or «Da comprare». One in the cart, or bought before, was decided already. */
+export const asksPantry = (item: ShoppingItem, checked: boolean): boolean =>
+  isPantryQuestion(item) && !checked && !item.topUp && !item.toCheck && !item.addedToPantry;
+
+/** A row somebody said is at home, with a tick here still to send: it was bought, as the server will say too. */
+export const withTicks = (items: ShoppingItem[], isChecked: (i: ShoppingItem) => boolean): ShoppingItem[] =>
+  items.map((i) => (isAtHome(i) && isChecked(i) ? { ...i, state: "needed" } : i));
+
+/** What the total leaves out: «1 riga da controllare e 2 senza prezzo». */
+export function openRowsText(list: ShoppingList): string {
+  const rows = (n: number) => (n === 1 ? "1 riga" : `${n} righe`);
+  const toCheck = Math.min(list.items.filter((i) => asksPantry(i, i.checked)).length, list.totals.undeterminedRows);
+  const unpriced = list.totals.undeterminedRows - toCheck;
+  if (toCheck === 0) return `${rows(unpriced)} senza prezzo`;
+  return `${rows(toCheck)} da controllare${unpriced > 0 ? ` e ${unpriced} senza prezzo` : ""}`;
+}
+
 /** Plain text for "Copia testo" (spec §15.2): what to buy, by department. */
 export function listAsText(list: ShoppingList): string {
   const needed = list.items.filter((i) => i.state === "needed");
@@ -107,12 +126,12 @@ export function listAsText(list: ShoppingList): string {
     lines.push("", g.label.toUpperCase());
     for (const i of g.items) {
       const detail = productText(i) ?? needText(i);
-      const top = `${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
+      const top = `${asksPantry(i, i.checked) ? " (controlla in dispensa)" : ""}${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
       lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${i.note ? ` · ${i.note}` : ""}`);
     }
   }
   if (list.totals.knownCents !== null) {
-    lines.push("", `Da spendere: ${euro(list.totals.knownCents)}${list.totals.complete ? "" : ` + ${list.totals.undeterminedRows} righe senza prezzo`}`);
+    lines.push("", `Da spendere: ${euro(list.totals.knownCents)}${list.totals.complete ? "" : ` + ${openRowsText(list)}`}`);
   }
   // Prices from a real provider keep their credit in the copied text too (ODbL).
   const credits = new Map(needed.flatMap((i) => (i.content?.product?.attribution ? [[i.content.product.attribution.providerKey, i.content.product.attribution] as const] : [])));

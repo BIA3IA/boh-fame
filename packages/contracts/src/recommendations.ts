@@ -1,16 +1,22 @@
 import { z } from "zod";
+import { Id } from "./primitives.ts";
 import { RecipeSummary } from "./recipes.ts";
 
 /** Why a pick of the day is on the home: one short reason (docs/decisions.md «La ricetta di oggi»). */
 export const RecommendationReason = z.object({
-  /** `occasion`: a feast near or the picnic months; `season`: produce in season; `taste`: an account's own history. */
-  kind: z.enum(["occasion", "season", "taste"]),
+  /**
+   * `occasion`: a feast near or the picnic months; `season`: produce in season; `taste`: an account's own history;
+   * `expiry`: food of the pantry to use soon, only for who asks with a `pantryId`.
+   */
+  kind: z.enum(["occasion", "season", "taste", "expiry"]),
   text: z.string(),
 });
 export type RecommendationReason = z.infer<typeof RecommendationReason>;
 
 export const TodayRecommendationsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(12).default(9),
+  /** The pantry whose food close to its date pushes the picks (docs/algoritmi/frigo.md §8.1); needs an account. */
+  pantryId: Id.optional(),
 });
 export type TodayRecommendationsQuery = z.infer<typeof TodayRecommendationsQuery>;
 

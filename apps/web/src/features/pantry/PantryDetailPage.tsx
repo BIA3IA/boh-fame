@@ -473,7 +473,7 @@ function PantryDetailPageContent({ pantryId }: { pantryId: string }) {
   // Just made or just moved into a house, it may not be in the lists yet.
   const listed = all.items.find((x) => x.id === pantryId);
   const here: PantryChoice | undefined = p
-    ? { id: p.id, name: p.name, label: p.name, houseId: p.owner.kind === "house" ? p.owner.houseId : null, houseName: p.owner.kind === "house" ? p.owner.houseName : null }
+    ? { id: p.id, name: p.name, label: p.name, houseId: p.owner.kind === "house" ? p.owner.houseId : null, houseName: p.owner.kind === "house" ? p.owner.houseName : null, version: p.version }
     : listed;
   const items = here ? (listed ? all.items.map((x) => (x.id === pantryId ? here : x)) : [...all.items, here]) : all.items;
   const places = pantryPlaces(all, items, { pantryId });

@@ -1,4 +1,5 @@
 import { PERSONAL_WHEEL_MAX } from "@boh/contracts";
+import { zonedDate } from "@boh/domain";
 
 /**
  * The personal wheel's entries («Boh, sceglie la ruota») live in this browser only:
@@ -11,6 +12,8 @@ export type PersonalWheelEntry = {
   recipe?: { id: string; slug: string };
   /** Why it is there, or a warning: «ti era piaciuta», «da controllare». */
   note?: string;
+  /** The only day the note is true («usa spinaci, da finire entro domani»), YYYY-MM-DD in Rome. */
+  noteDay?: string;
 };
 
 /**
@@ -28,7 +31,7 @@ const isText = (v: unknown, max: number): v is string => typeof v === "string" &
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Whatever the storage holds, a valid list comes out: bad entries are dropped, never fixed up. */
-export function parseWheel(raw: string | null): PersonalWheelEntry[] {
+export function parseWheel(raw: string | null, today = zonedDate(new Date())): PersonalWheelEntry[] {
   if (!raw) return [];
   try {
     const data: unknown = JSON.parse(raw);
@@ -40,7 +43,10 @@ export function parseWheel(raw: string | null): PersonalWheelEntry[] {
       const entry: PersonalWheelEntry = { id: v.id, label: v.label.trim() };
       const r = v.recipe as Record<string, unknown> | undefined;
       if (r && typeof r === "object" && typeof r.id === "string" && UUID.test(r.id) && typeof r.slug === "string" && r.slug.length <= 200) entry.recipe = { id: r.id, slug: r.slug };
-      if (isText(v.note, 60)) entry.note = v.note;
+      if (isText(v.note, 160) && (v.noteDay === undefined || v.noteDay === today)) {
+        entry.note = v.note;
+        if (v.noteDay !== undefined) entry.noteDay = today;
+      }
       out.push(entry);
       if (out.length === PERSONAL_WHEEL_MAX) break;
     }

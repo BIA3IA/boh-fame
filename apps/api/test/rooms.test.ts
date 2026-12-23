@@ -456,6 +456,40 @@ describe("final choice and shared list (spec §14.6, §15.4)", () => {
     expect(mine.context.pantryId).toBeNull();
   });
 
+  it("what somebody put in without an amount is asked in the shared list, and any member answers, guests too", async () => {
+    const t = await trio();
+    await ctx.account(t.a);
+    const pantry = (await t.a.req("POST", "/pantries", { name: "Casa di Anna" })).json as PantryDetail;
+    await t.a.req("POST", `/pantries/${pantry.id}/lots`, { ingredientId: await ingredientId(t.a, "spaghetti"), quantityState: "present_unknown" });
+    const lot = ((await t.a.req("GET", `/pantries/${pantry.id}`)).json as PantryDetail).lots[0]!;
+    expect((await t.a.req("PUT", `/rooms/${t.id}/me/shared-items`, { pantryId: pantry.id, lotIds: [lot.id] })).status).toBe(200);
+    const round = (await startRound(t.a, t.id, ["carbonara", "aglio"])).round!;
+    const target = round.candidates[0]!;
+    for (const who of [t.a, t.b, t.c]) await vote(who, round.id, target.id, "yes");
+    const chosen = await t.a.req("POST", `/rooms/${t.id}/choose`, { roundId: round.id, candidateId: target.id, quoteId: target.quoteId, expectedVersion: (await get(t.a, t.id)).version });
+    expect(chosen.status, JSON.stringify(chosen.json)).toBe(200);
+
+    const read = async () => (await t.b.req("GET", `/rooms/${t.id}/list`)).json as ShoppingList;
+    const list = await read();
+    const row = list.items.find((i) => i.name === "spaghetti")!;
+    expect(row).toMatchObject({ state: "needed", content: { product: null, pantryCheck: { reason: "unknown_quantity" } } });
+    expect(row.content!.pantryCheck!.answer).toBeUndefined();
+    const answer = (c: Client, pantryAnswer: string, expectedVersion: number) => c.req("PATCH", `/rooms/${t.id}/list/items/${row.id}`, { pantryAnswer, expectedVersion });
+    const have = await answer(t.c, "have", row.version);
+    expect(have.status, JSON.stringify(have.json)).toBe(200);
+    expect((await read()).items.find((i) => i.id === row.id)).toMatchObject({ state: "not_needed", content: { pantryCheck: { answer: "have" } } });
+    // Bruno had the old row on the phone.
+    expect((await answer(t.b, "buy", row.version)).status).toBe(409);
+    expect((await answer(t.b, "buy", have.json.version)).json).toMatchObject({ state: "needed", content: { pantryCheck: { answer: "buy" } } });
+    expect((await answer(await person(), "have", row.version)).status).toBe(404);
+    // Bruno ticks it after Carla said again that it is there: it was bought.
+    const latest = (await read()).items.find((i) => i.id === row.id)!;
+    expect((await answer(t.c, "have", latest.version)).status).toBe(200);
+    const ticked = await t.b.req("PUT", `/rooms/${t.id}/list/items/${row.id}/check`, { checked: true });
+    expect(ticked.status, JSON.stringify(ticked.json)).toBe(200);
+    expect((await read()).items.find((i) => i.id === row.id)).toMatchObject({ checked: true, state: "needed", content: { pantryCheck: { answer: "buy" } } });
+  });
+
   it("a budget no longer respected asks for a new round", async () => {
     const t = await trio();
     // Find a fully priced recipe, then set the budget a cent above it.
