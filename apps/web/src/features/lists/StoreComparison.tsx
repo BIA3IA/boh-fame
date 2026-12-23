@@ -17,7 +17,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { fromList, Preview, recipesOf, useApplyRecalculation } from "./RecipesEditor.tsx";
 import styles from "./lists.module.css";
 
-const rowsLabel = (n: number) => (n === 1 ? "1 riga" : `${n} righe`);
+export const rowsLabel = (n: number) => (n === 1 ? "1 riga" : `${n} righe`);
 
 /** «circa 15,20 € + ?»: like the total of the list, never a figure where there is no price. */
 export const storeAmount = (x: StoreTotal): string =>

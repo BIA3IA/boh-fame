@@ -497,12 +497,17 @@ export function onlyPrices(written: readonly ExistingItem[], { ops }: Pick<Recal
   const rows = new Map(written.map((r) => [r.id, r]));
   const taken: Array<{ itemId: string; before: ProposedItem; item: ProposedItem }> = [];
   const left = new Set<string>();
+  // Who was bought counting on the package of another row: that one can cost more or less, not become another.
+  const boughtInside = new Set(written.flatMap((r) => (r.checked && r.content ? packageKeys(r.content).slice(1) : [])));
   const leave = (...items: Array<ProposedItem | null | undefined>) => items.forEach((i) => i && packageKeys(i).forEach((k) => left.add(k)));
   for (const op of ops) {
     const row = "itemId" in op ? rows.get(op.itemId) : undefined;
     const before = row?.content;
+    // Bought: it keeps its price, and a recalculation always has something to say about it.
+    if (row?.checked && !("topUp" in op && op.topUp)) continue;
     if (op.op !== "update") leave(before, op.op === "add" ? op.item : null);
     else if (!before || row.state !== stateOfItem(op.item) || !sameNeed(before, op.item)) leave(before, op.item);
+    else if (boughtInside.has(before.key) && (before.product?.productId !== op.item.product?.productId || before.product?.packages !== op.item.product?.packages)) leave(before, op.item);
     else taken.push({ itemId: op.itemId, before, item: op.item });
   }
   // Leaving one out can leave out who shares its package, and so on.

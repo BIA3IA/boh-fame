@@ -867,6 +867,20 @@ a.selectionTitle {
   background: var(--surface);
 }
 
+/* «I prezzi sono cambiati» (spesa.md §8): as low as it can be, because it comes when the rows are already there. */
+.pricesNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-4);
+}
+
+.pricesNotice > .pricesRows {
+  flex: 1 1 18rem;
+  min-width: 0;
+  border: 0;
+}
+
 /* What happened to a row's tick, inside the row: no box in the list, under the name and past the tick. */
 .rowNotice {
   display: grid;

@@ -50,7 +50,9 @@ export async function listPrices(db: Database, config: Config, principalId: stri
   const computed = await computedNow(db, config, principalId, list, now);
   if (!computed) return none;
   const items = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id));
-  return { ...none, changes: (await pricesOf(db, list.id, items, computed.proposal)).changes };
+  // Ticked rows are told too, as if still to buy: the page leaves them out, and has them when a tick is taken back.
+  const open = items.map((i) => (i.topUp ? i : { ...i, checked: false }));
+  return { ...none, changes: (await pricesOf(db, list.id, open, computed.proposal)).changes };
 }
 
 /** «Aggiorna i prezzi»: computed again here, never taken from the browser. A row ticked meanwhile keeps its price. */

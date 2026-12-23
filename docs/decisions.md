@@ -6921,5 +6921,7 @@ Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della pro
 - **In una lista di casa l'avviso lo vede solo chi ha fatto l'ultimo conto.** Carte e prezzi scritti a mano sono di ciascuno:
   altrimenti due persone si cambierebbero i prezzi a vicenda.
 - **I 15 minuti li conta la pagina**, non il server (A.9 diceva `recheckAfter`): così una carta appena segnata si vede subito.
+- **Le righe stanno in una tendina chiusa**, con la differenza e il pulsante sempre a vista: l'avviso arriva quando la lista è già
+  sotto il dito, e deve spostarla il meno possibile.
 - Con l'avviso del calendario aperto questo non compare: aggiornare dal calendario porta già i prezzi nuovi.
 - **Rimandati**: «La dispensa è cambiata», e l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).

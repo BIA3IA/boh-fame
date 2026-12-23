@@ -526,7 +526,7 @@ export const RecalculationChange = z.object({
 });
 export type RecalculationChange = z.infer<typeof RecalculationChange>;
 
-/** A row still to buy whose price moved since the list was computed (docs/algoritmi/spesa.md A.9). Null: it had, or has, none. */
+/** A row, ticked or not, whose price moved since the list was computed (docs/algoritmi/spesa.md A.9). Null: it had, or has, none. */
 export const ListPriceChange = z.object({
   itemId: Id,
   name: z.string(),

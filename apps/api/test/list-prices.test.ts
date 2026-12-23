@@ -26,6 +26,7 @@ async function prices(c: Client, id: string): Promise<ListPrices> {
 }
 const card = async (c: Client, has: boolean) => expect((await c.req("PUT", `/sales-contexts/${DEMO_IDS.contextBeta}/loyalty-card`, { has })).status).toBe(200);
 const update = (c: Client, l: { id: string; version: number }) => c.req("POST", `/shopping-lists/${l.id}/prices`, { expectedVersion: l.version });
+const computedAt = async (id: string) => (await ctx.db.select({ at: s.shoppingLists.computedAt }).from(s.shoppingLists).where(eq(s.shoppingLists.id, id)))[0]!.at;
 const costOf = (l: ShoppingList) => row(l, "spaghetti").content!.product!.costCents;
 
 describe("the prices of a list, looked at again (S13)", () => {
@@ -56,10 +57,14 @@ describe("the prices of a list, looked at again (S13)", () => {
     const item = row(list, "spaghetti");
     expect((await a.req("PUT", `/shopping-lists/${list.id}/items/${item.id}/check`, { checked: true, expectedCheckVersion: item.checkVersion, operationId: randomUUID() })).status).toBe(200);
     await card(a, true);
-    expect((await prices(a, list.id)).changes).toEqual([]);
+    // Told anyway: the page needs it if the tick is taken back.
+    expect((await prices(a, list.id)).changes).toMatchObject([{ itemId: item.id, beforeCents: 109, afterCents: 87 }]);
     const now = await get(a, list.id);
+    const computed = await computedAt(list.id);
     expect((await update(a, now)).status).toBe(200);
     expect(costOf(await get(a, list.id))).toBe(109);
+    // The list is of today, with a row bought too.
+    expect(await computedAt(list.id)).not.toEqual(computed);
   });
 
   it("without a store, or archived, there is nothing to say", async () => {

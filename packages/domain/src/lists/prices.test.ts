@@ -79,6 +79,13 @@ describe("onlyPrices", () => {
       expect(update(rows(two(250)), two(150, false))).toEqual({ ops: [], changes: [], complete: false });
     });
 
+    it("one already bought does not hold the other back, unless its package becomes another", () => {
+      const written = rows(two(250)).map((r, i) => ({ ...r, checked: i === 1 }));
+      expect(prices(written, two(300))).toMatchObject({ complete: true, changes: [{ itemId: "pasta", afterCents: 300 }] });
+      const other = two(150).map((x) => (x.product ? { ...x, product: { ...x.product, productId: "altra" } } : x));
+      expect(prices(written, other)).toEqual({ ops: [], changes: [], complete: false });
+    });
+
     it("the price is on the row that has the package in the list", () => {
       const written = rows(two(250, true, true)).map((r, i) => ({ ...r, state: i === 0 ? ("not_needed" as const) : r.state }));
       expect(update(written, two(300, true, true)).changes).toMatchObject([{ itemId: "riso", beforeCents: 250, afterCents: 300 }]);

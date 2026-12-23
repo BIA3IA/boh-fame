@@ -1,7 +1,9 @@
 import type { ListPriceChange, ShoppingList } from "@boh/contracts";
+import { useQuery } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { queryKeys } from "../../lib/queries.ts";
 import { json, renderUi, stubApi } from "../../test-utils.tsx";
 import { priceLine, PricesChanged, pricesTitle } from "./PricesChanged.tsx";
 
@@ -50,10 +52,29 @@ describe("«I prezzi sono cambiati» (spesa.md §8)", () => {
     const l = list(6);
     l.items[5]!.checked = true;
     const calls = show(changes, l);
-    await screen.findByRole("heading", { name: /\+1,65/ });
-    expect(screen.getAllByRole("listitem").map((x) => x.textContent!.slice(0, 6))).toEqual(["Cosa 2", "Cosa 3", "Cosa 4", "e altr"]);
+    await screen.findByText(/\+1,65/);
+    expect(screen.getAllByRole("listitem").map((x) => x.textContent!.slice(0, 6))).toEqual(["Cosa 2", "Cosa 3", "Cosa 4", "Cosa 1", "Cosa 5"]);
     await user.click(screen.getByRole("button", { name: "Aggiorna i prezzi" }));
     await waitFor(() => expect(calls.sent).toEqual([{ expectedVersion: 4 }]));
+  });
+
+  it("once the list has the new version, says so and takes the focus", async () => {
+    const user = userEvent.setup();
+    const l = list(1);
+    let version = 4;
+    stubApi({
+      [`GET /shopping-lists/${LIST}/prices`]: () => json({ version, changes: version === 4 ? [change(1, 87, 109)] : [] }),
+      [`POST /shopping-lists/${LIST}/prices`]: () => json({ ...l, version: (version = 5) }),
+    });
+    function Page() {
+      const { data } = useQuery({ queryKey: queryKeys.list(LIST), queryFn: () => Promise.resolve(l), initialData: l, staleTime: Infinity });
+      return <PricesChanged list={data} isChecked={(i) => i.checked} saving={false} />;
+    }
+    renderUi(<Page />);
+    await user.click(await screen.findByRole("button", { name: "Aggiorna i prezzi" }));
+    const said = await screen.findByRole("status");
+    expect(said.textContent).toBe("Fatto: i prezzi sono aggiornati.");
+    await waitFor(() => expect(document.activeElement).toBe(said));
   });
 
   it("says why it could not", async () => {
