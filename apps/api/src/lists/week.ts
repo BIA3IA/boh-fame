@@ -192,17 +192,20 @@ async function chooseFrom(db: Db, calendar: CalendarRow, list: ListRow | null, s
 }
 
 /** What «Fai la spesa» would put in a new list, or add to `list` (§8.1). */
-export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest): Promise<WeekPlan> {
+/** `nothingLeft`: what to say when no meal is left to buy, for a page that has no «Metti lo stesso». */
+export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest, nothingLeft?: string): Promise<WeekPlan> {
   // A list still tied to another owner's calendar starts again from this one.
   const { list, calendar: own } = target ? await withCalendar(db, target) : { list: null, calendar: null };
   const stored = list ? await storedRecipes(db, list, own) : NOTHING;
   const { choice } = await chooseFrom(db, calendar, list, stored, req);
   if (choice.take.length === 0) {
-    const why = choice.already.length
-      ? "I pasti di questi giorni sono già in questa lista."
-      : choice.leaveOut.length
-        ? "I pasti di questi giorni sono già in un'altra lista aperta: per ricomprarli scegli «Metti lo stesso»."
-        : "In questi giorni non c'è nessuna ricetta da comprare.";
+    const why =
+      nothingLeft ??
+      (choice.already.length
+        ? "I pasti di questi giorni sono già in questa lista."
+        : choice.leaveOut.length
+          ? "I pasti di questi giorni sono già in un'altra lista aperta: per ricomprarli scegli «Metti lo stesso»."
+          : "In questi giorni non c'è nessuna ricetta da comprare.");
     throw invalid("from", why);
   }
   const days = daysFrom(req.from, req.to);

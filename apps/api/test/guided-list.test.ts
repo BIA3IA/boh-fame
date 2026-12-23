@@ -60,6 +60,15 @@ describe("«Fai una lista»", () => {
     expect(await listCount(c)).toBe(1);
   });
 
+  it("two taps at once with the same key: one list, both get it", async () => {
+    const c = await ctx.account();
+    const k = key();
+    const [a, b] = await Promise.all([guided(c, { freeItems: ["pane"] }, k), guided(c, { freeItems: ["pane"] }, k)]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(a.json.id).toBe(b.json.id);
+    expect(await listCount(c)).toBe(1);
+  });
+
   it("refuses a request with nothing in it, and «Da ricomprare» that is not to buy any more", async () => {
     const c = await ctx.account();
     expect((await guided(c, {})).status).toBe(422);
@@ -69,7 +78,7 @@ describe("«Fai una lista»", () => {
     expect(await listCount(c)).toBe(0);
   });
 
-  it("the days of the calendar, the chosen «Da ricomprare» and the hand lines: one row per thing", async () => {
+  it("the days of the calendar, the chosen «Da ricomprare» and the hand lines; a staple the recipe also uses keeps its row", async () => {
     const c = await ctx.account();
     const cal = await calendarOf(c, "me");
     const carbonara = await recipe(c, input("Carbonara", 2, CARBONARA));
@@ -88,10 +97,15 @@ describe("«Fai una lista»", () => {
       freeItems: ["Latte intero", "pane"],
     });
     expect(list.selections.map((x) => x.meal?.id)).toEqual([meal.id]);
-    // The guanciale is the recipe's row; the milk is one row, not two.
-    expect(byOrigin(list, "restock")).toEqual(["latte intero"]);
+    // The guanciale is two needs, the recipe's and the finished staple; the milk written by hand is not twice.
+    expect(byOrigin(list, "restock")).toEqual(["guanciale", "latte intero"]);
     expect(byOrigin(list, "recipe")).toContain("guanciale");
     expect(byOrigin(list, "manual")).toEqual(["pane"]);
+    // Without the recipe the staple stays.
+    const res = await c.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [] });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const after = await apply(c, await get(c, list.id), res.json as Recalculation);
+    expect(byOrigin(after, "restock")).toEqual(["guanciale", "latte intero"]);
     // The meal is in this list now: another «Fai una lista» on the same days finds nothing to cook.
     const again = await guided(c, { calendar: { calendarId: cal.id, from: MON, to: SUN } });
     expect(again.status).toBe(422);
@@ -127,6 +141,12 @@ describe("«Fai una lista»", () => {
     const list = await made(bianca, { houseId: h.id, calendar: { calendarId: houseCal.id, from: MON, to: SUN }, pantryId: housePantry.id, freeItems: ["pane"] });
     expect(list.owner).toMatchObject({ kind: "house", houseId: h.id });
     expect((await giulia.req("GET", `/shopping-lists/${list.id}`)).status).toBe(200);
+
+    // Who has left the house doesn't get a house list back by replaying the key.
+    const k = key();
+    expect((await guided(giulia, { houseId: h.id, freeItems: ["sale"] }, k)).status).toBe(201);
+    expect((await giulia.req("POST", `/houses/${h.id}/leave`, {})).status).toBeLessThan(300);
+    expect((await guided(giulia, { houseId: h.id, freeItems: ["sale"] }, k)).status).toBe(404);
   });
 
   it("the last recipe can be taken out: what was written by hand stays", async () => {

@@ -1,6 +1,6 @@
 import { CalendarShoppingCreate, CalendarShoppingQuery, RecalculateFromCalendar, type ShoppingList } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { restockNotInRecipes, shoppingRangeProblem, zonedDate } from "@boh/domain";
+import { shoppingRangeProblem, zonedDate } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { houseAccess, pantryVisible } from "../houses/access.ts";
@@ -89,7 +89,7 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
       const week = await weekPlan(db, calendar, target, req);
       const context = { pantryId: body.pantryId, salesContextId: body.salesContextId, loyaltyEligibility: body.loyaltyEligibility, sufficiencyConfirmations: [] };
       const proposal = await proposeWeek(db, config, me, week, target, context, now);
-      const restock = !target && body.restock && proposal.pantryId ? restockNotInRecipes(await restockRows(db, me, proposal.pantryId, now), proposal.items.map((i) => i.ingredientId)) : [];
+      const restock = !target && body.restock && proposal.pantryId ? await restockRows(db, me, proposal.pantryId, now) : [];
 
       const write = async (tx: Tx): Promise<string> => {
         const list = target ? await targetList(tx, me, calendar, target.id, true) : null;

@@ -180,19 +180,24 @@ nessuna. Apre una pagina sola, `/liste/nuova`, senza passi:
 
 | Fonte | Già scelta? | Se è vuota |
 |---|---|---|
-| **Le ricette del calendario**, da oggi a domenica (calendario.md §8), del calendario di chi avrà la lista. I giorni si cambiano in una riga chiusa | Sì | Il riquadro non c'è: nessun calendario, o nessuna ricetta in quei giorni. Un pasto già in un'altra lista aperta resta fuori, e lo si dice |
+| **Le ricette del calendario**, da oggi a domenica (calendario.md §8); di domenica, il giorno della spesa grande, fino alla domenica dopo. Il calendario è quello di chi avrà la lista. I giorni si cambiano in una riga chiusa, e lasciati stare seguono il giorno di oggi | Sì | Resta solo la riga chiusa «Ricette dal calendario», per scegliere altri giorni. Un pasto già (o forse già) in un'altra lista aperta resta fuori, e lo si dice: per comprarlo lo stesso c'è «Fai la spesa» nel calendario |
 | **Da ricomprare** della dispensa della lista (frigo.md §8.2): solo fatti, finito, buttato, sotto la soglia di «Da tenere sempre». Le stime restano spente | Sì, una casella per riga | Il riquadro non c'è |
 | **Altro da comprare**: righe scritte da te, una per riga | (Vuoto) | C'è sempre: senza calendario e senza dispensa è tutta la pagina, e una lista si fa in dieci secondi |
-| **Una ricetta** | No | Non sta qui: si aggiunge dopo, dalla ricetta con «In lista» o da «Ricette e dosi» nella lista |
+| **Una ricetta** | No | Non sta qui: si aggiunge dopo, dalla ricetta con «In lista» o da «Ricette, negozio e dispensa» nella lista |
 
 **Dispensa e negozio.** Quelli che usi già (`useResolvedPlaces`). Per una lista di casa la
-dispensa è una di quella casa (condivisione.md §7.4). Se ci sono le ricette del calendario, la
-dispensa è quella del calendario. Si vedono in una riga chiusa e lì si cambiano. Senza negozio, la
+dispensa è una di quella casa (condivisione.md §7.4). Se entrano le ricette del calendario, la
+dispensa è quella del calendario, come in «Fai la spesa»; se era di una casa lasciata, nessuna, e lo
+si dice. Si vedono in una riga chiusa e lì si cambiano. Senza negozio, la
 lista ha le quantità ma non i prezzi, come oggi.
+
+**Prima di creare.** «Crea la lista» resta spento finché quello che si vede non è la risposta di
+adesso: i pasti dei giorni appena cambiati, «Da ricomprare» della dispensa scelta. Se una delle due
+non arriva, lo si dice con «Riprova»: una lista senza i suoi pasti non parte in silenzio.
 
 **Mia o di casa.** La lista è di chi si sceglie in cima. Il calendario è quello dello stesso padrone
 (il mio per una lista mia, quello della casa per una lista di casa). Anche la dispensa è sua, quindi
-cambiando padrone le fonti si rileggono.
+cambiando padrone le fonti si rileggono. Le righe scritte e il negozio restano.
 
 **Le righe restano tue.** La lista guidata è una lista come le altre:
 
@@ -201,11 +206,12 @@ cambiando padrone le fonti si rileggono.
 - le spunte non si perdono;
 - si può togliere anche l'ultima ricetta: le righe a mano e da ricomprare restano.
 
-**Una cosa da due fonti.** Una riga sola:
+**Una cosa da due fonti.**
 
-- se una ricetta usa un alimento anche da ricomprare, resta la riga della ricetta, che conta già la
-  dispensa e compra una confezione intera. Vale per ogni lista nuova, anche da «In lista» o da «Fai
-  la spesa»;
+- se una ricetta usa un alimento anche da ricomprare, restano tutte e due le righe, come in «In
+  lista» e «Fai la spesa»: sono due bisogni (la ricetta di questa settimana, la scorta che è finita).
+  Unirle ne farebbe perdere uno: togliendo la ricetta sparirebbe la scorta, e la quantità sarebbe
+  solo una delle due;
 - una riga scritta da te con lo stesso nome di un'altra riga (maiuscole e spazi a parte) non entra
   due volte. Lo stesso per due righe uguali scritte da te.
 
@@ -782,7 +788,7 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
 
 10. **La lista guidata.** Una pagina sola, non dei passi. Fonti già scelte: le ricette del
    calendario da oggi a domenica e tutto «Da ricomprare»; le righe scritte a mano sempre possibili.
-   Una ricetta si aggiunge dopo. Un alimento da due fonti è una riga sola, quella della ricetta. Una
+   Una ricetta si aggiunge dopo. Ricetta e «Da ricomprare» dello stesso alimento restano due righe. Una
    lista può restare senza ricette (§3.6).
    *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
 

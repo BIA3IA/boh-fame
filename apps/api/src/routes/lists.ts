@@ -13,7 +13,6 @@ import {
   type ShoppingList,
 } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
-import { restockNotInRecipes } from "@boh/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type Context, Hono } from "hono";
@@ -97,7 +96,7 @@ async function createList(
   await assertListPantry(db, { houseId, ownerPrincipalId: houseId ? null : session.principalId }, body.pantryId);
   const { proposal } = await computeProposal(db, config, session.principalId, body, now);
   // «Da ricomprare» of the pantry the list uses, once, at creation (docs/algoritmi/frigo.md §8.2).
-  const restock = body.restock && proposal.pantryId ? restockNotInRecipes(await restockRows(db, session.principalId, proposal.pantryId, now), proposal.items.map((i) => i.ingredientId)) : [];
+  const restock = body.restock && proposal.pantryId ? await restockRows(db, session.principalId, proposal.pantryId, now) : [];
   const listId = await inTransaction(db, async (tx) => {
     if (houseId) await houseAccess(tx, houseId, session.principalId, true);
     const [list] = await tx

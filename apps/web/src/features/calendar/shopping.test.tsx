@@ -427,7 +427,7 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
 
   it("a recipe left without its meal is said, with where to take it out", async () => {
     render(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(list({ calendar: { id: CAL, days: ["2026-12-24"], changes: [{ kind: "alone", meal: { id: null, date: null, slot: null, title: "Carbonara" } }] } })) });
-    expect(await screen.findByText("Carbonara resta in lista, ma nessun pasto la usa più: se non serve, toglila da «Ricette e dosi»", undefined, LAZY)).toBeInTheDocument();
+    expect(await screen.findByText("Carbonara resta in lista, ma nessun pasto la usa più: se non serve, toglila da «Ricette, negozio e dispensa»", undefined, LAZY)).toBeInTheDocument();
   });
 
   it("says that a meal already past no longer counts", async () => {

@@ -1,18 +1,10 @@
 /**
- * «Fai una lista» (docs/algoritmi/spesa.md §3.6): one row per food even when two sources bring it.
+ * «Fai una lista» (docs/algoritmi/spesa.md §3.6): a line written by hand doesn't repeat another row.
+ * A recipe row and a «Da ricomprare» row of the same food both stay: each is a need of its own.
  */
 
 /** How two names are compared: case and spaces aside. */
 export const sameNameKey = (name: string): string => name.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("it-IT");
-
-/**
- * «Da ricomprare» rows that a recipe row does not already bring: the recipe row counts the
- * pantry and buys a whole package, so it stays and the other goes.
- */
-export function restockNotInRecipes<T extends { content: { ingredientId: string | null } }>(restock: readonly T[], recipeIngredientIds: Iterable<string | null>): T[] {
-  const taken = new Set([...recipeIngredientIds].filter((id): id is string => id !== null));
-  return restock.filter((r) => r.content.ingredientId === null || !taken.has(r.content.ingredientId));
-}
 
 /** Lines written by hand, without those equal to another row or to an earlier line. */
 export function freeLinesToAdd(lines: readonly string[], otherNames: readonly string[]): string[] {

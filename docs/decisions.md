@@ -6392,19 +6392,20 @@ Il disegno è in `docs/algoritmi/spesa.md` §3.6.
 - **Un'azione sola in «Boh, lista»: «Fai una lista».** Apre una pagina sola (`/liste/nuova`), non dei
   passi: di chi è, da dove prende le cose, cosa entrerà, «Crea la lista». Niente si scrive prima del tocco.
 - **Le fonti si vedono solo se hanno qualcosa.**
-  - Le ricette del calendario da oggi a domenica: già scelte.
+  - Le ricette del calendario da oggi a domenica (di domenica fino alla domenica dopo): già scelte. Senza
+    ricette resta una riga chiusa per cambiare i giorni.
   - «Da ricomprare» della dispensa: tutte già scelte. Sono solo fatti; le stime restano spente.
   - Le righe scritte a mano: ci sono sempre, così chi non ha calendario né dispensa fa una lista subito.
   - Una ricetta si aggiunge dopo, come oggi.
-- **Dispensa e negozio** sono quelli in uso; per una lista di casa una dispensa della casa; con il
-  calendario quella del calendario. Si cambiano in una riga chiusa.
-- **Un alimento da due fonti è una riga sola.** Ricetta e «Da ricomprare»: resta la riga della ricetta,
-  che conta la dispensa e compra una confezione intera. Vale anche per «In lista» e «Fai la spesa». Una riga
+- **Dispensa e negozio** sono quelli in uso; per una lista di casa una dispensa della casa; quando
+  entrano le ricette del calendario quella del calendario. Si cambiano in una riga chiusa.
+- **Ricetta e «Da ricomprare» dello stesso alimento restano due righe**, come già in «In lista» e «Fai la
+  spesa»: unirle farebbe perdere un bisogno (togliendo la ricetta sparirebbe la scorta). Una riga
   scritta a mano uguale a un'altra (maiuscole e spazi a parte) non entra due volte.
 - **Una lista può restare senza ricette.** Prima «Togli» sull'ultima ricetta era spento; ora una lista
   può avere solo righe a mano e da ricomprare, quindi l'ultima ricetta si toglie e le altre righe restano.
 - **La pagina della lista mette prima quello che si compra**, per reparto. Tutto il resto sta in righe
-  chiuse: già in dispensa, già comprato, aggiungi a mano, ricette e dosi, gestisci (copia, stampa, rinomina…).
+  chiuse: già in dispensa, già comprato, aggiungi a mano, ricette, negozio e dispensa, gestisci (copia, stampa, rinomina…).
 - **Niente migrazione.** Un nuovo endpoint, `POST /shopping-lists/guided`, con la chiave di idempotenza
   e gli stessi lucchetti di «Fai la spesa» (casa, calendario).
 

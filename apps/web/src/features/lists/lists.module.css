@@ -577,7 +577,7 @@ a.selectionTitle {
   border-left: 4px solid var(--accent);
 }
 
-/* Always inside a panel («Ricette e dosi», «Il calendario è cambiato»): a thin line, not a second box. */
+/* Always inside a panel («Ricette, negozio e dispensa», «Il calendario è cambiato»): a thin line, not a second box. */
 .preview {
   margin-top: var(--space-4);
   padding-top: var(--space-4);
@@ -656,8 +656,12 @@ a.selectionTitle {
   .answers,
   .atHome button,
   .addForm,
-  .sideCol {
+  .noPrint {
     display: none !important;
+  }
+
+  .sideCol {
+    display: block;
   }
 
   .columns {

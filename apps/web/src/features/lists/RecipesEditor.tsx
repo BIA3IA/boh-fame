@@ -218,7 +218,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   const stale = apply.error instanceof ApiError && (apply.error.status === 409 || apply.error.status === 410);
 
   return (
-    <section className={styles.recipes} aria-label="Ricette e dosi">
+    <section className={styles.recipes} aria-label="Ricette, negozio e dispensa">
       {current.selections.length === 0 ? <p className={f.hint}>Nessuna ricetta. Per aggiungerne una, aprila e premi «In lista».</p> : null}
       <ul className={styles.selections}>
         {current.selections.map((s) => {

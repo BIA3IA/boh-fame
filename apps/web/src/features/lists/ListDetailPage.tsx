@@ -119,6 +119,9 @@ function ListDetailPageContent() {
   const pendingAdd = (location.state as { add?: PendingAdd } | null)?.add ?? null;
   // A recipe handed over from its page is added at once: its preview has to be seen.
   const [recipesOpen, setRecipesOpen] = useState(pendingAdd !== null);
+  const [coveredOpen, setCoveredOpen] = useState(false);
+  const [notNeededOpen, setNotNeededOpen] = useState(false);
+  const printing = usePrinting();
 
   const patchList = useMutation({
     mutationFn: (body: { name?: string; status?: "active" | "archived" }) =>
@@ -418,14 +421,15 @@ function ListDetailPageContent() {
 
         {/* Everything that is not buying, in closed rows (spesa.md §3.6): beside the list on a wide screen, under it on a phone. */}
         <aside className={styles.sideCol} aria-label="Altro della lista">
-          <Disclosure title="Aggiungi a mano" hint="Una cosa che non viene da una ricetta">
+          <Disclosure title="Aggiungi a mano" hint="Una cosa che non viene da una ricetta" className={styles.noPrint}>
             <AddManual list={l} />
           </Disclosure>
           <Disclosure
-            title="Ricette e dosi"
+            title="Ricette, negozio e dispensa"
             hint={[recipesLabel(l.selections.length), l.context.storeName ?? "senza negozio", l.context.pantryName ? `dispensa «${l.context.pantryName}»` : "senza dispensa"].join(DOT)}
             open={recipesOpen}
             onOpenChange={setRecipesOpen}
+            className={styles.noPrint}
           >
             <RecipesEditor
               list={l}
@@ -434,12 +438,19 @@ function ListDetailPageContent() {
             />
           </Disclosure>
           {l.coveredByPantry.length > 0 ? (
-            <Disclosure title="Già in dispensa" hint={countLabel(l.coveredByPantry.length)}>
+            // Printed open: on paper it is what not to buy.
+            <Disclosure title="Già in dispensa" hint={countLabel(l.coveredByPantry.length)} open={printing || coveredOpen} onOpenChange={(o) => (printing ? undefined : setCoveredOpen(o))}>
               <p className={styles.covered}>{l.coveredByPantry.map(cap).join(", ")}.</p>
             </Disclosure>
           ) : null}
           {notNeeded.length > 0 ? (
-            <Disclosure title="Già acquistato, non più necessario" hint={countLabel(notNeeded.length)}>
+            // Open while a row in it has something to say.
+            <Disclosure
+              title="Già acquistato, non più necessario"
+              hint={countLabel(notNeeded.length)}
+              open={printing || notNeededOpen || notNeeded.some((i) => notices.some((n) => n.itemId === i.id))}
+              onOpenChange={(o) => (printing ? undefined : setNotNeededOpen(o))}
+            >
               <p className={f.hint}>Le hai prese prima dell'ultimo aggiornamento: restano qui, puoi toglierle quando vuoi.</p>
               <ul className={styles.items}>{notNeeded.map(row)}</ul>
             </Disclosure>
@@ -448,6 +459,22 @@ function ListDetailPageContent() {
       </div>
     </article>
   );
+}
+
+/** True while the page is being printed: the closed rows worth having on paper open for it. */
+function usePrinting(): boolean {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const on = () => setPrinting(true);
+    const off = () => setPrinting(false);
+    window.addEventListener("beforeprint", on);
+    window.addEventListener("afterprint", off);
+    return () => {
+      window.removeEventListener("beforeprint", on);
+      window.removeEventListener("afterprint", off);
+    };
+  }, []);
+  return printing;
 }
 
 function ListDetailPageContentKeyed() {

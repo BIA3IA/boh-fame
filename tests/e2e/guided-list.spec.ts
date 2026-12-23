@@ -55,7 +55,7 @@ test("senza calendario né dispensa: due righe scritte e la lista c'è", async (
   await expect(page.getByRole("checkbox", { name: /^Carta forno/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Latte/ })).toHaveCount(1);
   // The rest in closed rows: the recipes are one of them, empty.
-  await page.locator("summary", { hasText: "Ricette e dosi" }).click();
+  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
   await expect(page.getByText("Nessuna ricetta.", { exact: false })).toBeVisible();
   expect((await width.widest()).scrollWidth).toBeLessThanOrEqual((await width.widest()).screenWidth);
 
