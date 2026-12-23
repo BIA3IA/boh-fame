@@ -74,7 +74,7 @@ di quelle **ammesse** (`product-brands.ts`). Un nome sicuro si abbina solo se:
 - è un produttore elencato **per quel tipo di alimento**: Barilla per pasta e farina, Mutti per il pomodoro,
   Lindt per il cioccolato e mai per la frutta.
 
-Le marche di Lidl ed Eurospin (Milbona, Tre Mulini, Delizie dal Sole, Dolciando…) stanno fra i produttori: ognuna
+Le marche di Lidl ed Eurospin (Milbona, Italiamo, Tre Mulini, Delizie dal Sole, Dolciando…) stanno fra i produttori: ognuna
 copre solo alcuni alimenti. Fuori apposta «Amo Essere Veg», «Amo Essere Senza Lattosio» e «Amo Essere Senza Glutine».
 
 Tutto il resto è `brand_unknown`: non si abbina, l'alimento va in revisione come prima proposta e una persona
@@ -117,14 +117,24 @@ caseificio che non conosciamo si abbina, perché gli scaffali vegetali e «senza
 - Un nome fuori dall'elenco dello scaffale non si abbina: sullo scaffale dei biscotti non c'è burro.
 - La marca non conta (§2.1 vale solo senza scaffale), tranne poche che vendono solo sostituti con lo stesso nome
   (`STAND_IN_BRANDS`): quelle non si abbinano mai.
-- Su alcuni scaffali le parole che restano sono luoghi, tagli o linee del produttore («open»: frutta e verdura,
-  legumi, pasta secca, olio, formaggi, salumi…) e non creano dubbi. Sugli altri (farina, latte, carne, pane,
-  biscotti…) una parola sconosciuta è ancora un dubbio.
+- Quasi ovunque le parole che restano sono luoghi, tagli o linee del produttore («open») e non creano dubbi. Dove
+  invece possono essere un gusto (yogurt, minestroni, sughi…) una parola sconosciuta è ancora un dubbio.
+- Se più nomi stanno nel prodotto vince il più lungo: «Filetto intero di pollo» è petto, non un pollo intero.
+- Dove si vende una cosa sola (`rest`: vini per colore, birra, grappa, acqua frizzante, caffè macinato) il prodotto è
+  quella anche se il nome non lo dice: «Barbera d'Asti» fra i rossi. Serve un nome con almeno una lettera, e
+  le parole di `not` lo fermano lo stesso («Chiaretto», «decaffeinato»). Gli allergeni letti nel nome qui non contano:
+  «Cannonau di Sardegna» non è pesce.
+- Fra le bevande vegetali (`plant`) valgono anche le marche di soli sostituti: lì la loro avena è avena.
 - Le parole che cambiano la cosa (`CHANGES_FOOD`: «ripieno», «lessato», «gratinato») e quelle proprie di uno
   scaffale (`not`) fermano sempre l'abbinamento.
 - Una categoria che non è in elenco è come nessuna: decide il nome, con le regole di prima.
 
 La categoria resta in `products.attributes.category`, così la rilettura notturna decide come il carico. Non si mostra.
+
+Su circa 29.000 prodotti letti in otto listini, tutti gli scaffali insieme (regole 6): da 4.999 a 8.031 abbinati, da
+2.458 a 686 in dubbio. Gli altri non hanno un alimento nel catalogo o sono piatti pronti e dolci. I nuovi sono stati
+riletti da chi ha scritto le regole, poi da una seconda revisione che ha trovato altri errori, corretti: qualcuno può
+restare.
 
 **Aggiungere uno scaffale**: guardare tutti i prodotti che ci stanno, non solo quelli giusti; poi si alza
 `PRODUCT_MATCHER_VERSION`.
