@@ -6867,15 +6867,36 @@ si può cambiare:**
 
 **Ritorno alla versione precedente.** La migrazione 0045 aggiunge solo una colonna vuota, che la versione di prima ignora.
 
+## La spesa: il confronto tra negozi (23/12/2026)
+
+La prima metà del passo 5 di `docs/algoritmi/spesa.md` §11 (S6, issue #40). **Deciso su delega della proprietaria, 23/12/2026,
+si può cambiare:**
+
+- **«Altri negozi» sta chiuso nella lista** e si calcola solo quando si apre. L'ordine è quello di §7.1: prima chi ha più righe con
+  un prezzo, poi il totale, poi i prezzi più freschi. «Scegli» passa dall'anteprima, come ogni cambio di negozio.
+- **Si confrontano al massimo 8 negozi**: quello della lista e quelli che hanno un prezzo per più alimenti della lista. Il documento
+  diceva «scelti e vicini», ma le distanze non ci sono ancora (S7). Prezzi demo e veri non si confrontano mai.
+- **Conta solo quello che resta da prendere per le ricette**: non le righe spuntate (nemmeno il pezzo «da integrare»), non quelle
+  scritte a mano o «da ricomprare», che non hanno un prezzo del motore. Le righe con una domanda aperta sulla dispensa
+  restano fuori in tutti i negozi, e la pagina dice quante sono.
+- **I negozi online stanno a parte**, sotto gli altri: consegna e minimo d'ordine non li sappiamo.
+- **Un negozio con due fonti di prezzi compare due volte**, una per fonte: unirle (A.7) chiede di scegliere quale prezzo vale.
+- **L'anteprima dice anche i prezzi che prima mancavano** («Zafferano in polvere: 2,99 €, prima senza prezzo»), o che mancano ora.
+- **Niente si salva**: nessuna migrazione, e il confronto si rifà a ogni apertura, un negozio alla volta.
+- Mancano la proposta dei due negozi, la distanza e «chi ce l'ha» sulle righe senza prezzo (S7, §7.3).
+
 ## Negozio e prezzi, da capo (23/12/2026)
 
 La proprietaria, 23/12/2026: «una pagina che rimane ancora molto brutta è questa. È molto squilibrata, tutta allungata, con un sacco
 di info e non si capisce per niente come va usata». Il negozio in uso, la ricerca vicino, l'elenco con il suo filtro e gli avvisi
 stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
 
-- **Una cosa alla volta.** Senza un negozio la pagina chiede «Dove fai la spesa?». Con un negozio mostra solo quello, se ha
-  prezzi e cosa fare adesso; per sceglierne un altro si preme «Cambia negozio». «Trova un negozio vicino», da `/scegli` e dal
-  costo, arriva con la ricerca già aperta (`/negozi#vicini`).
+- **Larga come le altre e affiancata** (chiesto dalla proprietaria lo stesso giorno, davanti alle prime immagini: «è ancora molto
+  verticale», «perché ci sono negozi sotto e sopra e ovunque», «almeno in larghezza dovrebbero essere uguali le pagine»). Da
+  768 px in su, a sinistra il tuo negozio e a destra gli altri; senza un negozio, a sinistra la domanda e a destra l'elenco.
+- **Un elenco alla volta**: cercando una zona, i negozi trovati prendono il posto dell'elenco; «Torna a tutti i negozi» lo riporta.
+- **Sul telefono**, con un negozio in uso, gli altri compaiono premendo «Cambia negozio». «Trova un negozio vicino», da `/scegli`
+  e dal costo, arriva con la ricerca già aperta (`/negozi#vicini`).
 - **Il pulsante in zucca è il prossimo passo**: «Inserisci un prezzo» se il negozio non ne ha (apre il modulo nella sua pagina,
   `#prezzo`), «Vedi i prezzi» se ne ha. Un ospite non inserisce prezzi e vede sempre «Vedi i prezzi».
 - **Un campo solo al posto di due.** Mentre si scrive si restringe l'elenco dei negozi che il sito conosce già; «Cerca» e «Usa la
@@ -6884,7 +6905,7 @@ stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/1
 - **Le parole scritte non vanno in un indirizzo.** Il filtro di prima stava in `?q=`. Ora nello stesso campo si può scrivere
   la via di casa, quindi resta nella pagina: tornando indietro il campo è vuoto.
 - **Prima i negozi con dei prezzi**, che servono subito.
-- **«Non usare un negozio»** sta dentro «Cambia negozio»: serve di rado.
+- **«Non usare un negozio»** sta accanto al negozio in uso; sul telefono dentro «Cambia negozio», perché serve di rado.
 - Dalle righe è sparito «Negozio fisico · In negozio», che era uguale per tutti.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.

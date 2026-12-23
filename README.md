@@ -146,7 +146,8 @@ Cosa funziona oggi (M0–M6):
   scadenza facoltativa), una volta sola per riga anche in una lista di casa. Cambiare ricette,
   dosi, negozio o dispensa mostra prima un'anteprima del server, poi la applica una volta sola
   (le righe prese, quelle a mano e quelle da ricomprare restano, con «da integrare» e «già
-  acquistato, non più necessario»). Una lista nuova propone anche quello che la dispensa dice da
+  acquistato, non più necessario»). «Altri negozi» dice quanto costa altrove quello che resta da
+  prendere, prima chi ha un prezzo per più righe. Una lista nuova propone anche quello che la dispensa dice da
   ricomprare, una volta sola, con il motivo e senza prezzo finché il motore non lo sa calcolare.
   Se di una cosa in dispensa non si sa la quantità, o è lì da più del solito, la lista lo chiede
   sulla riga: «C'è» o «Da comprare».

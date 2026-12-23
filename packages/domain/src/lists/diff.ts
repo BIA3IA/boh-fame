@@ -89,10 +89,15 @@ const sameOfferDay = (a: ProposedItem, b: ProposedItem): boolean => {
   return same(a.product, b.product) && same(a.pantryCheck?.ifBought.product, b.pantryCheck?.ifBought.product);
 };
 
-/** The price of the row before and after, when both are known and differ. */
+/** A row with no product for want of a price, not because of a question or another row's package. */
+const PRICELESS: ReadonlySet<ProposedItem["uncertainty"]> = new Set(["missing_price", "no_product", "unavailable", "no_store"] as const);
+
+/** The price of the row before and after, when it differs. */
 function costChange(a: ProposedItem, b: ProposedItem): Pick<RecalculationChange, "cost"> {
-  const [beforeCents, afterCents] = [a.product?.costCents ?? null, b.product?.costCents ?? null];
-  return beforeCents === null || afterCents === null || beforeCents === afterCents ? {} : { cost: { beforeCents, afterCents } };
+  if ([a, b].some((i) => !i.product && !PRICELESS.has(i.uncertainty))) return {};
+  const [beforeCents, afterCents] = [a.product?.estimatedCostCents ?? null, b.product?.estimatedCostCents ?? null];
+  const indicative = [a, b].some((i) => i.product?.costCents === null);
+  return beforeCents === afterCents ? {} : { cost: { beforeCents, afterCents, ...(indicative ? { indicative } : {}) } };
 }
 
 function sameContent(a: ProposedItem, b: ProposedItem): boolean {

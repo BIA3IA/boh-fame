@@ -66,7 +66,10 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     const item: ProposedItem = { ...answerPantry(row("300"), "buy"), pantryCheck: undefined };
     const on = (more: object): ProposedItem => ({ ...item, product: { ...item.product!, ...more } });
     const plan = (now: ProposedItem) => planRecalculation([{ id: "i", origin: "recipe", content: item, checked: false, state: "needed", topUp: null }], [now]);
-    expect(plan(on({ costCents: 249 })).changes).toMatchObject([{ kind: "update", cost: { beforeCents: 199, afterCents: 249 } }]);
+    expect(plan(on({ costCents: 249, estimatedCostCents: 249 })).changes).toMatchObject([{ kind: "update", cost: { beforeCents: 199, afterCents: 249 } }]);
+    expect(plan(on({ costCents: null, estimatedCostCents: 249 })).changes[0]!.cost).toEqual({ beforeCents: 199, afterCents: 249, indicative: true });
+    expect(plan({ ...item, product: null, uncertainty: "missing_price" }).changes[0]!.cost).toEqual({ beforeCents: 199, afterCents: null });
+    expect(plan({ ...item, product: null, uncertainty: "in_other_package" }).changes[0]!.cost).toBeUndefined();
     const ending = plan(on({ offerDay: { kind: "until", date: "2026-12-24" } }));
     expect(ending.ops).toMatchObject([{ op: "update", item: { product: { offerDay: { date: "2026-12-24" } } } }]);
     expect(ending.changes).toEqual([]);

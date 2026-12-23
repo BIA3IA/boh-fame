@@ -123,7 +123,7 @@ export async function computeNeed(db: Database, config: Config, principalId: str
 /** A day of the shopping that is gone says nothing any more. */
 const comingDay = (date: string | null | undefined, now: Date): string | null => (date && date >= zonedDate(now) ? date : null);
 
-const requestOf = (inputs: ListInputs) => ({
+export const requestOf = (inputs: ListInputs) => ({
   recipes: inputs.recipes,
   pantryId: inputs.pantryId,
   expectedPantryVersion: null,
@@ -140,7 +140,7 @@ const requestOf = (inputs: ListInputs) => ({
 });
 
 /** An engine run as list rows. */
-async function rowsOf(db: Database, evaluation: Evaluation) {
+export async function rowsOf(db: Database, evaluation: Evaluation) {
   const lineRecipe = new Map<string, ItemRecipeRef>();
   for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
   const ingredientIds = [...new Set(evaluation.result.requirements.map((r) => r.ingredient?.id).filter((x): x is string => !!x))];

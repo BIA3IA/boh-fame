@@ -24,6 +24,7 @@ import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, withTicks } from "./text.ts";
+import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
 import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
 import styles from "./lists.module.css";
@@ -436,6 +437,7 @@ function ListDetailPageContent() {
               onAddConsumed={() => void navigate(location.pathname, { replace: true, state: null, preventScrollReset: true })}
             />
           </Disclosure>
+          {l.selections.length > 0 ? <StoreComparison list={l} /> : null}
           {l.coveredByPantry.length > 0 ? (
             // Printed open: on paper it is what not to buy.
             <Disclosure title="Già in dispensa" hint={countLabel(l.coveredByPantry.length)} open={printing || coveredOpen} onOpenChange={(o) => (printing ? undefined : setCoveredOpen(o))}>
