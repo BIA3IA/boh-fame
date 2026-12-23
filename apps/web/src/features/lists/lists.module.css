@@ -642,6 +642,40 @@ a.selectionTitle {
   gap: var(--space-3);
 }
 
+.stores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stores > li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
+.stores > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.storeHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
+.storeName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.storesTitle {
+  margin-top: var(--space-4);
+  font-size: 1rem;
+}
+
 .dirtyBar,
 .errorBox {
   margin-top: var(--space-4);

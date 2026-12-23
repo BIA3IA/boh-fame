@@ -1,7 +1,7 @@
 import type { QuoteRecipeInput, Recalculation, RecalculationChange, SelectionMeal, ShoppingList } from "@boh/contracts";
 import { isPast, zonedDate } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
@@ -41,7 +41,7 @@ interface Draft {
 /** A recipe to add, handed over by the recipe page through navigation state (never the URL). */
 export type PendingAdd = Omit<DraftSelection, "key">;
 
-const fromList = (list: ShoppingList, today: string): Draft => ({
+export const fromList = (list: ShoppingList, today: string): Draft => ({
   selections: list.selections.map((s, i) => ({
     key: `${i}:${s.recipeVersionId ?? s.title}`,
     title: s.title,
@@ -58,7 +58,7 @@ const fromList = (list: ShoppingList, today: string): Draft => ({
 });
 
 /** What the server gets: each recipe with the meal it is for, null when added by hand. */
-const recipesOf = (d: Draft) => d.selections.map((s) => ({ ...s.input, mealId: s.meal?.id ?? null }));
+export const recipesOf = (d: Pick<Draft, "selections">) => d.selections.map((s) => ({ ...s.input, mealId: s.meal?.id ?? null }));
 
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId, a.shoppingDate]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId, b.shoppingDate]);
 
@@ -106,12 +106,13 @@ export function Preview({
   applying: boolean;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
   useEffect(() => ref.current?.focus(), [preview.recalculationId]);
   const kept = preview.changes.filter((c) => c.kind === "unchanged_checked").length;
   const real = preview.changes.filter((c) => c.kind !== "unchanged_checked");
   return (
-    <section className={styles.preview} aria-labelledby="preview-title">
-      <h3 id="preview-title" ref={ref} tabIndex={-1} className={styles.previewTitle}>
+    <section className={styles.preview} aria-labelledby={titleId}>
+      <h3 id={titleId} ref={ref} tabIndex={-1} className={styles.previewTitle}>
         Ecco cosa cambia
       </h3>
       <p className={f.hint}>

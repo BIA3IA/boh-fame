@@ -4,7 +4,7 @@ import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
-import { OfferDay, PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { Freshness, OfferDay, PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SalesContext, SufficiencyConfirmation } from "./pricing.ts";
 import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
@@ -456,6 +456,33 @@ export const RecalculationRequest = z.object({
   recipes: z.array(QuoteRecipeInput.extend({ mealId: Id.nullable().optional() })).max(LIST_PLAN_MEALS + LIST_HAND_RECIPES),
 });
 export type RecalculationRequest = z.input<typeof RecalculationRequest>;
+
+/** What is still to buy of a list, in one store (docs/algoritmi/spesa.md §6.3). */
+export const StoreTotal = z.object({
+  context: SalesContext,
+  /** The store the list has now. */
+  current: z.boolean(),
+  rows: z.int().nonnegative(),
+  unpricedRows: z.int().nonnegative(),
+  /** Of the rows with a price; null when none has one, never zero. */
+  estimatedCents: z.int().nonnegative().nullable(),
+  /** False: at least one price is indicative («circa»). */
+  exact: z.boolean(),
+  freshness: Freshness,
+  oldestObservedAt: Timestamp.nullable(),
+  /** Credit for the prices from real providers (ODbL). */
+  credits: z.array(PriceAttribution),
+});
+export type StoreTotal = z.infer<typeof StoreTotal>;
+
+/** GET /shopping-lists/:id/stores: the same list in the stores that have its foods, the best first. */
+export const StoreComparison = z.object({
+  /** Physical stores, then online ones: what a delivery costs is not known, so the two are never compared. */
+  stores: z.array(StoreTotal),
+  /** Rows left out in every store: maybe they are at home, and nobody has said yet. */
+  toCheck: z.int().nonnegative(),
+});
+export type StoreComparison = z.infer<typeof StoreComparison>;
 
 export const RecalculationChange = z.object({
   /**
