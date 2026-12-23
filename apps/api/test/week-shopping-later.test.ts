@@ -641,7 +641,9 @@ describe("the version of before writes the list, then this one comes back (docs/
       const seen = await get(c, list.id);
       expect(seen).toMatchObject({ calendar: null, freeEntries: [] });
       expect(seen.selections.map((x) => x.meal)).toEqual([null]);
-      for (const secret of ["cena segreta", meal.id, mine.id, WED]) expect(JSON.stringify(seen)).not.toContain(secret);
+      // Without the row's own timestamps: on the real 23/12/2026 they contain WED too.
+      const shown = JSON.stringify(seen, (key, value: unknown) => (key.endsWith("At") ? undefined : value));
+      for (const secret of ["cena segreta", meal.id, mine.id, WED]) expect(shown).not.toContain(secret);
       expect((await c.req("POST", `/shopping-lists/${list.id}/recalculate-from-calendar`)).status).toBe(422);
     }
     // A list of the house like any other: it recalculates, and takes the meals of the house calendar.
