@@ -1,7 +1,7 @@
 import type { NearbyResult, ProductWithPrice, SalesContext } from "@boh/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { writePreference } from "../../lib/preferences.ts";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
@@ -81,6 +81,10 @@ function open(handlers: Record<string, Handler>, path = `/negozi/${ID}`) {
   return { reads: () => fetchMock.mock.calls.map(([url]) => url).filter((u) => /\/products/.test(u)) };
 }
 
+beforeEach(() => {
+  // A phone, unless the test says otherwise.
+  vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -228,11 +232,14 @@ describe("the page of a store", () => {
 
 it("the list of stores shows five, then five more, and does not repeat the one in use", async () => {
   open({ "GET /sales-contexts": () => json({ items: Array.from({ length: 12 }, (_, i) => store(i)) }) }, "/negozi");
-  const list = await screen.findByRole("list", { name: "Negozi" }, { timeout: 5000 });
-  expect(within(list).getAllByRole("listitem")).toHaveLength(5);
-  await userEvent.click(within(list).getByRole("button", { name: "Usa Bottega di prova per le stime" }));
-  const current = await screen.findByRole("region", { name: "Il tuo negozio per le stime" });
+  const first = await screen.findByRole("list", { name: "Negozi" }, { timeout: 5000 });
+  expect(within(first).getAllByRole("listitem")).toHaveLength(5);
+  await userEvent.click(within(first).getByRole("button", { name: "Usa Bottega di prova per le stime" }));
+  const current = await screen.findByRole("region", { name: "Il tuo negozio" });
   await waitFor(() => expect(current).toHaveFocus());
+  expect(screen.queryByRole("list", { name: "Negozi" })).toBeNull();
+  await userEvent.click(within(current).getByRole("button", { name: "Cambia negozio" }));
+  const list = screen.getByRole("list", { name: "Negozi" });
   expect(within(list).queryByText("Bottega di prova")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Mostra altri negozi" }));
   expect(within(list).getAllByRole("listitem")).toHaveLength(10);
@@ -270,7 +277,7 @@ it("the nearby shops are five at a time, and another search starts again from fi
     },
     "/negozi",
   );
-  await userEvent.type(await screen.findByLabelText("Oppure scrivi un comune, un indirizzo o un CAP", {}, { timeout: 5000 }), "Borgo Finto{Enter}");
+  await userEvent.type(await screen.findByLabelText("Comune, indirizzo o CAP", {}, { timeout: 5000 }), "Borgo Finto{Enter}");
   const rows = async () => within(await screen.findByRole("list", { name: "Negozi vicini" })).getAllByRole("listitem");
   expect(await rows()).toHaveLength(5);
   expect(screen.getByText("13 negozi trovati")).toBeInTheDocument();
@@ -291,16 +298,17 @@ describe("the only store with prices, for who never chose one", () => {
 
   it("is in use in the list of stores, and «Non usare un negozio» lasts", async () => {
     open(stores, "/negozi");
-    const current = await screen.findByRole("region", { name: "Il tuo negozio per le stime" }, { timeout: 5000 });
+    const current = await screen.findByRole("region", { name: "Il tuo negozio" }, { timeout: 5000 });
     expect(current).toHaveTextContent("Bottega di prova");
     expect(within(current).getByText(HINT)).toBeInTheDocument();
     expect(localStorage.getItem("bohfame.salesContextId")).toBeNull();
 
-    await userEvent.click(within(current).getByRole("button", { name: "Non usare un negozio" }));
+    await userEvent.click(within(current).getByRole("button", { name: "Cambia negozio" }));
+    await userEvent.click(screen.getByRole("button", { name: "Non usare un negozio" }));
     expect(localStorage.getItem("bohfame.salesContextId")).toBe("");
     // Back among the others, and still not in use with the stores already read.
     expect(await screen.findByRole("button", { name: "Usa Bottega di prova per le stime" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Il tuo negozio per le stime" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Il tuo negozio" })).toBeNull();
   });
 
   it("is in use on its own page too, until the choice is «none»", async () => {
