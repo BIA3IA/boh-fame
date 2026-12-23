@@ -7,8 +7,8 @@ import { Client, createTestContext } from "./harness.ts";
 /**
  * A source with `policy.accountOnly` (docs/decisions.md «I prezzi letti dai siti delle catene solo a
  * chi ha un account»): its stores and prices answer only to people with an account, and never in a
- * room. No source has the flag in the registry yet: here the synthetic demo source gets it, since it
- * already has stores, products and prices.
+ * room. In the registry only Esselunga has it, still off (its own test is in `esselunga.test.ts`): here the
+ * synthetic demo source gets it, since it already has stores, products and prices.
  */
 const ALFA = DEMO_IDS.contextAlfa;
 let ctx: Awaited<ReturnType<typeof createTestContext>>;

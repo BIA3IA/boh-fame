@@ -123,6 +123,8 @@ export interface PriceProviderSeed {
   /** Freshness limit for "entro il budget stimato" (spec §11.7: configurable per provider). */
   policy: {
     freshnessMaxAgeHours: number;
+    /** Its prices are not known to be those of the user's store: they estimate a cost, never prove a budget. */
+    indicative?: boolean;
     /**
      * Stores, products and prices only for people with an account, and never in a room: to set on
      * every source we read from a chain's own site (docs/decisions.md, «I prezzi letti dai siti
@@ -219,18 +221,21 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
   },
   {
     key: "esselunga",
-    name: "Esselunga Spesa Online",
+    name: "Esselunga online, prezzi indicativi",
     adapter: "esselunga",
     // Owner's decision of 18/12/2026 (docs/decisions.md, docs/sources.md#esselunga): the shop's
     // internal anonymous API may be used for this private app, accepting the terms-of-use risk.
-    // NOT enabled: the spec §11.8 gate is not passed. The anonymous visit gives the prices of an
-    // unnamed default store that the site itself hides; choosing a store needs the reCAPTCHA
-    // address check, which is never automated; no 20-product comparison with the site exists.
+    // On 23/12/2026 the owner waived the hand comparison of spec §11.8 for this source: nobody has
+    // checked these prices against a store. They belong to an unnamed default store that the site
+    // itself hides; choosing one needs the reCAPTCHA address check, which is never automated.
+    // Still off: turning it on is a separate change (docs/sources.md#esselunga).
     status: "evaluating",
     isDemo: false,
     capabilities: ["contexts", "observations", "promotions"],
     policy: {
       freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS,
+      accountOnly: true,
+      indicative: true,
       refresh: {
         enabled: false,
         // One product page every 2 s within a job, a daily run, approved codes only.
@@ -243,7 +248,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
         areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
       },
     },
-    notes: "Prezzi letti dal sito Esselunga Spesa Online (area predefinita del negozio online, non un punto vendita). Collegata ma non attiva: manca il confronto a mano con il sito.",
+    notes: "Prezzi indicativi, letti dal sito della spesa online. Il sito non dice di quale negozio sono: nel tuo possono essere diversi, e nessuno li ha confrontati con un negozio. Li vede solo chi ha un account. Collegata ma non ancora attiva.",
   },
   {
     key: "ingest",

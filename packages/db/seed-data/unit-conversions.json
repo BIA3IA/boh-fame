@@ -171,5 +171,7 @@
   { "ingredient": "chiodi-garofano", "from": "piece", "to": "g", "factor": "0.1", "provenance": "peso medio indicativo (1 chiodo di garofano ≈ 0,1 g)" },
   { "ingredient": "pastinaca", "from": "piece", "to": "g", "factor": "120", "provenance": "peso medio indicativo (1 pastinaca ≈ 120 g)" },
   { "ingredient": "faraona", "from": "piece", "to": "g", "factor": "1300", "provenance": "peso medio indicativo (1 faraona ≈ 1300 g)" },
-  { "ingredient": "stinco-maiale", "from": "piece", "to": "g", "factor": "900", "provenance": "peso medio indicativo (1 stinco di maiale ≈ 900 g)" }
+  { "ingredient": "stinco-maiale", "from": "piece", "to": "g", "factor": "900", "provenance": "peso medio indicativo (1 stinco di maiale ≈ 900 g)" },
+  { "ingredient": "panna-fresca", "from": "ml", "to": "g", "factor": "0.98", "provenance": "densità indicativa (1 ml ≈ 0,98 g; FAO/INFOODS Density Database 2.0, panna 38% di grassi)" },
+  { "ingredient": "passata-pomodoro", "from": "ml", "to": "g", "factor": "1.06", "provenance": "densità indicativa (1 ml ≈ 1,06 g; USDA FoodData Central 170460, passata: 250 g per tazza)" }
 ]
