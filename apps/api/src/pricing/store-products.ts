@@ -1,8 +1,7 @@
 import { DEPARTMENT_ORDER, type Department, type StoreDepartments } from "@boh/contracts";
 import { effectiveIngredients, schema as s, type Database } from "@boh/db";
-import { normalizeIngredientName } from "@boh/domain";
-import { and, eq, getTableColumns, ilike, or, sql, type SQL } from "drizzle-orm";
-import { matchVisible, observationVisible, priceRoleIs, productVisible } from "./visibility.ts";
+import { and, type Column, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
+import { foodMatch, observationVisible, priceRoleIs, productVisible } from "./visibility.ts";
 
 /** What the page of one store shows to one person. */
 export interface StoreView {
@@ -12,7 +11,6 @@ export interface StoreView {
 }
 
 const ORDER = sql.raw(`array[${DEPARTMENT_ORDER.map((d) => `'${d}'`).join(", ")}]`);
-const likeEscape = (q: string) => q.replace(/[%_\\]/g, (m) => `\\${m}`);
 
 /**
  * The foods priced in the store, one row per product. A product linked to foods of two departments is
@@ -27,8 +25,7 @@ function storeFoods(db: Database, { contextId, demo, principalId }: StoreView) {
       foodIds: sql<string[]>`array_agg(${eff.id})`.as("food_ids"),
     })
     .from(s.productMatches)
-    .innerJoin(eff, eq(eff.sourceId, s.productMatches.ingredientId))
-    .where(and(eq(s.productMatches.status, "approved"), matchVisible(principalId)))
+    .innerJoin(eff, foodMatch(eff, principalId))
     .groupBy(s.productMatches.productId)
     .as("food");
   const priced = db
@@ -56,33 +53,85 @@ export async function storeDepartments(db: Database, view: StoreView): Promise<S
   };
 }
 
+/** Without accents, apostrophes and punctuation, so «caffe» meets «Caffè» and «CAFFE' MACINATO». `foldedSql` does the same in the database, which has no unaccent. */
+const folded = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** With a space before every word, the first too: «% pasta%» is a word that starts with «pasta». */
+const foldedSql = (text: SQL | Column): SQL =>
+  sql`(' ' || btrim(regexp_replace(lower(regexp_replace(normalize(${text}, NFD), '[\\u0300-\\u036f]', '', 'g')), '[^a-z0-9]+', ' ', 'g')))`;
+
 /**
- * The foods a search names, with everything under them: «pasta» gives spaghetti, whose family is
- * pasta. The names are read as the ingredient picker does (`suggestIngredients`): from the start of
- * a word, public synonyms included, a private name only for its owner. In a synonym what follows «a»
- * describes the food and doesn't name it: «patate a pasta gialla» are not pasta.
+ * What follows «a» or «con» describes a food and doesn't name it: «patate a pasta gialla» are not
+ * pasta, «cioccolato al latte» is not milk. «Di» is on purpose not among them, or «trancio di tonno»
+ * would not be tuna: it describes only after a food made from another («farina di riso»).
  */
-async function foodsNamed(db: Database, q: string, principalId: string | null): Promise<string[]> {
-  const key = normalizeIngredientName(q);
-  if (key.length < 2) return [];
-  const prefix = `${likeEscape(key)}%`;
-  const word = `% ${prefix}`;
-  const described = `% a ${prefix}`;
+const DESCRIBES = " (a|ad|al|allo|alla|alle|ai|agli|all|con) .*$";
+const MADE_FROM =
+  "( (?:aceto|amido|bevanda|brodo|burro|confettura|crema|dad[io]|farin[ae]|fecola|fumetto|gelato|glassa|gnocchi|hummus|latte|lievito|marmellata|olio|pasta|pesto|salsa|sciroppo|semi|succo|tortellini|zucchero)(?: (?!di |d |de[il] |dell)[a-z0-9]+){0,2}) (?:di|d|dei|del|dell|della|dello|delle|degli) .*$";
+const namingPart = (text: SQL): SQL => sql`regexp_replace(regexp_replace(${text}, ${DESCRIBES}, ''), ${MADE_FROM}, '\\1')`;
+
+/** Words that say nothing on their own, unless they are all there is. */
+const SMALL_WORDS = new Set("a ad ai al all alla alle allo agli con d da dei del dell della delle dello degli di e gli i il in l la le lo per un una uno".split(" "));
+
+interface FoodsOfWord {
+  /** The word is anywhere in the food's names. */
+  mentioned: string[];
+  /** The word is in the part that names the food. */
+  named: string[];
+}
+
+/**
+ * For each word, the foods it finds, with everything under them: «pasta» gives spaghetti, whose
+ * family is pasta. It reads the names and the public synonyms from the start of a word; a private
+ * name is only for its owner.
+ */
+async function foodsOfWords(db: Database, words: string[], principalId: string | null): Promise<FoodsOfWord[]> {
   const eff = effectiveIngredients(principalId, "named_eff");
-  const rows = await db.execute<{ id: string }>(sql`
-    with recursive named(id) as (
-      select ${eff.id} from ${eff}
-      where (${eff.sourceOwnerId} is null or ${eff.sourceOwnerId} = ${principalId})
-        and (lower(${eff.sourceName}) like ${prefix} or lower(${eff.sourceName}) like ${word}
-          or exists (
-            select 1 from ${s.ingredientAliases} a
-            where a.ingredient_id = ${eff.sourceId} and a.status = 'approved' and a.owner_principal_id is null
-              and (a.alias_normalized like ${prefix} or (a.alias_normalized like ${word} and a.alias_normalized not like ${described}))))
+  const rows = await db.execute<{ n: number; id: string; named: boolean }>(sql`
+    with recursive words(n, pattern) as (values ${sql.join(words.map((w, n) => sql`(${n}::int, ${`% ${w}%`}::text)`), sql`, `)}),
+    texts as materialized (
+      select ${eff.id} as id, ${foldedSql(sql`${eff.sourceName}`)} as text from ${eff}
+      where ${eff.sourceOwnerId} is null or ${eff.sourceOwnerId} = ${principalId}
+      union all
+      select ${eff.id}, ${foldedSql(sql`a.alias_normalized`)} from ${eff}
+      inner join ${s.ingredientAliases} a on a.ingredient_id = ${eff.sourceId} and a.status = 'approved' and a.owner_principal_id is null
+      where ${eff.sourceOwnerId} is null or ${eff.sourceOwnerId} = ${principalId}
+    ),
+    found(n, id, named) as (
+      select words.n, texts.id, ${namingPart(sql`texts.text`)} like words.pattern from texts inner join words on texts.text like words.pattern
       union
-      select child.id from ${s.ingredients} child inner join named on child.parent_id = named.id
+      select found.n, child.id, found.named from ${s.ingredients} child inner join found on child.parent_id = found.id
     )
-    select id from named`);
-  return rows.map((r) => r.id);
+    select n, id, bool_or(named) as named from found group by n, id`);
+  return words.map((_, n) => {
+    const mine = rows.filter((r) => r.n === n);
+    return { mentioned: mine.map((r) => r.id), named: mine.filter((r) => r.named).map((r) => r.id) };
+  });
+}
+
+/**
+ * What a search finds: every word is in the name, the brand or the food of the product, and at least
+ * one names it (`DESCRIBES`). Several words written as the product has them are enough: who types
+ * «patate a pasta gialla» wants those.
+ */
+async function searchFilter(db: Database, q: string, principalId: string | null, foodIds: SQL): Promise<SQL> {
+  const phrase = folded(q);
+  if (!phrase) return sql`false`;
+  const all = [...new Set(phrase.split(" "))];
+  const telling = all.filter((w) => !SMALL_WORDS.has(w));
+  const words = telling.length ? telling : all;
+  const foods = await foodsOfWords(db, words, principalId);
+  const name = foldedSql(s.products.name);
+  const brand = foldedSql(sql`coalesce(${s.products.brand}, '')`);
+  const among = (ids: string[]) => (ids.length ? sql`${foodIds} && ${sql.param(`{${ids.join(",")}}`)}::uuid[]` : undefined);
+  const each = words.map((w, i) => {
+    const like = `% ${w}%`;
+    return {
+      mentions: or(sql`${name} like ${like}`, sql`${brand} like ${like}`, among(foods[i]!.mentioned))!,
+      names: or(sql`${namingPart(name)} like ${like}`, sql`${brand} like ${like}`, among(foods[i]!.named))!,
+    };
+  });
+  const byWords = and(...each.map((e) => e.mentions), or(...each.map((e) => e.names)))!;
+  return all.length > 1 ? or(byWords, sql`${name} like ${`% ${phrase}%`}`)! : byWords;
 }
 
 /** Where a page ends: the sort key of its last product. */
@@ -97,17 +146,7 @@ export async function storeProducts(
   const { food, priced, visible } = storeFoods(db, view);
   const filters: SQL[] = [visible];
   if (department) filters.push(eq(food.position, DEPARTMENT_ORDER.indexOf(department) + 1));
-  if (q) {
-    const like = `%${likeEscape(q)}%`;
-    const named = await foodsNamed(db, q, view.principalId);
-    filters.push(
-      or(
-        ilike(s.products.name, like),
-        ilike(s.products.brand, like),
-        named.length ? sql`${food.foodIds} && array[${sql.join(named.map((id) => sql`${id}`), sql`, `)}]::uuid[]` : undefined,
-      )!,
-    );
-  }
+  if (q) filters.push(await searchFilter(db, q, view.principalId, sql`${food.foodIds}`));
   const beyond = after ? sql`(${s.products.name}, ${s.products.usableQuantity}, ${s.products.id}) > (${after[0]}, ${after[1]}::numeric, ${after[2]}::uuid)` : undefined;
   const [page, [count]] = await Promise.all([
     db

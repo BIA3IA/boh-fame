@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Department } from "./lists.ts";
-import { ProductWithPrice } from "./pricing.ts";
+import { ProductWithPrice, SearchText } from "./pricing.ts";
 
 /*
  * The page of a store: only products linked to a food the caller can see (docs/decisions.md,
@@ -20,10 +20,10 @@ export const StoreDepartments = z.object({
 });
 export type StoreDepartments = z.infer<typeof StoreDepartments>;
 
-/** GET /sales-contexts/:id/products. `q` looks in the name and brand of the product and in the names of its food and of the food's family. */
+/** GET /sales-contexts/:id/products. Every word of `q` is in the name or brand of the product, or in the names of its food or of the food's family; accents don't count. */
 export const StoreProductsQuery = z.object({
   department: Department.optional(),
-  q: z.string().trim().max(80).optional(),
+  q: SearchText.optional(),
   cursor: z.string().max(2000).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(STORE_PRODUCTS_PAGE),
 });

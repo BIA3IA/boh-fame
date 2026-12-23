@@ -1,4 +1,4 @@
-import { ManualContextCreate, ManualPriceCreate, ProductQuery, type ManualPriceResult, type SalesContext } from "@boh/contracts";
+import { ManualContextCreate, ManualPriceCreate, ProductQuery, SearchText, type ManualPriceResult, type SalesContext } from "@boh/contracts";
 import { ingredientOrMergedInto, loadEffectiveIngredients, loadPublicIngredientsByKey, schema as s, type Tx } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
@@ -25,7 +25,7 @@ import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private
 import { withIdempotency } from "../security/idempotency.ts";
 import { accountIdOf, requireAccount } from "../security/session.ts";
 
-const SalesContextQuery = z.object({ q: z.string().trim().max(80).optional() });
+const SalesContextQuery = z.object({ q: SearchText.optional() });
 
 const escapeLike = (q: string) => `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
 

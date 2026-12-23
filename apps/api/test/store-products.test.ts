@@ -1,7 +1,9 @@
 import { type Department, SalesContext, StoreDepartments, StoreProducts } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
+import { zonedDate, zonedHour } from "@boh/domain";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { latestObservations } from "../src/pricing/visibility.ts";
 import { Client, createTestContext } from "./harness.ts";
 
 /** The page of a store: departments, search and pages, foods only. Synthetic rows only. */
@@ -101,7 +103,7 @@ beforeAll(async () => {
   const rows = await ctx.db
     .select({ id: s.ingredients.id, key: s.ingredients.key })
     .from(s.ingredients)
-    .where(inArray(s.ingredients.key, ["spaghetti", "zucchina", "uovo", "burro", "basilico", "patata"]));
+    .where(inArray(s.ingredients.key, ["spaghetti", "zucchina", "uovo", "burro", "basilico", "patata", "tonno-fresco", "cioccolato-latte", "farina-riso"]));
   food = Object.fromEntries(rows.map((r) => [r.key, r.id]));
   const [secret, merged] = await ctx.db
     .insert(s.ingredients)
@@ -215,14 +217,58 @@ describe("GET /sales-contexts/:id/products", () => {
 
   it("a synonym that only describes a food doesn't name it: «patate a pasta gialla» are not pasta", async () => {
     const shop = await newStore();
-    await addProducts([{ name: "Tuberi novelli", foods: [food.patata!] }, { name: "Vermicellini", foods: [food.spaghetti!] }], shop);
+    await addProducts(
+      [
+        { name: "Patate a pasta gialla 1,5 kg", foods: [food.patata!] },
+        { name: "Tuberi novelli", foods: [food.patata!] },
+        { name: "Vermicellini", foods: [food.spaghetti!] },
+      ],
+      shop,
+    );
     const [described] = await ctx.db
       .select()
       .from(s.ingredientAliases)
       .where(and(eq(s.ingredientAliases.ingredientId, food.patata!), eq(s.ingredientAliases.aliasNormalized, "patate a pasta gialla")));
     expect(described).toBeDefined();
     expect(await names(guest(), "?q=pasta", shop)).toEqual(["Vermicellini"]);
-    expect(await names(guest(), "?q=patate", shop)).toEqual(["Tuberi novelli"]);
+    expect(await names(guest(), "?q=patate", shop)).toEqual(["Patate a pasta gialla 1,5 kg", "Tuberi novelli"]);
+    // Written whole, or with a word that names the food, it is what they want.
+    for (const q of ["patate a pasta gialla", "pasta gialla", "gialla patate"]) {
+      expect(await names(guest(), `?q=${encodeURIComponent(q)}`, shop), q).toContain("Patate a pasta gialla 1,5 kg");
+    }
+  });
+
+  it("neither a flavour nor what a food is made from names it, a cut does", async () => {
+    const shop = await newStore();
+    await addProducts(
+      [
+        { name: "Tavoletta finta", foods: [food["cioccolato-latte"]!] },
+        { name: "Farina finissima di riso", foods: [food["farina-riso"]!] },
+        { name: "Trancio di tonno", foods: [food["tonno-fresco", "cioccolato-latte", "farina-riso"]!] },
+      ],
+      shop,
+    );
+    for (const q of ["latte", "riso"]) expect(await names(guest(), `?q=${q}`, shop), q).toEqual([]);
+    expect(await names(guest(), "?q=cioccolato", shop)).toEqual(["Tavoletta finta"]);
+    expect(await names(guest(), "?q=farina%20riso", shop)).toEqual(["Farina finissima di riso"]);
+    expect(await names(guest(), "?q=tonno", shop)).toEqual(["Trancio di tonno"]);
+  });
+
+  it("accents, apostrophes and capitals don't count, and the words can be in name, brand or food", async () => {
+    const shop = await newStore();
+    await addProducts(
+      [
+        { name: "CAFFE' MACINATO", foods: [food.burro!] },
+        { name: "Caffè in grani", foods: [food.burro!] },
+        { name: "Vermicellini n. 5", brand: "Pastificio Inventato", foods: [food.spaghetti!] },
+      ],
+      shop,
+    );
+    for (const q of ["caffe", "caffè", "CAFFE'", "caffe\u0300"]) expect(await names(guest(), `?q=${encodeURIComponent(q)}`, shop), q).toHaveLength(2);
+    for (const q of ["spaghetti inventato", "inventato vermicellini", "spaghetti pastificio 5"]) {
+      expect(await names(guest(), `?q=${encodeURIComponent(q)}`, shop), q).toEqual(["Vermicellini n. 5"]);
+    }
+    expect(await names(guest(), "?q=spaghetti%20altramarca", shop)).toEqual([]);
   });
 
   it("private products, matches and foods are found only by their owner", async () => {
@@ -234,7 +280,7 @@ describe("GET /sales-contexts/:id/products", () => {
 
   it("422 for a wrong department, size or cursor", async () => {
     const bad = (v: unknown) => encodeURIComponent(Buffer.from(JSON.stringify(v)).toString("base64url"));
-    for (const q of ["department=giocattoli", "limit=0", "limit=51", "cursor=ciao", `cursor=${bad(["a", "1", "x"])}`, `cursor=${bad(["a", "NaN", store])}`, `cursor=${bad(["a", 1, store])}`]) {
+    for (const q of ["department=giocattoli", "limit=0", "limit=51", "cursor=ciao", "q=%00", "q=a%00b", `cursor=${bad(["a", "1", "x"])}`, `cursor=${bad(["a", "NaN", store])}`, `cursor=${bad(["a", 1, store])}`]) {
       expect((await guest().req("GET", `/sales-contexts/${store}/products?${q}`)).status, q).toBe(422);
     }
   });
@@ -255,4 +301,34 @@ it("a foreign, unknown or malformed store is a 404 for both reads", async () => 
 it("GET /products still finds a product without a match, for who links prices", async () => {
   const r = await guest().req("GET", `/products?contextId=${store}&q=lampadina`);
   expect((r.json.items as Array<{ name: string }>).map((i) => i.name)).toEqual(["Lampadina LED al burro"]);
+});
+
+it("a NUL in the other searches is a 422 too", async () => {
+  expect((await guest().req("GET", `/products?contextId=${store}&q=%00`)).status).toBe(422);
+  expect((await guest().req("GET", "/sales-contexts?q=a%00b")).status).toBe(422);
+});
+
+describe("one's own price of the day", () => {
+  it("wins over the catalogue's of the same day for its owner only, in the page and in a quote; a later day wins again", async () => {
+    const shop = await newStore();
+    const [id] = await addProducts([{ name: "Burro del giorno", foods: [food.burro!], priced: false }], shop);
+    const today = zonedDate(new Date());
+    const noon = zonedHour(today, 0).getTime() + 60_000;
+    const catalogue = (priceCents: number, observedAt: Date) => ({
+      productId: id!, contextId: shop, priceCents, usableQuantity: "500", usableUnit: "g" as const, observedAt, observedAtPrecision: "datetime" as const,
+      fetchedAt: observedAt, sourceType: "provider" as const, providerId: provider, availability: "available" as const,
+    });
+    await ctx.db.insert(s.priceObservations).values(catalogue(300, new Date(noon)));
+    const save = (priceCents: number) => owner.req("POST", "/price-observations/manual", { body: { contextId: shop, productId: id, priceCents, observedOn: today, availability: "available" } });
+    expect((await save(250)).status).toBe(201);
+    const again = await save(240);
+    expect(again.json.product.observation.price.amountCents).toBe(240);
+    const cents = async (c: Client) => (await page(c, "", shop)).items[0]!.observation!.price.amountCents;
+    expect([await cents(owner), await cents(other), await cents(guest())]).toEqual([240, 300, 300]);
+    // What a quote reads (`loadPriceData` in quote-service.ts).
+    const latest = async (who: string | null) => (await latestObservations(ctx.db, shop, [id!], who)).get(id!)!.priceCents;
+    expect([await latest(ownerId), await latest(null)]).toEqual([240, 300]);
+    await ctx.db.insert(s.priceObservations).values(catalogue(310, new Date(noon + 86_400_000)));
+    expect(await cents(owner)).toBe(310);
+  });
 });
