@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { ENGLISH, fakeSpeech, ITALIAN } from "./fake-speech.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const RECIPE = id(1);
@@ -57,6 +58,8 @@ const timer = (over: Partial<CookingTimer>): CookingTimer => ({
   ...over,
 });
 
+let view: ReturnType<typeof render>;
+
 /** The API double: an account on the last step, with the timers given. */
 function renderCook(timers: CookingTimer[], saving?: Promise<void>, lastStep?: string) {
   const shown = lastStep ? { ...recipe, steps: recipe.steps!.map((st, i) => (i === 2 ? { ...st, text: lastStep } : st)) } : recipe;
@@ -89,7 +92,7 @@ function renderCook(timers: CookingTimer[], saving?: Promise<void>, lastStep?: s
       return json({}, 404);
     }),
   );
-  render(
+  view = render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RouterProvider router={createMemoryRouter(routes, { initialEntries: [`/cucina/${RECIPE}`] })} />
     </QueryClientProvider>,
@@ -100,6 +103,7 @@ function renderCook(timers: CookingTimer[], saving?: Promise<void>, lastStep?: s
 afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 describe("«Com'è andata?» at the end of cooking", () => {
@@ -174,5 +178,94 @@ describe("the step's timer, only when there is something to wait for", () => {
     await userEvent.click(within(clock).getByRole("button", { name: "Azzera" }));
     const again = screen.getByRole("region", { name: "Timer del passo" });
     expect(within(again).getByLabelText(/Minuti/)).toHaveFocus();
+  });
+});
+
+describe("«Leggi i passi»", () => {
+  const toggle = () => screen.findByRole("checkbox", { name: /Leggi i passi/ });
+
+  it("is off at first and says nothing", async () => {
+    const speech = fakeSpeech([ITALIAN]);
+    renderCook([]);
+    expect(await toggle()).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Indietro" }));
+    expect(speech.spoken).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Rileggi" })).toBeNull();
+  });
+
+  it("reads the step at once, and a change of step stops it and reads the new one", async () => {
+    const speech = fakeSpeech([ITALIAN]);
+    renderCook([]);
+    await userEvent.click(await toggle());
+    expect(speech.spoken).toEqual([{ text: "Passo 3.", voice: "it-IT" }]);
+    speech.start();
+    expect(screen.getByRole("button", { name: "Ferma" })).toBeInTheDocument();
+
+    // The focus is still on the switch: the arrows work from there too.
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(speech.cancel).toHaveBeenCalled();
+    expect(speech.speaking()).toBe("Passo 2.");
+    speech.finish();
+    expect(speech.texts()).toEqual(["Passo 3.", "Passo 2.", "Passaggio numero 2."]);
+
+    // Over: «Rileggi» says it again, «Ferma» stops it.
+    await userEvent.click(screen.getByRole("button", { name: "Rileggi" }));
+    speech.start();
+    await userEvent.click(screen.getByRole("button", { name: "Ferma" }));
+    expect(speech.speaking()).toBeNull();
+    expect(screen.getByRole("button", { name: "Rileggi" })).toBeInTheDocument();
+  });
+
+  it("stops when switched off, on «Ho finito» and when leaving the page", async () => {
+    const speech = fakeSpeech([ITALIAN]);
+    renderCook([]);
+    await userEvent.click(await toggle());
+    await userEvent.click(await toggle());
+    expect(speech.speaking()).toBeNull();
+    await userEvent.click(await toggle());
+    expect(speech.speaking()).toBe("Passo 3.");
+    await userEvent.click(screen.getByRole("button", { name: "Ho finito" }));
+    expect(speech.speaking()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Torna ai passaggi" }));
+    expect(speech.speaking()).toBe("Passo 3.");
+    view.unmount();
+    expect(speech.speaking()).toBeNull();
+  });
+
+  it("remembers the choice and starts when the voices arrive late", async () => {
+    localStorage.setItem("bohfame.cookVoice", "1");
+    const speech = fakeSpeech([]);
+    renderCook([]);
+    expect(await toggle()).toBeChecked();
+    expect(speech.spoken).toEqual([]);
+    speech.voicesArrive([ENGLISH, ITALIAN]);
+    expect(speech.spoken).toEqual([{ text: "Passo 3.", voice: "it-IT" }]);
+  });
+
+  it("never reads Italian with a foreign voice, and says why", async () => {
+    const speech = fakeSpeech([ENGLISH]);
+    renderCook([]);
+    await userEvent.click(await toggle());
+    expect(screen.getByText(/non c'è una voce italiana/)).toBeVisible();
+    expect(await toggle()).toHaveAccessibleDescription(/voce italiana/);
+    expect(screen.queryByRole("button", { name: "Rileggi" })).toBeNull();
+    expect(speech.spoken).toEqual([]);
+  });
+
+  it("is disabled, with the reason, where the browser cannot speak", async () => {
+    renderCook([]);
+    expect(await toggle()).toBeDisabled();
+    expect(await toggle()).toHaveAccessibleName(/Leggi i passi\s?· non supportato/);
+  });
+
+  it("names a finished timer after the step", async () => {
+    localStorage.setItem("bohfame.cookVoice", "1");
+    const speech = fakeSpeech([ITALIAN]);
+    renderCook([timer({ label: "Passo 1 · 5 min", endsAt: new Date(Date.now() - 1000).toISOString() })]);
+    await screen.findByRole("alert");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(speech.speaking()).toBe("Passo 3.");
+    speech.finish();
+    expect(speech.texts()).toEqual(["Passo 3.", "Passaggio numero 3.", "Timer finito: Passo 1, 5 minuti."]);
   });
 });
