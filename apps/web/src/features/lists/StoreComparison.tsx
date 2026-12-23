@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
+import { KeepInPlace } from "../../components/ui/KeepInPlace.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { Switch } from "../../components/ui/Switch.tsx";
 import { api } from "../../lib/api.ts";
@@ -47,7 +48,7 @@ function Split({ split, stores }: { split: StoreSplit; stores: StoreTotal[] }) {
               <span className={styles.storeName}>{name(p.contextId)}</span>
               <span className={styles.itemCost}>{euro(p.totalCents)}</span>
             </div>
-            <span className={styles.muted}>{p === few ? p.rows.join(", ") : `Tutto il resto, ${rowsLabel(p.rows.length)}`}</span>
+            <span className={styles.muted}>{p === few ? capital(p.rows.join(", ")) : `Tutto il resto, ${rowsLabel(p.rows.length)}`}</span>
           </li>
         ))}
       </ul>
@@ -58,6 +59,7 @@ function Split({ split, stores }: { split: StoreSplit; stores: StoreTotal[] }) {
   );
 }
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const SAVINGS = [0, 200, 500, 1000, 1500];
 const DISTANCES = [500, 1000, 2000, 5000];
 /** A value saved some other way stays among the choices. */
@@ -76,38 +78,40 @@ function TwoStoresSettings({ listId, saved }: { listId: string; saved: TwoStores
   const now = save.isPending ? save.variables : saved;
   const change = (part: Partial<TwoStoresPolicy>) => save.mutate({ ...now, ...part });
   return (
-    <Disclosure
-      title="Quando proporti due negozi"
-      hint={now.enabled ? `${savingLabel(now.minSavingCents)}${now.minSavingCents === 0 ? " di risparmio" : " in meno"}, entro ${distanceLabel(now.maxDistanceMeters)}` : "Mai"}
-    >
-      <div className={styles.twoStores}>
-        <Switch label="Proponimi due negozi" word={now.enabled ? "Sì" : "No"} checked={now.enabled} pending={save.isPending} onChange={(enabled) => change({ enabled })}>
-          Proponimi due negozi
-        </Switch>
-        {now.enabled ? (
-          <>
-            <Select
-              label="Se risparmio"
-              value={String(now.minSavingCents)}
-              onChange={(v) => change({ minSavingCents: Number(v) })}
-              options={choices(SAVINGS, now.minSavingCents).map((x) => ({ value: String(x), label: savingLabel(x) }))}
-            />
-            <Select
-              label="Se distano al massimo"
-              value={String(now.maxDistanceMeters)}
-              onChange={(v) => change({ maxDistanceMeters: Number(v) })}
-              options={choices(DISTANCES, now.maxDistanceMeters).map((x) => ({ value: String(x), label: distanceLabel(x) }))}
-            />
-          </>
-        ) : null}
-        <p className={f.hint}>Vale per tutte le tue liste. Solo negozi con un prezzo recente per ogni riga.</p>
-        {save.isError ? (
-          <p className={f.error} role="alert">
-            {(save.error as Error).message}
-          </p>
-        ) : null}
-      </div>
-    </Disclosure>
+    <KeepInPlace active={save.isPending}>
+      <Disclosure
+        title="Quando proporti due negozi"
+        hint={now.enabled ? `${savingLabel(now.minSavingCents)}${now.minSavingCents === 0 ? " di risparmio" : " in meno"}, entro ${distanceLabel(now.maxDistanceMeters)}` : "Mai"}
+      >
+        <div className={styles.twoStores}>
+          <Switch label="Proponimi due negozi" word={now.enabled ? "Sì" : "No"} checked={now.enabled} pending={save.isPending} onChange={(enabled) => change({ enabled })}>
+            Proponimi due negozi
+          </Switch>
+          {now.enabled ? (
+            <>
+              <Select
+                label="Se risparmio"
+                value={String(now.minSavingCents)}
+                onChange={(v) => change({ minSavingCents: Number(v) })}
+                options={choices(SAVINGS, now.minSavingCents).map((x) => ({ value: String(x), label: savingLabel(x) }))}
+              />
+              <Select
+                label="Se distano al massimo"
+                value={String(now.maxDistanceMeters)}
+                onChange={(v) => change({ maxDistanceMeters: Number(v) })}
+                options={choices(DISTANCES, now.maxDistanceMeters).map((x) => ({ value: String(x), label: distanceLabel(x) }))}
+              />
+            </>
+          ) : null}
+          <p className={f.hint}>Vale per tutte le tue liste. Solo negozi con un prezzo recente per ogni riga.</p>
+          {save.isError ? (
+            <p className={f.error} role="alert">
+              {(save.error as Error).message}
+            </p>
+          ) : null}
+        </div>
+      </Disclosure>
+    </KeepInPlace>
   );
 }
 

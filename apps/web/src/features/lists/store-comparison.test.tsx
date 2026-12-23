@@ -81,7 +81,7 @@ describe("«Altri negozi» (spesa.md §7.1)", () => {
     const box = await screen.findByRole("region", { name: "Due negozi convengono" });
     const text = box.textContent!.replace(/\s/g, " ");
     expect(text).toContain("Dividi in due e risparmi 6,50 €");
-    expect(text).toMatch(/Mercato2,02 €pepe nero.*Bottega9,00 €Tutto il resto, 2 righe/);
+    expect(text).toMatch(/Mercato2,02 €Pepe nero.*Bottega9,00 €Tutto il resto, 2 righe/);
     expect(text).toContain("Rispetto a prendere tutto da Bottega. I due negozi distano 600 m in linea d'aria.");
     expect(within(box).queryByRole("button")).toBeNull();
     expect(screen.getByText("a 600 m")).toBeTruthy();
