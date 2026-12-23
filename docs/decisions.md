@@ -6411,3 +6411,35 @@ Il disegno è in `docs/algoritmi/spesa.md` §3.6.
   e gli stessi lucchetti di «Fai la spesa» (casa, calendario).
 
 *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
+
+## «Leggi i passi» in modalità cucina (23/12/2026)
+
+Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo. Questa parte usa la voce del dispositivo
+(`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
+
+**Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
+I file si servono solo con una sessione valida, senza link pubblici. Non si sprecano risorse: solo le ricette
+che servono, ogni testo una volta sola, con un tetto.
+
+Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Spento all'inizio**, e la scelta si ricorda sul dispositivo, non nell'account: il telefono in cucina può leggere e il
+  computer no. Chi usa uno screen reader così non sente tutto due volte; il passo non è `aria-live`.
+- **Solo una voce italiana.** Prima quelle del dispositivo, poi quelle in rete, che possono mandare il testo del passo a chi fa
+  il browser. Se non ce n'è nessuna lo diciamo e non leggiamo: un italiano letto da una voce inglese non si capisce.
+- **Scheda nascosta: la lettura si ferma e non riparte da sola.** Una voce che continua o ricomincia da una scheda che non si
+  vede sorprende; al ritorno c'è «Rileggi». Il suono dei timer resta, il loro nome a voce no.
+- **Dopo un ricaricamento** il browser può volere un tocco: lo scriviamo, e il primo tocco sulla pagina fa partire la lettura.
+  «Ferma» compare solo quando il suono è cominciato davvero.
+- **Un timer finito** suona subito; il suo nome si dice dopo il passo in corso, e sopravvive a un cambio di passo. «Ferma»
+  zittisce tutto, anche i nomi in attesa; «Azzera» toglie quello del suo timer. Dopo «Ho finito» la voce tace: restano il
+  suono e l'avviso scritto.
+- **La sezione si dice quando cambia** rispetto all'ultima sentita fino in fondo.
+- **Se il motore vocale perde una frase** la ripetiamo una volta sola; se non parte nemmeno allora, lo diciamo. Se non segnala
+  mai la fine, dopo un tempo largo passiamo alla frase dopo.
+- **Il testo si prepara nel dominio** (`speakableText`): unità, frazioni e intervalli diventano parole; quello che non è sicuro
+  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», e «1/2 cucchiai» «1 o 2»: non
+  diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
+  minuti»).
+- **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
+- **Il riconoscimento vocale** (dire «avanti») non c'è.

@@ -27,6 +27,7 @@ export * from "./lists/guided.ts";
 export * from "./search/rank.ts";
 export * from "./recommend/index.ts";
 export * from "./cooking/timers.ts";
+export * from "./cooking/speech.ts";
 export * from "./rooms/results.ts";
 export * from "./rooms/constraints.ts";
 export * from "./dietary/allergens.ts";
