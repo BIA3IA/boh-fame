@@ -6922,6 +6922,8 @@ stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/1
   e dal costo, arriva con la ricerca già aperta (`/negozi#vicini`).
 - **Il pulsante pieno è il prossimo passo**: «Inserisci un prezzo» se il negozio non ne ha (apre il modulo nella sua pagina,
   `#prezzo`), «Vedi i prezzi» se ne ha. Un ospite non inserisce prezzi e vede sempre «Vedi i prezzi».
+- **«Non c'è? Aggiungilo tu»** al posto di «Aggiungi un tuo negozio», che sembrava parlare di un negozio di proprietà (approvato dalla
+  proprietaria, 23/12/2026). Il negozio aggiunto è privato e diventa subito quello in uso.
 - **Un campo solo al posto di due.** Mentre si scrive si restringe l'elenco dei negozi che il sito conosce già; «Cerca» e «Usa la
   mia posizione» chiedono i negozi della zona a OpenStreetMap, sempre e solo premendo. L'elenco è quello che manda l'API, al
   massimo 50 negozi: oltre, un negozio può mancare, e la pagina dice «almeno».

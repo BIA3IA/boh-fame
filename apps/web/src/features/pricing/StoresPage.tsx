@@ -258,7 +258,7 @@ export function StoresPage() {
                 }
               >
                 {canSearch ? (
-                  <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+                  <OpenInPlace label="Non c'è? Aggiungilo tu" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
                     {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
                   </OpenInPlace>
                 ) : (
