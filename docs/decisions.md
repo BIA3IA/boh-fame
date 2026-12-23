@@ -6349,9 +6349,12 @@ suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.
 - **Oggi nessuna fonte ha `accountOnly`**: chi accende la prossima catena lo mette nel registro. Per `ingest`,
   `open-prices`, i prezzi propri e la demo non cambia niente.
 - **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
-  i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). Una stanza che ne aveva già uno continua
-  come se non avesse un negozio. *Deciso su delega della
+  i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). *Deciso su delega della
   proprietaria, 23/12/2026, si può cambiare.*
+- **`accountOnly` si mette prima di accendere una fonte, mai su una già in uso.** Messo dopo, una stanza che usava un suo
+  negozio lo perde: niente nome né costi, e i giri nuovi partono senza. Ma un giro già cominciato con quel negozio non
+  si può più chiudere (404 alla scelta), e la lista già fatta di una stanza può avere ancora le cifre salvate allora. Non
+  lo gestiamo, perché seguendo la regola non capita.
 - **Una stima già fatta resta di chi l'ha chiesta**, come prima: contiene i prezzi di quel momento.
 
 **Lidl e le offerte Eurospin: misurate, non fatte.** La regola era: sotto 15 alimenti con un prezzo, niente adapter.
@@ -6359,7 +6362,9 @@ Sui 461 alimenti del catalogo, con il riconoscimento dei nomi di oggi, Lidl ne d
 numeri sono in `docs/sources.md`. Nessuna fonte nuova è accesa e nessuna variabile di produzione cambia.
 
 **Il negozio già scelto in «Costo».** Se un solo negozio ha dei prezzi e la persona non ne ha mai scelto uno, «Costo» usa
-quello, lo dice sotto il campo e lascia cambiare. Con due o più non indovina. Chi sceglie «nessuno» in «Costo» o nei
+quello, lo dice sotto il campo e lascia cambiare. Vale lo stesso negozio nei filtri, nelle stime sulle schede e nelle
+liste nuove. Con due o più non indovina, e nemmeno con 50 negozi o più, perché l'elenco si ferma a 50. Se il negozio scelto
+sparisce si resta senza: non si passa a un altro da soli. Chi sceglie «nessuno» in «Costo» o nei
 filtri di «Boh, scegli tu» resta senza. La scelta automatica non si salva: quando arriva un secondo negozio con dei
 prezzi sparisce da sola. *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
 

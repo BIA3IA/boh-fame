@@ -1,4 +1,4 @@
-import type { NearbyStore, SalesContext } from "@boh/contracts";
+import { type NearbyStore, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { DOT } from "../../lib/text.ts";
 
 export const CHANNEL: Record<SalesContext["channel"], string> = { physical: "Negozio fisico", online: "Catalogo online per questa area" };
@@ -29,8 +29,12 @@ export const coverageLabel = (ctx: SalesContext) => {
   return n === 1 ? "1 prodotto con prezzo" : `${n} prodotti con prezzo`;
 };
 
-/** The only store with prices, if it is the only one: with several, which one to use is for the person to say. */
+export const ONLY_STORE_HINT = "Per ora è l'unico negozio con i prezzi: lo usiamo finché non ne scegli un altro.";
+
+/** The only store with prices, if it is the only one: with several, which one to use is for the person to say.
+ * A full page of stores may not be all of them (`SALES_CONTEXTS_MAX`), so then nothing is guessed. */
 export function onlyPricedStore(stores: readonly SalesContext[]): SalesContext | null {
+  if (stores.length >= SALES_CONTEXTS_MAX) return null;
   const priced = stores.filter((c) => (c.coverage?.pricedProducts ?? 0) > 0);
   return priced.length === 1 ? priced[0]! : null;
 }

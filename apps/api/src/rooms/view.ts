@@ -4,7 +4,7 @@ import { deriveRoundResults, isEmptyConstraints, memberProgress, type EngineLot,
 import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { loadVisibleContext } from "../pricing/visibility.ts";
-import { access, activeMembers, aggregateConstraints, constraintsOf, dinersOf, effectiveState, memberOrder, recipeCards, settingsOf, sharedItems, type RecipeInput } from "./service.ts";
+import { access, activeMembers, aggregateConstraints, constraintsOf, dinersOf, effectiveState, memberOrder, recipeCards, sharedItems, usableSettings, type RecipeInput } from "./service.ts";
 
 type Db = Database | Tx;
 
@@ -43,7 +43,7 @@ export async function storeNameOf(db: Db, config: Config, salesContextId: string
  */
 export async function loadRoomView(db: Db, config: Config, roomId: string, principalId: string, now: Date): Promise<RoomView> {
   const { room, member: me } = await access(db, roomId, principalId);
-  const settings = settingsOf(room);
+  const settings = await usableSettings(db, config, room);
   const isHost = me.role === "host";
   const members = await activeMembers(db, roomId);
   const nameOf = new Map(members.map((m) => [m.id, m.displayName]));

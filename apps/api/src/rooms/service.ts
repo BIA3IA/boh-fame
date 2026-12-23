@@ -32,7 +32,7 @@ export function effectiveState(room: Pick<RoomRow, "state" | "expiresAt">, now: 
 export const settingsOf = (room: Pick<RoomRow, "settings">): RoomSettings => RoomSettings.parse(room.settings);
 
 /** The settings to work out costs with: a store the room may no longer use counts as no store. */
-export async function usableSettings(db: Database, config: Config, room: RoomRow): Promise<RoomSettings> {
+export async function usableSettings(db: Db, config: Config, room: RoomRow): Promise<RoomSettings> {
   const settings = settingsOf(room);
   if (!settings.salesContextId || (await loadVisibleContext(db, config, settings.salesContextId, room.hostPrincipalId, true))) return settings;
   return { ...settings, salesContextId: null };

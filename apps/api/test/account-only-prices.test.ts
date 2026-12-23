@@ -142,6 +142,12 @@ describe("rooms, where one enters without an account", () => {
 
     await flag(true);
     for (const c of [a, g]) expect(((await c.req("GET", `/rooms/${id}`)).json as RoomView).settings.storeName).toBeNull();
+    // Without the store in the answer, the host can go on saving the other settings.
+    const hidden = ((await a.req("GET", `/rooms/${id}`)).json as RoomView);
+    expect(hidden.settings.salesContextId).toBeNull();
+    const saved = await a.req("PATCH", `/rooms/${id}`, { expectedVersion: hidden.version, settings: { people: 3, salesContextId: hidden.settings.salesContextId } });
+    expect(saved.status, JSON.stringify(saved.json)).toBe(200);
+
     const after = await suggest();
     expect(after.length).toBeGreaterThan(0);
     expect(after.every((x) => x.estimateCents === null)).toBe(true);

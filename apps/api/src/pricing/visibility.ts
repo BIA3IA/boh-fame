@@ -1,4 +1,4 @@
-import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
+import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
@@ -135,7 +135,7 @@ export function toSalesContext({ ctx, store, retailer, accountOnly }: ContextRow
   };
 }
 
-export async function loadContexts(db: Db, where: SQL, limit = 50): Promise<ContextRow[]> {
+export async function loadContexts(db: Db, where: SQL, limit = SALES_CONTEXTS_MAX): Promise<ContextRow[]> {
   return db
     .select({
       ctx: s.salesContexts,

@@ -9,7 +9,7 @@ import { Select } from "../../components/ui/Select.tsx";
 import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
 import { euro, parseEuroToCents } from "../pricing/format.ts";
-import { contextName } from "../pricing/labels.ts";
+import { contextName, ONLY_STORE_HINT } from "../pricing/labels.ts";
 import { formatMinutes } from "../recipes/format.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
@@ -266,7 +266,7 @@ export function ContextFilters({ open, onOpenChange }: { open: FilterId | null; 
             })),
           ]}
         >
-          <p className={f.hint}>Con un negozio vedi quanto spendi.</p>
+          <p className={f.hint}>{places.storeSuggested ? ONLY_STORE_HINT : "Con un negozio vedi quanto spendi."}</p>
           <div className="fill-rows">
             {access === "account" ? (
               <ButtonLink variant="secondary" to="/negozi#vicini">

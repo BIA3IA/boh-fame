@@ -1,10 +1,12 @@
-import type { Me, RecipeDetail, SalesContext } from "@boh/contracts";
+import { type Me, type RecipeDetail, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { routes } from "../../app/router.tsx";
 import { readPreference, writePreference } from "../../lib/preferences.ts";
 import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { ContextFilters, type FilterId } from "../decide/ContextEditor.tsx";
 import { onlyPricedStore } from "./labels.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -72,6 +74,13 @@ const recipe = {
 
 /** The recipe page with these stores; `quoted` collects the store of every estimate asked for. */
 async function openCost(items: SalesContext[]) {
+  const quoted = stubStores(items);
+  renderRoutes(routes, `/ricette/${id(1)}/pane`);
+  const panel = await screen.findByRole("region", { name: "Costo" }, LAZY);
+  return { panel, quoted, trigger: () => within(panel).getByRole("button", { name: /Negozio/ }) };
+}
+
+function stubStores(items: SalesContext[]) {
   const quoted: string[] = [];
   stubApi({
     "GET /meta": () => json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
@@ -87,9 +96,7 @@ async function openCost(items: SalesContext[]) {
       return apiError(422, "VALIDATION_FAILED");
     },
   });
-  renderRoutes(routes, `/ricette/${id(1)}/pane`);
-  const panel = await screen.findByRole("region", { name: "Costo" }, LAZY);
-  return { panel, quoted, trigger: () => within(panel).getByRole("button", { name: /Negozio/ }) };
+  return quoted;
 }
 
 beforeEach(() => localStorage.clear());
@@ -101,6 +108,12 @@ describe("onlyPricedStore", () => {
     expect(onlyPricedStore([EMPTY])).toBeNull();
     expect(onlyPricedStore([PRICED, SECOND])).toBeNull();
     expect(onlyPricedStore([])).toBeNull();
+  });
+
+  it("is nothing when the list may be cut: another store with prices could be missing", () => {
+    const rest = Array.from({ length: SALES_CONTEXTS_MAX - 2 }, (_, i) => store(200 + i, `Emporio ${i}`, 0));
+    expect(onlyPricedStore([PRICED, ...rest])).toBe(PRICED);
+    expect(onlyPricedStore([PRICED, EMPTY, ...rest])).toBeNull();
   });
 });
 
@@ -132,6 +145,14 @@ describe("the store in «Costo»", { timeout: 20_000 }, () => {
     expect(none.quoted).toEqual([]);
   });
 
+  it("is none, not another one, when the chosen store is gone", async () => {
+    writePreference("salesContextId", id(77));
+    const gone = await openCost([PRICED]);
+    await waitFor(() => expect(readPreference("salesContextId")).toBe(""), LAZY);
+    expect(gone.trigger()).toHaveTextContent("Scegli un negozio…");
+    expect(gone.quoted).toEqual([]);
+  });
+
   it("is not guessed with two stores that have prices", async () => {
     const user = userEvent.setup();
     const two = await openCost([PRICED, SECOND]);
@@ -142,3 +163,24 @@ describe("the store in «Costo»", { timeout: 20_000 }, () => {
     expect(two.quoted).toEqual([]);
   });
 });
+
+describe("the same store on the other screens", { timeout: 20_000 }, () => {
+  it("is in use for whoever reads the places, and «Nessuno» in the filters can be picked", async () => {
+    stubStores([EMPTY, PRICED]);
+    const user = userEvent.setup();
+    renderRoutes([{ path: "/", element: <Filters /> }], "/");
+    const filter = await screen.findByRole("button", { name: /^Negozio/ }, LAZY);
+    await waitFor(() => expect(filter).toHaveTextContent("Bottega Finta"), LAZY);
+    await user.click(filter);
+    expect(await screen.findByText(HINT)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Prezzi di/ }));
+    await user.click(await screen.findByRole("option", { name: "Nessuno: niente costi" }));
+    await waitFor(() => expect(readPreference("salesContextId")).toBe(""));
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+});
+
+function Filters() {
+  const [open, setOpen] = useState<FilterId | null>(null);
+  return <ContextFilters open={open} onOpenChange={setOpen} />;
+}
