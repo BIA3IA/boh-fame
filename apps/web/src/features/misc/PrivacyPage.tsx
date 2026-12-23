@@ -1,3 +1,4 @@
+import { OSM_ATTRIBUTION } from "@boh/contracts";
 import { Link } from "react-router";
 import { PageHeader, Reading } from "../../components/ui/Page.tsx";
 import styles from "./misc.module.css";
@@ -96,6 +97,11 @@ export function PrivacyPage() {
           «Usa la mia posizione», in Negozio e prezzi, la chiede al browser solo quando premi il pulsante. Serve a calcolare la
           distanza dei negozi in quella ricerca e non la salviamo: il browser la arrotonda a circa 100 metri, e ai servizi di
           OpenStreetMap mandiamo solo il centro della zona, larga circa un chilometro. Teniamo solo il negozio che scegli.
+          Nomi, indirizzi e posizioni di quei negozi sono dati{" "}
+          <a href={OSM_ATTRIBUTION.url} target="_blank" rel="noreferrer">
+            {OSM_ATTRIBUTION.text}
+          </a>
+          , licenza {OSM_ATTRIBUTION.licence}.
         </p>
         <p>
           Questa pagina descrive il funzionamento attuale del sito. L'informativa completa va completata prima di un eventuale

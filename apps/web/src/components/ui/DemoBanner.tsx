@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { metaQuery } from "../../lib/queries.ts";
 import styles from "./DemoBanner.module.css";
 
@@ -10,7 +9,7 @@ export function DemoBanner() {
   return (
     <div className={styles.banner} role="note">
       <strong>Modalità demo</strong>
-      Negozi e prezzi sono inventati, non reali. <Link to="/fonti">Scopri di più</Link>
+      Negozi e prezzi sono inventati, non reali.
     </div>
   );
 }

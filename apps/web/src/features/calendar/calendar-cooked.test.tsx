@@ -205,7 +205,7 @@ describe("«Ho cucinato» su un pasto", { timeout: 20_000 }, () => {
       return within(content).findByRole("textbox", { name: /Quanto togli di spaghetti/ });
     };
     expect(await amount()).toHaveValue("100");
-    await act(() => router.navigate("/fonti"));
+    await act(() => router.navigate("/privacy"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     left = "200";
     await act(() => router.navigate("/calendario"));

@@ -127,8 +127,8 @@ test.describe("AC-02 routing", () => {
     await expect(page.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
 
     await page.goto("/negozi");
-    await page.getByRole("link", { name: "Da dove vengono i dati" }).click();
-    await expect(page.getByRole("heading", { name: "Boh, fonti e limiti dei prezzi" })).toBeVisible();
+    await page.getByRole("link", { name: "Privacy", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Boh, privacy" })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/negozi$/);
     await expect(page.getByRole("heading", { name: "Dove fai la spesa?" })).toBeVisible();

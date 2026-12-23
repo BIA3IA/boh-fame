@@ -118,7 +118,7 @@ Cosa funziona oggi (M0–M6):
   almeno tre delle nove sono ricette che non hai mai cucinato, finché ce ne sono. Le liste della
   spesa lasciate a metà mostrano le loro ricette.
 - **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
-  catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
+  catalogo e ricette pubbliche, Privacy, `/scegli` (persone, tempo, budget, negozi
   pubblici, senza dispensa), il costo con i negozi pubblici, la modalità cucina (si finisce senza
   salvare) e tutti i gruppi. Dispense, liste della spesa personali, negozi e prezzi propri,
   ricette proprie e importazioni, preferiti e storico servono un account: al loro posto c'è un
@@ -155,7 +155,7 @@ Cosa funziona oggi (M0–M6):
   ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
   «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
-- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano, TikTok e «Altri siti» (qualsiasi
+- **Fonti**: stato e permessi di ognuna in `docs/sources.md`, senza una pagina sul sito. GialloZafferano, TikTok e «Altri siti» (qualsiasi
   sito con i dati della ricetta nella pagina, o senza se a leggerla è l'AI con la tua chiave) sono attive per l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
   ogni suo prezzo mostrerà fonte, data e licenza ODbL).
 - **Ricette**: il catalogo sono le ricette importate (pubbliche, una per pagina d'origine) e le

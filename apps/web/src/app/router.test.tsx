@@ -45,6 +45,13 @@ describe("routing (AC-02)", () => {
     expect(screen.getAllByRole("navigation", { name: /Principale/ }).length).toBeGreaterThan(0);
   });
 
+  it("has no sources page any more: the old address is a 404 and nothing in the shell links to it", async () => {
+    renderAt("/fonti");
+    expect(await screen.findByRole("heading", { name: "Pagina non trovata" })).toBeInTheDocument();
+    expect(await screen.findByText("Modalità demo")).toBeInTheDocument();
+    expect(document.querySelector('a[href="/fonti"]')).toBeNull();
+  });
+
   it("deep-links directly into a nested route", async () => {
     renderAt("/dispense");
     expect(await screen.findByRole("heading", { name: "Boh, dispensa" })).toBeInTheDocument();

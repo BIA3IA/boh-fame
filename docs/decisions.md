@@ -371,8 +371,8 @@ L'adapter Open Prices c'è ed è provato, ma la fonte non supera il gate §11.8 
   porta a `rejected` i codici tolti. Solo gli `approved` diventano corrispondenze pubbliche usate
   dal motore; una revisione che toglie un codice rimuove anche la sua corrispondenza.
 - **Attribuzione**: `PriceObservation.attribution` e `PurchaseLine.attribution` (contratti) con
-  nome, licenza e link; il sito la mostra accanto alla data nel costo e nel negozio, `/fonti`
-  aggiunge la riga ODbL e la data dell'ultimo aggiornamento. `toObservation(o, providerKeys)` ora
+  nome, licenza e link; il sito la mostra accanto alla data nel costo e nel negozio.
+  `toObservation(o, providerKeys)` ora
   riceve le chiavi dei provider per decidere l'attribuzione.
 - **Colonne nuove su `price_providers`**: `last_failure_at` e `last_error` (solo il codice
   classificato, mai URL o risposte).
@@ -7006,3 +7006,21 @@ come il resto e così è molto confusionaria». **Deciso su delega della proprie
 - Tolta dai tuoi dati la frase che ripeteva quella dell'account («li ritrovi da qualsiasi dispositivo»).
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## Via la pagina Fonti (23/12/2026)
+
+La proprietaria ha chiesto di togliere `/fonti` («Boh, fonti e limiti dei prezzi»): chi usa il sito non ha bisogno di vederla.
+È uno scostamento dalla spec §4.4. Il registro resta in `docs/sources.md` e in `GET /sources`, che serve alla pagina «Importa».
+
+- **I crediti obbligatori (ODbL) stanno accanto ai dati**, con il link:
+  - Open Prices: nel costo della ricetta, nella pagina del negozio, nelle righe e nel confronto della lista, e nella lista copiata come testo;
+  - OpenStreetMap: sotto i negozi vicini e nella pagina di un negozio trovato così;
+  - Open Food Facts: ogni prodotto e ogni elenco di allergeni arriva dall'API con la fonte e il link. Il sito non li mostra
+    ancora: quando lo farà, deve mostrare anche quelli.
+- **Una riga per OpenStreetMap in Privacy**, perché nome, indirizzo e distanza di quei negozi si leggono anche altrove (per esempio
+  nel confronto della lista).
+- **I limiti dei prezzi si leggono nel nome della fonte**: «Esselunga online, prezzi indicativi», «catalogo caricato, da verificare».
+  Le note più lunghe del registro non compaiono più sul sito.
+- **Il vecchio indirizzo dà «Pagina non trovata»**, senza rimando: quella pagina porta già alla home e alle ricette. *Deciso su delega
+  della proprietaria, si può cambiare.*
+- Le decisioni più vecchie che nominano la pagina Fonti restano scritte com'erano.

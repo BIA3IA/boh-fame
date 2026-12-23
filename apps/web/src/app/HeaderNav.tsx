@@ -69,7 +69,6 @@ export const SECTIONS: readonly Section[] = [
 
 const ACCOUNT_LINKS: readonly { to: string; label: string }[] = [
   { to: "/impostazioni", label: "Boh, impostazioni" },
-  { to: "/fonti", label: "Boh, fonti e limiti dei prezzi" },
   { to: "/privacy", label: "Boh, privacy" },
 ];
 

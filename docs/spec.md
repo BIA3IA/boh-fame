@@ -217,7 +217,7 @@ Su mobile: barra inferiore con **Scopri**, **Dispensa**, **Lista**, **Gruppi**; 
 | `/preferiti`, `/storico` | Salvataggi personali |
 | `/cucina/:recipeId` | Passaggi e timer |
 | `/impostazioni` | Preferenze, esportazione e cancellazione |
-| `/fonti`, `/privacy` | Provenienza, limiti dei prezzi e informazioni sul trattamento |
+| `/privacy` | Informazioni sul trattamento (la pagina `/fonti` è stata tolta il 23/12/2026: `docs/decisions.md`, «Via la pagina Fonti») |
 
 Le route private devono richiedere autorizzazione lato API anche se il client nasconde i collegamenti.
 
