@@ -596,9 +596,10 @@ describe("Esselunga refresh (integration)", () => {
       expect((await who.req("GET", `/products?contextId=${place!.id}`)).status).toBe(404);
     }
     // The recipe is public, so the refusal is about the store.
-    const asked = { recipes: [{ recipeVersionId: recipe.shownVersion.id }] };
-    expect((await g.req("POST", "/quotes", asked)).status).toBe(201);
-    expect((await g.req("POST", "/quotes", { ...asked, salesContextId: place!.id })).status).toBe(404);
+    const asked = { recipes: [{ recipeVersionId: recipe.shownVersion.id }], salesContextId: place!.id };
+    expect((await g.req("GET", `/recipes/${recipe.id}`)).status).toBe(200);
+    expect((await c.req("POST", "/quotes", asked)).status).toBe(201);
+    expect((await g.req("POST", "/quotes", asked)).status).toBe(404);
     expect(((await c.req("GET", `/sales-contexts/${place!.id}`)).json as SalesContext).accountOnly).toBe(true);
 
     const bad: [string, string, (body: { displayableProduct: EsselungaProductJson }) => Route][] = [
