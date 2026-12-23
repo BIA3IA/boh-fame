@@ -483,9 +483,17 @@ Si parte da `parseIngredientLine`, con le correzioni della tabella al §2:
   - le parole dopo la quantità vanno nella nota solo se sono in una lista chiusa (tritato, fresco, non zuccherato, il
     succo…). Colori e «secco» tornano nel nome («cipolla 1 rossa»), e così tutto il resto dopo una misura («burro 50 g
     salato»). Dopo un numero senza unità, una parola fuori lista ferma la lettura: «pane 5 cereali» resta un nome;
-  - l'abbinatore cerca prima il nome **insieme** a quelle parole: «pasta 250 g fresca» è pasta fresca;
+  - un numero senza unità conta pezzi **solo per gli alimenti che si contano**: quelli del catalogo che vanno a pezzi
+    o hanno un peso al pezzo. Il lettore non ha il catalogo, quindi i loro nomi sono in `countable.ts`, e un test li
+    tiene uguali al seed. Per gli altri («burro 80», «farfalle 65») il numero esce dal nome, va nella nota e la
+    quantità resta non indicata. Lo stesso sopra i 12 pezzi («carote 80»): di solito sono grammi;
+  - un contenitore è l'unità, non un pezzo: «savoiardi 1 pacco» è 1 pacco, di peso ignoto. Vale per pacco, pacchetto,
+    vaschetta e bottiglia;
+  - l'abbinatore cerca prima il nome **insieme** alle parole che possono dire quale alimento è: «pasta 250 g fresca» è
+    pasta fresca. Taglia, pulizia e «il succo» non contano, nemmeno per il sinonimo imparato. Se un modo di preparare
+    cambierebbe l'alimento («pomodori 400 g pelati»: in scatola o da pelare?), lo propone e chiede;
   - la parola di un pezzo che non è un'unità resta nella nota: «anice stellato 1 bacca» è 1 pezzo, nota «bacca»;
-  - un decimale senza unità («zafferano 0,3») non si conta e va nella nota;
+  - un decimale senza unità («zafferano 0,3», «patate 1,5») non si conta e va nella nota;
   - nel dubbio la quantità resta non indicata;
 - le unità del catalogo, con «testa» e «filetto». «Filetto» entra insieme al sinonimo «acciuga»;
 - «raso», «colmo», «abbondante», «scarso» nella nota;

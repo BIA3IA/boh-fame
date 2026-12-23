@@ -746,19 +746,27 @@ function unreadUnit(line: LineInput): { unitText: string; rest: string } | null 
 }
 
 /** Written after the quantity, it still says which food it is: «tonno 200 g fresco» is not the canned one. */
-const DECIDING_AFTER_RE = /(?:^|\s)fresc(?:o|a|hi|he)(?=\s|$)/i;
+const DECIDING_AFTER_RE = /(?:^|\s)(fresc(?:o|a|hi|he))(?=\s|$)/i;
 
 /**
  * The name looked up for a line whose text goes on after the quantity (§6.1): name and words
  * together when they are one food («pasta 250 g fresca», «peperoncino 1 fresco»), else the name
- * alone («aglio 3 spicchi tritati»), unless the words decide the food: then the line asks.
+ * alone («aglio 3 spicchi tritati»), unless the words decide the food: then the line asks. A way of
+ * preparing that would change the food («pomodori 400 g pelati»: canned, or peeled at home?) is
+ * proposed, and the line asks; «fresco» alone says what to buy, and is trusted.
  */
 function matchLineName(index: MatcherIndex, line: LineInput, options: NameOptions): NameMatch {
   const whole = nameWithTextAfter(line);
   if (!whole) return matchName(index, line.name, options);
   const found = findByAlias(index, whole) ?? findByVariety(index, whole);
   if (!found && !DECIDING_AFTER_RE.test(whole.slice(line.name.length))) return matchName(index, line.name, options);
-  const m = decide(index, found, whole, options);
+  const base = findByAlias(index, line.name) ?? findByVariety(index, line.name);
+  const fresh = DECIDING_AFTER_RE.exec(whole.slice(line.name.length))?.[1];
+  const trusted = fresh ? findByAlias(index, `${line.name} ${fresh}`) : null;
+  const same = (ids: readonly string[] | undefined) => found?.ids.every((id) => ids?.includes(id));
+  const changed = !!found && !!base && !same(base.ids) && !same(trusted?.ids);
+  const m = decide(index, changed ? { ...found, weak: true } : found, whole, options);
+  if (changed) m.candidates.push(...base.ids.filter((id) => !found.ids.includes(id)).map((id) => ({ id, score: 0.9 })));
   // The reader already put these words in the note.
   return { ...m, notes: m.notes.filter((n) => !whole.slice(line.name.length).toLowerCase().includes(n.toLowerCase())) };
 }

@@ -6350,7 +6350,7 @@ rilettura della versione vecchia le segna «da rivedere».
 
 La proprietaria vedeva spesso «Da controllare per le tue allergie: 4 ingredienti non sono riconosciuti» su ricette
 normali. Nelle 137 ricette pubbliche c'erano 1.567 righe, 344 non riconosciute. La rilettura della notte ne avrebbe
-sistemate 121. Ne restavano 223, in 100 ricette. Con questo lavoro ne restano 35, in 30 ricette.
+sistemate 121. Ne restavano 223, in 100 ricette. Con questo lavoro ne restano 34, in 29 ricette.
 
 **Scelte** (deciso su delega della proprietaria, 23/12/2026, si può cambiare):
 
@@ -6358,6 +6358,14 @@ sistemate 121. Ne restavano 223, in 100 ricette. Con questo lavoro ne restano 35
   non zuccherato»). Solo le parole di un elenco chiuso vanno nella nota. Le altre, dopo una misura, tornano nel nome:
   «burro 50 g salato» è burro salato. Se il numero può far parte del nome («farina tipo 1», «spaghetti n. 5») non si
   legge nessuna quantità. Le regole sono in `algoritmi/alimenti.md` §6.1.
+- **Un numero senza unità conta pezzi solo per gli alimenti che si contano, e fino a 12.** «Burro 80» e «farfalle 65»
+  (il numero del formato) restano senza quantità, col numero nella nota. Una riga già letta con una dose non si
+  rilegge più, quindi una dose sbagliata resterebbe. Un alimento aggiunto a mano nel catalogo non è nell'elenco: il suo
+  numero va nella nota.
+- **«Savoiardi 1 pacco» è un pacco**, non un biscotto: il peso resta ignoto.
+- **«Pomodori 400 g pelati» e «cocco 50 g grattugiato» chiedono**: possono essere un altro prodotto o un lavoro da fare
+  in casa. «Fresco» invece dice cosa comprare, e basta.
+- **«Stinco» da solo resta non riconosciuto**: può essere di maiale o di vitello.
 - **«Anice stellato 1 bacca» è un pezzo, con «bacca» nella nota.** Il catalogo delle unità non ha la bacca, e
   aggiungerla avrebbe chiesto una migrazione.
 - **Le ricette già salvate riprendono la dose** con la rilettura della notte, solo se la riga è ancora come l'aveva

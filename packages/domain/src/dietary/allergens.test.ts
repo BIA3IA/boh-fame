@@ -142,6 +142,14 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
     for (const nut of ["pistacchi salati", "pistacchio in polvere", "crema di pistacchio"]) expect(has(nut), nut).toContain("frutta_a_guscio");
   });
 
+  it("«burro 1 noce»: the unit after a fat is not a nut, every other word still counts", () => {
+    for (const line of ["burro 1 noce", "burro 2 noci", "burro salato 1 noce", "burro ½ noce", "margarina 1 noce abbondante"]) expect(has(line), line).not.toContain("frutta_a_guscio");
+    for (const line of ["insalata 3 noci", "burro e 2 noci", "burro, 2 noci", "burro 1 noce, 4 noci tritate", "burro 1 noce e noci", "burro 50 g, 1 noce", "burro 1 noce pecan"]) {
+      expect(has(line), line).toContain("frutta_a_guscio");
+    }
+    expect(has("burro 1 noce")).toEqual(["latte"]);
+  });
+
   it("nameMentions matches whole words", () => {
     expect(nameMentions("coriandolo fresco tritato", "coriandolo")).toBe(true);
     expect(nameMentions("Coriandolo", "coriandolo")).toBe(true);

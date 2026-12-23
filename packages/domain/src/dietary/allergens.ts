@@ -219,9 +219,16 @@ export interface NameAllergens {
   declaredFree: Allergen[];
 }
 
+/**
+ * «Burro 1 noce»: the unit after a fat, not a nut. Only right after the fat and its number, and only
+ * that word: «burro, 2 noci», «burro 1 noce, noci tritate» still name nuts.
+ */
+const KNOB_AFTER_FAT_RE =
+  /((?:^|[^\p{L}])(?:burro|margarina|strutto)(?:\s+(?:non\s+salato|salato|chiarificato|morbido|freddo|fuso|vegetale))?\s+(?:\d+|[½¼¾]|\d+\s*(?:\/|-)\s*\d+|una|mezza|due|tre))\s+noc[ei](?=\s*(?:$|[,(.;])|\s+(?:abbondant[ei]|scars[ae]|circa|grand[ei]|piccol[ae])(?!\p{L}))/iu;
+
 /** Allergens suggested by the words of one ingredient line (for lines with no catalogue ingredient). */
 export function allergensInName(name: string): NameAllergens {
-  const text = spacedElisions(normalizeFoodText(name));
+  const text = spacedElisions(normalizeFoodText(name.replace(KNOB_AFTER_FAT_RE, "$1")));
   const contains: Allergen[] = [];
   const mayContain: Allergen[] = [];
   const declaredFree: Allergen[] = [];

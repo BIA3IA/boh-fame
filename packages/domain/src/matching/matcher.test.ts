@@ -336,6 +336,37 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
     expect(read(text).ingredientId).not.toBe(id);
   });
 
+  it.each([
+    ["pomodori 300 g pelati", "pomodori-pelati", "pomodoro"],
+    ["cocco 40 g grattugiato", "farina-cocco", "cocco"],
+  ])("«%s»: the way of preparing would change the food, so %s is proposed and the line asks", (text, proposed, other) => {
+    const m = read(text);
+    expect(m).toMatchObject({ ingredientId: null, status: "unresolved", proposed, ask: true });
+    expect(m.candidates.map((c) => c.id)).toEqual([proposed, other]);
+  });
+
+  it.each([
+    ["pasta 200 g fresca", "pasta-fresca-uovo"],
+    ["peperoncino 2 fresco", "peperoncino-fresco"],
+    ["parmigiano 30 g grattugiato", "parmigiano"],
+    ["patate 300 g grandi e pelate", "patata"],
+  ])("«%s» is %s: «fresco» says what to buy, and the rest leaves the food as it is", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, ask: false });
+  });
+
+  it("«burro 1 noce» is a knob of butter, with no nut warning", () => {
+    expect(read("burro 1 noce")).toMatchObject({ ingredientId: "burro", ask: false, warning: null, quantityMin: "1", unitText: "noce" });
+  });
+
+  it("«stinco» may be pork or veal: never pork without asking", () => {
+    expect(read("1 stinco").ingredientId).toBeNull();
+    expect(read("1 stinco di maiale").ingredientId).toBe("stinco-maiale");
+  });
+
+  it("«nocciole intere spellate di Giffoni»: qualifiers and place, no alias needed", () => {
+    expect(read("80 g di nocciole intere spellate di Giffoni")).toMatchObject({ ingredientId: "nocciole", ask: false });
+  });
+
   it("«peperoncino» alone still asks: fresh or dried is not written", () => {
     expect(read("peperoncino")).toMatchObject({ ingredientId: null, ask: true });
   });

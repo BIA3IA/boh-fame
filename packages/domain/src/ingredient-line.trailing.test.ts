@@ -19,7 +19,11 @@ describe("an amount after the name", () => {
     ["Chiodi di garofano 4", "Chiodi di garofano | 4 piece | -"],
     ["uova 2 (circa 110 g)", "uova | 2 piece | circa 110 g"],
     ["Scorza d'arancia ½", "arancia | 0.5 piece | scorza"],
-    ["limoni 1,5", "limoni | 1.5 piece | -"],
+    ["limoni 1 e 1/2", "limoni | 1.5 piece | -"],
+    ["cipolle di Tropea 2", "cipolle di Tropea | 2 piece | -"],
+    ["Scorza di pompelmo da grattugiare 1", "pompelmo da grattugiare | 1 piece | scorza"],
+    ["Baccello di vaniglia Bourbon ½", "Baccello di vaniglia Bourbon | 0.5 piece | -"],
+    ["pomodorini 8-10 maturi", "pomodorini | 8-10 piece | maturi"],
     // Words after the amount that say how the food is go to the note.
     ["latte di riso 300 ml non zuccherato", "latte di riso | 300 ml | non zuccherato"],
     ["scalogno 2 spicchi tritati", "scalogno | 2 spicchio | tritati"],
@@ -53,8 +57,42 @@ describe("an amount after the name", () => {
     expect(reading(text)).toBe(expected);
   });
 
-  it("a decimal without a unit is kept in the note, not counted", () => {
-    expect(reading("zafferano 0,3")).toBe("zafferano | - | 0,3");
+  it.each([
+    ["zafferano 0,3", "zafferano | - | 0,3"],
+    ["patate 1,5", "patate | - | 1,5"],
+    ["burro 80", "burro | - | 80"],
+    ["zucchero 50", "zucchero | - | 50"],
+    ["riso 320", "riso | - | 320"],
+    ["cacao 22", "cacao | - | 22"],
+    ["cioccolato fondente 70", "cioccolato fondente | - | 70"],
+    ["latte 1,5", "latte | - | 1,5"],
+    ["latte ½", "latte | - | ½"],
+    ["burro 80 morbido", "burro | - | 80, morbido"],
+    ["burro 80 (freddo)", "burro | - | 80, freddo"],
+    // Pasta shapes: the number of the shape.
+    ["farfalle 65", "farfalle | - | 65"],
+    ["tortiglioni 23", "tortiglioni | - | 23"],
+    ["conchiglie 5", "conchiglie | - | 5"],
+    // Counted foods, but too many: grams somebody forgot to write.
+    ["carote 80", "carote | - | 80"],
+    ["patate 500", "patate | - | 500"],
+    // The powder is not the onion.
+    ["cipolla in polvere 5", "cipolla in polvere | - | 5"],
+  ])("«%s»: not a count, so there is no amount and the number stays in the note", (text, expected) => {
+    expect(reading(text)).toBe(expected);
+    expect(parseIngredientLine(text).quantityKind).toBe("unspecified");
+  });
+
+  it.each([
+    ["savoiardi 1 pacco", "savoiardi | 1 pacco | -"],
+    ["biscotti secchi 2 pacchetti", "biscotti secchi | 2 pacchetti | -"],
+    ["fragole 1 vaschetta", "fragole | 1 vaschetta | -"],
+    ["vino bianco 1 bottiglia", "vino bianco | 1 bottiglia | -"],
+    ["savoiardi 1 pacco (250 g)", "savoiardi | 1 pacco | 250 g"],
+    ["savoiardi 1 pacco 250 g", "savoiardi | 250 g | 1 pacco"],
+  ])("«%s»: a container is the unit, never a piece of the food", (text, expected) => {
+    expect(reading(text)).toBe(expected);
+    expect(parseIngredientLine(text).unit).not.toBe("piece");
   });
 
   it("lines without an amount stay without one, and duplicates stay two lines", () => {
@@ -67,6 +105,8 @@ describe("an amount after the name", () => {
   it("the words after the amount can be read back with the name, unless the name was rewritten", () => {
     expect(nameWithTextAfter(parseIngredientLine("ricotta 100 g salata"))).toBeNull(); // already in the name
     expect(nameWithTextAfter(parseIngredientLine("peperoncino 2 freschi"))).toBe("peperoncino freschi");
+    expect(nameWithTextAfter(parseIngredientLine("lime 2 il succo"))).toBeNull(); // never says which food it is
+    expect(nameWithTextAfter(parseIngredientLine("pomodori 300 g grandi e pelati"))).toBe("pomodori pelati");
     expect(nameWithTextAfter({ rawText: "peperoncino 2 freschi", name: "peperoncino dolce" })).toBeNull();
   });
 });
@@ -90,6 +130,14 @@ describe("rereadLine: the amount of a line saved without it", () => {
     expect(rereadLine(saved("Scorza di pompelmo 2"))).toMatchObject({ name: "pompelmo", quantityMin: "2", unit: "piece", preparationNote: "scorza" });
     expect(rereadLine(saved("Scorza di pompelmo (non trattata) ½", "Scorza di pompelmo ½", "non trattata"))).toMatchObject({ name: "pompelmo", quantityMin: "0.5", preparationNote: "scorza, non trattata" });
     expect(rereadLine(saved("Scorza di pompelmo 2", "pompelmo 2", "scorza"))).toMatchObject({ name: "pompelmo", quantityMin: "2" });
+  });
+
+  it("a number that is not a count leaves the name, without an amount", () => {
+    const now = rereadLine(saved("burro 80"));
+    expect(now).toMatchObject({ name: "burro", preparationNote: "80", quantityKind: "unspecified", quantityMin: null, unit: null, scaling: "to_taste" });
+    expect(rereadLine({ rawText: "burro 80", ...now! })).toBeNull();
+    for (const text of ["farfalle 65", "zucchero 50", "latte 1,5"]) expect(rereadLine(saved(text))?.quantityMin ?? null, text).toBeNull();
+    expect(rereadLine(saved("savoiardi 1 pacco"))).toMatchObject({ name: "savoiardi", quantityMin: "1", unit: null, unitText: "pacco" });
   });
 
   it("leaves a line that says the same today", () => {
