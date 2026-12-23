@@ -12,11 +12,12 @@
 const RICE = ["riso", "riso-carnaroli", "riso-arborio", "riso-vialone-nano", "riso-originario", "riso-parboiled", "riso-basmati", "riso-integrale", "riso-venere"];
 const CHEESE = [
   "mascarpone", "ricotta", "mozzarella", "parmigiano", "grana-padano", "pecorino-romano", "fontina", "gorgonzola", "formaggio-spalmabile", "robiola", "stracchino", "scamorza", "provola",
-  "provolone", "asiago", "emmental", "groviera", "taleggio", "caciocavallo", "burrata", "mozzarella-bufala", "feta", "ricotta-salata", "caprino", "brie", "pecorino-sardo", "pecorino-toscano",
+  "provolone", "asiago", "emmental", "groviera", "taleggio", "caciocavallo", "burrata", "mozzarella-bufala", "feta", "ricotta-salata", "caprino", "brie", "pecorino-sardo", "pecorino-toscano", "edamer", "comte",
 ];
 const SPICES = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "zafferano", "zafferano-pistilli", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry",
   "chiodi-garofano", "anice-stellato", "semi-finocchio", "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano",
+  "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo",
 ];
 
 /** Foods by the kind of producer that makes them. */
@@ -25,7 +26,7 @@ export const BRAND_KINDS = {
   freshPasta: ["pasta-fresca-uovo", "tortellini", "ravioli", "gnocchi", "sfoglia-lasagne"],
   dough: ["pasta-sfoglia", "pasta-brisee", "pasta-frolla", "pasta-pizza"],
   rice: RICE,
-  flour: ["farina", "farina-00", "farina-0", "farina-manitoba", "farina-integrale", "farina-farro", "farina-grano-saraceno", "farina-ceci", "farina-castagne", "semola"],
+  flour: ["farina", "farina-00", "farina-0", "farina-manitoba", "farina-integrale", "farina-farro", "farina-grano-saraceno", "farina-ceci", "farina-castagne", "semola", "semolino"],
   polenta: ["farina-mais-polenta", "polenta-istantanea"],
   grains: ["farro", "orzo", "quinoa", "bulgur", "miglio", "grano-saraceno", "ceci-secchi", "borlotti-secchi", "cannellini-secchi", "lenticchie-secche", "lenticchie-rosse"],
   couscous: ["cous-cous"],
@@ -52,8 +53,8 @@ export const BRAND_KINDS = {
   anchovies: ["acciughe", "sgombro-olio", "pasta-acciughe"],
   pickles: ["olive-nere", "olive-verdi", "capperi", "cetriolini", "carciofini", "giardiniera", "pomodori-secchi", "funghi-olio", "peperoni-olio"],
   pesto: ["pesto-genovese"],
-  oliveOil: ["olio-evo"],
-  seedOil: ["olio-semi", "olio-arachidi"],
+  oliveOil: ["olio-evo", "olio-oliva"],
+  seedOil: ["olio-semi", "olio-mais", "olio-arachidi"],
   vinegar: ["aceto-vino", "aceto-balsamico", "aceto-mele", "glassa-balsamico"],
   sauces: ["ketchup", "maionese", "senape"],
   mustard: ["senape"],

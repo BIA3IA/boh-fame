@@ -26,7 +26,7 @@ import {
   type SourcePermissions,
   type Step,
 } from "@boh/contracts";
-import { canLearnPrivateAlias, normalizeIngredientName, recipeTitleKey } from "@boh/domain";
+import { aliasNameOf, canLearnPrivateAlias, normalizeIngredientName, recipeTitleKey } from "@boh/domain";
 import { effectiveIngredients, holdVocabulary, loadEffectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
 import { and, asc, desc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -667,7 +667,7 @@ export const recipeRoutes = new Hono<AppEnv>()
         .returning({ id: t.id });
       if (rows.length === 0) throw new AppError(409, "VERSION_CONFLICT", "Questa riga non è più da rivedere. Ricarica la ricetta.", { retryable: true });
       if (body.ingredientId !== null && chosen) {
-        const aliasNormalized = normalizeIngredientName(line.name);
+        const aliasNormalized = normalizeIngredientName(aliasNameOf(line));
         if (aliasNormalized.length >= 2 && aliasNormalized.length <= 80 && canLearnPrivateAlias(`${line.name} ${line.rawText}`, chosen)) {
           await tx
             .insert(s.ingredientAliases)

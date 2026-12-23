@@ -1,5 +1,5 @@
 import type { IngredientLineInput, ScalingStrategy, StepInput } from "@boh/contracts";
-import { parseIngredientLine } from "./ingredient-line.ts";
+import { type ParsedIngredientLine, parseIngredientLine, readAsBefore } from "./ingredient-line.ts";
 
 /**
  * Plain-text recipe format shared by the manual form and the internal JSON
@@ -23,6 +23,36 @@ export interface IngredientTextLine {
 
 export function defaultScaling(kind: IngredientLineInput["quantityKind"]): ScalingStrategy {
   return kind === "to_taste" || kind === "unspecified" ? "to_taste" : "linear";
+}
+
+export type LineReading = Pick<IngredientLineInput, "name" | "quantityKind" | "quantityMin" | "quantityMax" | "unit" | "unitText" | "preparationNote" | "scaling">;
+
+const readingOf = (p: ParsedIngredientLine): LineReading => ({
+  name: p.name || p.rawText,
+  quantityKind: p.quantityKind,
+  quantityMin: p.quantityMin,
+  quantityMax: p.quantityMax,
+  unit: p.unit,
+  unitText: p.unitText,
+  preparationNote: p.preparationNote,
+  scaling: defaultScaling(p.quantityKind),
+});
+
+const sameReading = (a: LineReading, b: LineReading) =>
+  a.name === b.name && a.quantityKind === b.quantityKind && a.unit === b.unit && a.unitText === b.unitText &&
+  a.quantityMin === b.quantityMin && a.quantityMax === b.quantityMax && a.preparationNote === b.preparationNote && a.scaling === b.scaling;
+
+/**
+ * Today's reading of a line saved without its amount, from the text kept with it («cipolle 1» with
+ * no quantity → «cipolle», one piece); null when there is nothing to correct (alimenti.md §6.8).
+ * Only a line that is still exactly what a past reader made of that text: any other value was
+ * given by a person or another source, and stays. Once corrected it no longer is, so a second run finds nothing.
+ */
+export function rereadLine(stored: LineReading & { rawText: string }): LineReading | null {
+  if (stored.quantityKind !== "unspecified" && stored.quantityKind !== "to_taste") return null;
+  if (!readAsBefore(stored.rawText).some((p) => sameReading(stored, readingOf(p)))) return null;
+  const now = readingOf(parseIngredientLine(stored.rawText));
+  return sameReading(stored, now) ? null : now;
 }
 
 export function parseIngredientsText(input: string | Array<string | IngredientTextLine>): IngredientLineInput[] {
@@ -53,17 +83,11 @@ export function parseIngredientsText(input: string | Array<string | IngredientTe
     out.push({
       rawText: p.rawText,
       section,
-      name: p.name || p.rawText,
+      ...readingOf(p),
       ingredientId: null,
-      quantityKind: p.quantityKind,
-      quantityMin: p.quantityMin,
-      quantityMax: p.quantityMax,
-      unit: p.unit,
-      unitText: p.unitText,
-      preparationNote: p.preparationNote,
       optional: p.optional,
       alternativeGroup,
-      scaling: row.scaling ?? defaultScaling(p.quantityKind),
+      ...(row.scaling ? { scaling: row.scaling } : {}),
     });
   }
   return out;
