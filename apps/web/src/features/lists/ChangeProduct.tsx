@@ -1,8 +1,9 @@
 import type { ItemProducts, ProductOption, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { isAtHome } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -26,6 +27,7 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
   const id = useId();
   const qc = useQueryClient();
   const opener = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const current = item.content?.product;
@@ -56,6 +58,12 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
   const chosen = products.data?.chosen ?? null;
   const shown = all || options.length <= FIRST + 1 ? options : options.filter((o, i) => i < FIRST || o.productId === current?.productId);
   const busy = disabled || change.isPending;
+  /** The button goes away: the focus moves to the first product that was not there. */
+  const showAll = () => {
+    const at = options.findIndex((o) => !shown.includes(o));
+    flushSync(() => setAll(true));
+    list.current?.children[at]?.querySelector("button")?.focus();
+  };
 
   return (
     <div className={styles.change}>
@@ -89,7 +97,7 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
             </p>
           ) : (
             <>
-              <ul className={styles.products}>
+              <ul ref={list} className={styles.products}>
                 {shown.map((o) => {
                   const here = o.productId === current?.productId;
                   return (
@@ -97,6 +105,7 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
                       <button type="button" className={styles.product} aria-pressed={here} aria-disabled={busy || undefined} onClick={() => (busy ? undefined : change.mutate(o.productId))}>
                         <span className={styles.productWhat}>
                           <span className={styles.productName}>
+                            {here ? <Icon as={Check} size={18} className={styles.productCheck} /> : null}
                             {o.name}
                             {o.brand ? ` (${o.brand})` : ""}
                           </span>
@@ -120,7 +129,7 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
               {shown.length < options.length || chosen ? (
                 <div className={f.actions}>
                   {shown.length < options.length ? (
-                    <Button variant="secondary" className="fill-narrow" onClick={() => setAll(true)}>
+                    <Button variant="secondary" className="fill-narrow" onClick={showAll}>
                       Mostra tutti ({options.length})
                     </Button>
                   ) : null}

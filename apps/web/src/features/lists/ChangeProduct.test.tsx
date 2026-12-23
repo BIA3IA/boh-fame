@@ -53,6 +53,7 @@ describe("«Cambia prodotto»", () => {
     expect(within(screen.getByRole("list")).getAllByRole("button")).toHaveLength(5);
     expect(screen.queryByRole("button", { name: "Torna al più economico" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Mostra tutti (8)" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Guanciale 6/ }));
     await user.click(screen.getByRole("button", { name: /Guanciale 7/ }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /Cambia prodotto/ })));
     expect(sent).toEqual([{ productId: uuid(7) }]);

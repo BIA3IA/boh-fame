@@ -513,6 +513,12 @@
   font-weight: 650;
 }
 
+.productCheck {
+  margin-right: var(--space-1);
+  vertical-align: -3px;
+  color: var(--primary);
+}
+
 .productPrice {
   flex: none;
   justify-items: end;

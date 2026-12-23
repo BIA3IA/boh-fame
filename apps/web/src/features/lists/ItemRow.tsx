@@ -132,7 +132,6 @@ export function ItemRow({
           ) : null}
           <span id={`${id}-detail`} className={styles.itemDetail}>
             {product ? <span>{keepDots(product)}</span> : null}
-            {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {item.content?.product?.attribution ? (
               <span className={styles.muted}>
                 <PriceCredit attribution={item.content.product.attribution} prefix="prezzo da " />
@@ -140,6 +139,7 @@ export function ItemRow({
             ) : null}
             {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
             {need ? <span className={styles.muted}>{keepDots(need)}</span> : null}
+            {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
