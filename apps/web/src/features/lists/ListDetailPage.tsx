@@ -1,7 +1,7 @@
 import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { isAtHome, sharesPackage } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ScanBarcode } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -25,6 +25,7 @@ import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { PricesChanged } from "./PricesChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, withTicks } from "./text.ts";
+import { ScanToCheck } from "./ScanToCheck.tsx";
 import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
 import { isSayable, type TickNotice, withGoneRows } from "./tickNotices.ts";
@@ -113,6 +114,7 @@ function ListDetailPageContent() {
   const [renaming, setRenaming] = useState(false);
   const [managing, setManaging] = useState(false);
   const [name, setName] = useState("");
+  const [scanning, setScanning] = useState(false);
   const [buying, setBuying] = useState(false);
   const [bought, setBought] = useState<{ text: string; pantryId: string } | null>(null);
   const boughtRef = useRef<HTMLDivElement>(null);
@@ -301,10 +303,29 @@ function ListDetailPageContent() {
             Aggiungi gli acquisti alla dispensa
           </Button>
         ) : null}
+        {needed.length > 0 ? (
+          <Button variant="secondary" className="fill-narrow" aria-expanded={scanning} aria-controls={scanning ? "scan-list" : undefined} onClick={() => setScanning((v) => !v)}>
+            <Icon as={ScanBarcode} /> Spunta con il codice
+          </Button>
+        ) : null}
         <Button variant="secondary" className="fill-narrow" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
           Gestisci lista <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
         </Button>
       </div>
+      {scanning && needed.length > 0 ? (
+        <ScanToCheck
+          key={l.id}
+          id="scan-list"
+          list={l}
+          path={`/shopping-lists/${l.id}`}
+          shared={house !== null}
+          onCheck={check}
+          onAdded={(next) => {
+            qc.setQueryData(queryKeys.list(l.id), next);
+            void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+          }}
+        />
+      ) : null}
       {/* Closed it stays mounted: the copy keeps its idempotency key, so a retry never copies twice. */}
       <div id="manage-list" className={styles.manage} hidden={!managing}>
         <div className={styles.manageActions}>

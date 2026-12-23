@@ -36,7 +36,7 @@ import { inTransaction } from "../transaction.ts";
  */
 
 type Db = Database | Tx;
-type ValidCode = Extract<ParsedCode, { ok: true }>;
+export type ValidCode = Extract<ParsedCode, { ok: true }>;
 type ProductRow = typeof s.products.$inferSelect;
 type BarcodeFoodRow = typeof s.barcodeFoods.$inferSelect;
 type Food = EffectiveIngredient;
@@ -76,6 +76,12 @@ function rowOf(owner: string | null, code: ValidCode, retailerId: string | null)
     eq(s.barcodeFoods.gtin, code.gtin),
     code.kind === "store_internal" ? (retailerId ? eq(s.barcodeFoods.retailerId, retailerId) : sql`false`) : isNull(s.barcodeFoods.retailerId),
   )!;
+}
+
+/** What the person said this code is, if they did. */
+export async function ownFoodOf(db: Db, principalId: string, code: ValidCode, retailerId: string | null): Promise<Pick<BarcodeFoodRow, "ingredientId" | "name"> | undefined> {
+  const [row] = await db.select().from(s.barcodeFoods).where(rowOf(principalId, code, retailerId));
+  return row;
 }
 
 /** Products with this code that the person may see: theirs first, then ours, then the price sources'. */

@@ -13,6 +13,7 @@ import {
   RoomListAdd,
   RoomPatch,
   RoundCreate,
+  ScanMatchesRequest,
   SharedItemsPut,
   SuggestionsRequest,
   TastePut,
@@ -38,6 +39,7 @@ import { Hono, type Context } from "hono";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
+import { scanMatches, takenBy } from "../lists/scan.ts";
 import { applyCheck, bumpList, loadRoomList, pantryAnswerPatch, recipeItemValues, settledRow, stillUnticked, toItem } from "../lists/service.ts";
 import { evaluateRecipes, loadPantryLots, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
 import { loadContextForSession, loadVisibleContext } from "../pricing/visibility.ts";
@@ -1149,7 +1151,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const result = await withIdempotency(c, session.principalId, `rooms.list.items.create:${id}`, body, async () => {
       await deps.db.transaction(async (tx) => {
         const { list } = await roomListFor(tx, id, session.principalId, nowOf(deps), true);
-        await tx.insert(s.shoppingItems).values({ listId: list.id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department });
+        await tx.insert(s.shoppingItems).values({ listId: list.id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, ...(body.checked ? takenBy(session.principalId) : {}) });
         await bumpList(tx, list.id);
       });
       return { status: 201 as const, body: (await loadRoomList(deps.db, deps.config, id))! };
@@ -1166,6 +1168,16 @@ export const roomRoutes = new Hono<AppEnv>()
     const { list } = await roomListFor(deps.db, id, session.principalId, nowOf(deps));
     // Ticks have their own counter: they never block a note or a price on the same row (condivisione.md §10.1).
     return c.json(toItem(await settledRow(deps.db, await applyCheck(deps.db, list.id, itemId, session.principalId, body))));
+  })
+  /** «Spunta con il codice»: for accounts, like every barcode. The room learns the tick, never the code (codice-a-barre.md §6). */
+  .post("/rooms/:id/list/scan-matches", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, ScanMatchesRequest);
+    const deps = c.get("deps");
+    const { list } = await roomListFor(deps.db, id, session.principalId, nowOf(deps));
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await scanMatches(deps.db, session.principalId, list, body));
   })
   /** Members: note and price paid. Host: also department, and name and quantity of manual rows. */
   .patch("/rooms/:id/list/items/:itemId", async (c) => {

@@ -7051,3 +7051,25 @@ qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambia
 - **Un codice sconosciuto** può avere un nome, facoltativo, scritto da te: con il nome si ricorda anche la quantità.
 - Finito un prodotto **torna il lettore**, pronto per il successivo.
 - **«Non è un alimento»** ricorda la risposta e non mette niente in dispensa.
+
+## Codice a barre, passo 6: spuntare la lista (23/12/2026, issue #42)
+
+«Spunta con il codice» nelle liste tue, di casa e di gruppo (`algoritmi/codice-a-barre.md` §6). Nessuna migrazione:
+`shopping_items.purchased_gtin` c'è dalla 0040. Le scelte qui sotto sono **decise su delega della proprietaria,
+23/12/2026, si può cambiare**.
+
+- **«Annulla» resta** fino al codice successivo, invece di sparire dopo qualche secondo: con le mani occupate i secondi
+  non bastano mai.
+- **La riga di proprio questo prodotto vince finché è da prendere**. Se è già spuntata, una seconda confezione può
+  servire a un'altra riga dello stesso alimento.
+- **La risposta dice anche le righe già spuntate** (`taken`): «già nel carrello» non è «non è in lista».
+- **Il codice resta solo nelle liste tue.** Una lista di casa la leggono tutti: lì si spunta e basta, come in una di
+  gruppo. Se sposti una tua lista in casa, i codici si cancellano.
+- **In una lista che leggono altri** il nome da aggiungere non è mai proposto dalle tue parole o dalla tua scelta per quel
+  codice: il campo è vuoto e scrivi tu. Nemmeno il nome di Open Food Facts finisce in una riga, perché lì la fonte
+  non si vedrebbe.
+- **Scegliere una riga a mano non insegna l'alimento** di un codice sconosciuto: quello si fa dalla dispensa, dove si
+  conferma davvero.
+- **«Aggiungi gli acquisti alla dispensa» non legge ancora il codice**: è salvato per quando servirà.
+- **Senza rete** si dice di spuntare a mano: il codice va cercato sul server.
+- `scan-matches` non ha un limite suo: ogni scansione passa prima dalla ricerca, che ne ha uno (30 al minuto).

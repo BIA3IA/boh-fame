@@ -22,9 +22,13 @@ async function withStore<T>(storeId: string | null, send: (store: { salesContext
   }
 }
 
-/** What a code is. It never fails: a code we can't ask about still lets you go on by hand. Only the last one asked for is told. */
-export function useBarcodeLookup(onScan: (scan: Scan) => void) {
-  const [storeId] = usePreference("salesContextId");
+/**
+ * What a code is. It never fails: a code we can't ask about still lets you go on by hand. Only the
+ * last one asked for is told. `store`: a list's own, instead of the one in use; null when it has none.
+ */
+export function useBarcodeLookup(onScan: (scan: Scan) => void, store?: string | null) {
+  const [preferred] = usePreference("salesContextId");
+  const storeId = store === undefined ? preferred : store;
   const last = useRef<ScannedCode | null>(null);
   const lookup = useMutation({
     mutationFn: async (code: ScannedCode): Promise<Scan> => {

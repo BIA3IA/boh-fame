@@ -94,10 +94,10 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
     [listId, putItem, qc, update],
   );
 
-  const check = (item: ShoppingItem, checked: boolean) => {
+  const check = (item: ShoppingItem, checked: boolean, gtin?: string) => {
     setNotices((all) => withoutNotice(all, item.id));
     touched.current.set(item.id, placeOf(list, item.id));
-    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online, seenOf(item)));
+    update((q) => queueCheck(q, item.id, checked, item.checkVersion, !online, seenOf(item), gtin));
     if (online) void send(item.id);
   };
 

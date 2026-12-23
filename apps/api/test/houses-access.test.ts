@@ -3,6 +3,7 @@ import { addDays, parseIngredientsText, parseStepsText, zonedDate } from "@boh/d
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
+import { testGtin } from "./off-net.ts";
 
 /**
  * The authorization matrix of houses (docs/algoritmi/condivisione.md §12, and the
@@ -264,6 +265,7 @@ const CASES: Case[] = [
   { method: "POST", route: "/shopping-lists/:id/items", path: (w) => `${L(w)}/items`, body: () => ({ name: "Pane" }), admin: 201, member: 201 },
   { method: "PATCH", route: "/shopping-lists/:id/items/:itemId", path: (w) => `${L(w)}/items/${w.itemId}`, body: () => ({ expectedVersion: 0, note: "Integrale" }), admin: 200, member: 200 },
   { method: "PUT", route: "/shopping-lists/:id/items/:itemId/check", path: (w) => `${L(w)}/items/${w.itemId}/check`, body: () => ({ checked: true }), admin: 200, member: 200 },
+  { method: "POST", route: "/shopping-lists/:id/scan-matches", path: (w) => `${L(w)}/scan-matches`, body: () => ({ gtin: testGtin(50_000) }), admin: 200, member: 200 },
   // Read only: whoever sees the list compares it.
   { method: "GET", route: "/shopping-lists/:id/stores", path: (w) => `${L(w)}/stores`, admin: 200, member: 200 },
   { method: "GET", route: "/shopping-lists/:id/prices", path: (w) => `${L(w)}/prices`, admin: 200, member: 200 },

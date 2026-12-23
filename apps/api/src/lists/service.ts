@@ -850,6 +850,8 @@ export async function applyCheck(
   body: ItemCheck,
   /** Personal and house lists pass `itemStillVisible`; a room list checks the room itself. */
   guard?: SQL,
+  /** The code of what was taken, only for a personal list. */
+  purchasedGtin: string | null = null,
 ): Promise<ItemRow> {
   return db.transaction(async (tx) => {
     const [current] = await tx
@@ -892,6 +894,7 @@ export async function applyCheck(
         checkedAt: body.checked ? sql`now()` : null,
         checkedByPrincipalId: principalId,
         checkVersion: sql`${s.shoppingItems.checkVersion} + 1`,
+        purchasedGtin: body.checked ? purchasedGtin : null,
         ...(bought ? { content: bought, state: stateOfItem(bought), version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` } : {}),
       })
       .where(and(eq(s.shoppingItems.id, itemId), guard))

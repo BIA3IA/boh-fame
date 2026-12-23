@@ -183,6 +183,67 @@
   gap: var(--space-2);
 }
 
+/* «Spunta con il codice», opened (codice-a-barre.md §6): the reader, then what it found. */
+.scan {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.scan:focus {
+  outline: none;
+}
+
+.scanSaid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Empty it takes no room, but stays there for the screen reader. */
+.scanSaid:not(:has(button)):has(> p:empty) {
+  position: absolute;
+}
+
+.scanSaid p,
+.scanFound p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scanFound {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* A field and its button: beside it, or under it and as wide on a phone. */
+.scanPick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.scanPick > :first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 28rem;
+}
+
+@media (max-width: 40rem) {
+  .scanPick > :first-child,
+  .scanPick > button {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
 .columns {
   display: grid;
   gap: var(--space-5);
@@ -785,6 +846,7 @@ a.selectionTitle {
   :global(#root footer),
   .toolbar,
   .manage,
+  .scan,
   .more,
   .answers,
   .atHome button,

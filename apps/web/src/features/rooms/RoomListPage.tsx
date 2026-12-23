@@ -1,10 +1,12 @@
 import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { isAtHome, seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ScanBarcode } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -14,6 +16,7 @@ import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
+import { ScanToCheck } from "../lists/ScanToCheck.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, withTicks } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
 import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
@@ -153,6 +156,7 @@ export function RoomListPage() {
   const room = useQuery(roomQuery(roomId));
   const list = useQuery(roomListQuery(roomId));
   const { pending, check, notices, dismiss } = useRoomChecks(roomId, list.data);
+  const [scanning, setScanning] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const copyKey = useRef(newIdempotencyKey());
   const isHost = room.data?.me.role === "host";
@@ -232,6 +236,8 @@ export function RoomListPage() {
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
   const multi = l.selections.length > 1;
+  // Looking a code up needs an account; ticking by hand does not.
+  const canScan = open && access === "account" && needed.length > 0;
 
   const copyText = async () => {
     try {
@@ -328,6 +334,11 @@ export function RoomListPage() {
       </section>
 
       <div className={`${ls.toolbar} fill-rows`} style={{ "--side-by-side": "21rem" } as CSSProperties}>
+        {canScan ? (
+          <Button variant="secondary" aria-expanded={scanning} aria-controls={scanning ? "scan-list" : undefined} onClick={() => setScanning((v) => !v)}>
+            <Icon as={ScanBarcode} /> Spunta con il codice
+          </Button>
+        ) : null}
         <Button variant="secondary" onClick={() => void copyText()}>
           Copia testo
         </Button>
@@ -338,6 +349,9 @@ export function RoomListPage() {
           </Button>
         ) : null}
       </div>
+      {canScan && scanning ? (
+        <ScanToCheck id="scan-list" list={l} path={`/rooms/${roomId}/list`} shared onCheck={(item, checked) => check(item, checked)} onAdded={(next) => qc.setQueryData(roomKeys.list(roomId), next)} />
+      ) : null}
       {copied ? (
         <p className={f.hint} role="status">
           {copied}

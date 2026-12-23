@@ -14,7 +14,22 @@ import type { Scan } from "./useLookup.ts";
  * What was read: the product, whose words they are, its allergens and its price here
  * (codice-a-barre.md §1). Nothing is saved from here; the page around it does that.
  */
-export function ProductCard({ ref, scan, chosen, onPick, children }: { ref?: Ref<HTMLElement>; scan: Scan; chosen: IngredientRef | null; onPick: (food: IngredientRef) => void; children?: ReactNode }) {
+export function ProductCard({
+  ref,
+  scan,
+  chosen,
+  onPick,
+  inList = false,
+  children,
+}: {
+  ref?: Ref<HTMLElement>;
+  scan: Scan;
+  chosen: IngredientRef | null;
+  onPick: (food: IngredientRef) => void;
+  /** In a shopping list a row is looked for: there is no ingredient to choose under it. */
+  inList?: boolean;
+  children?: ReactNode;
+}) {
   const titleId = useId();
   const { code, lookup } = scan;
   const product = lookup?.product ?? null;
@@ -29,11 +44,11 @@ export function ProductCard({ ref, scan, chosen, onPick, children }: { ref?: Ref
         {product ? cap(product.name) : <>Codice <span className="num">{spacedCode(code.gtin)}</span></>}
       </h3>
       {sub ? <p className={styles.productSub}>{sub}</p> : null}
-      {product ? null : <p className={styles.productText}>{unknownText(scan)}</p>}
-      {food?.isFood === false ? <p className={styles.productText}>È segnato come «non è un alimento». Se non è giusto, scegli l'ingrediente qui sotto.</p> : null}
+      {product ? null : <p className={styles.productText}>{unknownText(scan, inList)}</p>}
+      {food?.isFood === false ? <p className={styles.productText}>È segnato come «non è un alimento».{inList ? null : " Se non è giusto, scegli l'ingrediente qui sotto."}</p> : null}
       {warning?.ingredientName && warning.allergens.length ? (
         <p className={styles.notice}>
-          Questo prodotto dichiara {allergenNames(warning.allergens)}, «{warning.ingredientName}» no. Puoi sceglierlo lo stesso, ma la prossima volta te lo chiediamo di nuovo.
+          Questo prodotto dichiara {allergenNames(warning.allergens)}, «{warning.ingredientName}» no. {inList ? "Controlla l'etichetta prima di prenderlo." : "Puoi sceglierlo lo stesso, ma la prossima volta te lo chiediamo di nuovo."}
         </p>
       ) : null}
       {product?.declaredAllergens ? (
@@ -79,7 +94,13 @@ export function ProductCard({ ref, scan, chosen, onPick, children }: { ref?: Ref
   );
 }
 
-function unknownText({ code, lookup }: Scan): string {
+function unknownText({ code, lookup }: Scan, inList: boolean): string {
+  if (inList) {
+    if (!lookup) return "Non siamo riusciti a cercare che prodotto è.";
+    if (lookup.food.proposal) return "Il prodotto non lo conosciamo, l'ingrediente sì.";
+    if (lookup.outcome === "source_unavailable") return "Ora non riusciamo a cercarlo fuori dai nostri dati.";
+    return code.kind === "store_internal" ? "È un codice stampato dal negozio." : "Non lo conosciamo ancora.";
+  }
   if (!lookup) return "Non siamo riusciti a cercarlo. Scegli tu l'ingrediente qui sotto.";
   if (lookup.food.proposal) return "Il prodotto non lo conosciamo, l'ingrediente sì.";
   if (lookup.outcome === "source_unavailable") return "Ora non riusciamo a cercarlo fuori dai nostri dati. Scegli tu l'ingrediente qui sotto, o riprova tra poco.";

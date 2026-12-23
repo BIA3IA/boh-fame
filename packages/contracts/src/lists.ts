@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BarcodeText } from "./barcodes.ts";
 import { IsoDate } from "./calendar.ts";
 import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
@@ -399,8 +400,14 @@ export const ManualItemCreate = z.object({
     .default(null)
     .transform((v) => (v ? v : null)),
   department: Department.default("altro"),
+  /** «Lo aggiungo come già preso»: written and ticked at once. */
+  checked: z.boolean().default(false),
 });
 export type ManualItemCreate = z.input<typeof ManualItemCreate>;
+
+/** In a list of one's own: with the code just scanned, kept only if `checked` (see `ListItemCheck`). */
+export const ListManualItemCreate = ManualItemCreate.extend({ gtin: BarcodeText.optional() });
+export type ListManualItemCreate = z.input<typeof ListManualItemCreate>;
 
 export const ItemPatch = z.object({
   expectedVersion: z.int().nonnegative(),
@@ -444,6 +451,29 @@ export type ItemSeenConflict = z.infer<typeof ItemSeenConflict>;
  */
 export const ItemCheck = z.object({ checked: z.boolean(), expectedCheckVersion: z.int().nonnegative().optional(), seen: ItemSeen.optional() });
 export type ItemCheck = z.infer<typeof ItemCheck>;
+
+/**
+ * The same, for the lists of accounts. `gtin` is the code of what was really taken: kept with the
+ * tick in a personal list, gone with it, and never kept in a house's (docs/algoritmi/codice-a-barre.md
+ * §6). A room's list doesn't take it at all.
+ */
+export const ListItemCheck = ItemCheck.extend({ gtin: BarcodeText.optional() });
+export type ListItemCheck = z.infer<typeof ListItemCheck>;
+
+/** POST .../scan-matches: which rows a scanned product is. `ingredientId`: the food proposed for it, or picked. */
+export const ScanMatchesRequest = z.object({
+  gtin: BarcodeText,
+  ingredientId: Id.optional(),
+});
+export type ScanMatchesRequest = z.infer<typeof ScanMatchesRequest>;
+
+/** Only ids, and nothing is ticked: the page has the rows, and maybe ticks not sent yet. */
+export const ScanMatches = z.object({
+  toBuy: z.array(Id),
+  /** Rows of this product already ticked: «è già spuntata» is not «non è in lista». */
+  taken: z.array(Id),
+});
+export type ScanMatches = z.infer<typeof ScanMatches>;
 
 /**
  * POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. `mealId` says
