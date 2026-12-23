@@ -178,7 +178,8 @@ a.link:hover {
 
   .menu {
     grid-column: 4;
-    grid-row: 1;
+    /* Both rows: in the first alone, its height would push the details away from the name. */
+    grid-row: 1 / span 2;
     /* Level with the verdict beside it, which is as tall as a finger. */
     margin-block: 0;
   }
