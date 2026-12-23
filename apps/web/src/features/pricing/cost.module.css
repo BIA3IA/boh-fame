@@ -408,6 +408,11 @@
 @container cost (min-width: 640px) {
   .tiles {
     grid-template-columns: repeat(3, 1fr);
-    align-items: end;
+  }
+
+  /* The smaller totals get the line of the big one, so the three columns stay level. */
+  .tileValue::before {
+    content: "\200b";
+    font-size: 1.75rem;
   }
 }
