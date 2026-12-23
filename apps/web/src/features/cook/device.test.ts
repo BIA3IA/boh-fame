@@ -26,6 +26,7 @@ const show = (state: DocumentVisibilityState) =>
 
 beforeEach(() => {
   locks = [];
+  localStorage.clear();
   visible = "visible";
   request.mockReset().mockImplementation(() => {
     const lock = new Lock();
@@ -60,6 +61,36 @@ describe("useWakeLock", () => {
     await show("visible");
     expect(locks).toHaveLength(2);
     expect(locks[1]!.released).toBe(false);
+  });
+
+  it("is remembered for the next recipe, and so is turning it off", async () => {
+    const first = renderHook(() => useWakeLock());
+    await act(async () => first.result.current.setWanted(true));
+    first.unmount();
+    expect(locks[0]!.released).toBe(true);
+    const second = renderHook(() => useWakeLock());
+    await act(async () => {});
+    expect(second.result.current.wanted).toBe(true);
+    expect(locks[1]!.released).toBe(false);
+    await act(async () => second.result.current.setWanted(false));
+    second.unmount();
+    expect(renderHook(() => useWakeLock()).result.current.wanted).toBe(false);
+    expect(locks).toHaveLength(2);
+  });
+
+  it("remembered, where the browser wants a tap first: says so, and asks again at the tap", async () => {
+    localStorage.setItem("bohfame.cookAwake", "1");
+    const no = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+    request.mockImplementationOnce(no).mockImplementationOnce(no);
+    const { result } = renderHook(() => useWakeLock());
+    await act(async () => {});
+    expect(result.current.error).toMatch(/Tocca/);
+    await act(async () => document.body.click());
+    expect(result.current.error).toMatch(/risparmio energetico/);
+    await act(async () => document.body.click());
+    expect(result.current.error).toBeNull();
+    await act(async () => document.body.click());
+    expect(request).toHaveBeenCalledTimes(3);
   });
 
   it("does not keep a lock that arrives after leaving", async () => {
