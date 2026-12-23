@@ -1,7 +1,7 @@
 import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, withPantryChecks, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -22,6 +22,7 @@ export interface ListInputs {
   pantryId: string | null;
   salesContextId: string | null;
   loyaltyEligibility: boolean;
+  shoppingDate?: string | null;
   sufficiencyConfirmations: SufficiencyConfirmation[];
   /** Whose list it is, for the products chosen before; null: of who computes it. */
   houseId: string | null;
@@ -58,6 +59,8 @@ export interface Proposal {
   pantryId: string | null;
   pantryVersion: number | null;
   loyaltyEligibility: boolean;
+  /** Missing in proposals of before: the list keeps its own. */
+  shoppingDate?: string | null;
   /** Meals said to be already in the list (`relink`): not taken in by this proposal. */
   confirmedMealIds?: string[];
   /** What the list remembers of its calendar after this proposal; missing: unchanged. */
@@ -105,6 +108,7 @@ export async function computeProposal(
       pantryId: evaluation.pantry?.id ?? null,
       pantryVersion: evaluation.pantry?.version ?? null,
       loyaltyEligibility: inputs.loyaltyEligibility,
+      shoppingDate: comingDay(inputs.shoppingDate, now),
       foodsAt,
     },
   };
@@ -116,12 +120,16 @@ export async function computeNeed(db: Database, config: Config, principalId: str
   return { items: items.map(({ key, requirementIds, required, missing, hasUnknownPart, pantryCheck }) => ({ key, requirementIds, required, missing, hasUnknownPart, pantryCheck })), covered: coveredByPantry };
 }
 
+/** A day of the shopping that is gone says nothing any more. */
+const comingDay = (date: string | null | undefined, now: Date): string | null => (date && date >= zonedDate(now) ? date : null);
+
 const requestOf = (inputs: ListInputs) => ({
   recipes: inputs.recipes,
   pantryId: inputs.pantryId,
   expectedPantryVersion: null,
   salesContextId: inputs.salesContextId,
   loyaltyEligibility: inputs.loyaltyEligibility,
+  shoppingDate: inputs.shoppingDate ?? null,
   productOverrides: [],
   sufficiencyConfirmations: inputs.sufficiencyConfirmations,
   houseId: inputs.houseId,
@@ -442,6 +450,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
       storeName: ctx ? (ctx.store?.name ?? ctx.ctx.area) : null,
       pantryId: pantry ? list.pantryId : null,
       pantryName: pantry?.name ?? null,
+      shoppingDate: comingDay(list.shoppingDate, now),
       quoteId,
       computedAt: list.computedAt.toISOString(),
       dataMode: list.dataMode,
@@ -541,6 +550,7 @@ export const listContext = (proposal: Proposal, now: Date) => ({
   salesContextId: proposal.salesContextId,
   pantryId: proposal.pantryId,
   loyaltyEligibility: proposal.loyaltyEligibility,
+  shoppingDate: proposal.shoppingDate,
   sourceQuoteId: proposal.quoteId,
   dataMode: proposal.dataMode,
   coveredByPantry: proposal.coveredByPantry,

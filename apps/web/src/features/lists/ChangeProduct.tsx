@@ -9,6 +9,7 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { DOT, keepUnits } from "../../lib/text.ts";
+import { offerText } from "./text.ts";
 import f from "../forms.module.css";
 import { authorLabel } from "../houses/data.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
@@ -118,6 +119,7 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
                           {o.unitPrice ? <span className={styles.muted}>{`${euro(o.unitPrice.cents)} al ${PER[o.unitPrice.per]}`}</span> : null}
                         </span>
                       </button>
+                      {offerText(o) ? <span className={`${styles.muted} ${styles.productCredit}`}>{offerText(o)}</span> : null}
                       {o.attribution ? (
                         <span className={`${styles.muted} ${styles.productCredit}`}>
                           <PriceCredit attribution={o.attribution} prefix="prezzo da " />

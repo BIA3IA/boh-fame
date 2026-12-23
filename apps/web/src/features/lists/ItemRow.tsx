@@ -12,7 +12,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, productText, restockText, UNCERTAINTY } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -83,6 +83,7 @@ export function ItemRow({
   const need = needText(item);
   const cost = costText(item);
   const choice = choiceText(item, house);
+  const offer = item.content?.product ? offerText(item.content.product) : null;
   const restock = restockText(item);
   const uncertainty = item.content?.uncertainty;
   const notNeeded = item.state === "not_needed";
@@ -139,6 +140,7 @@ export function ItemRow({
             ) : null}
             {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
             {need ? <span className={styles.muted}>{keepDots(need)}</span> : null}
+            {offer && !notNeeded ? <span className={styles.muted}>{offer}</span> : null}
             {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (

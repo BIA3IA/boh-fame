@@ -16,6 +16,7 @@ import type {
   MetricKey,
   MetricQuality,
   ObservedAtPrecision,
+  OfferDay,
   Promotion,
   PromotionStatus,
   ProductChoice,
@@ -143,6 +144,8 @@ export interface ProductPreference {
 
 export interface EngineInput {
   now: string;
+  /** When the shopping is done, for the dates of the offers (docs/algoritmi/spesa.md A.5); missing: now. The age of a price is always from now. */
+  shoppingAt?: string;
   timeZone?: string;
   recipes: EngineRecipe[];
   /** null: no pantry chosen. */
@@ -655,6 +658,7 @@ interface PricedObservation {
   basePrice: number;
   applied: number;
   promoStatus: PromotionStatus | null;
+  offerDay: OfferDay | null;
   fresh: boolean;
 }
 
@@ -668,6 +672,16 @@ export function applyPromotion(obs: EngineObservation, now: Date, loyalty: boole
   if ((p.requiresLoyaltyCard || p.kind === "loyalty_price") && !loyalty) return { applied: base, status: "not_eligible" };
   if (p.priceCents >= base) return { applied: base, status: "not_cheaper" };
   return { applied: p.priceCents, status: "applied" };
+}
+
+/** An offer that is on now or on the day of the shopping, not on both; null for every other one. */
+function offerDayOf(obs: EngineObservation, now: Date, shoppingAt: Date, loyalty: boolean, timeZone?: string): OfferDay | null {
+  const p = obs.promotion;
+  if (!p) return null;
+  const [today, then] = [applyPromotion(obs, now, loyalty).status, applyPromotion(obs, shoppingAt, loyalty).status];
+  if (today === "applied" && then === "expired") return { kind: "until", date: zonedDate(new Date(p.validUntil!), timeZone) };
+  if (today === "not_started" && then === "applied") return { kind: "from", date: zonedDate(new Date(p.validFrom!), timeZone) };
+  return null;
 }
 
 export function isFresh(obs: EngineObservation, now: Date): boolean {
@@ -748,9 +762,11 @@ class Selector {
   constructor(input: EngineInput) {
     this.input = input;
     this.now = new Date(input.now);
+    const shoppingAt = input.shoppingAt ? new Date(input.shoppingAt) : this.now;
     for (const o of input.observations) {
-      const { applied, status } = applyPromotion(o, this.now, input.loyaltyEligibility);
-      this.priced.set(o.productId, { obs: o, basePrice: o.priceCents, applied, promoStatus: status, fresh: isFresh(o, this.now) });
+      const { applied, status } = applyPromotion(o, shoppingAt, input.loyaltyEligibility);
+      const offerDay = offerDayOf(o, this.now, shoppingAt, input.loyaltyEligibility, input.timeZone);
+      this.priced.set(o.productId, { obs: o, basePrice: o.priceCents, applied, promoStatus: status, offerDay, fresh: isFresh(o, this.now) });
     }
   }
 
@@ -939,6 +955,7 @@ function purchaseMetric(
       basePriceCents: priced.basePrice,
       appliedPriceCents: priced.applied,
       promotion: priced.obs.promotion ? { description: priced.obs.promotion.description, status: priced.promoStatus! } : null,
+      ...(priced.offerDay ? { offerDay: priced.offerDay } : {}),
       costCents: indicative ? null : estimated,
       estimatedCostCents: estimated,
       availability: priced.obs.availability,
@@ -961,7 +978,7 @@ export interface ProductsFor {
  * rules of a whole computation. `amount` null: «una confezione basta».
  */
 export function productsFor(
-  input: Pick<EngineInput, "now" | "products" | "observations" | "conversions" | "loyaltyEligibility" | "preferences">,
+  input: Pick<EngineInput, "now" | "shoppingAt" | "products" | "observations" | "conversions" | "loyaltyEligibility" | "preferences">,
   row: { ingredientId: string; acceptedIngredientIds: string[]; dimension: Dimension; amount: Quantity | null },
 ): ProductsFor {
   const selector = new Selector({ ...input, recipes: [], lots: null, excludedIngredients: [], productOverrides: {}, confirmations: [], budget: null, people: null, evaluationMode: "manual" });
@@ -990,6 +1007,7 @@ export function productsFor(
           observedAt: c.priced.obs.observedAt,
           sourceType: c.priced.obs.sourceType,
           fresh: c.priced.fresh,
+          ...(c.priced.offerDay ? { offerDay: c.priced.offerDay } : {}),
           unitPrice: { cents: roundCents(new D(c.priced.applied).times(per.base).div(usable.value)), per: per.unit },
           observationId: c.priced.obs.observationId,
           uncertainty: isLoose(c.product) ? ("variable_weight" as const) : c.priced.obs.indicative ? ("indicative_source" as const) : null,
@@ -1239,7 +1257,7 @@ export function computeQuote(input: EngineInput): EngineResult {
   for (const p of [...full.used, ...missing.used]) {
     if (p.obs.validUntil) recheck = Math.min(recheck, Math.max(now.getTime(), Date.parse(p.obs.validUntil)));
     const until = p.obs.promotion?.validUntil;
-    if (p.promoStatus === "applied" && until) recheck = Math.min(recheck, Math.max(now.getTime(), Date.parse(until)));
+    if ((p.promoStatus === "applied" || p.offerDay?.kind === "until") && until) recheck = Math.min(recheck, Math.max(now.getTime(), Date.parse(until)));
   }
 
   return {

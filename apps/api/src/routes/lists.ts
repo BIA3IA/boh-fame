@@ -267,6 +267,7 @@ export const listRoutes = new Hono<AppEnv>()
             // The copy is personal: it keeps a pantry it may use (one's own houses'), never another one.
             pantryId: list.pantryId,
             loyaltyEligibility: list.loyaltyEligibility,
+            shoppingDate: list.shoppingDate,
             // A house list's quote may be another member's: the copy keeps it only if it is the copier's.
             sourceQuoteId: await ownQuoteId(tx, session.principalId, list.sourceQuoteId),
             dataMode: list.dataMode,
@@ -433,7 +434,7 @@ export const listRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const { rows: stored, unclear } = await storedRecipes(db, list, calendar);
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
-    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, { ...body, houseId: list.houseId }, { list, calendar, unclear }, now);
+    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, { ...body, shoppingDate: body.shoppingDate === undefined ? list.shoppingDate : body.shoppingDate, houseId: list.houseId }, { list, calendar, unclear }, now);
     // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
     const plan = calendar ? { excludedMealIds, freeEntries: await freeEntriesNow(db, calendar, list.planDays) } : { ...NO_CALENDAR, freeEntries: [] };
     const out = await storeRecalculation(db, list, { ...computed, plan }, body, now);

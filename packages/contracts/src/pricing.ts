@@ -414,6 +414,10 @@ export type Requirement = z.infer<typeof Requirement>;
 export const PromotionStatus = z.enum(["applied", "expired", "not_started", "not_eligible", "not_modeled", "not_cheaper"]);
 export type PromotionStatus = z.infer<typeof PromotionStatus>;
 
+/** An offer that ends before the day of the shopping (not counted), or starts by then (counted): docs/algoritmi/spesa.md §6.5. */
+export const OfferDay = z.object({ kind: z.enum(["until", "from"]), date: z.iso.date() });
+export type OfferDay = z.infer<typeof OfferDay>;
+
 /**
  * What a choice remembered for a food did here (docs/algoritmi/spesa.md A.4): the product chosen in this
  * chain, another one of the same brand, or the cheapest because this store has no price for either.
@@ -452,6 +456,7 @@ export const PurchaseLine = z.object({
   basePriceCents: z.int().nonnegative(),
   appliedPriceCents: z.int().nonnegative(),
   promotion: z.object({ description: z.string().nullable(), status: PromotionStatus }).nullable(),
+  offerDay: OfferDay.optional(),
   /** null when indicative (variable weight, or an indicative source): it cannot prove a budget. */
   costCents: z.int().nonnegative().nullable(),
   estimatedCostCents: z.int().nonnegative(),

@@ -1,6 +1,7 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { isAtHome, isPantryQuestion } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
+import { dayInSentence } from "../calendar/data.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
 export const UNCERTAINTY: Record<ItemUncertainty, string> = {
@@ -100,6 +101,15 @@ export function choiceText(item: ShoppingItem, house: boolean): string | null {
   if (c.outcome === "product_missing") return `Il prodotto ${house ? "scelto dalla casa" : "che avevi scelto"} qui non c'è, o non ha un prezzo`;
   const whose = c.outcome === "brand" ? (house ? "La marca della casa" : "La tua marca") : house ? "La scelta della casa" : "La tua scelta";
   return c.extraCents ? `${whose}: +${euro(c.extraCents)} rispetto al più economico` : whose;
+}
+
+/**
+ * An offer whose dates leave out today or the day of the shopping (docs/algoritmi/spesa.md §6.5):
+ * the price of the row is the one of that day.
+ */
+export function offerText(p: Pick<ItemProduct, "offerDay">): string | null {
+  if (!p.offerDay) return null;
+  return p.offerDay.kind === "until" ? `In offerta solo fino a ${dayInSentence(p.offerDay.date)}` : `In offerta da ${dayInSentence(p.offerDay.date)}`;
 }
 
 /**

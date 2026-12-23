@@ -15,6 +15,7 @@ import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { listQuery, meQuery, queryKeys } from "../../lib/queries.ts";
 import { DOT, cap } from "../../lib/text.ts";
+import { dayLong } from "../calendar/data.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { observedLabel } from "../pricing/format.ts";
@@ -235,7 +236,7 @@ function ListDetailPageContent() {
         title={l.name}
         lead={
           <>
-            {l.context.storeName ? `Prezzi di ${l.context.storeName}` : "Nessun negozio: quantità senza prezzi"}
+            {l.context.storeName ? `Prezzi di ${l.context.storeName}${l.context.shoppingDate ? ` per ${dayLong(l.context.shoppingDate)}` : ""}` : "Nessun negozio: quantità senza prezzi"}
             {DOT}
             {l.context.pantryName ? `dispensa «${l.context.pantryName}»` : "senza dispensa"}
             {DOT}calcolata il {observedLabel(l.context.computedAt, "instant")}

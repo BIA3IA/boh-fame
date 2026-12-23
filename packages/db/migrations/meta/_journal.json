@@ -316,6 +316,13 @@
       "when": 1798028708904,
       "tag": "0044_loyalty-cards",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798029914496,
+      "tag": "0045_shopping-day",
+      "breakpoints": true
     }
   ]
 }

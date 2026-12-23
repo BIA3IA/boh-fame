@@ -18,6 +18,7 @@ import {
   type EngineProduct,
   type EngineRecipe,
   type EngineResult,
+  shoppingTime,
 } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -392,6 +393,8 @@ export interface EvaluationRequest {
   expectedPantryVersion: number | null;
   salesContextId: string | null;
   loyaltyEligibility: boolean;
+  /** The day of the shopping, for the offers; missing: today. */
+  shoppingDate?: string | null;
   productOverrides: Array<{ requirementId: string; productId: string }>;
   sufficiencyConfirmations: SufficiencyConfirmation[];
   budget: Budget | null;
@@ -451,6 +454,7 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
   const preferences = ctx && principalId && !room ? await loadPreferences(db, body.houseId ? { houseId: body.houseId } : { principalId }, ctx, ingredientIds, principalId) : {};
   const written: EngineInput = {
     now: now.toISOString(),
+    ...(body.shoppingDate ? { shoppingAt: shoppingTime(body.shoppingDate, now).toISOString() } : {}),
     recipes: recipes.map((r) => r.engine),
     lots: room ? room.lots : (pantryData?.lots ?? null),
     products: market.products,
