@@ -881,6 +881,18 @@ a.selectionTitle {
   border: 0;
 }
 
+/* Level with the title and the chevron, also when the rows are open. */
+.pricesNotice > button {
+  margin-top: 7px;
+}
+
+@media (max-width: 640px) {
+  .pricesNotice > button {
+    flex: 1 1 100%;
+    margin-top: 0;
+  }
+}
+
 /* What happened to a row's tick, inside the row: no box in the list, under the name and past the tick. */
 .rowNotice {
   display: grid;
