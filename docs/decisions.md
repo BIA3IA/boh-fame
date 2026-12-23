@@ -6050,7 +6050,7 @@ Al posto del confronto:
 - il nome è «Esselunga online, prezzi indicativi», e la pagina Fonti dice che nel proprio negozio possono essere
   diversi.
 
-La fonte resta **spenta**: si accende con una modifica a parte (`docs/sources.md`, «Per accenderla»).
+La fonte era rimasta **spenta** in quella modifica. La accende quella dopo: «Esselunga si accende», qui sotto.
 
 Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
 
@@ -6095,6 +6095,22 @@ Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
   «manca 1 prezzo · 2 ingredienti da confermare».
 - **I campi nuovi sono facoltativi**: i preventivi e i turni di voto già salvati non li hanno, e si leggono come prima.
   La versione del motore resta 3: gli altri risultati non cambiano.
+
+## Esselunga si accende (23/12/2026, issue #28)
+
+Segue la rinuncia al confronto («Esselunga senza confronto a mano»): nessuno ha confrontato questi prezzi con un
+negozio, e accenderla non cambia questo.
+
+- **Il codice e la migrazione 0041 non bastano.** Senza `PROVIDER_REFRESH_ENABLED=true` sul server non parte nessuna
+  richiesta: chi gestisce il server decide quando.
+- **La migrazione cambia solo una fonte in valutazione**, come la 0036: se qualcuno l'ha spenta, resta spenta.
+- **Il ritmo resta quello già scritto**: una volta al giorno, solo i 19 prodotti approvati, 2 secondi prima di ognuno,
+  con uno User-Agent che dice chi siamo.
+- **Open Prices resta spento**, anche con la variabile accesa.
+
+**Ritorno alla versione precedente.** La migrazione cambia solo lo stato. Il seed della versione vecchia rimette
+`refresh.enabled: false`, quindi le letture si fermano; i prezzi già letti restano visibili a chi ha un account finché
+non si mette la fonte `disabled`.
 
 ## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
 

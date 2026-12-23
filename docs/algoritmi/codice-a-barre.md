@@ -178,9 +178,9 @@ Prima di cercarlo, il numero si controlla e si mette in una forma sola:
 Ci si ferma al primo passo che riconosce il prodotto; i prezzi del passo 2 si cercano comunque
 (§7).
 
-**Oggi il passo 2 non trova niente in produzione.** Open Prices ed Esselunga sono in valutazione,
-con l'aggiornamento spento (`docs/sources.md`, PR #48), quindi nessun loro prodotto arriva nel
-database. E anche accese, nessuna delle due si interroga per codice a barre: Esselunga legge una
+**Oggi il passo 2 trova poco o niente in produzione.** Open Prices è in valutazione, con l'aggiornamento
+spento. Esselunga porta al massimo 19 prodotti, e solo quando sul server la lettura è accesa (`docs/sources.md`).
+E anche accese, nessuna delle due si interroga per codice a barre: Esselunga legge una
 scheda per il suo codice a 6 cifre, Open Prices una volta al giorno i codici approvati. Al passo 2
 guardiamo solo quello che è già nel nostro database. Una catena che un giorno permetta di cercare
 per codice a barre, con le evidenze in `docs/sources.md`, potrà aggiungersi come ricerca dal vivo

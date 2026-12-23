@@ -336,7 +336,7 @@ era tra le candidate: non è stata guardata.
 
 | Catena | Dati leggibili senza login | Prezzi di quale contesto | EAN | Ostacoli | Rischio legale | Rischio operativo | Esito |
 |---|---|---|---|---|---|---|---|
-| **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Adapter fatto, spento**: confronto a mano tolto dalla proprietaria (23/12/2026), si accende con una modifica a parte |
+| **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Attiva nel codice**, legge solo con `PROVIDER_REFRESH_ENABLED=true` sul server. Confronto a mano tolto dalla proprietaria (23/12/2026) |
 | **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Non fatta**: alla proprietaria non interessa (23/12/2026) |
 | **Penny** | Sì, API JSON pulita, prezzo PENNYCard e validità | Nazionale (nessun parametro negozio) | No | Solo i prodotti del volantino | Medio: divieto di riprodurre senza autorizzazione scritta, salvo uso personale | Basso | Fattibile, solo offerte |
 | **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | **Misurata il 23/12/2026, non fatta**: 3 alimenti con prezzo |
@@ -607,9 +607,10 @@ valutazione del 18/12/2026.
 
 ### esselunga — Esselunga Spesa Online
 
-- Stato: **evaluating**, aggiornamento **spento** (`policy.refresh.enabled = false`). Capacità
+- Stato: **enabled** (migrazione 0041), aggiornamento **acceso** nel registro (`policy.refresh.enabled = true`).
+  Legge il sito solo dove `PROVIDER_REFRESH_ENABLED=true`; il default è `false`. Capacità
   dichiarate: `contexts`, `observations`, `promotions`. Adapter `apps/api/src/providers/esselunga.ts`
-  (versione `3`), provato con fixture sintetiche. Finché è spenta, nessun prezzo Esselunga compare nel sito.
+  (versione `3`), provato con fixture sintetiche. Finché la variabile è spenta, nessun prezzo Esselunga compare nel sito.
 - **Rinuncia al confronto a mano (23/12/2026).** La proprietaria: «non la confronto, mi fido di te». Rinuncia
   al confronto della spec §11.8, solo per Esselunga. **Non è un confronto fatto né un controllo superato:
   nessuno ha confrontato questi prezzi con un negozio.** Al suo posto ci sono i controlli qui sotto
@@ -713,7 +714,7 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
 - User-Agent `BohFame/0.4 (ricettario privato; legge pochi prezzi una volta al giorno, con cache)`;
   solo `GET`, solo `spesaonline.esselunga.it`, nessun cookie, nessun redirect seguito (un
   redirect è trattato come blocco), risposte fino a 2 MB, timeout 15 s.
-- Una volta al giorno (quando sarà accesa) o con `pnpm ops refresh esselunga`: una lettura della
+- Una volta al giorno (con la variabile accesa) o con `pnpm ops refresh esselunga`: una lettura della
   navigazione per sapere il negozio predefinito (un solo contesto pubblico, canale `online`,
   «Esselunga online, prezzi indicativi»), poi **una scheda per codice approvato**,
   con 2 s di pausa prima di ogni lettura, anche della prima (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
@@ -768,15 +769,19 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
 **Totali con prezzi indicativi**: un conto incompleto mostra «circa X € + ?» e non più «0,00 € + ?»
 (`docs/decisions.md`, «I totali incompleti contano anche i prezzi indicativi»).
 
-**Per accenderla** (modifica a parte, non ancora fatta):
-1. nel codice, `policy.refresh.enabled: true` per `esselunga` in `packages/db/src/seed/registry.ts`, e la nota
-   della fonte senza «non ancora attiva»;
-2. una migrazione che la porta una volta sola da `evaluating` a `enabled`, come la 0036: il seed non cambia lo
-   stato di una fonte che esiste già. In alternativa `ops.js provider-status esselunga enabled`;
-3. in produzione, `PROVIDER_REFRESH_ENABLED=true` (`IMPORT_WORKER_ENABLED` è già acceso se non lo si cambia).
+**Per accenderla** servono tre interruttori. I primi due arrivano con il rilascio, il terzo è sul server:
+1. nel codice, `policy.refresh.enabled: true` per `esselunga` in `packages/db/src/seed/registry.ts`;
+2. la migrazione 0041, che la porta una volta sola da `evaluating` a `enabled`. Se qualcuno l'ha messa `disabled`,
+   resta spenta;
+3. in produzione, `PROVIDER_REFRESH_ENABLED=true` (`docs/deploy.md`, «Prezzi automatici»). `IMPORT_WORKER_ENABLED`
+   deve essere acceso, come è se non lo si cambia.
 
 La variabile vale per tutte le fonti, ma **non sveglia Open Prices**: ha il suo interruttore spento nel codice e
-lo stato `evaluating`. Un test lo controlla. Per spegnere Esselunga: `ops.js provider-status esselunga disabled`.
+lo stato `evaluating`. Un test controlla che apra solo Esselunga. Per spegnere Esselunga:
+`ops.js provider-status esselunga disabled`. Le letture si fermano e i suoi prezzi non si vedono più.
+
+**Non provato**: le letture dal server di produzione. Quelle fatte finora partivano da un'altra macchina: se il sito
+rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
 
 ### ingest — Catalogo caricato
 

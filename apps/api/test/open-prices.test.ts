@@ -200,6 +200,8 @@ beforeAll(async () => {
   clock = new Date(zonedStartOfDay(zonedDate(new Date(Date.now() + DAY))).getTime() + 13 * 60 * 60 * 1000);
   const [p] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "open-prices"));
   providerId = p!.id;
+  // On in the registry: here only Open Prices is under test.
+  await ctx.db.update(s.priceProviders).set({ status: "disabled" }).where(eq(s.priceProviders.key, "esselunga"));
   await applyProviderMappings(ctx.db, {
     provider: "open-prices",
     about: "test",

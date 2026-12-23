@@ -194,7 +194,7 @@ Cosa funziona oggi (M0–M6):
 - Stanze con scadenza (`ROOM_TTL_HOURS`, default 72 ore) e numero massimo di persone
   (`ROOM_MAX_MEMBERS`, default 12); scadute o chiuse restano leggibili.
 
-Fonti prezzi: **nessuna fonte che si aggiorna da sola**. Ci sono i prezzi che inserisci tu
+Fonti prezzi: **una sola può aggiornarsi da sola, Esselunga**, e solo con `PROVIDER_REFRESH_ENABLED=true` sul server. Ci sono i prezzi che inserisci tu
 (privati), quelli caricati in blocco con l'API (`docs/ingest.md`, attivi dal 22/12/2026 per scelta
 della proprietaria, provenienza ancora da documentare) e i prezzi demo (dati inventati, etichettati,
 solo con `DEMO_MODE=true`).
@@ -202,9 +202,9 @@ L'aggiornamento automatico da **Open Prices** (Open Food Facts, licenza ODbL) è
 spento: il 17/12/2026 a Milano c'erano 91 prezzi, nessuno degli ultimi 30 giorni e solo 3
 prodotti utili alle nostre ricette; in Langa Astigiana nessun negozio. Evidenze e cosa serve
 per accenderlo: [`docs/sources.md`](docs/sources.md#open-prices--open-prices-open-food-facts).
-**Esselunga Spesa Online**: adapter pronto (API anonime del sito, decisione della proprietaria
-del 18/12/2026) ma spento: legge i prezzi di un negozio predefinito che il sito non nomina e non
-mostra, quindi sono indicativi. Nessuno li ha confrontati con un negozio: la proprietaria ci ha
+**Esselunga Spesa Online**: attiva nel codice (API anonime del sito, decisione della proprietaria
+del 18/12/2026), ma legge solo con quella variabile accesa. Sono i prezzi di un negozio predefinito che il sito non nomina e non
+mostra, quindi sono indicativi, e li vede solo chi ha un account. Nessuno li ha confrontati con un negozio: la proprietaria ci ha
 rinunciato il 23/12/2026. **Lidl** e le offerte **Eurospin**, misurate il 23/12/2026, danno un prezzo a
 3 e a 2 alimenti: adapter non fatti. I prezzi letti dai siti delle catene, quando ci saranno, li vedrà
 solo chi ha un account. Valutazione delle altre catene (Conad, Coop, Carrefour, Lidl, Eurospin, Penny,

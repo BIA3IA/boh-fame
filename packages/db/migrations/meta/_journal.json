@@ -288,6 +288,13 @@
       "when": 1797988992982,
       "tag": "0040_barcodes",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798010354997,
+      "tag": "0041_esselunga-enabled",
+      "breakpoints": true
     }
   ]
 }

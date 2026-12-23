@@ -4,8 +4,9 @@ import { applyProviderMappings, schema as s } from "@boh/db";
 import { parseIngredientsText, zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config.ts";
 import { type Resolver, SafeFetcher, type Transport } from "../src/import/safe-fetch.ts";
-import { createJobRuntime } from "../src/jobs/runtime.ts";
+import { createJobRuntime, requestIntervalMs } from "../src/jobs/runtime.ts";
 import { scheduleDailyJobs } from "../src/jobs/scheduler.ts";
 import type { JobWorker } from "../src/jobs/worker.ts";
 import {
@@ -385,20 +386,8 @@ let clock = new Date();
 let providerId: string;
 const sharedCache = new EsselungaCache();
 
-const TEST_POLICY = {
-  freshnessMaxAgeHours: 24,
-  accountOnly: true,
-  indicative: true,
-  refresh: {
-    enabled: true,
-    rateLimitPerMinute: 30,
-    timeoutMs: 2_000,
-    maxResponseBytes: 2 * 1024 * 1024,
-    lookbackDays: 1,
-    maxLocationsPerArea: 1,
-    areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
-  },
-};
+/** Every pause the worker asked for: recorded, never waited. */
+const workerPauses: number[] = [];
 
 async function settle(rounds = 10) {
   for (let i = 0; i < rounds; i++) {
@@ -448,9 +437,12 @@ describe("Esselunga refresh (integration)", () => {
         key === "esselunga"
           ? new EsselungaProvider({
               fetcher: new SafeFetcher({ userAgent: ESSELUNGA_USER_AGENT, resolver, transport }),
-              limits: { timeoutMs: policy.timeoutMs, maxResponseBytes: policy.maxResponseBytes, minIntervalMs: 0 },
+              limits: { timeoutMs: policy.timeoutMs, maxResponseBytes: policy.maxResponseBytes, minIntervalMs: requestIntervalMs(policy) },
               now: () => clock,
               cache: sharedCache,
+              sleep: async (ms) => {
+                workerPauses.push(ms);
+              },
             })
           : getPriceProvider(key, ctx.config),
     });
@@ -460,35 +452,70 @@ describe("Esselunga refresh (integration)", () => {
   });
   beforeEach(() => {
     requests.length = 0;
+    workerPauses.length = 0;
     route = defaultRoutes;
   });
 
-  it("is off: the seeded registry keeps it evaluating, with refresh disabled", async () => {
+  const priceJobs = (keys: string[]) => keys.filter((k) => k.startsWith("price-refresh"));
+
+  it("is on in the registry, but reads nothing until PROVIDER_REFRESH_ENABLED is on too", async () => {
     const [row] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId));
-    expect(row!.status).toBe("evaluating");
-    // Ready for the day it is turned on: only for accounts, and only as an estimate.
+    expect(row!.status).toBe("enabled");
+    // Only for accounts, and only as an estimate.
     expect(row!.policy).toMatchObject({ accountOnly: true, indicative: true });
-    expect(refreshGate(ctx.config, row!)).toEqual({ open: false, reason: "registry_off" });
-    const scheduled = await scheduleDailyJobs(ctx.db, ctx.config, clock);
-    expect(scheduled.some((k) => k.includes("esselunga"))).toBe(false);
-    // The environment switch alone (on in this test) wakes no other source either.
-    const [open] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "open-prices"));
-    expect(open!.status).toBe("evaluating");
-    expect(refreshGate(ctx.config, open!)).toEqual({ open: false, reason: "registry_off" });
-    expect(refreshGate(ctx.config, { ...open!, status: "enabled" })).toEqual({ open: false, reason: "registry_off" });
-    expect(scheduled.filter((k) => k.startsWith("price-refresh"))).toEqual([]);
+
+    // The default of the server's configuration, not a value picked here.
+    const byDefault = { ...ctx.config, PROVIDER_REFRESH_ENABLED: loadConfig({ DATABASE_URL: ctx.config.DATABASE_URL }).PROVIDER_REFRESH_ENABLED };
+    expect(byDefault.PROVIDER_REFRESH_ENABLED).toBe(false);
+    expect(refreshGate(byDefault, row!)).toEqual({ open: false, reason: "global_off" });
+    expect(priceJobs(await scheduleDailyJobs(ctx.db, byDefault, clock))).toEqual([]);
     await settle();
     expect(requests).toHaveLength(0);
+
+    // The variable alone is not enough: the operator's status has the last word.
+    for (const status of ["disabled", "evaluating", "degraded"] as const) {
+      expect(refreshGate(ctx.config, { ...row!, status })).toEqual({ open: false, reason: `status_${status}` });
+    }
+    expect(refreshGate(ctx.config, row!).open).toBe(true);
+  });
+
+  it("the variable wakes no other source", async () => {
+    const others = (await ctx.db.select().from(s.priceProviders)).filter((p) => p.key !== "esselunga");
+    expect(others.length).toBeGreaterThan(0);
+    for (const p of others) expect(refreshGate(ctx.config, p).open, p.key).toBe(false);
+    const open = others.find((p) => p.key === "open-prices")!;
+    expect(open.status).toBe("evaluating");
+    expect(refreshGate(ctx.config, { ...open, status: "enabled" })).toEqual({ open: false, reason: "registry_off" });
+  });
+
+  it("the migration turns on only a source still under evaluation, never one switched off", async () => {
+    const migration = readFileSync(new URL("../../../packages/db/migrations/0041_esselunga-enabled.sql", import.meta.url), "utf8");
+    const statusAfter = async (status: "evaluating" | "disabled" | "degraded") => {
+      await ctx.db.update(s.priceProviders).set({ status }).where(eq(s.priceProviders.id, providerId));
+      await ctx.db.execute(sql.raw(migration));
+      return (await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId)))[0]!.status;
+    };
+    expect(await statusAfter("disabled")).toBe("disabled");
+    expect(await statusAfter("degraded")).toBe("degraded");
+    expect(await statusAfter("evaluating")).toBe("enabled");
+    const [open] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "open-prices"));
+    expect(open!.status).toBe("evaluating");
   });
 
   it("stores live prices of approved codes in one public online context, once", async () => {
-    await ctx.db.update(s.priceProviders).set({ status: "enabled", policy: TEST_POLICY }).where(eq(s.priceProviders.id, providerId));
     const scheduled = await scheduleDailyJobs(ctx.db, ctx.config, clock);
-    expect(scheduled).toContain(`price-refresh-area:esselunga:spesaonline:${zonedDate(clock)}`);
+    // With the registry as it ships: Esselunga, and nothing else.
+    expect(priceJobs(scheduled)).toEqual([`price-refresh-area:esselunga:spesaonline:${zonedDate(clock)}`]);
     await settle();
 
     // Navigation once, then only the approved codes (never the candidate 900004).
     expect(requests.map((r) => r.url.pathname.split("/").pop())).toEqual(["supermercato", "900001", "900002", "900003", "900006"]);
+    // Two seconds before every product, with the registry's own limit, and who we are on every request.
+    expect(workerPauses).toEqual([2_000, 2_000, 2_000, 2_000]);
+    for (const r of requests) {
+      expect(r.url.hostname).toBe("spesaonline.esselunga.it");
+      expect(r.headers["user-agent"]).toBe(ESSELUNGA_USER_AGENT);
+    }
 
     const contexts = await ctx.db.select().from(s.salesContexts).where(eq(s.salesContexts.providerId, providerId));
     expect(contexts).toHaveLength(1);
