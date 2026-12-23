@@ -273,7 +273,7 @@ describe("«Pistacchi non salati» and allergies (docs/decisions.md, «Pistacchi
   });
 
   it("says nothing to someone with other allergies once the food is known", () => {
-    expect(recipeCompatibility(known, allergicTo("crostacei", "latte"))).toEqual({ status: "compatible", notes: [], contains: [] });
+    expect(recipeCompatibility(known, allergicTo("crostacei", "latte"))).toEqual({ status: "compatible", notes: [], contains: [], unrecognised: [] });
   });
 
   it("names the nuts on an optional line too", () => {

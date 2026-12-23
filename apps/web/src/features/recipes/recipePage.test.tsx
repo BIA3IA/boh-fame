@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { writePreference } from "../../lib/preferences.ts";
+import { readPreference, writePreference } from "../../lib/preferences.ts";
 import { type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -120,7 +120,7 @@ const quote = (m: ReturnType<typeof metric>) =>
     availability: "unknown",
   }) as unknown as Quote;
 
-async function open(r: RecipeDetail, { signedIn = true, onQuote = () => json(quote(metric(3, 3, 640))), onPantries = () => json([]) }: { signedIn?: boolean; onQuote?: Handler; onPantries?: Handler } = {}) {
+async function open(r: RecipeDetail, { signedIn = true, onQuote = () => json(quote(metric(3, 3, 640))), onPantries = () => json({ items: [] }) }: { signedIn?: boolean; onQuote?: Handler; onPantries?: Handler } = {}) {
   const api = stubApi({
     "GET /meta": () => json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
     "GET /me": () => (signedIn ? json(ME) : json({ error: { code: "UNAUTHENTICATED", message: "", fieldErrors: {}, retryable: false, requestId: "r" } }, 401)),
@@ -129,7 +129,7 @@ async function open(r: RecipeDetail, { signedIn = true, onQuote = () => json(quo
     "GET /sales-contexts": () => json({ items: [store] }),
     "GET /shopping-lists": () => json([]),
     "GET /pantries": onPantries,
-    "GET /houses": () => json([]),
+    "GET /houses": () => json({ items: [], maxHouses: 0 }),
     "POST /quotes": onQuote,
   });
   renderRoutes(routes, `/ricette/${RECIPE}/riso`, { staleTime: 30_000 });
@@ -230,10 +230,18 @@ describe("the cost row", { timeout: 20_000 }, () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(quotes(api)).toBe(0);
     expect(row()).toHaveTextContent("Calcolo…");
-    answer(json([{ id: id(50), name: "Casa di prova", version: 0 }]));
+    answer(json({ items: [{ id: id(50), name: "Casa di prova", version: 0 }] }));
     await waitFor(() => expect(row()).toHaveTextContent(/Circa 6,40/), { timeout: 4000 });
     const [, init] = api.mock.calls.find(([url]) => url.endsWith("/quotes"))!;
     expect(JSON.parse(String(init!.body))).toMatchObject({ pantryId: id(50) });
+  });
+
+  it("keeps the chosen pantry when the pantries can't be read", async () => {
+    writePreference("salesContextId", STORE);
+    writePreference("pantryId", id(50));
+    await open(recipe(), { onPantries: () => json({ error: { code: "FORBIDDEN", message: "", fieldErrors: {}, retryable: false, requestId: "r" } }, 400) });
+    await waitFor(() => expect(row()).toHaveTextContent(/Circa 6,40/), { timeout: 4000 });
+    expect(readPreference("pantryId")).toBe(id(50));
   });
 
   it("a visitor asks for the estimate: no request before, and the focus goes to the answer", async () => {

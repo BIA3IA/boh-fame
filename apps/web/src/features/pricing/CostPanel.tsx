@@ -265,8 +265,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   }, [contexts.data, contextId, contextKnown, setContextId]);
   const pantryKnown = pantries.items.some((p) => p.id === pantryId);
   useEffect(() => {
-    if (pantries.ready && pantryId && !pantryKnown) setPantryId(null);
-  }, [pantries.ready, pantryId, pantryKnown, setPantryId]);
+    // Not when they could not be read: the choice is still good, and must not be forgotten.
+    if (pantries.ready && !pantries.error && pantryId && !pantryKnown) setPantryId(null);
+  }, [pantries.ready, pantries.error, pantryId, pantryKnown, setPantryId]);
   // The chosen pantry is still on its way: a cost without it would be another cost.
   const pantryPending = pantryId !== null && !pantryKnown && !pantries.ready;
 
