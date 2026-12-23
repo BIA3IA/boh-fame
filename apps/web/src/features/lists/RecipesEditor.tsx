@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
+import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
@@ -14,7 +15,7 @@ import { usePantryOptions } from "../houses/data.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import { cap } from "../../lib/text.ts";
 import f from "../forms.module.css";
-import { qtyLabel } from "../pricing/format.ts";
+import { euro, qtyLabel } from "../pricing/format.ts";
 import { contextName } from "../pricing/labels.ts";
 import styles from "./lists.module.css";
 
@@ -33,12 +34,14 @@ interface Draft {
   selections: DraftSelection[];
   salesContextId: string | null;
   pantryId: string | null;
+  /** The day of the shopping, for the offers; null: today. */
+  shoppingDate: string | null;
 }
 
 /** A recipe to add, handed over by the recipe page through navigation state (never the URL). */
 export type PendingAdd = Omit<DraftSelection, "key">;
 
-const fromList = (list: ShoppingList): Draft => ({
+const fromList = (list: ShoppingList, today: string): Draft => ({
   selections: list.selections.map((s, i) => ({
     key: `${i}:${s.recipeVersionId ?? s.title}`,
     title: s.title,
@@ -50,12 +53,14 @@ const fromList = (list: ShoppingList): Draft => ({
   })),
   salesContextId: list.context.salesContextId,
   pantryId: list.context.pantryId,
+  // A page left open past that day: it is over, so the shopping is today.
+  shoppingDate: list.context.shoppingDate && list.context.shoppingDate >= today ? list.context.shoppingDate : null,
 });
 
 /** What the server gets: each recipe with the meal it is for, null when added by hand. */
 const recipesOf = (d: Draft) => d.selections.map((s) => ({ ...s.input, mealId: s.meal?.id ?? null }));
 
-const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId]);
+const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId, a.shoppingDate]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId, b.shoppingDate]);
 
 /** «Giovedì 24, a cena» */
 const mealPlace = (m: SelectionMeal) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE[m.slot]}`;
@@ -64,9 +69,13 @@ const mealPlace = (m: SelectionMeal) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE
 const splitOf = (m: SelectionMeal, people: number) =>
   m.split && m.split.leftovers.reduce((sum, l) => sum + l.servings, m.split.own) === people ? `, ${splitText(m.split, weekdayOf)}` : "";
 
-const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string }> = [
+/** The same quantity to buy: what changes is the price, or the product. */
+const sameAmount = (c: RecalculationChange) => c.kind === "update" && !!c.before && !!c.after && qtyLabel(c.before) === qtyLabel(c.after);
+
+const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string; sameAmount?: boolean }> = [
   { kinds: ["add"], title: "Da aggiungere" },
-  { kinds: ["update"], title: "Quantità cambiate" },
+  { kinds: ["update"], title: "Quantità cambiate", sameAmount: false },
+  { kinds: ["update"], title: "Prezzi o prodotti cambiati", sameAmount: true },
   { kinds: ["top_up"], title: "Già presi, da integrare" },
   { kinds: ["top_up_done"], title: "Già presi, non c'è più niente da integrare" },
   { kinds: ["to_check"], title: "Già presi, ma non sappiamo quanto ne resta: controlla se bastano" },
@@ -78,6 +87,7 @@ function changeText(c: RecalculationChange): string {
   const b = c.before ? qtyLabel(c.before) : null;
   const a = c.after ? qtyLabel(c.after) : null;
   const name = cap(c.name);
+  if (sameAmount(c)) return c.cost ? `${name}: da ${euro(c.cost.beforeCents)} a ${euro(c.cost.afterCents)}` : name;
   if (c.kind === "update" && b && a) return `${name}: da ${b} a ${a}`;
   if (c.kind === "top_up" && a) return `${name}: ne mancano ${a} in tutto`; // all that is missing, not on top of the row's «+1,2 kg»
   if (c.kind === "add" && a) return `${name} · ${a}`;
@@ -109,7 +119,7 @@ export function Preview({
       </p>
       {real.length === 0 ? <p>Nessuna riga cambia.</p> : null}
       {CHANGE_GROUPS.map((g) => {
-        const items = real.filter((c) => g.kinds.includes(c.kind));
+        const items = real.filter((c) => g.kinds.includes(c.kind) && (g.sameAmount === undefined || g.sameAmount === sameAmount(c)));
         if (items.length === 0) return null;
         return (
           <div key={g.title} className={styles.changeGroup} data-kind={g.kinds[0]}>
@@ -167,26 +177,35 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   const places = useResolvedPlaces();
   // A house list uses only its house's pantries; a personal one any of the person's (§7.4).
   const pantryOptions = usePantryOptions(list.owner);
-  const base = fromList(list);
   const today = zonedDate(new Date());
+  const base = fromList(list, today);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Recalculation | null>(null);
   const current = draft ?? base;
   // A list may stay with no recipes: its rows written by hand and «Da ricomprare» stay (spesa.md §3.6).
   const dirty = draft !== null && !sameDraft(draft, base);
 
+  const pastDay = current.salesContextId !== null && current.shoppingDate !== null && current.shoppingDate < today;
+
   const recalc = useMutation({
     mutationFn: (d: Draft) =>
       api<Recalculation>(`/shopping-lists/${list.id}/recalculate`, {
         method: "POST",
-        body: { recipes: recipesOf(d), pantryId: d.pantryId, salesContextId: d.salesContextId, loyaltyEligibility: places.loyalty },
+        body: { recipes: recipesOf(d), pantryId: d.pantryId, salesContextId: d.salesContextId, shoppingDate: d.salesContextId ? d.shoppingDate : null, loyaltyEligibility: places.loyalty },
       }),
     onSuccess: setPreview,
   });
-  const apply = useApplyRecalculation(list, () => {
+  const section = useRef<HTMLElement>(null);
+  const [resets, setResets] = useState(0);
+  /** Back to the list as it is. The button pressed goes away: the focus stays in this panel. */
+  const reset = () => {
     setPreview(null);
     setDraft(null);
-  });
+    // A new date field: digits typed halfway are its own, and would stay.
+    setResets((n) => n + 1);
+    section.current?.focus({ preventScroll: true });
+  };
+  const apply = useApplyRecalculation(list, reset);
 
   // A recipe handed over from its page: add it and preview at once.
   const consumed = useRef(false);
@@ -218,7 +237,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   const stale = apply.error instanceof ApiError && (apply.error.status === 409 || apply.error.status === 410);
 
   return (
-    <section className={styles.recipes} aria-label="Ricette, negozio e dispensa">
+    <section ref={section} tabIndex={-1} className={styles.recipes} aria-label="Ricette, negozio e dispensa">
       {current.selections.length === 0 ? <p className={f.hint}>Nessuna ricetta. Per aggiungerne una, aprila e premi «In lista».</p> : null}
       <ul className={styles.selections}>
         {current.selections.map((s) => {
@@ -276,16 +295,29 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
           onChange={(v) => edit((d) => ({ ...d, pantryId: v || null }))}
           options={[{ value: "", label: "Nessuna: compro tutto" }, ...pantryOptions]}
         />
+        {current.salesContextId ? (
+          <DateField
+            key={resets}
+            label="Giorno della spesa"
+            value={current.shoppingDate ?? ""}
+            onChange={(v) => edit((d) => ({ ...d, shoppingDate: v || null }))}
+            min={today}
+            invalid={pastDay}
+            clearable
+          >
+            {pastDay ? <p className={f.error}>È un giorno già passato.</p> : <p className={f.hint}>Contano le offerte valide quel giorno. Vuoto vuol dire oggi.</p>}
+          </DateField>
+        ) : null}
       </div>
 
       {dirty && !preview ? (
         <div className={styles.dirtyBar} role="status">
-          <span>Hai cambiato ricette o dosi: prima vedi cosa cambia nella lista.</span>
+          <span>Hai cambiato qualcosa: prima vedi cosa cambia nella lista.</span>
           <div className={f.actions}>
-            <Button onClick={() => recalc.mutate(current)} disabled={recalc.isPending}>
+            <Button onClick={() => recalc.mutate(current)} disabled={recalc.isPending || pastDay}>
               {recalc.isPending ? "Calcolo…" : "Vedi cosa cambia"}
             </Button>
-            <Button variant="secondary" onClick={() => setDraft(null)}>
+            <Button variant="secondary" onClick={reset}>
               Lascia com'era
             </Button>
           </div>
@@ -299,8 +331,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
           applying={apply.isPending}
           onApply={() => apply.mutate(preview)}
           onCancel={() => {
-            setPreview(null);
-            setDraft(null);
+            reset();
             apply.reset();
           }}
         />

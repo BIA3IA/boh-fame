@@ -62,6 +62,16 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     expect(ops(remembered)).toMatchObject([{ op: "update" }]);
   });
 
+  it("another price is said with the change; another end of the offer is only written", () => {
+    const item: ProposedItem = { ...answerPantry(row("300"), "buy"), pantryCheck: undefined };
+    const on = (more: object): ProposedItem => ({ ...item, product: { ...item.product!, ...more } });
+    const plan = (now: ProposedItem) => planRecalculation([{ id: "i", origin: "recipe", content: item, checked: false, state: "needed", topUp: null }], [now]);
+    expect(plan(on({ costCents: 249 })).changes).toMatchObject([{ kind: "update", cost: { beforeCents: 199, afterCents: 249 } }]);
+    const ending = plan(on({ offerDay: { kind: "until", date: "2026-12-24" } }));
+    expect(ending.ops).toMatchObject([{ op: "update", item: { product: { offerDay: { date: "2026-12-24" } } } }]);
+    expect(ending.changes).toEqual([]);
+  });
+
   it("the answers go back and forth, and lose nothing", () => {
     const item = row("300");
     const buy = answerPantry(item, "buy");

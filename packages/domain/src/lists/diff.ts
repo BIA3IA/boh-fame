@@ -83,6 +83,18 @@ const sameChoice = (a: ProposedItem, b: ProposedItem): boolean => {
   return same(a.product, b.product) && same(a.pantryCheck?.ifBought.product, b.pantryCheck?.ifBought.product);
 };
 
+/** Same price, but the offer behind it ends or starts on another day: the row's note changes, nothing to buy does. */
+const sameOfferDay = (a: ProposedItem, b: ProposedItem): boolean => {
+  const same = (x?: ItemProduct | null, y?: ItemProduct | null) => x?.offerDay?.kind === y?.offerDay?.kind && x?.offerDay?.date === y?.offerDay?.date;
+  return same(a.product, b.product) && same(a.pantryCheck?.ifBought.product, b.pantryCheck?.ifBought.product);
+};
+
+/** The price of the row before and after, when both are known and differ. */
+function costChange(a: ProposedItem, b: ProposedItem): Pick<RecalculationChange, "cost"> {
+  const [beforeCents, afterCents] = [a.product?.costCents ?? null, b.product?.costCents ?? null];
+  return beforeCents === null || afterCents === null || beforeCents === afterCents ? {} : { cost: { beforeCents, afterCents } };
+}
+
 function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   return (
     sameQuantity(amount(a), amount(b)) &&
@@ -418,8 +430,8 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     const atHome = e.state === "not_needed" && stateOfItem(next) === "not_needed";
     if (!atHome && (e.state !== stateOfItem(next) || !sameContent(e.content!, next))) {
       ops.push({ op: "update", itemId: e.id, item: next });
-      changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(next) });
-    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameCheck(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+      changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(next), ...costChange(e.content!, next) });
+    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameOfferDay(e.content!, next) || !sameCheck(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
       // The same to buy, for other meals: from now on the row counts from today. Or of a food that
       // has another name now. Or only what the question is about moved. Nothing to say.
       ops.push({ op: "update", itemId: e.id, item: next });

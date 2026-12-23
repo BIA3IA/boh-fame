@@ -16,6 +16,7 @@ import {
   I18nProvider,
   Label,
   Popover,
+  type PressEvent,
   Text,
 } from "react-aria-components";
 import f from "../../features/forms.module.css";
@@ -34,8 +35,14 @@ function toDate(v: string | undefined): CalendarDate | null {
 function ClearButton() {
   const state = useContext(DatePickerStateContext);
   if (!state?.value) return null;
+  // This button goes away with the date: the focus moves to the calendar's, next to it. Not to the
+  // digits, which would open the keyboard of a phone.
+  const clear = (e: PressEvent) => {
+    (e.target.nextElementSibling as HTMLElement | null)?.focus();
+    state.setValue(null);
+  };
   return (
-    <Button slot={null} className={s.iconButton} aria-label="Togli la data" onPress={() => state.setValue(null)}>
+    <Button slot={null} className={s.iconButton} aria-label="Togli la data" onPress={clear}>
       <Icon as={X} size={18} />
     </Button>
   );

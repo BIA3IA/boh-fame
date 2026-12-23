@@ -474,7 +474,7 @@ Due cose nuove:
   della carta.
 - **Il giorno della spesa.** Se scrivi quando fai la spesa («sabato»), le offerte si guardano a
   quel giorno: un'offerta che finisce giovedì non abbassa la spesa di sabato, e la riga lo dice:
-  «In offerta fino a giovedì». Senza un giorno, vale oggi.
+  «In offerta solo fino a giovedì 24». Senza un giorno, vale oggi.
 
 Le offerte non si sommano tra loro: vale il prezzo più basso che si può applicare.
 
@@ -731,8 +731,8 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
    codice elencate in A.10.
 2. **Domande sulla dispensa** e prenotazioni del calendario (S3, S12).
 3. **Scelte di marca ricordate** (S5). **Fatto** (`decisions.md`, «La spesa: prodotti ricordati»).
-4. **Carte per catena e giorno della spesa** (S8). Carte: **fatte** (`decisions.md`, «La spesa: carte per catena»); il giorno
-   della spesa è la PR dopo.
+4. **Carte per catena e giorno della spesa** (S8). **Fatto** (`decisions.md`, «La spesa: carte per
+   catena» e «La spesa: il giorno della spesa»).
 5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7).
 6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11).
 7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13).
@@ -874,7 +874,7 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
 - **Catena del contesto**: `sales_contexts` oggi ha `store_id` o `area`. I contesti di catena
   (Esselunga online, Penny nazionale) non hanno un negozio: colonna nuova, nullable,
   `sales_contexts.retailer_id`.
-- **Giorno della spesa**: `EngineInput.shoppingAt` (default `now`). `applyPromotion` usa
+- **Giorno della spesa** (**fatto**, `decisions.md`, «La spesa: il giorno della spesa»): `EngineInput.shoppingAt` (default `now`). `applyPromotion` usa
   `shoppingAt` per le date dell'offerta; `isFresh` resta su `now` (l'età di un prezzo si misura
   da oggi). `recheckAfter` tiene conto delle offerte che finiscono prima di `shoppingAt`.
 - **Sole offerte**: ogni osservazione dice se è un prezzo pieno o solo un'offerta, nella sua

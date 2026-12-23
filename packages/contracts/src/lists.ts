@@ -4,7 +4,7 @@ import { Ownership } from "./houses.ts";
 import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
-import { PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
+import { OfferDay, PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SufficiencyConfirmation } from "./pricing.ts";
 import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
@@ -75,6 +75,7 @@ export const ItemProduct = z.object({
   /** Credit for a price from a real provider (ODbL); absent or null for manual and demo prices. */
   attribution: PriceAttribution.nullable().optional(),
   choice: ProductChoice.optional(),
+  offerDay: OfferDay.optional(),
 });
 export type ItemProduct = z.infer<typeof ItemProduct>;
 
@@ -323,6 +324,8 @@ export const ShoppingList = ShoppingListSummary.extend({
     storeName: z.string().nullable(),
     pantryId: Id.nullable(),
     pantryName: z.string().nullable(),
+    /** The day of the shopping, for the offers; null when nobody said it, or once it is past: today. */
+    shoppingDate: IsoDate.nullable().optional(),
     quoteId: Id.nullable(),
     computedAt: Timestamp,
     dataMode: DataSourceType.nullable(),
@@ -355,6 +358,8 @@ const listInputs = {
   salesContextId: Id.nullable().default(null),
   loyaltyEligibility: z.boolean().default(false),
   sufficiencyConfirmations: z.array(SufficiencyConfirmation).max(80).default([]),
+  /** The day of the shopping: the offers that count are those of that day. Missing in a recalculation: the list's. */
+  shoppingDate: IsoDate.nullable().optional(),
 };
 
 /** POST /shopping-lists (Idempotency-Key). Unresolved quantities become rows "da completare". */
@@ -462,6 +467,8 @@ export const RecalculationChange = z.object({
   name: z.string(),
   before: Quantity.nullable(),
   after: Quantity.nullable(),
+  /** `update` only: the price of the row, when both are known and it changes. */
+  cost: z.object({ beforeCents: z.int().nonnegative(), afterCents: z.int().nonnegative() }).optional(),
 });
 export type RecalculationChange = z.infer<typeof RecalculationChange>;
 

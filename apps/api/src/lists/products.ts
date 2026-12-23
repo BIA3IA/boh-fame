@@ -1,6 +1,6 @@
 import type { ItemAuthor, ItemProduct, ItemProducts, ProposedItem } from "@boh/contracts";
 import { holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { dimensionOf, productsFor, sharesPackage, type ProductsFor } from "@boh/domain";
+import { dimensionOf, productsFor, sharesPackage, shoppingTime, type ProductsFor } from "@boh/domain";
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { houseAccess } from "../houses/access.ts";
@@ -57,6 +57,7 @@ async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: C
   const choice = choices.get(ingredientId) ?? null;
   const input = {
     now: now.toISOString(),
+    shoppingAt: shoppingTime(list.shoppingDate, now).toISOString(),
     products: market.products,
     observations: market.observations,
     conversions,

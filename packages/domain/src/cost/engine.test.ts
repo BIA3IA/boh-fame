@@ -3,7 +3,7 @@ import { D } from "../decimal.ts";
 import { computeQuote, convertBase, costGaps, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
 import { fixtureA, input, line, lot, NOW, observation, product, recipe } from "./fixtures.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
-import { zonedDate, zonedStartOfDay } from "./time.ts";
+import { shoppingTime, zonedDate, zonedStartOfDay } from "./time.ts";
 
 const req = (res: ReturnType<typeof computeQuote>, ingredient: string) => res.requirements.find((r) => r.requirementId.startsWith(`ing:${ingredient}:`))!;
 const confirm = (requirementId: string, requiredQuantity: string | null, kind: "sufficient" | "one_package" | "not_enough" = "sufficient", scale = "1") => ({
@@ -376,6 +376,32 @@ describe("products, promotions and variable weight", () => {
     expect(res.costs.fullPurchase.totalCents).toBe(350);
     const card = computeQuote(input({ products: [a, b, c, d], observations: obs, recipes: [recipe(lines)], loyaltyEligibility: true }));
     expect(card.costs.fullPurchase.totalCents).toBe(300);
+  });
+
+  it("an offer counts if it is on the day of the shopping, and the line says when it is not on both days", () => {
+    const [ends, starts, stays] = ["a", "b", "c"].map((id) => product(id, { value: "1", unit: "piece" }, { productId: `p-${id}` })) as [ReturnType<typeof product>, ReturnType<typeof product>, ReturnType<typeof product>];
+    const promo = (validFrom: string | null, validUntil: string | null) => ({ kind: "price_cut" as const, priceCents: 50, requiresLoyaltyCard: false, validFrom, validUntil, description: "Sconto", modeled: true });
+    const base = input({
+      products: [ends, starts, stays],
+      observations: [
+        // The last instant of the 17th and the first of the 18th, in Rome.
+        observation(ends, 100, { promotion: promo(null, "2026-12-17T22:59:59.999Z") }),
+        observation(starts, 100, { promotion: promo("2026-12-17T23:00:00Z", null) }),
+        observation(stays, 100, { promotion: promo(null, null) }),
+      ],
+      recipes: [recipe(["a", "b", "c"].map((x) => line(x, x, "1", "piece")))],
+    });
+    const on = (day: string | null) => {
+      const res = computeQuote({ ...base, ...(day ? { shoppingAt: shoppingTime(day, new Date(base.now)).toISOString() } : {}) });
+      return res.purchaseLines.filter((l) => l.metric === "full_purchase").map((l) => [l.appliedPriceCents, l.offerDay ?? null, l.fresh]);
+    };
+    expect(on(null)).toEqual([[50, null, true], [100, null, true], [50, null, true]]);
+    expect(on("2026-12-17")).toEqual(on(null));
+    expect(on("2026-12-18")).toEqual([[100, { kind: "until", date: "2026-12-17" }, true], [50, { kind: "from", date: "2026-12-18" }, true], [50, null, true]]);
+    // Months ahead the prices are still those of today: their age is counted from now.
+    expect(on("2027-06-18")[2]).toEqual([50, null, true]);
+    // A day gone by is today.
+    expect(on("2026-01-01")).toEqual(on(null));
   });
 
   it("AC-26: variable weight stays indicative and cannot prove a strict within", () => {

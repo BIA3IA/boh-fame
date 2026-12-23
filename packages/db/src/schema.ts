@@ -1135,6 +1135,8 @@ export const shoppingLists = pgTable(
     salesContextId: uuid("sales_context_id").references(() => salesContexts.id, { onDelete: "set null" }),
     pantryId: uuid("pantry_id").references(() => pantries.id, { onDelete: "set null" }),
     loyaltyEligibility: boolean("loyalty_eligibility").notNull().default(false),
+    /** The day of the shopping, for the offers (docs/algoritmi/spesa.md A.5); null, or past: today. */
+    shoppingDate: date("shopping_date", { mode: "string" }),
     sourceQuoteId: uuid("source_quote_id").references(() => quotes.id, { onDelete: "set null" }),
     /**
      * Shared list of a room (spec §15.4): owned by the host, readable and tickable

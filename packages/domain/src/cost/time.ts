@@ -38,6 +38,12 @@ export function zonedHour(date: string, hour: number, timeZone = DEFAULT_TIME_ZO
   return new Date(t);
 }
 
+/**
+ * When the shopping of a day is done, for the dates of the offers: noon of that day, or `now`
+ * for today, a day gone by or no day at all (docs/algoritmi/spesa.md §6.5).
+ */
+export const shoppingTime = (date: string | null | undefined, now: Date): Date => (date && date > zonedDate(now) ? zonedHour(date, 12) : now);
+
 /** One formatter per time zone: building an Intl.DateTimeFormat costs far more than using it. */
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 

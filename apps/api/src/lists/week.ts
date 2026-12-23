@@ -161,7 +161,7 @@ async function contextOf(db: Database, config: Config, principalId: string, list
   if (list.salesContextId && !(await loadVisibleContext(db, config, list.salesContextId, principalId))) {
     throw invalid("salesContextId", "Questa lista usa un negozio che vede solo chi l'ha scelto. Scegline un altro in «Ricette e dosi», poi riprova.");
   }
-  return { pantryId: list.pantryId, salesContextId: list.salesContextId, loyaltyEligibility: list.loyaltyEligibility, sufficiencyConfirmations: [], houseId: list.houseId };
+  return { pantryId: list.pantryId, salesContextId: list.salesContextId, loyaltyEligibility: list.loyaltyEligibility, shoppingDate: list.shoppingDate, sufficiencyConfirmations: [], houseId: list.houseId };
 }
 
 export interface WeekRequest {

@@ -6848,3 +6848,20 @@ si può cambiare:**
   mostrato la casella accesa con le proposte a prezzo pieno, e in casa avrebbe dato la carta di uno a tutti.
 
 **Ritorno alla versione precedente.** La migrazione 0044 aggiunge solo una tabella, che la versione di prima ignora.
+
+## La spesa: il giorno della spesa (23/12/2026)
+
+La seconda metà del passo 4 di `docs/algoritmi/spesa.md` §11 (S8, issue #40). **Deciso su delega della proprietaria, 23/12/2026,
+si può cambiare:**
+
+- **Si scrive nella lista, in «Ricette, negozio e dispensa»**, e come il negozio passa dall'anteprima. Creando la lista non si
+  chiede: è una domanda in più che serve di rado. Senza un negozio il campo non c'è.
+- **Contano le offerte valide quel giorno**, guardate a mezzogiorno. L'età di un prezzo si misura sempre da oggi.
+- **La riga lo dice in tutti e due i versi**: «In offerta solo fino a giovedì 24 dicembre» (non contata) e «In offerta da sabato 26 dicembre»
+  (contata, ma oggi in negozio non c'è ancora). In cima si legge «Prezzi di … per sabato 26 dicembre».
+- **Un giorno passato vale come nessun giorno**: la lista torna a oggi al prossimo ricalcolo.
+- **L'anteprima dice il prezzo** quando la quantità resta la stessa («Spaghetti: da 0,87 € a 1,09 €»). Se cambia solo la fine
+  dell'offerta, la riga si aggiorna senza dirlo.
+- Nei gruppi e nei costi di una ricetta il giorno non c'è: lì vale oggi.
+
+**Ritorno alla versione precedente.** La migrazione 0045 aggiunge solo una colonna vuota, che la versione di prima ignora.
