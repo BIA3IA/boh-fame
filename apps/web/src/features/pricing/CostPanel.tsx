@@ -67,7 +67,7 @@ function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; titl
     note = metric.totalGroups === 0 || (primary && metric.totalCents === 0) ? "Hai già tutto" : "Completo";
   } else if (metric.estimatedTotalCents !== null) {
     value = `circa ${euro(metric.estimatedTotalCents)}`;
-    note = "Indicativo: c'è un prodotto a peso variabile";
+    note = "Alcuni prezzi sono indicativi";
   } else if (metric.knownSubtotalCents > 0) {
     value = `${euro(metric.knownSubtotalCents)} + ?`;
     note = gapsText(metric);
@@ -194,7 +194,7 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
                       <span key={l.productId} className={styles.product}>
                         {l.productName}
                         <span className={styles.muted}> · {keepUnits(l.packageLabel)}</span>
-                        {l.variableWeight ? <span className={styles.muted}> · peso variabile</span> : null}
+                        {l.variableWeight ? <span className={styles.muted}> · peso variabile</span> : l.indicativeSource ? <span className={styles.muted}> · prezzo indicativo</span> : null}
                       </span>
                     ))
                   ) : (

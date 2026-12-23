@@ -395,6 +395,37 @@ describe("products, promotions and variable weight", () => {
     expect(res.purchaseLines[0]!.costCents).toBeNull();
   });
 
+  it("a price from an indicative source is an estimate: it never proves a budget, not even a large one", () => {
+    const riso = product("riso", { value: "1", unit: "kg" });
+    const run = (extra: Partial<Parameters<typeof input>[0]>) =>
+      computeQuote(
+        input({
+          products: [riso],
+          observations: [observation(riso, 250, { sourceType: "provider", indicative: true })],
+          recipes: [recipe([line("riso", "riso", "800", "g")])],
+          budget: { amountCents: 100_000, mode: "total", basis: "missing_purchase", strict: true },
+          ...extra,
+        }),
+      );
+    const res = run({});
+    for (const m of [res.costs.missingPurchase, res.costs.fullPurchase]) {
+      expect(m).toMatchObject({ totalCents: null, estimatedTotalCents: 250, knownSubtotalCents: 0, quality: "estimated" });
+    }
+    expect(res.costs.consumption).toMatchObject({ totalCents: null, estimatedTotalCents: 200, quality: "estimated" });
+    expect(res.budget).toMatchObject({ status: "unknown", reason: "Alcuni prezzi sono indicativi: non provano il budget." });
+    // It is the source that is uncertain, not the weight of the package.
+    expect(res.purchaseLines[0]).toMatchObject({ costCents: null, estimatedCostCents: 250, variableWeight: false, indicativeSource: true });
+    expect(res.requirements[0]!.consumptionIndicative).toBe(true);
+    // Nor does it prove that the budget is exceeded.
+    expect(run({ budget: { amountCents: 100, mode: "total", basis: "missing_purchase", strict: true } }).budget!.status).toBe("unknown");
+    // A price that is certain wins over it, even when dearer.
+    const mine = product("riso", { value: "1", unit: "kg" });
+    const both = run({ products: [riso, mine], observations: [observation(riso, 250, { indicative: true }), observation(mine, 300, { sourceType: "manual" })] });
+    expect(both.budget!.status).toBe("within");
+    expect(both.purchaseLines[0]).toMatchObject({ productId: mine.productId, costCents: 300 });
+    expect(both.purchaseLines[0]).not.toHaveProperty("indicativeSource");
+  });
+
   it("unavailable products are not chosen; sold out everywhere is unresolved", () => {
     const a = product("x", { value: "1", unit: "piece" });
     const b = product("x", { value: "1", unit: "piece" });

@@ -50,6 +50,7 @@ export const ItemUncertainty = z.enum([
   "missing_price",
   "unavailable",
   "variable_weight",
+  "indicative_source",
   "no_store",
   /** Nothing missing in the price: the package of another row is enough for both. */
   "in_other_package",
@@ -65,7 +66,7 @@ export const ItemProduct = z.object({
   purchased: Quantity,
   /** null: not known (a «una confezione basta» need). */
   leftover: Quantity.nullable(),
-  /** null when indicative (variable weight). */
+  /** null when indicative (variable weight, or an indicative source). */
   costCents: z.int().nonnegative().nullable(),
   estimatedCostCents: z.int().nonnegative(),
   observedAt: Timestamp,

@@ -83,6 +83,17 @@ describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
     expect(totals).toEqual({ knownCents: 0, undeterminedRows: 2, complete: false });
   });
 
+  it("a price from an indicative source is marked on its row and never enters the known total", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({ products: [pasta], observations: [observation(pasta, 120, { sourceType: "provider", indicative: true })], recipes: [recipe([line("pasta", "pasta", "200", "g")])] }),
+    );
+    const { items } = build(res);
+    expect(items[0]!.uncertainty).toBe("indicative_source");
+    const totals = listTotals([{ content: items[0]!, checked: false, state: "needed" }], true);
+    expect(totals).toMatchObject({ knownCents: 0, complete: false });
+  });
+
   it("without a store the rows say so instead of 'missing price'", () => {
     const res = computeQuote(input({ recipes: [recipe([line("pasta", "pasta", "200", "g")])] }));
     const { items } = build(res, new Map(), false);

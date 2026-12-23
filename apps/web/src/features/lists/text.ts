@@ -12,6 +12,7 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   missing_price: "prezzo mancante",
   unavailable: "esaurito in questo negozio",
   variable_weight: "peso variabile: prezzo indicativo",
+  indicative_source: "prezzo indicativo: nel tuo negozio può essere diverso",
   no_store: "nessun negozio scelto",
   in_other_package: "già nella confezione di un'altra riga",
 };

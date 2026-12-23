@@ -106,7 +106,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
         // The licence credit travels with the price into the list (ODbL).
         ...(line.attribution ? { attribution: line.attribution } : {}),
       },
-      uncertainty: line.variableWeight ? "variable_weight" : line.availability === "unavailable" ? "unavailable" : null,
+      uncertainty: line.variableWeight ? "variable_weight" : line.indicativeSource ? "indicative_source" : line.availability === "unavailable" ? "unavailable" : null,
       recipes: recipesOf(reqs, ctx),
     });
   }
