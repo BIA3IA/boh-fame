@@ -1,5 +1,6 @@
 import type { HouseDetail, HouseInvite, HouseSummary, ItemAuthor, Ownership, PantrySummary, ShoppingListSummary } from "@boh/contracts";
 import { queryOptions, useQueries, useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { meQuery, noAccount, pantriesQuery } from "../../lib/queries.ts";
@@ -102,7 +103,7 @@ export function useScope(): { scope: Scope; houses: HouseSummary[]; setScope: (h
 }
 
 /** A pantry one can use, with the house's name when it is a house's: stocks of different houses never add up (§3.3). */
-export type PantryChoice = { id: string; name: string; label: string; houseId: string | null; houseName: string | null };
+export type PantryChoice = { id: string; name: string; label: string; houseId: string | null; houseName: string | null; version: number };
 
 /**
  * Every pantry the person sees: their own, then those of their houses. Quotes,
@@ -131,8 +132,8 @@ export function useAllPantries(): {
   const list = account ? (houses.data?.items ?? []) : [];
   const housePantries = useQueries({ queries: list.map((h) => housePantriesQuery(h.id)) });
   const items: PantryChoice[] = [
-    ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null, houseName: null })),
-    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${houseLabel(h.name)})`, houseId: h.id, houseName: h.name }))),
+    ...(mine.data ?? []).map((p) => ({ id: p.id, name: p.name, label: p.name, houseId: null, houseName: null, version: p.version })),
+    ...list.flatMap((h, i) => (housePantries[i]?.data ?? []).map((p) => ({ id: p.id, name: p.name, label: `${p.name} (${houseLabel(h.name)})`, houseId: h.id, houseName: h.name, version: p.version }))),
   ];
   const ready = !mine.isPending && !me.isPending && (!account || (!houses.isPending && housePantries.every((q) => !q.isPending)));
   // A house one has just left answers 404: it is not a failure, it has nothing to show.
@@ -157,6 +158,62 @@ export function usePantryOptions(owner: Ownership): { value: string; label: stri
   return all.items
     .filter((p) => (owner.kind === "house" ? p.houseId === owner.houseId : true))
     .map((p) => ({ value: p.id, label: owner.kind === "house" ? p.name : p.label }));
+}
+
+/**
+ * The pantry the ideas (home, wheel) look at for food to use soon (docs/algoritmi/frigo.md §8.1):
+ * the one in use, else the only one there is, when all of them could be read. With several and none
+ * chosen, none: a recipe must not ask for the food of another home. `version` says when what it
+ * holds changed.
+ */
+export function useIdeasPantry(): { ready: boolean; pantry: { id: string; version: number } | null } {
+  const [preferred] = usePreference("pantryId");
+  const { ready, items, error } = useAllPantries();
+  const chosen = items.find((p) => p.id === preferred);
+  const pantry = chosen ?? (ready && !error && items.length === 1 ? items[0]! : null);
+  return { ready: ready || !!chosen, pantry: pantry && { id: pantry.id, version: pantry.version } };
+}
+
+/** How long the ideas wait to know the pantry: then they come without it. */
+const PANTRY_WAIT_MS = 1_000;
+
+/**
+ * `useIdeasPantry` for ideas that show by themselves (home): they wait a moment, not for a slow or
+ * failing answer. Once they came without a pantry they stay so, or they would change under the eyes.
+ */
+export function usePantryInTime(): ReturnType<typeof useIdeasPantry> {
+  const { ready, pantry } = useIdeasPantry();
+  const [without, setWithout] = useState(false);
+  const none = ready && !pantry;
+  useEffect(() => {
+    if (without || (ready && !none)) return;
+    if (none) return setWithout(true);
+    const t = window.setTimeout(() => setWithout(true), PANTRY_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [without, ready, none]);
+  return without ? { ready: true, pantry: null } : { ready, pantry };
+}
+
+/** The same for ideas asked with a button (wheel): the wait starts when it is pressed. */
+export function usePantryOnPress(): () => Promise<{ id: string } | null> {
+  const now = useIdeasPantry();
+  const latest = useRef(now);
+  const arrived = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    latest.current = now;
+    if (now.ready) arrived.current?.();
+  });
+  return useCallback(async () => {
+    if (!latest.current.ready)
+      await new Promise<void>((resolve) => {
+        const t = window.setTimeout(resolve, PANTRY_WAIT_MS);
+        arrived.current = () => {
+          window.clearTimeout(t);
+          resolve();
+        };
+      });
+    return latest.current.pantry;
+  }, []);
 }
 
 const timeFmt = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });

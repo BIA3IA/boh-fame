@@ -478,7 +478,7 @@ presto. Altrimenti parla il fattore che ha spinto di più; a parità vince l'ord
 
 | Fattore | Frase | Forza |
 | --- | --- | --- |
-| Scadenze | «Usa gli spinaci che scadono domani» | sempre per prima |
+| Scadenze | «Usa spinaci, da finire entro domani» | sempre per prima |
 | Feste | «Per Natale», «Per Capodanno», «Per un picnic» | 3 o 1,5 |
 | Gusti | «Ti era piaciuta», «Tra i tuoi preferiti» | 2,5 o 1,8 |
 | Risparmio | «Tra le più economiche al Mercato Bio» | fino a 2, solo con «Risparmio» |
@@ -603,7 +603,9 @@ Un passo alla volta, ognuno con la sua PR:
    - pasto e ora (decisione 5), fatto il 19/12/2026;
    - quota di mai provate (decisione 8), fatto il 20/12/2026;
    - le stanze passano dal motore, senza il limite di 200 ricette, fatto il 20/12/2026.
-5. **Dispensa e costo** entrano dopo il codice del frigo (#41, #30) e della spesa (#40, #28).
+5. **Dispensa e costo** entrano dopo il codice del frigo (#41, #30) e della spesa (#40, #28). Le
+   scadenze sono fatte il 22/12/2026 (`docs/decisions.md`, «Frigo, passo 7»); la quota di
+   ingredienti che hai già e il costo no.
 6. **Il calendario** (#29) nasce già sul motore, con le regole del pasto.
 
 **«Altre idee» e il catalogo restano ricerca**, non consigli: seguono l'ordinamento spiegabile

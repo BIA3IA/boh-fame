@@ -1,15 +1,17 @@
 import { drawOrder, hash, rng, takeEndless, untriedQuota, type ProposalHistory, type RoundResult, type SurpriseCandidate, type UntriedQuota } from "./draw.ts";
+import { bestExpiry, expiryFactor, type ExpiryIndex, type UsesIngredients } from "./expiry.ts";
 import { mealFactor, type MealCandidate, type MealContext } from "./factors.ts";
 import { surpriseWeight, type TasteProfile } from "./taste.ts";
 
 /**
  * Sorprendimi's and the wheel's weight (docs/algoritmi/consigli.md §5): an account's taste
  * (`surpriseWeight`; 1 for a guest) times the meal (§5.4: the next main meal, and the time on a
- * working-day lunch), for guests too. 0 («non rifarei») stays 0.
+ * working-day lunch), for guests too, times the food of the pantry to use soon (§5.5; neutral
+ * without `soon`). 0 («non rifarei») stays 0.
  */
-export function surpriseWeightAt(c: SurpriseCandidate & MealCandidate, taste: TasteProfile | null, meal: MealContext): number {
+export function surpriseWeightAt(c: SurpriseCandidate & MealCandidate & UsesIngredients, taste: TasteProfile | null, meal: MealContext, soon?: ExpiryIndex): number {
   const personal = taste ? surpriseWeight(c, taste) : 1;
-  return personal === 0 ? 0 : personal * mealFactor(c, meal).value;
+  return personal === 0 ? 0 : personal * mealFactor(c, meal).value * expiryFactor(bestExpiry(c, soon));
 }
 
 /**
