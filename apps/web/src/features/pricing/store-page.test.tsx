@@ -112,7 +112,7 @@ describe("the page of a store", () => {
 
   it("a price half written survives closing the department and a search; once saved it says so", async () => {
     const saved = vi.fn(() => json({ context: store(0), product: { ...food(1), observation: { ...food(1).observation, sourceType: "manual", price: { amountCents: 199, currency: "EUR" } } } }, 201));
-    open({ "GET /me": () => json(account), "POST /price-observations/manual": saved });
+    open({ "GET /me": () => json(account), "POST /sessions/guest": () => json(account), "POST /price-observations/manual": saved });
     const row = await screen.findByText("Ortofrutta", {}, { timeout: 5000 });
     await userEvent.click(row);
     await userEvent.click(await screen.findByRole("button", { name: "Aggiorna il prezzo di Cibo 1" }, { timeout: 5000 }));

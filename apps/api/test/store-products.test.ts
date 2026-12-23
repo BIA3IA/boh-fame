@@ -319,7 +319,7 @@ describe("one's own price of the day", () => {
       fetchedAt: observedAt, sourceType: "provider" as const, providerId: provider, availability: "available" as const,
     });
     await ctx.db.insert(s.priceObservations).values(catalogue(300, new Date(noon)));
-    const save = (priceCents: number) => owner.req("POST", "/price-observations/manual", { body: { contextId: shop, productId: id, priceCents, observedOn: today, availability: "available" } });
+    const save = (priceCents: number) => owner.req("POST", "/price-observations/manual", { contextId: shop, productId: id, priceCents, observedOn: today, availability: "available" });
     expect((await save(250)).status).toBe(201);
     const again = await save(240);
     expect(again.json.product.observation.price.amountCents).toBe(240);
