@@ -268,10 +268,9 @@ che non hai ancora cucinato. Senza attenzione la lista di venerdì lo conterebbe
 
 Per questo, quando una lista nasce dal calendario, i pasti **non ancora cucinati** dello stesso
 calendario, da **oggi** fino al giorno prima della lista, che usano la stessa dispensa, prenotano
-la loro parte. La lista lo mostra: «Spaghetti: 500 g in dispensa, 400 g servono già a
-mercoledì». Un pasto della settimana scorsa mai segnato «Ho cucinato» non prenota niente: la
+la loro parte. La lista lo mostra: «Spaghetti: 400 g in dispensa già per mercoledì 23 a cena». Un pasto della settimana scorsa mai segnato «Ho cucinato» non prenota niente: la
 pagina del calendario lo segnala a parte («Lunedì scorso: l'hai cucinato?»).
-Puoi togliere la prenotazione con un tocco. Fuori dal calendario resta la regola della spec: due
+Puoi togliere la prenotazione, pasto per pasto, in «Ricette e dosi». Fuori dal calendario resta la regola della spec: due
 liste aperte possono contare sulle stesse scorte, e la lista lo dice (spec §10.4). È uno
 scostamento dalla spec, che in R1 non prenota mai: lo registriamo in `docs/decisions.md`.
 
@@ -733,7 +732,7 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
 1. **Fabbisogni dal calendario** (dopo #29): **Fatto** (`decisions.md`, «Calendario, passo 6»). Pasti →
    lista, voci libere in «Non nella spesa», la stessa ricetta più volte (S1, S2). Correzioni del
    codice elencate in A.10.
-2. **Domande sulla dispensa** (S3): **fatto** (`decisions.md`). Restano le prenotazioni del calendario (§4.4, S12).
+2. **Domande sulla dispensa** (S3): **fatto** (`decisions.md`). Anche le prenotazioni del calendario (§4.4, S12): **fatto**, 23/12/2026.
 3. **Scelte di marca ricordate** (S5). **Fatto** (`decisions.md`, «La spesa: prodotti ricordati»).
 4. **Carte per catena e giorno della spesa** (S8). **Fatto** (`decisions.md`, «La spesa: carte per
    catena» e «La spesa: il giorno della spesa»).
@@ -909,7 +908,7 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
   di oggi (`sufficient`, `not_enough`, `one_package`) più «Ne ho ___», che aggiorna il lotto con la
   rotta che esiste già (`PATCH /pantries/:id/lots/:lotId`: quantità nota) e poi ricalcola. Nessun
   tipo nuovo di `inventory_events`.
-- **Prenotazioni**: funzione pura `commitPantry(lots, earlierMeals, conversions)`. `earlierMeals`
+- **Prenotazioni**: funzione pura `commitPantry` (`packages/domain/src/cost/engine.ts`; i pasti li sceglie `apps/api/src/lists/reserved.ts`). `earlierMeals`
   sono i pasti non cucinati sulla stessa dispensa da oggi (fuso di Roma) al giorno prima della
   lista. Esegue l'allocazione del motore per quei pasti e restituisce le capacità residue dei
   lotti, più l'elenco «prenotato da» per la UI. La lista passa al motore i lotti ridotti. Le

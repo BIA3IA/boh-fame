@@ -6976,7 +6976,30 @@ sempre. Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/20
 - **Le righe nate insieme sono in ordine di nome** dentro il reparto. Prima l'ordine era casuale, diverso in ogni lista.
 - **«Solo offerte» (S9) non è più un passo a parte**: vale la regola nuova di `spesa.md` §6.6, un'offerta è il prezzo finché
   dura.
-- **Restano da fare** le prenotazioni del calendario (`spesa.md` §4.4, S12).
+
+## La spesa: la dispensa già promessa a un altro pasto (23/12/2026)
+
+`algoritmi/spesa.md` §4.4 e S12, issue #40. Una lista fatta dal calendario per venerdì non conta più quello che in dispensa serve
+già a mercoledì. È uno **scostamento dalla spec §10.4**, che in R1 non prenota mai: vale solo per le liste del calendario. Le
+scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Chi tiene da parte**: i pasti con una ricetta, non cucinati e non saltati, da oggi al giorno prima della lista, sulla stessa
+  dispensa. Ognuno prende la sua parte in ordine di giorno, con le regole con cui la lista conta la dispensa.
+- **Una lista di casa conta solo i pasti di casa**, anche se qualcuno usa quella dispensa per i suoi: la riga direbbe agli altri
+  cosa mangia da solo (`calendario.md` §8). La lista personale conta i propri e quelli della casa di cui usa la dispensa.
+- **Un pasto già in un'altra lista tiene da parte lo stesso.** Finché non è cucinato, il cibo che c'è è il suo; la parte da
+  comprare la compra l'altra lista.
+- **Nella riga, una frase**: «400 g in dispensa già per mercoledì 23 a cena», o «per 2 pasti prima della spesa». I nomi stanno in
+  «Ricette e dosi», sotto «Tenuto da parte per i pasti prima della spesa»: tolta la spunta a un pasto, la sua parte torna alla
+  lista, passando dall'anteprima di sempre. La scelta resta nella lista (`shopping_lists.released_meal_ids`).
+- **Se quel pasto cambia o si salta**, lo dice «La dispensa è cambiata», riaprendo la lista. Cucinarlo togliendo il cibo dalla
+  dispensa non cambia il conto, quindi non dice niente.
+- **Non tiene da parte niente** quello che non ha una quantità (q.b., «c'è ma non so quanto»), né un pasto lasciato fuori
+  apposta nei giorni della lista. Nella riga un alimento già coperto del tutto non compare: non c'è la riga.
+- **Le liste senza calendario e quelle di gruppo** restano come prima.
+
+**Ritorno alla versione precedente.** La colonna può restare: ha un valore di partenza e la versione di prima non la legge. Al
+primo ricalcolo le liste tornano a contare tutta la dispensa.
 
 ## La barra in alto divisa per quello che vuoi fare (23/12/2026)
 

@@ -24,7 +24,7 @@ import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { ListChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, withTicks } from "./text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
 import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
@@ -229,6 +229,7 @@ function ListDetailPageContent() {
         onCheck={(v) => check(i, v)}
         onPatch={patchRow(i)}
         onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
+        reserved={l.status === "active" ? reservedText(i, l.calendar?.reserved) : null}
         notice={n && isSayable(n) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
       />
     );

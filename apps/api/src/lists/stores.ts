@@ -7,6 +7,7 @@ import { evaluateAt, loadNeeds } from "../pricing/quote-service.ts";
 import { contextVisible, loadContexts, loadVisibleContext, matchVisible, observationVisible, pricePayable, priceSources, productVisible, toSalesContext, type ContextRow } from "../pricing/visibility.ts";
 import { twoStoresOf } from "../pricing/two-stores.ts";
 import { existingOf, foodsNow, requestOf, rowsOf, type ListRow } from "./service.ts";
+import { earlierOf } from "./reserved.ts";
 import { storedRecipes, withCalendar } from "./week-meals.ts";
 import { asStored, stillToCook } from "./week.ts";
 
@@ -78,7 +79,8 @@ export async function compareListStores(db: Database, config: Config, principalI
   const none = { stores: [], split: null, twoStores, elsewhere: [] };
   const { list, calendar } = await withCalendar(db, asked);
   const { rows: stored } = await storedRecipes(db, list, calendar);
-  const { live } = stillToCook(stored.map(asStored), stored, zonedDate(now));
+  const today = zonedDate(now);
+  const { live } = stillToCook(stored.map(asStored), stored, today);
   if (live.length === 0) return { ...none, toCheck: 0 };
   const items = await db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.listId, list.id), eq(s.shoppingItems.origin, "recipe")));
   const request = requestOf({
@@ -89,6 +91,7 @@ export async function compareListStores(db: Database, config: Config, principalI
     shoppingDate: list.shoppingDate,
     sufficiencyConfirmations: [],
     houseId: list.houseId,
+    earlier: await earlierOf(db, principalId, list, calendar, stored.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])), today),
     allowedVersionIds: new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : []))),
   });
   const needs = await loadNeeds(db, principalId, request, now);

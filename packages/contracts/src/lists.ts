@@ -151,6 +151,11 @@ export const ProposedItem = z.object({
    */
   countedFrom: IsoDate.optional(),
   pantryCheck: ItemPantryCheck.optional(),
+  /**
+   * What was at home of this food and is kept for meals before the shopping (spesa.md §4.4), already out
+   * of `missing`. Ids only: `ListCalendar.reserved` says which meals they are, to who may see them.
+   */
+  reserved: z.array(z.object({ mealId: Id, quantity: Quantity })).optional(),
 });
 export type ProposedItem = z.infer<typeof ProposedItem>;
 
@@ -479,11 +484,17 @@ export type ScanMatches = z.infer<typeof ScanMatches>;
  * POST /shopping-lists/:id/recalculate: the new full set of recipes and portions. `mealId` says
  * which of the list's calendar meals a recipe is for, null that it was added by hand; missing
  * (a page of before) the list finds it by recipe. A calendar list may end with no recipes, and
- * may hold more than ten: at most ten by hand, checked by the server.
+ * may hold more than ten: at most ten by hand, checked by the server. `releasedMealIds`: the meals
+ * before the shopping that keep nothing aside (spesa.md §4.4); missing, those of the list.
  */
 export const RecalculationRequest = z.object({
   ...listInputs,
   recipes: z.array(QuoteRecipeInput.extend({ mealId: Id.nullable().optional() })).max(LIST_PLAN_MEALS + LIST_HAND_RECIPES),
+  releasedMealIds: z
+    .array(Id)
+    .max(LIST_PLAN_MEALS)
+    .transform((v) => [...new Set(v)])
+    .optional(),
 });
 export type RecalculationRequest = z.input<typeof RecalculationRequest>;
 

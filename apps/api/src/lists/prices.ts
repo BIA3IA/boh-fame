@@ -8,6 +8,7 @@ import { evaluateAt, loadNeeds, storeQuote } from "../pricing/quote-service.ts";
 import { loadVisibleContext } from "../pricing/visibility.ts";
 import { inTransaction } from "../transaction.ts";
 import { applyPlan, existingOf, lockItems, ownQuoteId, planFor, requestOf, requireList, rowsOf, type ListRow } from "./service.ts";
+import { earlierOf } from "./reserved.ts";
 import { storedRecipes, withCalendar } from "./week-meals.ts";
 import { asStored, stillToCook } from "./week.ts";
 
@@ -17,7 +18,8 @@ async function computedNow(db: Database, config: Config, principalId: string, as
   if (!ctx) return null;
   const { list, calendar } = await withCalendar(db, asked);
   const { rows: stored } = await storedRecipes(db, list, calendar);
-  const { live } = stillToCook(stored.map(asStored), stored, zonedDate(now));
+  const today = zonedDate(now);
+  const { live } = stillToCook(stored.map(asStored), stored, today);
   if (live.length === 0) return null;
   const request = requestOf({
     recipes: live.map((r) => r.input),
@@ -27,6 +29,7 @@ async function computedNow(db: Database, config: Config, principalId: string, as
     shoppingDate: list.shoppingDate,
     sufficiencyConfirmations: [],
     houseId: list.houseId,
+    earlier: await earlierOf(db, principalId, list, calendar, stored.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])), today),
     allowedVersionIds: new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : []))),
   });
   const evaluation = await evaluateAt(db, config, principalId, request, await loadNeeds(db, principalId, request, now), ctx, now);

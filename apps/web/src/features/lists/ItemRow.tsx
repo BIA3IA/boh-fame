@@ -30,6 +30,7 @@ export function ItemRow({
   house = false,
   productsOf = null,
   notice = null,
+  reserved = null,
 }: {
   item: ShoppingItem;
   checked: boolean;
@@ -52,6 +53,8 @@ export function ItemRow({
   productsOf?: string | null;
   /** What happened to this row's tick (`RowNotice`), under its text. */
   notice?: ReactNode;
+  /** `reservedText`: what is at home for other meals. */
+  reserved?: string | null;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -140,6 +143,7 @@ export function ItemRow({
             ) : null}
             {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
             {need ? <span className={styles.muted}>{keepDots(need)}</span> : null}
+            {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
             {offer && !notNeeded ? <span className={styles.muted}>{offer}</span> : null}
             {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
+  commitPantry,
   computeQuote,
   doubtOldFood,
   ENGINE_VERSION,
@@ -18,6 +19,7 @@ import {
   type EngineProduct,
   type EngineRecipe,
   type EngineResult,
+  type Reservation,
   shoppingTime,
 } from "@boh/domain";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -416,6 +418,13 @@ export interface EvaluationRequest {
    * (frigo.md §8.2).
    */
   doubtOldFood?: boolean;
+  /** For a list with a calendar: the meals before it, in order, that take their part of the pantry first (spesa.md §4.4). */
+  earlier?: readonly EarlierMeal[] | undefined;
+}
+
+export interface EarlierMeal {
+  mealId: string;
+  input: RecipeInput;
 }
 
 /**
@@ -437,6 +446,8 @@ export interface Evaluation {
   attributions: Map<string, PriceAttribution>;
   /** With `doubtOldFood`: the lots past their usual life. */
   pastLotIds: ReadonlySet<string>;
+  /** What the `earlier` meals take, already out of the lots. */
+  reserved: readonly Reservation[];
 }
 
 /** What an evaluation needs whatever the store: loaded once to compare several (spesa.md A.7). */
@@ -445,6 +456,7 @@ export interface LoadedNeeds {
   pantry: PantryRef | null;
   lots: EngineLot[] | null;
   pastLotIds: ReadonlySet<string>;
+  reserved: readonly Reservation[];
   ingredientIds: string[];
   conversions: EngineConversion[];
   excludedIngredients: EngineInput["excludedIngredients"];
@@ -455,15 +467,26 @@ export async function loadNeeds(db: Db, principalId: string | null, body: Evalua
   if (!room && body.pantryId && !principalId) throw notFound();
   const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion, now) : null;
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
+  const excludedIngredients = await loadExclusions(db);
+  const left = pantryData?.lots.length && body.earlier?.length ? await afterMeals(db, principalId, body.earlier, pantryData.lots, excludedIngredients, now) : null;
   return {
     recipes,
     pantry: pantryData?.pantry ?? null,
-    lots: room ? room.lots : (pantryData?.lots ?? null),
+    lots: room ? room.lots : (left?.lots ?? pantryData?.lots ?? null),
+    reserved: left?.reserved ?? [],
     pastLotIds: (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>(),
     ingredientIds,
     conversions: await loadConversions(db, ingredientIds),
-    excludedIngredients: await loadExclusions(db),
+    excludedIngredients,
   };
+}
+
+/** The lots once those meals are cooked. Whoever chose them has checked that their recipes can be read. */
+async function afterMeals(db: Db, principalId: string | null, earlier: readonly EarlierMeal[], lots: EngineLot[], excludedIngredients: EngineInput["excludedIngredients"], now: Date) {
+  const inputs = earlier.map((m) => m.input);
+  const recipes = await loadQuoteRecipes(db, principalId, inputs, new Set(inputs.map((r) => r.recipeVersionId)));
+  const conversions = await loadConversions(db, ingredientIdsOf(recipes.map((r) => r.engine)));
+  return commitPantry({ now: now.toISOString(), lots, conversions, excludedIngredients }, recipes.map((r, i) => ({ mealId: earlier[i]!.mealId, recipe: r.engine })));
 }
 
 /** One engine run of those needs in one store; null: no store, so no products and no costs. */
@@ -494,7 +517,7 @@ export async function evaluateAt(db: Db, config: Config, principalId: string | n
     recheckMinutes: config.QUOTE_RECHECK_MINUTES,
   };
   const engineInput = doubtOldFood(written, pastLotIds);
-  return { recipes, pantry: needs.pantry, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions, pastLotIds };
+  return { recipes, pantry: needs.pantry, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions, pastLotIds, reserved: needs.reserved };
 }
 
 /**

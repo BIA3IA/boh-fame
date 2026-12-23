@@ -1,0 +1,1 @@
+ALTER TABLE "shopping_lists" ADD COLUMN "released_meal_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

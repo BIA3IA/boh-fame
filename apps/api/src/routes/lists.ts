@@ -495,9 +495,11 @@ export const listRoutes = new Hono<AppEnv>()
     const now = nowOf(c);
     const { rows: stored, unclear } = await storedRecipes(db, list, calendar);
     const { recipes, excludedMealIds } = matchRecipes(body.recipes, stored, list);
-    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, { ...body, shoppingDate: body.shoppingDate === undefined ? list.shoppingDate : body.shoppingDate, houseId: list.houseId }, { list, calendar, unclear }, now);
+    const releasedMealIds = body.releasedMealIds ?? list.releasedMealIds;
+    const ahead = calendar ? { calendar, planDays: list.planDays, released: releasedMealIds } : null;
+    const computed = await proposeRecipes(db, config, session.principalId, recipes, stored, { ...body, shoppingDate: body.shoppingDate === undefined ? list.shoppingDate : body.shoppingDate, houseId: list.houseId }, { list, calendar, unclear }, now, ahead);
     // Without a calendar of its own, nothing of one stays behind (`withCalendar`).
-    const plan = calendar ? { excludedMealIds, freeEntries: await freeEntriesNow(db, calendar, list.planDays) } : { ...NO_CALENDAR, freeEntries: [] };
+    const plan = calendar ? { excludedMealIds, releasedMealIds, freeEntries: await freeEntriesNow(db, calendar, list.planDays) } : { ...NO_CALENDAR, freeEntries: [] };
     const out = await storeRecalculation(db, list, { ...computed, plan }, body, now);
     return c.json(out, 201);
   })

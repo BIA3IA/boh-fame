@@ -33,7 +33,7 @@ import type {
   UnresolvedRequirement,
 } from "@boh/contracts";
 import { D, parseDecimalString, toDecimalString } from "../decimal.ts";
-import { BASE_UNIT, dimensionOf, toBase, unitToBaseFactor } from "../quantity.ts";
+import { BASE_UNIT, dimensionOf, fromBase, toBase, unitToBaseFactor } from "../quantity.ts";
 import { scaleLine } from "../scaling.ts";
 import { unitByKey } from "../units.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
@@ -407,7 +407,7 @@ interface Excluded {
   reason: ExclusionReason;
 }
 
-function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Excluded[] } {
+function buildRequirements(input: Pick<EngineInput, "recipes" | "conversions" | "excludedIngredients">): { reqs: Req[]; excluded: Excluded[] } {
   const groups = new Map<string, Req>();
   const excluded: Excluded[] = [];
   const excludedIngredients = new Map(input.excludedIngredients.map((e) => [e.ingredientId, e.reason]));
@@ -516,7 +516,9 @@ interface ReqState {
   extra: ExtraClass;
 }
 
-function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
+type AllocationInput = Pick<EngineInput, "now" | "timeZone" | "lots" | "conversions" | "confirmations">;
+
+function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, ReqState>; capacity: Map<string, { dimension: Dimension; value: D }> } {
   const states = new Map<string, ReqState>();
   for (const req of reqs) {
     const c = input.confirmations.find((x) => x.requirementId === req.id);
@@ -648,7 +650,42 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
       st.extra = "certain";
     }
   }
-  return states;
+  return { states, capacity };
+}
+
+/** What a meal before the shopping takes from a lot, in the base unit of the lot. */
+export interface Reservation {
+  mealId: string;
+  lotId: string;
+  ingredientId: string;
+  quantity: Quantity;
+}
+
+/**
+ * The pantry once some meals have been cooked (docs/algoritmi/spesa.md §4.4): one after the other, in
+ * the order given, each takes its part of the lots as a list would, and the next finds what is left.
+ * What has no amount, in the recipe or in the pantry, takes nothing and stays as it is.
+ */
+export function commitPantry(
+  input: Pick<EngineInput, "now" | "timeZone" | "conversions" | "excludedIngredients"> & { lots: EngineLot[] },
+  meals: ReadonlyArray<{ mealId: string; recipe: EngineRecipe }>,
+): { lots: EngineLot[]; reserved: Reservation[] } {
+  let lots = input.lots;
+  const reserved: Reservation[] = [];
+  for (const { mealId, recipe } of meals) {
+    const { reqs } = buildRequirements({ ...input, recipes: [recipe] });
+    const { capacity } = allocate({ ...input, lots, confirmations: [] }, reqs);
+    lots = lots.flatMap((lot) => {
+      const left = capacity.get(lot.lotId);
+      if (!left || !lot.quantity) return [lot];
+      const used = toBase(lot.quantity).value.minus(left.value);
+      if (used.lte(0)) return [lot];
+      reserved.push({ mealId, lotId: lot.lotId, ingredientId: lot.ingredientId, quantity: fromBase({ dimension: left.dimension, value: used }) });
+      // Finished by then: as if it had never been there.
+      return left.value.gt(0) ? [{ ...lot, quantity: fromBase(left) }] : [];
+    });
+  }
+  return { lots, reserved };
 }
 
 // ---------------------------------------------------------------------------
@@ -1130,7 +1167,7 @@ function unknownReason(req: Req): UnresolvedReason {
 export function computeQuote(input: EngineInput): EngineResult {
   const now = new Date(input.now);
   const { reqs, excluded } = buildRequirements(input);
-  const stateMap = allocate(input, reqs);
+  const { states: stateMap } = allocate(input, reqs);
   const states = reqs.map((r) => stateMap.get(r.id)!);
   const selector = new Selector(input);
 

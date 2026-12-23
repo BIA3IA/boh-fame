@@ -14,6 +14,7 @@ import type { Config } from "../config.ts";
 import { AppError } from "../http/errors.ts";
 import { loadVisibleContext } from "../pricing/visibility.ts";
 import { computeNeed, computeProposal, planFor, type ListInputs, type ListRow, type Proposal, type StoredSelection } from "./service.ts";
+import { earlierInputs, type Ahead } from "./reserved.ts";
 import { calendarNow, freeEntriesNow, listedElsewhere, loadShoppingMeals, ownedBy, storedRecipes, type StoredRecipe, type StoredRecipes, withCalendar } from "./week-meals.ts";
 
 /**
@@ -81,11 +82,15 @@ export async function proposeRecipes(
   context: Omit<ListInputs, "recipes" | "allowedVersionIds">,
   before: ListBefore | null,
   now: Date,
+  /** Whose days they are, for the meals before them that use the same pantry (spesa.md §4.4). */
+  ahead: Ahead | null = before?.calendar ? { calendar: before.calendar, planDays: before.list.planDays, released: before.list.releasedMealIds } : null,
 ): Promise<Proposal> {
   const allowedVersionIds = new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : [])));
   const today = zonedDate(now);
   const { live, pastOf } = stillToCook(recipes, stored, today);
-  const { proposal } = await computeProposal(db, config, principalId, { ...context, recipes: live.map((r) => r.input), allowedVersionIds }, now);
+  const inList = [...stored, ...recipes].flatMap((r) => (r.meal?.id ? [r.meal.id] : []));
+  const earlier = ahead ? await earlierInputs(db, principalId, { ...ahead, pantryId: context.pantryId, inList }, today) : [];
+  const { proposal } = await computeProposal(db, config, principalId, { ...context, earlier, recipes: live.map((r) => r.input), allowedVersionIds }, now);
   let next = 0;
   const selections = recipes.map((r, position): StoredSelection => {
     if (r.gone) return { position, recipeId: null, recipeVersionId: null, title: r.gone.title, input: r.input, meal: r.meal, lost: r.lost ?? false };
@@ -114,7 +119,7 @@ export async function proposeRecipes(
       const since = past.filter((m) => m.date >= day);
       if (since.length === 0) continue;
       // Days with the same meals after them have the same need.
-      const need = runs.get(since.length) ?? (await computeNeed(db, config, principalId, { ...context, recipes: [...live.map((r) => r.input), ...since.map((m) => m.input)], allowedVersionIds }, now));
+      const need = runs.get(since.length) ?? (await computeNeed(db, config, principalId, { ...context, earlier, recipes: [...live.map((r) => r.input), ...since.map((m) => m.input)], allowedVersionIds }, now));
       runs.set(since.length, need);
       withPast[day] = need;
     }
@@ -179,7 +184,8 @@ export interface WeekPlan {
   choice: ShoppingChoice;
   recipes: PlannedRecipe[];
   stored: StoredRecipe[];
-  plan: { calendarId: string; planDays: string[]; excludedMealIds: string[]; freeEntries: ShoppingChoice["freeEntries"] };
+  calendar: CalendarRow;
+  plan: { calendarId: string; planDays: string[]; excludedMealIds: string[]; releasedMealIds: string[]; freeEntries: ShoppingChoice["freeEntries"] };
   /** The open list they go in, if it is already of a calendar. */
   before: ListBefore | null;
   /** Everything read from the calendar and the lists: the same again under the lock, or it changed. */
@@ -218,11 +224,12 @@ export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | 
   if (!planDays) throw invalid("to", `Una lista tiene al massimo ${LIST_PLAN_DAYS} giorni: fanne una nuova.`);
   const taken = new Set(choice.take.map((m) => m.id));
   const excludedMealIds = [...new Set([...(list?.excludedMealIds ?? []).filter((id) => !taken.has(id)), ...choice.leaveOut.map((m) => m.id)])];
-  const plan = { calendarId: calendar.id, planDays, excludedMealIds, freeEntries: await freeEntriesNow(db, calendar, planDays) };
+  const plan = { calendarId: calendar.id, planDays, excludedMealIds, releasedMealIds: list?.releasedMealIds ?? [], freeEntries: await freeEntriesNow(db, calendar, planDays) };
   return {
     choice,
     recipes: [...stored.rows.map(asStored), ...choice.take.map((m) => asPlanned(fromMeal(m)))],
     stored: stored.rows,
+    calendar,
     plan,
     before: list && own ? { list, calendar: own, unclear: stored.unclear } : null,
     fingerprint: JSON.stringify([choice, plan]),
@@ -230,7 +237,8 @@ export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | 
 }
 
 export async function proposeWeek(db: Database, config: Config, principalId: string, week: WeekPlan, list: ListRow | null, context: Omit<ListInputs, "recipes" | "allowedVersionIds">, now: Date): Promise<Proposal> {
-  const proposal = await proposeRecipes(db, config, principalId, week.recipes, week.stored, list ? await contextOf(db, config, principalId, list) : context, week.before, now);
+  const ahead = { calendar: week.calendar, planDays: week.plan.planDays, released: week.plan.releasedMealIds };
+  const proposal = await proposeRecipes(db, config, principalId, week.recipes, week.stored, list ? await contextOf(db, config, principalId, list) : context, week.before, now, ahead);
   return { ...proposal, plan: week.plan };
 }
 

@@ -89,6 +89,12 @@ const sameOfferDay = (a: ProposedItem, b: ProposedItem): boolean => {
   return same(a.product, b.product) && same(a.pantryCheck?.ifBought.product, b.pantryCheck?.ifBought.product);
 };
 
+/** Kept for the same earlier meals: only the row's note depends on it. */
+const sameReserved = (a: ProposedItem, b: ProposedItem): boolean => {
+  const said = (i: ProposedItem) => (i.reserved ?? []).map((r) => `${r.mealId} ${new D(r.quantity.value).toString()} ${r.quantity.unit}`).join();
+  return said(a) === said(b);
+};
+
 /** A row with no product for want of a price, not because of a question or another row's package. */
 const PRICELESS: ReadonlySet<ProposedItem["uncertainty"]> = new Set(["missing_price", "no_product", "unavailable", "no_store"] as const);
 
@@ -438,7 +444,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     if (!atHome && (e.state !== stateOfItem(next) || !sameContent(e.content!, next))) {
       ops.push({ op: "update", itemId: e.id, item: next });
       changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(next), ...costChange(e.content!, next) });
-    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameOfferDay(e.content!, next) || !sameCheck(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameOfferDay(e.content!, next) || !sameCheck(e.content!, next) || !sameReserved(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
       // The same to buy, for other meals: from now on the row counts from today. Or of a food that
       // has another name now. Or only what the question is about moved. Nothing to say.
       ops.push({ op: "update", itemId: e.id, item: next });

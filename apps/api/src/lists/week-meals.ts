@@ -1,11 +1,12 @@
-import { type ListCalendar, type ListedIn, type MealSlot, QuoteRecipeInput, type SelectionMeal } from "@boh/contracts";
+import { type ListCalendar, type ListedIn, type MealSlot, type ProposedItem, QuoteRecipeInput, type SelectionMeal } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
-import { calendarChanges, comparesWithCalendar, freeEntriesOf, type ListedRecipe, type MealTag, peopleToCookFor, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
+import { calendarChanges, comparesWithCalendar, freeEntriesOf, type ListedRecipe, mealRef, type MealTag, peopleToCookFor, relink, type ShoppingMeal, zonedDate } from "@boh/domain";
 import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { cookForOf, leftoversCounted, leftoversOfLiveMeals } from "../calendar/leftovers.ts";
 import { listVisible } from "../houses/access.ts";
 import { dec } from "../pricing/visibility.ts";
+import { earlierMeals } from "./reserved.ts";
 
 /**
  * The meals of a calendar as a shopping list reads them (docs/algoritmi/calendario.md §8). The
@@ -16,9 +17,10 @@ type Db = Database | Tx;
 type CalendarOwner = Pick<typeof s.calendars.$inferSelect, "id" | "ownerPrincipalId" | "houseId">;
 type CalendarRow = typeof s.calendars.$inferSelect;
 type ListRow = typeof s.shoppingLists.$inferSelect;
+type ItemRow = typeof s.shoppingItems.$inferSelect;
 
 /** A list no longer tied to a calendar (calendario.md §8.1). */
-export const NO_CALENDAR = { calendarId: null, planDays: [] as string[], excludedMealIds: [] as string[], freeEntries: [] as unknown[] };
+export const NO_CALENDAR = { calendarId: null, planDays: [] as string[], excludedMealIds: [] as string[], releasedMealIds: [] as string[], freeEntries: [] as unknown[] };
 
 /**
  * A list with its calendar, or without one: never another owner's. A version of before the
@@ -254,13 +256,24 @@ export async function calendarNow(db: Db, calendar: CalendarRow, list: Pick<List
   return { meals, listedElsewhere: new Set(sure.keys()), today };
 }
 
+/** The meals the rows of an open list keep food for, and those told not to, as the calendar says now. */
+async function reservedMeals(db: Db, principalId: string, list: ListRow, calendar: CalendarRow, inList: string[], items: readonly ItemRow[], today: string): Promise<NonNullable<ListCalendar["reserved"]>> {
+  const released = new Set(list.releasedMealIds);
+  const kept = new Set(items.flatMap((i) => ((i.content as ProposedItem | null)?.reserved ?? []).map((r) => r.mealId)));
+  if (released.size + kept.size === 0) return [];
+  const meals = await earlierMeals(db, principalId, { calendar, planDays: list.planDays, pantryId: list.pantryId, inList }, today);
+  return meals.filter((m) => released.has(m.id) || kept.has(m.id)).map((m) => ({ ...mealRef(m), released: released.has(m.id) }));
+}
+
 /** The list's calendar with «Il calendario è cambiato» (§8.3); null for a list made of recipes. */
-export async function listCalendar(db: Db, list: ListRow, calendar: CalendarRow | null, { rows, unclear }: StoredRecipes, now: Date): Promise<ListCalendar | null> {
+export async function listCalendar(db: Db, list: ListRow, calendar: CalendarRow | null, { rows, unclear }: StoredRecipes, { principalId, items }: { principalId: string | null; items: readonly ItemRow[] }, now: Date): Promise<ListCalendar | null> {
   if (!calendar) return null;
   const out: ListCalendar = { id: calendar.id, days: list.planDays, changes: [] };
   const today = zonedDate(now);
-  if (list.status !== "active" || !comparesWithCalendar(list.planDays, today)) return out;
+  if (list.status !== "active") return out;
   const mealIds = rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : []));
+  if (principalId) out.reserved = await reservedMeals(db, principalId, list, calendar, mealIds, items, today);
+  if (!comparesWithCalendar(list.planDays, today)) return out;
   const state = await calendarNow(db, calendar, list, mealIds, today);
   return { ...out, changes: calendarChanges(rows, { days: list.planDays, excludedMealIds: list.excludedMealIds }, { ...state, unclear }) };
 }

@@ -1,13 +1,13 @@
 import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { addBase, answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { MERGE_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound } from "../http/errors.ts";
-import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type EarlierMeal, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
@@ -28,6 +28,8 @@ export interface ListInputs {
   houseId: string | null;
   /** Revisions already in the list: readable for its recalculation even if no longer shared. */
   allowedVersionIds?: ReadonlySet<string>;
+  /** The meals before the list that its pantry is for too: `earlierInputs`. */
+  earlier?: readonly EarlierMeal[] | undefined;
   /** Only to compare: no quote is kept. */
   dry?: boolean;
 }
@@ -73,6 +75,7 @@ export interface ProposalPlan {
   calendarId?: string | null;
   planDays?: string[];
   excludedMealIds?: string[];
+  releasedMealIds?: string[];
   freeEntries?: FreeEntry[];
 }
 
@@ -139,6 +142,7 @@ export const requestOf = (inputs: ListInputs) => ({
   people: null,
   allowedVersionIds: inputs.allowedVersionIds,
   doubtOldFood: true,
+  earlier: inputs.earlier,
 });
 
 /** An engine run as list rows. */
@@ -160,7 +164,8 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
       { requirements: ev.result.requirements, purchaseLines: attributedPurchaseLines(ev), missingUnresolved: ev.result.costs.missingPurchase.unresolved },
       { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
     );
-  const built = build(evaluation);
+  const plain = build(evaluation);
+  const built = { ...plain, items: withReserved(plain.items, evaluation.reserved) };
   const doubts = pantryDoubts(evaluation.result.requirements);
   if (doubts.length === 0) return built;
   // The same run as if none of it were at home: what «Da comprare» would put in the list.
@@ -169,6 +174,22 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
   const result = computeQuote({ ...evaluation.engineInput, confirmations: [...others, ...asked] });
   const bought = { items: build({ result, attributions: evaluation.attributions }).items, requirements: result.requirements };
   return { ...built, items: withPantryChecks(built.items, doubts, bought, { pastLotIds: evaluation.pastLotIds, hasStore }) };
+}
+
+/** «400 g in dispensa servono già per mercoledì» (docs/algoritmi/spesa.md §4.4), on the rows of those foods. */
+function withReserved(items: ProposedItem[], reserved: Evaluation["reserved"]): ProposedItem[] {
+  if (reserved.length === 0) return items;
+  return items.map((item) => {
+    const foods = new Set(item.requirementIds.flatMap(foodsOfRequirement));
+    const byMeal = new Map<string, { mealId: string; quantity: Quantity }>();
+    for (const { mealId, ingredientId, quantity } of reserved) {
+      if (!foods.has(ingredientId)) continue;
+      const key = `${mealId} ${quantity.unit}`;
+      const had = byMeal.get(key)?.quantity;
+      byMeal.set(key, { mealId, quantity: had ? fromBase(addBase(toBase(had), toBase(quantity))) : quantity });
+    }
+    return byMeal.size ? { ...item, reserved: [...byMeal.values()] } : item;
+  });
 }
 
 type ItemRow = typeof s.shoppingItems.$inferSelect;
@@ -462,7 +483,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
-    calendar: await listCalendar(db, list, calendar, stored, now),
+    calendar: await listCalendar(db, list, calendar, stored, { principalId: reader?.principalId ?? null, items }, now),
     // Of an open list, as the calendar says now: they change with nothing to buy more or less.
     freeEntries: calendar && list.status === "active" ? await freeEntriesNow(db, calendar, list.planDays, stored.rows) : readFreeEntries(list.freeEntries),
   };

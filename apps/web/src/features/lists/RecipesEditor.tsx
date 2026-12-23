@@ -36,6 +36,8 @@ interface Draft {
   pantryId: string | null;
   /** The day of the shopping, for the offers; null: today. */
   shoppingDate: string | null;
+  /** The meals before the shopping told to keep nothing aside (spesa.md §4.4); undefined from an older server. */
+  releasedMealIds?: string[] | undefined;
 }
 
 /** A recipe to add, handed over by the recipe page through navigation state (never the URL). */
@@ -55,6 +57,7 @@ export const fromList = (list: ShoppingList, today: string): Draft => ({
   pantryId: list.context.pantryId,
   // A page left open past that day: it is over, so the shopping is today.
   shoppingDate: list.context.shoppingDate && list.context.shoppingDate >= today ? list.context.shoppingDate : null,
+  releasedMealIds: list.calendar?.reserved?.filter((m) => m.released).map((m) => m.id),
 });
 
 /** What the server gets: each recipe with the meal it is for, null when added by hand. */
@@ -67,12 +70,13 @@ export const recalculationOf = (d: Draft, loyaltyEligibility: boolean) => ({
   salesContextId: d.salesContextId,
   shoppingDate: d.salesContextId ? d.shoppingDate : null,
   loyaltyEligibility,
+  ...(d.releasedMealIds ? { releasedMealIds: d.releasedMealIds } : {}),
 });
 
-const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId, a.shoppingDate]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId, b.shoppingDate]);
+const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId, a.shoppingDate, [...(a.releasedMealIds ?? [])].sort()]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId, b.shoppingDate, [...(b.releasedMealIds ?? [])].sort()]);
 
 /** «Giovedì 24, a cena» */
-const mealPlace = (m: SelectionMeal) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE[m.slot]}`;
+const mealPlace = (m: Pick<SelectionMeal, "date" | "slot">) => `${dayTitle(m.date)}, ${SLOT_IN_SENTENCE[m.slot]}`;
 
 /** «, 2 + 2 per martedì», while the people are those of the meal and of its leftovers (calendario.md §5). */
 const splitOf = (m: SelectionMeal, people: number) =>
@@ -201,6 +205,10 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   // A list may stay with no recipes: its rows written by hand and «Da ricomprare» stay (spesa.md §3.6).
   const dirty = draft !== null && !sameDraft(draft, base);
 
+  // They are of the list's own pantry: with another one, the server says which are.
+  const reserved = current.pantryId && current.pantryId === base.pantryId ? (list.calendar?.reserved ?? []) : [];
+  const released = new Set(current.releasedMealIds);
+
   const pastDay = current.salesContextId !== null && current.shoppingDate !== null && current.shoppingDate < today;
 
   const recalc = useMutation({
@@ -325,6 +333,21 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
           </DateField>
         ) : null}
       </div>
+
+      {reserved.length > 0 ? (
+        <fieldset className={f.fieldset}>
+          <legend>Tenuto da parte per i pasti prima della spesa</legend>
+          <p className={f.hint}>Quello che serve a questi pasti resta in dispensa e non conta qui. Togli la spunta per contarlo.</p>
+          {reserved.map((m) => (
+            <label key={m.id} className={f.radio}>
+              <input type="checkbox" checked={!released.has(m.id)} onChange={() => edit((d) => ({ ...d, releasedMealIds: released.has(m.id) ? [...released].filter((id) => id !== m.id) : [...released, m.id] }))} />
+              <span>
+                {mealPlace(m)}: {m.title}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
 
       {dirty && !preview ? (
         <div className={styles.dirtyBar} role="status">
