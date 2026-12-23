@@ -246,10 +246,10 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000
     answer(n, { outcome: "not_found", product: null, food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [] }, ...over });
 
   /** The pantry with its reader open; what is sent to the server is kept in `sent`. */
-  async function openReader(lookup: () => Response, remember: () => Response = () => json({})) {
+  async function openReader(lookup: () => Response | Promise<Response>, remember: () => Response = () => json({})) {
     const user = userEvent.setup();
     const sent: Array<{ what: string; body: Record<string, unknown> }> = [];
-    const keep = (what: string, reply: () => Response) => (init?: RequestInit) => {
+    const keep = (what: string, reply: () => Response | Promise<Response>) => (init?: RequestInit) => {
       sent.push({ what, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
       return reply();
     };
@@ -339,10 +339,10 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000
     };
     await addIt();
     await waitFor(() => expect(sent.at(-1)!.what).toBe("remember"));
-    expect(screen.queryByText(/non si è salvata/)).toBeNull();
+    expect(screen.queryByText(/La scelta per il codice/)).toBeNull();
     reply = () => apiError(500, "INTERNAL", "Rotto");
     await addIt();
-    expect(await screen.findByText(/La scelta per questo codice non si è salvata/)).toBeVisible();
+    expect(await screen.findByText(/La scelta per il codice/)).toBeVisible();
   });
 
   it("when it cannot ask, you go on by hand; «Non è un alimento» and «Togli il codice» add nothing", async () => {
@@ -360,6 +360,26 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000
     expect(sent.filter((s) => s.what !== "lookup")).toEqual([{ what: "remember", body: { code: syntheticCode(6), isFood: false } }]);
   });
 
+  it("going on by hand while the code is looked for keeps what you write", async () => {
+    let arrive = (_: Response) => {};
+    const { user, sent, type } = await openReader(() => new Promise<Response>((resolve) => (arrive = resolve)));
+    await type(syntheticCode(7));
+    const said = await screen.findByText(/Cerco il codice/);
+    const search = screen.getByRole("combobox", { name: "Aggiungi un ingrediente" });
+    await user.type(search, "ri");
+    // The same line all along, or it would not be read out.
+    expect(said).toHaveTextContent(/Hai continuato a mano/);
+    await act(async () => arrive(json(answer(7))));
+    await user.type(search, "so");
+    expect(search).toHaveValue("riso");
+    expect(screen.queryByRole("region", { name: "Riso di prova" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "riso" }));
+    await user.type(screen.getByLabelText("Quantità"), "500");
+    await user.click(screen.getByRole("button", { name: "Aggiungi riso" }));
+    await waitFor(() => expect(sent.at(-1)!.what).toBe("lot"));
+    expect(sent.at(-1)!.body).not.toHaveProperty("gtin");
+  });
+
   it("the label's allergens stay with the food in the pantry", async () => {
     const user = userEvent.setup();
     const { setPantry, client } = renderPantry();
@@ -367,6 +387,6 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000
     setPantry(pantry({ version: 2, lots: [lot("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "riso", { declaredAllergens: { contains: [], mayContain: [], incomplete: false } })] }));
     await act(() => client.refetchQueries({ queryKey: ["pantries", PANTRY] }));
     await user.click(screen.getByRole("button", { name: "Correggi riso" }));
-    expect(screen.getByText("Open Food Facts non dichiara allergeni: controlla l'etichetta.")).toBeVisible();
+    expect(screen.getByText("Open Food Facts non dichiara allergeni: controlla l'etichetta. Letto quando è entrato in dispensa.")).toBeVisible();
   });
 });

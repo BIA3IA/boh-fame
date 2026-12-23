@@ -198,7 +198,7 @@ function LotPanel({
           options={views.map((v) => ({ value: v, label: VIEW_LABEL[v] }))}
         />
       ) : null}
-      {lot.declaredAllergens ? <p className={f.hint}>{labelText(lot.declaredAllergens, "Open Food Facts")}</p> : null}
+      {lot.declaredAllergens ? <p className={f.hint}>{labelText(lot.declaredAllergens, "Open Food Facts")} Letto quando è entrato in dispensa.</p> : null}
       {view === "still_good" ? <StillGoodPanel {...panel} /> : null}
       {view === "open_lot" ? <OpenLotPanel {...panel} /> : null}
       {view === "discard" ? <DiscardPanel {...panel} onGone={onGone} onLost={onLost} /> : null}

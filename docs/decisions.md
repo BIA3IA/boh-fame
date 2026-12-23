@@ -6972,7 +6972,11 @@ qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambia
 - **La scelta si ricorda dopo** aver salvato il lotto, solo se è nuova. Se il server la rifiuta perché l'etichetta
   dichiara qualcosa che quell'alimento non ha, non è un errore: la scheda l'ha già detto e la volta dopo si chiede ancora.
   Ogni altro errore si dice, e il cibo resta in dispensa.
+- **Se scegli un altro alimento** al posto di quello proposto, la scheda continua a dire gli allergeni dell'etichetta, ma
+  non li confronta con la tua scelta: il confronto lo fa il server, e se non torna la scelta non si ricorda.
 - **Se la ricerca non risponde** si va avanti a mano, e il lotto tiene comunque il codice.
+- **Se scrivi a mano mentre cerca**, il codice si lascia perdere e te lo diciamo: la risposta cancellerebbe quello che
+  stai scrivendo.
 - **Un codice sconosciuto** può avere un nome, facoltativo, scritto da te: con il nome si ricorda anche la quantità.
 - Finito un prodotto **torna il lettore**, pronto per il successivo.
 - **«Non è un alimento»** ricorda la risposta e non mette niente in dispensa.

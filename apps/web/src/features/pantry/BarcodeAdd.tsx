@@ -1,5 +1,5 @@
 import { ScanBarcode } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { BarcodeButton } from "../barcode/BarcodeButton.tsx";
@@ -24,16 +24,13 @@ export function BarcodeToggle({ open, panelId, onToggle }: { open: boolean; pane
 }
 
 /**
- * «Aggiungi con il codice» in a pantry (`codice-a-barre.md` §1): the reader and what it is doing.
- * What the code is comes in the form's card, and nothing is saved before you say so.
+ * «Aggiungi con il codice» in a pantry (`codice-a-barre.md` §1): the reader. What it is doing is
+ * said by the page around it, and what the code is comes in the form's card, and nothing is saved before you say so.
  */
-export function BarcodePanel({ ref, id, pending, message, onStart, onCode }: { ref: Ref<HTMLDivElement>; id: string; pending: ScannedCode | null; message: ReactNode; onStart: () => void; onCode: (code: ScannedCode) => void }) {
+export function BarcodePanel({ ref, id, onStart, onCode }: { ref: Ref<HTMLDivElement>; id: string; onStart: () => void; onCode: (code: ScannedCode) => void }) {
   return (
     <div ref={ref} id={id} tabIndex={-1} role="group" aria-label="Aggiungi con il codice" className={styles.barcodePanel}>
       <BarcodeButton onStart={onStart} onCode={onCode} />
-      <p role="status" className={styles.barcodeResult}>
-        {pending ? <>Cerco il codice <CodeDigits code={pending} />…</> : message}
-      </p>
     </div>
   );
 }

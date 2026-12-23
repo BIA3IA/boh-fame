@@ -28,6 +28,7 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
   const [scan, setScan] = useState<Scan | null>(null);
   /** Every code starts the form again; an add does not, so that it can say what it added. */
   const [formKey, setFormKey] = useState(0);
+  /** Said in a line of its own that never goes away: a screen reader misses words that come with their box. */
   const [said, setSaid] = useState<ReactNode>(null);
   // Back to the reader, ready for the next thing in the bag.
   const [backs, setBacks] = useState(0);
@@ -64,10 +65,20 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
       { code, ingredientId: food.id, ...(name ? { name, quantity } : {}) },
       {
         onError: (err) => {
-          if (!(err instanceof ApiError && err.status === 422)) setSaid("La scelta per questo codice non si è salvata: la prossima volta te la chiediamo di nuovo.");
+          if (!(err instanceof ApiError && err.status === 422)) {
+            setSaid(<>La scelta per il codice <CodeDigits code={code} /> non si è salvata: la prossima volta te la chiediamo di nuovo.</>);
+          }
         },
       },
     );
+  };
+
+  const searching = scanning && !scan;
+  // Going on by hand while a code is looked for: its answer would wipe what is being written.
+  const onTouch = () => {
+    if (!searching || !lookup.pending) return;
+    lookup.forget();
+    setSaid(<>Hai continuato a mano: il codice <CodeDigits code={lookup.pending} /> l'abbiamo lasciato perdere.</>);
   };
 
   return (
@@ -76,6 +87,7 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
         key={formKey}
         pantry={pantry}
         scan={scan}
+        onTouch={onTouch}
         trailing={
           <BarcodeToggle
             open={scanning}
@@ -96,12 +108,10 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
         onForget={() => backToReader()}
         onNotFood={() => backToReader("Segnato: non è un alimento. In dispensa non l'abbiamo messo.")}
       />
-      {scanning && !scan ? (
+      {searching ? (
         <BarcodePanel
           ref={panelRef}
           id={panelId}
-          pending={lookup.pending}
-          message={said}
           onStart={() => {
             lookup.forget();
             setSaid(null);
@@ -109,6 +119,9 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
           onCode={onCode}
         />
       ) : null}
+      <p role="status" className={styles.barcodeResult}>
+        {searching && lookup.pending ? <>Cerco il codice <CodeDigits code={lookup.pending} />…</> : said}
+      </p>
     </div>
   );
 }
@@ -120,6 +133,7 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
 function AddLotForm({
   pantry,
   scan,
+  onTouch,
   trailing,
   onAdded,
   onForget,
@@ -128,6 +142,8 @@ function AddLotForm({
   pantry: PantryDetail;
   /** The code it starts from: the food and the package it proposes are already filled in, to be checked. */
   scan: Scan | null;
+  /** Something was written or chosen, or is being saved. */
+  onTouch: () => void;
   trailing: ReactNode;
   onAdded: (food: IngredientRef, name: string, quantity: Quantity | null) => void;
   onForget: () => void;
@@ -257,15 +273,16 @@ function AddLotForm({
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
+    onTouch();
     if (!ingredient || (mode === "known" && !value)) return;
     add.mutate();
   };
 
   return (
-    <form ref={formRef} className={styles.addForm} onSubmit={onSubmit} noValidate aria-label="Aggiungi un ingrediente">
+    <form ref={formRef} className={styles.addForm} onSubmit={onSubmit} onChange={onTouch} noValidate aria-label="Aggiungi un ingrediente">
       {scan ? (
         <ProductCard ref={cardRef} scan={scan} chosen={ingredient} onPick={pickProposed}>
-          <div className={f.actions}>
+          <div className={`${f.actions} ${styles.codeActions}`}>
             <Button variant="secondary" onClick={onForget}>
               Togli il codice
             </Button>
