@@ -25,12 +25,17 @@ function useRowsMoved({ list, isChecked }: Props): number {
   const shopped = toBuy.length > 0 && toBuy.every(isChecked);
   // One thing to press at a time: the calendar's notice counts the pantry of now too.
   const asks = list.status === "active" && !!list.context.pantryId && (!list.context.salesContextId || list.context.storeUsable) && !shopped && !list.calendar?.changes.length;
+  // An answer about the pantry changes what is to buy, but not the version of the list.
+  const answers = list.items.flatMap((i) => (i.content?.pantryCheck?.answer ? [`${i.id} ${i.content.pantryCheck.answer}`] : [])).join();
   const change = useQuery({
-    queryKey: [...queryKeys.list(list.id), "pantry-change", list.version],
+    queryKey: [...queryKeys.list(list.id), "pantry-change", list.version, answers],
     queryFn: ({ signal }) => api<ListPantryChange>(`/shopping-lists/${list.id}/pantry-change`, { signal }),
     enabled: asks,
     // The pantry has just been touched, a tap away: an answer of half a minute ago is the wrong one.
     staleTime: 0,
+    // The whole list is computed again: when it opens, not each time the window is looked at.
+    refetchOnWindowFocus: false,
+    placeholderData: (before) => before,
     // Nobody asked for it: when it fails the list is still good.
     retry: false,
   });
@@ -53,7 +58,9 @@ function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: numbe
   const qc = useQueryClient();
   const online = useOnline();
   const places = useResolvedPlaces();
-  const [preview, setPreview] = useState<Recalculation | null>(null);
+  const [made, setPreview] = useState<Recalculation | null>(null);
+  // The list has moved since: that preview can't be applied any more.
+  const preview = made?.baseListVersion === list.version ? made : null;
   /** The version the button left. */
   const [done, setDone] = useState<number | null>(null);
   const recalc = useMutation({

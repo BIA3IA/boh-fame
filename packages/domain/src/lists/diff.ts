@@ -540,9 +540,11 @@ export function onlyPrices(written: readonly ExistingItem[], { ops }: Pick<Recal
 
 /**
  * Of a recalculation with the same recipes, how many rows ask for something else: they come or go,
- * another amount, another question, more or less to top up. Prices and products don't count.
+ * another amount, another question, more or less to top up. Prices and products don't count, nor
+ * does what the preview would not show.
  */
-export function needsMoved(written: readonly ExistingItem[], { ops }: Pick<RecalculationPlan, "ops">): number {
+export function needsMoved(written: readonly ExistingItem[], { ops, changes }: Pick<RecalculationPlan, "ops" | "changes">): number {
+  const shown = new Set(changes.flatMap((c) => (c.itemId && c.kind !== "unchanged_checked" ? [c.itemId] : [])));
   const rows = new Map(written.map((r) => [r.id, r]));
   const seen = (content: ProposedItem) => seenOf({ content, quantityText: null });
   const moved = new Set<string>();
@@ -554,7 +556,7 @@ export function needsMoved(written: readonly ExistingItem[], { ops }: Pick<Recal
     }
     const row = rows.get(op.itemId);
     const before = row?.content;
-    if (!before) continue;
+    if (!before || !shown.has(op.itemId)) continue;
     const same =
       op.op === "update"
         ? row.state === stateOfItem(op.item) && sameToBuy(seen(before), seen(op.item)) && before.pantryCheck?.reason === op.item.pantryCheck?.reason && before.pantryCheck?.answer === op.item.pantryCheck?.answer
