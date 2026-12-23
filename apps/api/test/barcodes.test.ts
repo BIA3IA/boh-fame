@@ -510,6 +510,7 @@ it("refuses a reviewed code with a wrong last digit", () => {
   const file = (gtin: string) => ({
     provider: "x",
     about: "test",
+    reviewedAt: "2026-12-23",
     mappings: [{ gtin, ingredient: "spaghetti", status: "approved", name: "x", brand: null, packageLabel: "500 g", usable: { value: "500", unit: "g" }, note: "test" }],
   });
   const wrong = `${code.slice(0, -1)}${(Number(code.at(-1)) + 1) % 10}`;
