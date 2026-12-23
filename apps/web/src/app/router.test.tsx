@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { lazy, type ReactNode, Suspense } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PageHeader } from "../components/ui/Page.tsx";
 import { SECTIONS } from "./HeaderNav.tsx";
 import { routes } from "./router.tsx";
+import { Shell } from "./Shell.tsx";
 
 function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } }) {
   vi.stubGlobal(
@@ -169,6 +172,32 @@ describe("routing (AC-02)", () => {
     await user.click(within(nav).getByRole("button", { name: "Ricette" }));
     expect(within(nav).getByRole("link", { name: /Importa ricette/i })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: /Tutte le ricette/i })).not.toHaveAttribute("aria-current");
+  });
+
+  it("a menu opened while the page is loading stays open when the page comes; its links still bring the focus to the title", async () => {
+    let arrive = (_: { Component: () => ReactNode }) => {};
+    const late = new Promise<{ Component: () => ReactNode }>((done) => (arrive = done));
+    const Late = lazy(() => late.then((m) => ({ default: m.Component })));
+    const router = createMemoryRouter(
+      [{ element: <Shell />, children: [{ path: "/", element: <Suspense><Late /></Suspense> }, { path: "/preferiti", element: <PageHeader title="Boh, preferiti" /> }] }],
+      { initialEntries: ["/"] },
+    );
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    const button = within(screen.getByRole("navigation", { name: "Principale" })).getByRole("button", { name: "Ricette" });
+    await user.click(button);
+    arrive({ Component: () => <PageHeader title="Boh, arrivata" /> });
+    await screen.findByRole("heading", { level: 1, name: "Boh, arrivata" });
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(button).toHaveFocus();
+    await user.click(screen.getByRole("link", { name: /Preferiti/i }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Boh, preferiti" })).toHaveFocus();
+    expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
   it("shows every section in the phone menu, under its heading", async () => {
