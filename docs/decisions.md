@@ -7123,9 +7123,13 @@ bellini».
 
 **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
 
-- **«Schermo acceso» e «Leggi i passi»** stanno in alto, accanto a «Esci»; sul telefono sono due tessere uguali sotto il titolo. Icona,
-  nome e interruttore: l'icona cambia con lo stato, così non lo dice solo il colore.
+- **«Schermo acceso» e «Leggi i passi»** stanno in alto, accanto a «Esci», anche sul telefono, dove il titolo passa sotto. **Solo
+  l'icona**, chiesto dalla proprietaria lo stesso giorno dopo averli visti con il nome. L'icona è barrata da spento, così non lo dice
+  solo il colore. Le parole restano per chi non riconosce l'icona: passando il puntatore, e per due secondi e mezzo dopo ogni tocco
+  («Lo schermo resta acceso»), sopra la pagina, senza spostare niente.
 - **La riga che spiega perché non si sente niente** sta nella scheda del passo, sopra il testo che dovrebbe essere letto.
+- **Tutte e due le scelte si ricordano** in questo browser, da una ricetta all'altra (chiesto dalla proprietaria, 23/12/2026). Se
+  il browser vuole un tocco prima di tenere acceso lo schermo, la pagina lo dice e riprova al primo tocco.
 - **Lo schermo acceso** si chiede di nuovo quando si torna sulla pagina. Se il sistema lo toglie mentre si guarda (batteria scarica,
   risparmio energetico) la pagina lo dice; spento mentre il browser sta ancora rispondendo, resta spento.
 
