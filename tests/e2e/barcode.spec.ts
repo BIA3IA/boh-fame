@@ -81,7 +81,7 @@ async function newPantry(page: Page, name: string) {
  * One test, one account: the suite is close to the guest-session limit per address
  * (LIMITS.guestSessions), and every sign-in costs one.
  */
-test("a code by hand, then from the camera: checked, shown, and the food is yours to pick", async ({ page }) => {
+test("a code by hand, then from the camera: checked, shown, and remembered once you said what it is", async ({ page }) => {
   const elsewhere: string[] = [];
   const blocked: string[] = [];
   page.on("request", (r) => {
@@ -113,15 +113,31 @@ test("a code by hand, then from the camera: checked, shown, and the food is your
   await expect(page.getByRole("alert")).toHaveText("L'ultima cifra non torna: ricontrolla il numero.");
   await field.fill(spaced(TYPED));
   await field.press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: `Codice ${spaced(TYPED)} letto.` })).toBeVisible();
+  // Nobody knows it, and nobody outside is asked: Open Food Facts is off.
+  await expect(page.getByRole("region", { name: `Codice ${spaced(TYPED)}` })).toContainText("Non lo conosciamo ancora.");
   await expect(search).toBeFocused();
 
-  // The rest is today's insert: the code does not choose the food yet.
+  // You say what it is, once.
   await search.fill("burro");
   await page.getByRole("option", { name: /^burro/i }).first().click();
   await page.getByLabel("Quantità").fill("250");
+  await page.getByLabel("Nome sulla confezione").fill("Burro di prova");
+  const remembered = page.waitForResponse((r) => r.url().endsWith("/barcode-foods") && r.request().method() === "PUT");
   await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
   await expect(page.getByRole("region", { name: /In dispensa/ }).getByText("250 g")).toBeVisible();
+  expect((await remembered).status()).toBe(200);
+  // The reader is back with the focus, for the next thing in the bag.
+  await expect(page.getByRole("group", { name: "Aggiungi con il codice" })).toBeFocused();
+
+  // The second time the code knows its product, its food and its size: one button.
+  await field.fill(spaced(TYPED));
+  await field.press("Enter");
+  const card = page.getByRole("region", { name: "Burro di prova" });
+  await expect(card).toBeFocused();
+  await expect(card).toContainText("Come l'hai scritto tu.");
+  await expect(search).toHaveValue(/^burro/i);
+  await expect(page.getByLabel("Quantità")).toHaveValue("250");
+  await page.getByRole("button", { name: "Togli il codice" }).click();
 
   // From the camera. Only what the reader does counts here: the ingredient form above already
   // trips the CSP with an inline style (pre-existing, not the reader's).
@@ -134,7 +150,7 @@ test("a code by hand, then from the camera: checked, shown, and the food is your
   expect(new URL(served.url()).pathname).toMatch(/^\/assets\/zxing_reader-[\w-]+\.wasm$/);
   expect(served.headers()["content-type"]).toBe("application/wasm");
 
-  await expect(page.getByRole("status").filter({ hasText: `Codice ${spaced(FILMED)} letto.` })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("region", { name: `Codice ${spaced(FILMED)}` })).toBeVisible({ timeout: 15_000 });
   await expect(dialog).toBeHidden();
   await expect(search).toBeFocused();
   // The camera is off: every track it opened has ended.

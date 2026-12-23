@@ -127,9 +127,24 @@
   gap: var(--space-3);
 }
 
+.barcodePanel:focus {
+  outline: none;
+}
+
 .barcodeResult {
   margin: 0;
   max-width: 68ch;
+}
+
+.barcodeResult:empty {
+  position: absolute;
+}
+
+/* On a phone they fill the card: side by side, or stacked and as wide as each other. */
+@media (max-width: 40rem) {
+  .codeActions > button {
+    flex-grow: 1;
+  }
 }
 
 .addForm,

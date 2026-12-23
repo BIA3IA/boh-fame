@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { BarcodeText, DeclaredAllergens } from "./barcodes.ts";
+import { SourceAttribution } from "./pricing.ts";
 import { Ownership } from "./houses.ts";
 import { Dimension, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 
@@ -105,6 +107,10 @@ export const PantryLot = z.object({
   /** Expiry date already passed: not counted until the user updates it (spec §10.2). */
   expired: z.boolean(),
   note: z.string().nullable(),
+  /** What the label of its barcode declared when it was added. Null: nobody told us, which is not «senza». */
+  declaredAllergens: DeclaredAllergens.nullable(),
+  /** Who said so, shown with it wherever it is (ODbL); null without a label. */
+  allergensAttribution: SourceAttribution.nullable(),
   /**
    * The last «Finito» or «Buttato» on this lot, while the lot is still as that
    * event left it (docs/algoritmi/frigo.md §4.3, §8.3: who and when).
@@ -157,6 +163,8 @@ export const PantryLotCreate = z
     openedOn: isoDate.nullable().default(null),
     expirySource: LotExpirySource.nullable().optional(),
     packageQuantity: Quantity.nullable().default(null),
+    /** The barcode it was added with. The label's allergens are read by the server, never sent. */
+    gtin: BarcodeText.nullable().optional(),
   })
   .superRefine(checkLot);
 export type PantryLotCreate = z.input<typeof PantryLotCreate>;

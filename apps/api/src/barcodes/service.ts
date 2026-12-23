@@ -356,6 +356,13 @@ async function foodAnswer(
   };
 }
 
+/** What a code's label is known to declare, for what is kept with the code (§4.1). Null: nobody said. */
+export async function labelAllergens(db: Db, code: ValidCode): Promise<DeclaredAllergens | null> {
+  if (code.kind !== "gtin") return null;
+  const [row] = await db.select().from(s.offProducts).where(eq(s.offProducts.gtin, code.gtin));
+  return declaredOf(row ?? null);
+}
+
 // ---------------------------------------------------------------------------
 // Remembering a choice
 
