@@ -23,9 +23,13 @@
   object-fit: cover;
 }
 
-.art {
+.picture > .art {
   position: absolute;
   inset: 0;
+}
+
+.text h1 {
+  overflow-wrap: break-word;
 }
 
 /* Without a photo there is little to look at: a low band on a phone, a small tile beside the text. */

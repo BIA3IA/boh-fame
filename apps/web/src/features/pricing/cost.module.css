@@ -16,6 +16,16 @@
   margin: 0;
 }
 
+/* A heading that reads like the title of a closed row. */
+.title {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+
 /* «Costo» and the answer on one line, on two where they don't fit. */
 .row > summary > span:first-child {
   display: flex;

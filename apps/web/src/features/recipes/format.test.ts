@@ -1,6 +1,6 @@
 import type { RecipeTimes } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { totalTime } from "./format.ts";
+import { totalTime, totalTimeLabel } from "./format.ts";
 
 const times = (totalMinutes: number | null, prepMinutes: number | null, cookMinutes: number | null, restMinutes: number | null, totalIsDerived = false): RecipeTimes => ({
   totalMinutes,
@@ -20,16 +20,21 @@ describe("totalTime", () => {
 
   it("unknown stays unknown", () => {
     expect(totalTime(times(null, 15, 20, 30)).text).toBe("da verificare");
+    // A site's «PT0M» is no time at all.
+    expect(totalTime(times(0, null, null, null)).text).toBe("da verificare");
+    expect(totalTime(times(0, 15, 20, 30)).text).toBe("da verificare");
+    expect(totalTimeLabel(times(0, null, null, null))).toBe("Tempo da verificare");
   });
 
   it("says the rest the source left out", () => {
     expect(totalTime(times(35, 15, 20, 30))).toEqual({ text: "35 min, più 30 min di riposo", restSaid: true });
     expect(totalTime(times(35, null, null, 720)).text).toBe("35 min, più 12 h di riposo");
-    expect(totalTime(times(40, 15, null, 30)).text).toBe("40 min, più 30 min di riposo");
   });
 
   it("when it isn't clear what was left out, gives the sum of the phases", () => {
     expect(totalTime(times(50, 15, 20, 30))).toEqual({ text: "50 min, ma le fasi insieme fanno 1 h 5 min", restSaid: false });
     expect(totalTime(times(20, 15, 20, null)).text).toBe("20 min, ma le fasi insieme fanno 35 min");
+    // The cooking time is unknown: the rest may or may not be in the total.
+    expect(totalTime(times(40, 15, null, 30))).toEqual({ text: "40 min, ma le fasi insieme fanno almeno 45 min", restSaid: false });
   });
 });

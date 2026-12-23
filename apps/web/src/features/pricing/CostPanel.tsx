@@ -29,7 +29,7 @@ import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
-import { costSummary } from "./costSummary.ts";
+import { costGaps, costSummary, gapsText } from "./costSummary.ts";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
 import { contextName } from "./labels.ts";
 import styles from "./cost.module.css";
@@ -58,24 +58,21 @@ const METRICS = [
   { key: "consumption", title: "Valore degli ingredienti usati", hint: "Solo la parte che finisce nel piatto." },
 ] as const;
 
-const missingCount = (m: CostMetric) => m.totalGroups - m.coveredGroups;
-
 function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; title: string; hint: string; primary?: boolean }) {
-  const missing = missingCount(metric);
   let value: string;
   let note: string;
   if (metric.totalCents !== null) {
     value = euro(metric.totalCents);
-    note = metric.totalGroups === 0 ? "Hai già tutto" : "Completo";
+    note = metric.totalGroups === 0 || (primary && metric.totalCents === 0) ? "Hai già tutto" : "Completo";
   } else if (metric.estimatedTotalCents !== null) {
     value = `circa ${euro(metric.estimatedTotalCents)}`;
     note = "Indicativo: c'è un prodotto a peso variabile";
-  } else if (metric.coveredGroups > 0) {
+  } else if (metric.knownSubtotalCents > 0) {
     value = `${euro(metric.knownSubtotalCents)} + ?`;
-    note = missing === 1 ? "manca 1 prezzo" : `mancano ${missing} prezzi`;
+    note = gapsText(metric);
   } else {
     value = "Non calcolabile";
-    note = metric.totalGroups === 1 ? "manca 1 prezzo" : `mancano ${metric.totalGroups} prezzi`;
+    note = gapsText(metric);
   }
   return (
     <div
@@ -269,6 +266,8 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   useEffect(() => {
     if (pantries.ready && pantryId && !pantryKnown) setPantryId(null);
   }, [pantries.ready, pantryId, pantryKnown, setPantryId]);
+  // The chosen pantry is still on its way: a cost without it would be another cost.
+  const pantryPending = pantryId !== null && !pantryKnown && !pantries.ready;
 
   const optionalLineIds = useMemo(() => new Set(recipe.ingredients.filter((l) => l.optional).map((l) => l.id)), [recipe.ingredients]);
   const alternativeIds = useMemo(() => {
@@ -286,7 +285,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const scalable = recipe.capabilities.canScale && recipe.yield.kind !== "unknown" && target !== (recipe.yield.value ?? "1");
 
   const request: QuoteRequest | null =
-    contextId && contextKnown
+    contextId && contextKnown && !pantryPending
       ? {
           recipes: [
             {
@@ -305,6 +304,8 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
         }
       : null;
   const requestKey = useDebounced(request ? JSON.stringify(request) : null, 350);
+  // A visitor asks for it with a button: the estimate starts a guest session.
+  const toAsk = !me.isPending && me.data == null && !requested;
   const enabled = requestKey !== null && (me.data != null || requested);
 
   const quote = useQuery({
@@ -362,7 +363,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
     if (contexts.isError && !contexts.data) return { main: "Non riusciamo a leggere i negozi", more: null, settled: true };
     if (!currentContext) return { main: "Scegli un negozio", more: null, settled: true };
     if (me.isPending) return working;
-    if (!enabled && me.data == null && !requested) return { main: "Da calcolare", more: null, settled: true };
+    if (toAsk) return { main: "Da calcolare", more: null, settled: true };
     // The choices moved on and the answer didn't yet: the old amount would sit next to the new store.
     if (!request || JSON.stringify(request) !== requestKey || quote.isPlaceholderData) return working;
     if (q) return { ...costSummary(q), settled: true };
@@ -381,13 +382,14 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   if (!recipe.capabilities.canEstimateCost) {
     return (
       <section className={styles.none} aria-label="Costo">
-        <strong>Costo</strong>
+        <h2 className={styles.title}>Costo</h2>
         <p className={f.hint}>Questa ricetta non ha ingredienti strutturati: non possiamo stimarne il costo.</p>
       </section>
     );
   }
 
   const incomplete = q ? Object.values(q.costs).some((m) => m.coverage !== "complete") : false;
+  const missingPrices = q ? Object.values(q.costs).some((m) => costGaps(m).prices > 0) : false;
   const toConfirm = q ? q.requirements.filter((r) => r.status === "to_confirm" || (r.confirmation && !r.confirmation.valid)) : [];
   const budget = q?.budget;
 
@@ -403,7 +405,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
         onOpenChange={setOpen}
         title={
           <>
-            Costo
+            <span role="heading" aria-level={2}>
+              Costo
+            </span>
             {q?.dataMode === "demo" ? <Badge tone="demo">Prezzi demo</Badge> : null}
           </>
         }
@@ -421,11 +425,12 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
               <p>Scegli il negozio dove fai la spesa: i costi si calcolano solo sui prezzi di quel negozio.</p>
               {contexts.isError && !contexts.data ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
             </div>
-          ) : !enabled ? (
+          ) : toAsk ? (
             <div className={styles.emptyState}>
               <p>Calcoliamo il costo con i prezzi di {currentContext ? contextName(currentContext) : "questo negozio"}.</p>
               <Button
                 variant="secondary"
+                className="fill-narrow"
                 onClick={() => {
                   setRequested(true);
                   // The button goes away: the focus waits where the answer appears.
@@ -445,7 +450,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
             <>
               {incomplete ? (
                 <p className={styles.partial} role="status">
-                  Possiamo suggerirti il piatto. Per il costo mancano ancora dei prezzi.
+                  {missingPrices
+                    ? "Possiamo suggerirti il piatto. Per il costo mancano ancora dei prezzi."
+                    : "Il costo non è ancora completo: guarda gli ingredienti da confermare."}
                 </p>
               ) : null}
               <div className={styles.tiles}>

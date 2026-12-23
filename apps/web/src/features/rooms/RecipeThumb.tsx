@@ -11,7 +11,7 @@ export function recipeHref(roomId: string, card: Pick<RoomRecipeCard, "recipeId"
 }
 
 export function recipeMeta(card: Pick<RoomRecipeCard, "totalMinutes" | "difficulty">): string {
-  return [card.totalMinutes !== null ? formatMinutes(card.totalMinutes) : "tempo da verificare", DIFFICULTY_LABELS[card.difficulty]].join(" · ");
+  return [card.totalMinutes ? formatMinutes(card.totalMinutes) : "tempo da verificare", DIFFICULTY_LABELS[card.difficulty]].join(" · ");
 }
 
 /** Photo when the source allows it, otherwise a warm placeholder with the initial. */

@@ -122,6 +122,8 @@ function Unrecognised({ names }: { names: readonly string[] }) {
  */
 export function DietaryNotice({ check }: { check: DietaryCheck | null | undefined }) {
   if (!check) return null;
+  // An API one release older doesn't send the names.
+  const unrecognised = check.unrecognised ?? [];
   const title =
     check.status === "incompatible"
       ? `Contiene: ${check.contains.join(", ")}`
@@ -133,11 +135,11 @@ export function DietaryNotice({ check }: { check: DietaryCheck | null | undefine
     <section className={styles.notice} data-status={check.status} aria-label="Allergie e cibi che non mangi">
       <Icon as={glyph} className={styles.noticeIcon} />
       <p className={styles.noticeTitle}>{title}</p>
-      {check.notes.length > 0 || check.unrecognised.length > 0 ? (
+      {check.notes.length > 0 || unrecognised.length > 0 ? (
         <ul className={styles.noticeNotes}>
-          {check.unrecognised.length > 0 ? (
+          {unrecognised.length > 0 ? (
             <li>
-              <Unrecognised names={check.unrecognised} />
+              <Unrecognised names={unrecognised} />
             </li>
           ) : null}
           {check.notes.map((n) => (

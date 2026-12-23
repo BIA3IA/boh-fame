@@ -6395,7 +6395,8 @@ pagina di una ricetta».
   scorrendo; accanto alla foto toglierebbe posto a quello che si guarda prima. Niente è stato tolto: conferme, dettaglio,
   «Aggiorna stima», dispensa, carta fedeltà e budget sono dentro.
 - **La riga chiusa dice «Circa» anche quando ci sono tutti i prezzi**: è una stima. Con dei prezzi che mancano dice «Almeno»
-  e quanti ne mancano; se mancano tutti non dice una cifra.
+  e quanti ne mancano; se non ne sa nessuno non dice una cifra. Un ingrediente senza dose o non riconosciuto non è un
+  prezzo che manca: è «da confermare», come nel pannello.
 - **«Calcola il costo» non è più il pulsante pieno**: quello della pagina è «Cucina passo passo».
 - **Il totale non si corregge, si spiega.** Il dato della fonte resta quello, nel database e nei filtri; cambiano solo le
   parole sulla pagina della ricetta. Schede, filtri per tempo e suggerimenti usano ancora il totale della fonte.

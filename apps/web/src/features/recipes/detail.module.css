@@ -136,13 +136,16 @@
   color: var(--text);
 }
 
-/* On a phone the title needs the room: the gear alone, still named for screen readers. */
+/* «Modifica i tag» is a button: a full tap target on a phone. */
 @media (max-width: 640px) {
-  /* «Modifica i tag» is a button: a full tap target on a phone. */
   .quietButton {
     min-height: var(--tap);
   }
+}
 
+/* On a phone, and beside the photo on a tablet, the title needs the room: the gear alone, still
+   named for screen readers. */
+@media (max-width: 899px) {
   .manageButton {
     width: var(--tap);
     padding: 0;
