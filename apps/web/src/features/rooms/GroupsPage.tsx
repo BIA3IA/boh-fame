@@ -23,7 +23,7 @@ function CreateRoom() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   // The mode lives in the address (?modo=ruota), so the home's shortcuts and the radio buttons
-  // always agree, and the header's «Gruppi» link brings back the vote.
+  // always agree, and the menu's «Decidiamo insieme» brings back the vote.
   const [params, setParams] = useSearchParams();
   const mode: RoomMode = params.get("modo") === "ruota" ? "wheel" : "vote";
   const setMode = (next: RoomMode) =>

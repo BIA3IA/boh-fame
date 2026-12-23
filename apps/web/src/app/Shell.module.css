@@ -35,6 +35,13 @@
   min-height: calc(var(--header-h) - 1px);
 }
 
+/* On the narrowest phones the full gap pushed the person icon into the margin. */
+@media (max-width: 349px) {
+  .headerInner {
+    gap: var(--space-2);
+  }
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -169,7 +176,7 @@
   transform-origin: top right;
 }
 
-/* The phone menu spans the header, inside its margins, instead of hanging off its button. */
+/* The Menu panel spans the header, inside its margins, instead of hanging off its button. */
 .phoneNav .dropWrap {
   position: static;
 }
@@ -221,6 +228,8 @@
 .panelHint {
   color: var(--text-muted);
   font-size: var(--text-s);
+  /* On two lines, no single word left alone. */
+  text-wrap: balance;
 }
 
 .panelGroup + .panelGroup {
@@ -238,6 +247,21 @@
   color: var(--text-muted);
   font-size: var(--text-s);
   font-weight: 650;
+}
+
+/* Where there is room (tablets, a phone on its side) the groups stand side by side. */
+@media (min-width: 640px) {
+  .panelWide {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-2);
+  }
+
+  .panelWide .panelGroup {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
 }
 
 .main {
@@ -375,7 +399,10 @@
   padding: 0 var(--space-1);
 }
 
-@media (min-width: 768px) {
+/* The five sections in a row need about 800 px without icons and 960 px with them; the rest is
+   room for a wider fallback font. In em, so a larger text size in the browser counts too.
+   Below, the same sections are in the Menu panel. */
+@media (min-width: 56.25em) {
   .topNav {
     display: flex;
   }
@@ -383,7 +410,15 @@
   .phoneNav {
     display: none;
   }
+}
 
+@media (min-width: 56.25em) and (max-width: 63.99em) {
+  .topNav .navIcon {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
   .bottomNav {
     display: none;
   }

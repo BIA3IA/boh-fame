@@ -1,16 +1,94 @@
 # Boh, fame.
 
-> Cosa mangiamo?
+Sono le otto. Apri il frigo, lo richiudi, lo riapri come se nel frattempo potesse essere comparsa
+una lasagna. «Cosa mangiamo?» «Boh.» «Ma hai fame?» «Sì.»
 
-Sito web responsive per scegliere cosa cucinare da soli, in coppia o con amici, in base a
-persone, tempo, voglia di cucinare, ingredienti in casa e spesa nel negozio scelto. React +
-TypeScript, API Hono, PostgreSQL. Nessuna installazione e nessun account obbligatorio (l'accesso con PocketID è facoltativo).
+Ho fatto questo sito per quel momento lì. Gli dici in quanti siete, quanto tempo c'è, cosa hai in
+casa e dove fai la spesa, e ti mette davanti tre ricette, ognuna con il suo perché e con quanto ti
+tocca spendere. Il difficile non è cucinare. È decidere cosa.
 
-La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostamenti in
-[`docs/decisions.md`](docs/decisions.md); fonti di ricette e prezzi in
-[`docs/sources.md`](docs/sources.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/scegli-dark.webp">
+  <img src="docs/images/scegli-light.webp" alt="La pagina «Boh, scegli tu» su computer: i filtri in alto e tre proposte con gli ingredienti che hai già, quelli da comprare e la spesa stimata" width="100%">
+</picture>
+
+<sub>Negozi e prezzi qui sono inventati (modalità demo), le ricette sono quelle di prova. Il «+ ?» è voluto:
+un prezzo che non sappiamo resta ignoto, non diventa zero.</sub>
+
+Se anche tre proposte sono troppe, c'è la ruota. Ci scrivi quello che vuoi, dalla carbonara al
+sushi sotto casa, e poi non si discute.
+
+<p>
+<img src="docs/images/ruota.webp" alt="Animazione su telefono: la ruota con quattro idee per cena gira, si ferma e dice chi ha vinto" width="32%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lista-dark.webp">
+  <img src="docs/images/lista-light.webp" alt="La lista della spesa su telefono, con il totale da spendere e le righe divise per reparto" width="32%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cucina-dark.webp">
+  <img src="docs/images/cucina-light.webp" alt="La modalità cucina su telefono, con un passaggio alla volta della carbonara e il pulsante per il timer" width="32%">
+</picture>
+</p>
+
+## Cosa ci fai
+
+- **Scegliere.** Tre proposte da persone, tempo, budget, dispensa e negozio. «Altre idee» ne pesca
+  tre nuove, «Non lo so, sorprendimi» sceglie per il prossimo pasto.
+- **Decidere in tanti.** Mandi un link, gli amici entrano con un nome e votano Sì, Forse o No.
+  Oppure ognuno mette un piatto sulla ruota e il server estrae una volta sola, uguale per tutti.
+- **Fare il resto.** Ricette tue o importate da un link, dispensa, lista della spesa, calendario
+  dei pasti e la modalità cucina per seguire i passaggi con le mani infarinate.
+
+Home, catalogo, proposte, ruota, gruppi e modalità cucina funzionano senza account. Dispensa,
+liste personali, calendario e ricette tue chiedono l'accesso con [PocketID](#accesso-con-pocketid).
+Sotto ci sono React e TypeScript, un'API Hono e PostgreSQL. La specifica completa è in
+[`docs/spec.md`](docs/spec.md), decisioni e scostamenti in [`docs/decisions.md`](docs/decisions.md),
+fonti di ricette e prezzi in [`docs/sources.md`](docs/sources.md).
+
+## Avvio in locale
+
+Servono [mise](https://mise.jdx.dev) e Docker.
+
+```sh
+mise install                                   # Node 26.13.1 e pnpm 12.29.0
+pnpm install
+docker compose -f compose.dev.yml up -d --wait # PostgreSQL su una porta casuale
+eval "$(scripts/dev-env.sh)"                   # DATABASE_URL, TEST_DATABASE_URL, DEMO_MODE=true
+pnpm db:migrate
+pnpm db:seed                                   # registro fonti, 18 ricette di prova, dati demo (sintetici)
+pnpm dev                                       # API su :3000, sito su http://localhost:5173
+```
+
+Vite inoltra `/api` all'API, quindi il browser vede un'unica origine come in produzione.
+Per usare altre porte: `PORT=3100 APP_ORIGIN=http://localhost:5200` per l'API,
+`WEB_PORT=5200 API_PROXY_TARGET=http://127.0.0.1:3100` per il sito.
+
+Spegnere tutto: `docker compose -f compose.dev.yml down -v`.
+
+<details>
+<summary>Provare anche dispensa e liste senza un PocketID vero</summary>
+
+I test del browser usano un finto provider di accesso, che va bene anche a mano (solo in locale).
+In un terminale:
+
+```sh
+node tests/e2e/fake-oidc.mjs   # in ascolto su 127.0.0.1:4175
+```
+
+In un altro, dopo `eval "$(scripts/dev-env.sh)"`:
+
+```sh
+OIDC_ISSUER=http://127.0.0.1:4175 OIDC_CLIENT_ID=e2e-client OIDC_CLIENT_SECRET=e2e-secret pnpm dev
+```
+
+«Accedi con PocketID» ti fa entrare subito, con un'identità inventata.
+
+</details>
 
 ## Stato
+
+<details>
+<summary>La tabella delle milestone</summary>
 
 | Milestone | Contenuto | Stato |
 | --- | --- | --- |
@@ -27,6 +105,11 @@ La specifica completa è in [`docs/spec.md`](docs/spec.md); decisioni e scostame
 | R2 · Frigo | Il frigo che si svuota (#41, `docs/algoritmi/frigo.md`) | **Passi 1–5 e 7 di 7, stime spente**: «Finito», «Buttato» e la correzione come fatti registrati (#33); «Aggiungi gli acquisti alla dispensa» dalla lista, con le confezioni vere (#30, #4); «Da tenere sempre» e «Da ricomprare» dai fatti, che la lista nuova propone (#30); luogo, «aperto il» e date di scadenza proposte; «da usare presto» nei consigli e la riga «da controllare» nella lista. Il ritmo imparato e la sua simulazione ci sono nel codice (`pnpm --filter @boh/domain sim:frigo`), ma non raggiungono gli obiettivi: «Sta finendo» per stima resta spento. Le domande del giorno (6) per ora non si fanno: `docs/decisions.md`, «Frigo, passo 7» |
 | R2 · Calendario | Calendario personale e di casa, «Riempi i giorni vuoti», commenti, spesa della settimana (#29, `docs/algoritmi/calendario.md`) | **Passi 1–10 fatti** (elenco e stato di ogni passo in `calendario.md` §14): calendario personale, di casa, «A tavola» con presenze e ospiti, commenti, «Metti in calendario» e «Proposte per questo posto», la spesa della settimana (#40), «Ho cucinato» con la dispensa del calendario, «Riempi i giorni vuoti» con anteprima, avanzi, regole dei pasti.<br>**Pasto da decidere** ([`calendario-proposte.md`](docs/algoritmi/calendario-proposte.md)): passi 4a0–4c fatti, con opzioni, voti «Mi va», scadenza e ruota.<br>**Vista Giorno e commenti personali** ([`calendario-giornaliero.md`](docs/algoritmi/calendario-giornaliero.md)): passi A–D fatti |
 
+</details>
+
+<details>
+<summary>Cosa funziona oggi, nel dettaglio</summary>
+
 Cosa funziona oggi (M0–M6):
 
 - Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
@@ -35,7 +118,7 @@ Cosa funziona oggi (M0–M6):
   almeno tre delle nove sono ricette che non hai mai cucinato, finché ce ne sono. Le liste della
   spesa lasciate a metà mostrano le loro ricette.
 - **Cosa serve l'account** (dettagli in `docs/decisions.md`): senza account si usano home,
-  catalogo e ricette pubbliche, Fonti e Privacy, `/scegli` (persone, tempo, budget, negozi
+  catalogo e ricette pubbliche, Privacy, `/scegli` (persone, tempo, budget, negozi
   pubblici, senza dispensa), il costo con i negozi pubblici, la modalità cucina (si finisce senza
   salvare) e tutti i gruppi. Dispense, liste della spesa personali, negozi e prezzi propri,
   ricette proprie e importazioni, preferiti e storico servono un account: al loro posto c'è un
@@ -72,7 +155,7 @@ Cosa funziona oggi (M0–M6):
   ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
   «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
-- Pagina **Fonti**: stato e permessi di ogni fonte. GialloZafferano, TikTok e «Altri siti» (qualsiasi
+- **Fonti**: stato e permessi di ognuna in `docs/sources.md`, senza una pagina sul sito. GialloZafferano, TikTok e «Altri siti» (qualsiasi
   sito con i dati della ricetta nella pagina, o senza se a leggerla è l'AI con la tua chiave) sono attive per l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,
   ogni suo prezzo mostrerà fonte, data e licenza ODbL).
 - **Ricette**: il catalogo sono le ricette importate (pubbliche, una per pagina d'origine) e le
@@ -218,25 +301,7 @@ collegati), `/health/ready` con il controllo del database, log strutturati dei j
 operatore (`pnpm ops providers|provider-status|refresh|coverage|failed-jobs|retry-job|retention`).
 Dettagli in [`docs/deploy.md`](docs/deploy.md) e in [`docs/decisions.md`](docs/decisions.md).
 
-## Avvio in locale
-
-Servono [mise](https://mise.jdx.dev) e Docker.
-
-```sh
-mise install                                   # Node 26.13.1 e pnpm 12.29.0
-pnpm install
-docker compose -f compose.dev.yml up -d --wait # PostgreSQL su una porta casuale
-eval "$(scripts/dev-env.sh)"                   # DATABASE_URL, TEST_DATABASE_URL, DEMO_MODE=true
-pnpm db:migrate
-pnpm db:seed                                   # registro fonti, 18 ricette di prova, dati demo (sintetici)
-pnpm dev                                       # API su :3000, sito su http://localhost:5173
-```
-
-Vite inoltra `/api` all'API, quindi il browser vede un'unica origine come in produzione.
-Per usare altre porte: `PORT=3100 APP_ORIGIN=http://localhost:5200` per l'API,
-`WEB_PORT=5200 API_PROXY_TARGET=http://127.0.0.1:3100` per il sito.
-
-Spegnere tutto: `docker compose -f compose.dev.yml down -v`.
+</details>
 
 ## Configurazione
 

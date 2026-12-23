@@ -39,12 +39,18 @@
   display: grid;
   gap: var(--space-3);
   justify-items: start;
-  margin: 0 0 var(--space-6);
-  padding: var(--space-5);
+  padding: var(--space-4);
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface);
   min-height: 96px;
+}
+
+/* The same margins as the other panels of Settings. */
+@media (min-width: 640px) {
+  .panel {
+    padding: var(--space-5);
+  }
 }
 
 .panelTitle {

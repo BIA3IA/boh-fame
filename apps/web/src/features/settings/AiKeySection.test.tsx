@@ -29,7 +29,9 @@ describe("«Chiave AI» in Settings", () => {
     const user = userEvent.setup();
     const fetched = api({ "GET /me/ai-key": () => json(none), "PUT /me/ai-key": () => json(saved()) });
     const { client } = renderUi(<AiKeySection />);
-    const field = await screen.findByLabelText("La tua chiave", {}, slow);
+    await user.click(await screen.findByRole("button", { name: "Aggiungi la chiave" }, slow));
+    const field = screen.getByLabelText("La tua chiave");
+    expect(field).toHaveFocus();
     expect(field).toHaveAttribute("type", "password");
     expect(field).toHaveAttribute("autocomplete", "off");
     expect(screen.getByText(/importare le ricette dai video TikTok/)).toHaveTextContent("sul tuo conto Anthropic");
@@ -55,7 +57,8 @@ describe("«Chiave AI» in Settings", () => {
       "PUT /me/ai-key": () => json({ error: { code: "VALIDATION_FAILED", message: "Controlla i dati.", fieldErrors: { key: [why] }, retryable: false, requestId: "r" } }, 422),
     });
     renderUi(<AiKeySection />);
-    const field = await screen.findByLabelText("La tua chiave", {}, slow);
+    await user.click(await screen.findByRole("button", { name: "Aggiungi la chiave" }, slow));
+    const field = screen.getByLabelText("La tua chiave");
     await user.type(field, KEY);
     await user.click(screen.getByRole("button", { name: "Salva la chiave" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(why);
@@ -78,7 +81,7 @@ describe("«Chiave AI» in Settings", () => {
     expect(fetched.mock.calls.every(([, i]) => (i?.method ?? "GET") === "GET")).toBe(true);
   });
 
-  it("«Togli» asks first, then says it is gone and offers the field again", async () => {
+  it("«Togli» asks first, then says it is gone and offers to add one again", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const fetched = api({ "GET /me/ai-key": () => json(saved()), "DELETE /me/ai-key": () => json(none) });
@@ -89,7 +92,22 @@ describe("«Chiave AI» in Settings", () => {
     await user.click(remove);
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(await screen.findByText(/^Chiave tolta/)).toHaveFocus();
-    expect(screen.getByLabelText("La tua chiave")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aggiungi la chiave" })).toBeInTheDocument();
+  });
+
+  it("the field is closed until asked for, open for who comes from «Aggiungi la chiave» elsewhere", async () => {
+    const user = userEvent.setup();
+    api({ "GET /me/ai-key": () => json(none) });
+    const first = renderUi(<AiKeySection />);
+    const add = await screen.findByRole("button", { name: "Aggiungi la chiave" }, slow);
+    expect(screen.queryByLabelText("La tua chiave")).toBeNull();
+    await user.click(add);
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(screen.queryByLabelText("La tua chiave")).toBeNull();
+    expect(screen.getByRole("button", { name: "Aggiungi la chiave" })).toHaveFocus();
+    first.unmount();
+    renderUi(<AiKeySection />, { path: "/impostazioni#chiave-ai" });
+    expect(await screen.findByLabelText("La tua chiave", {}, slow)).toBeInTheDocument();
   });
 
   it("a refused key says so with «Sostituisci»; one the server cannot read asks for it again", async () => {

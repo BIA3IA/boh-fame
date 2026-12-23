@@ -3,13 +3,23 @@ import { stepPieces, timerSentence } from "@boh/domain";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePreference } from "../../lib/preferences.ts";
 import { createPersonalReader } from "./personal-reader.ts";
-import { createDeviceReader } from "./reader.ts";
+import { createDeviceReader, type ReaderState } from "./reader.ts";
 import { createRecordings } from "./recordings.ts";
 
 type Step = NonNullable<RecipeDetail["steps"]>[number];
 
 /** The three beeps of a finished timer, before the voice says which one it was. */
 const RING_MS = 1_100;
+
+/** What the page says for each reason nothing is heard. The last four only where the device cannot read. */
+const NOTICES: Record<NonNullable<ReaderState["problem"]>, string> = {
+  gesture: "Tocca un punto qualsiasi della pagina e comincio a leggere.",
+  failed: "La voce non è partita. Riprova con «Rileggi».",
+  late: "Sto ancora aspettando l'audio di questo passo.",
+  missing: "L'audio di questo passo non è ancora pronto, e qui non c'è una voce italiana che possa leggerlo.",
+  refused: "Questa ricetta non ha l'audio, e qui non c'è una voce italiana che possa leggerla.",
+  connection: "Non riesco a scaricare l'audio di questo passo. Riprova con «Rileggi».",
+};
 
 /** «Passo 2 · 5 min» → «Timer finito: Passo 2, 5 minuti.» */
 const timerPieces = (t: CookingTimer) => [timerSentence(t.label)];
@@ -30,9 +40,10 @@ export function useStepVoice(step: Step | null, number: number, timers: CookingT
   const [reader] = useState(() => createPersonalReader(createDeviceReader(), () => source.current));
   const { voice, reading, problem } = useSyncExternalStore(reader.subscribe, reader.snapshot);
   const [stored, setStored] = usePreference("cookVoice");
-  const supported = voice !== "unsupported";
+  const supported = voice !== "unsupported" || recordings !== null;
   const wanted = supported && stored === "1";
-  const on = wanted && voice === "ready";
+  // Recordings do not need the voice of the device; the names of the timers do.
+  const on = wanted && (voice === "ready" || recordings !== null);
 
   const last = useRef<{ step: Step; pieces: string[] } | null>(null);
   const sectionHeard = useRef<string | null>(null);
@@ -94,13 +105,13 @@ export function useStepVoice(step: Step | null, number: number, timers: CookingT
   );
   // After the effect that reads the step: the names come after it.
   useEffect(() => {
-    if (!on) return;
+    if (!on || voice !== "ready") return;
     for (const [id, { timer, wait }] of due.current) {
       if (wait !== null) continue;
       due.current.delete(id);
       reader.announce(timerPieces(timer), id);
     }
-  }, [on, reader]);
+  }, [on, voice, reader]);
   // «Azzera»: that timer has nothing more to say.
   const known = useRef<string[]>([]);
   useEffect(() => {
@@ -119,19 +130,15 @@ export function useStepVoice(step: Step | null, number: number, timers: CookingT
     supported,
     wanted,
     setWanted: (v: boolean) => setStored(v ? "1" : null),
-    /** There is a voice and it is on: «Rileggi» makes sense. */
-    on,
+    /** It is on, and somebody can read this step: «Rileggi» makes sense. */
+    on: on && problem !== "missing" && problem !== "refused",
     reading,
     /** One line for whoever turned it on and hears nothing. */
     notice: !wanted
       ? null
-      : voice === "none"
+      : voice === "none" && !recordings
         ? "Qui non c'è una voce italiana, quindi non leggo. Puoi aggiungerne una dalle impostazioni del dispositivo."
-        : problem === "gesture"
-          ? "Tocca un punto qualsiasi della pagina e comincio a leggere."
-          : problem === "failed"
-            ? "La voce non è partita. Riprova con «Rileggi»."
-            : null,
+        : problem && NOTICES[problem],
     announceTimer,
     /** «Ferma»: silence, also for the timers that were about to be named. */
     stop: () => {

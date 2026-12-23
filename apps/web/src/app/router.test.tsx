@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SECTIONS } from "./HeaderNav.tsx";
 import { routes } from "./router.tsx";
 
 function renderAt(path: string, meta = { name: "Boh, fame.", demoMode: true, engineVersion: "0", apiVersion: "v1", auth: { enabled: false, name: "PocketID" } }) {
@@ -42,6 +43,13 @@ describe("routing (AC-02)", () => {
     renderAt("/questa-non-esiste");
     expect(await screen.findByRole("heading", { name: "Pagina non trovata" })).toBeInTheDocument();
     expect(screen.getAllByRole("navigation", { name: /Principale/ }).length).toBeGreaterThan(0);
+  });
+
+  it("has no sources page any more: the old address is a 404 and nothing in the shell links to it", async () => {
+    renderAt("/fonti");
+    expect(await screen.findByRole("heading", { name: "Pagina non trovata" })).toBeInTheDocument();
+    expect(await screen.findByText("Modalità demo")).toBeInTheDocument();
+    expect(document.querySelector('a[href="/fonti"]')).toBeNull();
   });
 
   it("deep-links directly into a nested route", async () => {
@@ -95,44 +103,70 @@ describe("routing (AC-02)", () => {
     renderAt("/ricette");
     const user = userEvent.setup();
     const nav = await screen.findByRole("navigation", { name: "Principale" });
-    const cucina = within(nav).getByRole("button", { name: /Cucina/ });
-    expect(cucina).toHaveAttribute("data-current", "true");
-    await user.click(cucina);
-    const panel = document.getElementById(cucina.getAttribute("aria-controls")!)!;
+    const ricette = within(nav).getByRole("button", { name: "Ricette" });
+    expect(ricette).toHaveAttribute("data-current", "true");
+    await user.click(ricette);
+    const panel = document.getElementById(ricette.getAttribute("aria-controls")!)!;
     expect(within(panel).getByRole("link", { name: /Tutte le ricette/i })).toHaveAttribute("aria-current", "page");
-    expect(within(panel).getByRole("link", { name: /Boh, scegli tu/ })).toHaveAttribute("href", "/scegli");
+    expect(within(panel).getByRole("link", { name: /Boh, preferiti/ })).toHaveAttribute("href", "/preferiti");
 
     const spesa = within(nav).getByRole("button", { name: /Spesa/ });
     await user.click(spesa);
-    expect(cucina).toHaveAttribute("aria-expanded", "false");
+    expect(ricette).toHaveAttribute("aria-expanded", "false");
     expect(spesa).toHaveAttribute("aria-expanded", "true");
     const spesaPanel = document.getElementById(spesa.getAttribute("aria-controls")!)!;
     expect(within(spesaPanel).getByRole("link", { name: /Lista della spesa/i })).toHaveAttribute("href", "/liste");
   });
 
-  it("Gruppi is one link, current in both room modes", async () => {
-    renderAt("/gruppi?modo=ruota");
-    const nav = await screen.findByRole("navigation", { name: "Principale" });
-    const gruppi = within(nav).getByRole("link", { name: /Gruppi/ });
-    expect(gruppi).toHaveAttribute("href", "/gruppi");
-    expect(gruppi).toHaveAttribute("aria-current", "page");
-    expect(within(nav).queryByRole("button", { name: /Gruppi/ })).toBeNull();
-  });
-
-  it("the mode lives in the address: the header link brings back the vote", async () => {
+  it("the mode lives in the address: «Decidiamo insieme», under Decidi, brings back the vote", async () => {
     renderAt("/gruppi?modo=ruota");
     const user = userEvent.setup();
     expect(await screen.findByRole("radio", { name: /Ruota della fortuna/i })).toBeChecked();
     const nav = screen.getByRole("navigation", { name: "Principale" });
-    await user.click(within(nav).getByRole("link", { name: /Gruppi/ }));
+    await user.click(within(nav).getByRole("button", { name: "Decidi" }));
+    const link = within(nav).getByRole("link", { name: /Decidiamo insieme/i });
+    expect(link).toHaveAttribute("aria-current", "page");
+    await user.click(link);
     expect(await screen.findByRole("radio", { name: /Votiamo/ })).toBeChecked();
+    expect(within(nav).getByRole("button", { name: "Decidi" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("no section has more than three pages, and no page is in two", () => {
+    for (const section of SECTIONS) expect(section.items.length, section.label).toBeLessThanOrEqual(3);
+    const pages = SECTIONS.flatMap((section) => section.items.map((item) => item.to));
+    expect(new Set(pages).size).toBe(pages.length);
+  });
+
+  it.each([
+    ["/scegli", "Decidi"],
+    ["/ruota", "Decidi"],
+    ["/gruppi/una-stanza/lista", "Decidi"],
+    ["/invito/una-stanza", "Decidi"],
+    ["/ricette/una-ricetta", "Ricette"],
+    ["/ricette/nuova", "Ricette"],
+    ["/cucina/una-ricetta", "Ricette"],
+    ["/importazioni/una-bozza", "Ricette"],
+    ["/preferiti", "Ricette"],
+    ["/calendario?casa=una-casa", "Calendario"],
+    ["/storico", "Calendario"],
+    ["/dispense/una-dispensa", "Spesa"],
+    ["/liste/nuova", "Spesa"],
+    ["/negozi/un-negozio", "Spesa"],
+    ["/casa/invito", "Casa"],
+    ["/", null],
+    ["/impostazioni", null],
+  ])("marks the section of %s: %s", async (path, label) => {
+    renderAt(path);
+    const nav = await screen.findByRole("navigation", { name: "Principale" });
+    const marked = [...nav.querySelectorAll("[data-current]")].map((el) => el.textContent);
+    expect(marked).toEqual(label ? [label] : []);
   });
 
   it("puts an import draft under «Importa ricette», not under the catalogue", async () => {
     renderAt("/ricette/nuova");
     const user = userEvent.setup();
     const nav = await screen.findByRole("navigation", { name: "Principale" });
-    await user.click(within(nav).getByRole("button", { name: /Cucina/ }));
+    await user.click(within(nav).getByRole("button", { name: "Ricette" }));
     expect(within(nav).getByRole("link", { name: /Importa ricette/i })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: /Tutte le ricette/i })).not.toHaveAttribute("aria-current");
   });
@@ -143,11 +177,17 @@ describe("routing (AC-02)", () => {
     await screen.findByRole("heading", { level: 1 });
     const phone = screen.getByRole("navigation", { name: "Sezioni" });
     await user.click(within(phone).getByRole("button", { name: "Menu" }));
-    for (const [heading, link] of [["Cucina", /Boh, scegli tu/], ["Spesa", /Dispensa/i], ["Gruppi", /Decidiamo insieme/i]] as const) {
+    for (const [heading, link] of [
+      ["Decidi", /Decidiamo insieme/i],
+      ["Ricette", /Tutte le ricette/i],
+      ["Calendario", /Storico/i],
+      ["Spesa", /Dispensa/i],
+      ["Casa", /Boh, casa/],
+    ] as const) {
       expect(within(phone).getByRole("list", { name: heading })).toBeInTheDocument();
       expect(within(within(phone).getByRole("list", { name: heading })).getByRole("link", { name: link })).toBeInTheDocument();
     }
     await user.click(document.body);
-    expect(within(phone).queryByRole("list", { name: "Cucina" })).toBeNull();
+    expect(within(phone).queryByRole("list", { name: "Decidi" })).toBeNull();
   });
 });

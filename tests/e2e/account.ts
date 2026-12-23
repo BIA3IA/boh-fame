@@ -14,7 +14,7 @@ import { expect, type Page, type Response } from "@playwright/test";
  * opening a header menu straight after.
  */
 export async function signIn(page: Page, returnTo = "/impostazioni") {
-  await page.goto("/fonti");
+  await page.goto("/privacy");
   const guest = await page.evaluate(async () => (await fetch("/api/v1/sessions/guest", { method: "POST", headers: { accept: "application/json" } })).status);
   expect(guest).toBeLessThan(300);
   // The page we land on asks the API who is in: its answer is the proof, not the account

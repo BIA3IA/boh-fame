@@ -214,7 +214,7 @@ Lette il 18/12/2026 nella documentazione dell'API e nelle condizioni d'uso (indi
 | Per tanti prodotti usare gli export giornalieri, non l'API | non ci serve oggi (§3.2) |
 | Mentre si prova, usare il server di prova `world.openfoodfacts.net` | in sviluppo si usa quello; nei test non si chiama nessuno (§G dell'appendice) |
 | Licenza **ODbL** per il database, DbCL per i singoli dati, CC BY-SA per le foto | attribuzione su ogni prodotto, niente foto, dati di Open Food Facts tenuti separati (sotto) |
-| Attribuzione: citare la licenza e Open Food Facts con un link, anche alla pagina del prodotto | sulla scheda: «Dati prodotto: Open Food Facts, licenza ODbL» con il link alla pagina del prodotto; in /fonti una riga fissa |
+| Attribuzione: citare la licenza e Open Food Facts con un link, anche alla pagina del prodotto | sulla scheda: «Dati prodotto: Open Food Facts, licenza ODbL» con il link alla pagina del prodotto |
 | «Non mescolate i dati di Open Food Facts con dati di prodotto di altre fonti» | i dati di Open Food Facts stanno in una tabella loro, com'erano; non li copiamo nei nostri prodotti né in quelli delle catene. Il nostro legame codice → alimento sta a parte |
 
 **La licenza** (Decisione 4). Mostrare a una persona un prodotto con l'attribuzione è un
@@ -706,7 +706,7 @@ La aggiunge la PR dell'adapter, con la sezione nuova «Prodotti»:
 >   `NomeApp/Versione (contatto)` richiesto; server di prova `world.openfoodfacts.net`; «1 API call =
 >   1 real scan by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
 > - Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non usiamo). Attribuzione su ogni
->   prodotto con link alla sua pagina e in /fonti. Dati tenuti in una tabella loro (`off_products`).
+>   prodotto con link alla sua pagina. Dati tenuti in una tabella loro (`off_products`).
 >   Lettura: «Produced Work»; la cache non si ridistribuisce, e se si pubblicasse come database
 >   uscirebbe sotto ODbL (decisione su delega della proprietaria del 18/12/2026,
 >   `docs/decisions.md`).

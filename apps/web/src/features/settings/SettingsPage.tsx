@@ -2,29 +2,37 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Preferences, Theme } from "@boh/contracts";
 import { useId, useState } from "react";
 import { Button, ButtonAnchor, ButtonLink } from "../../components/ui/Button.tsx";
-import { PageHeader, Reading } from "../../components/ui/Page.tsx";
+import { PageHeader } from "../../components/ui/Page.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
 import { meQuery, queryKeys } from "../../lib/queries.ts";
 import { applyTheme, readTheme } from "../../lib/theme.ts";
 import f from "../forms.module.css";
-import { useProviderName } from "../account/account.ts";
+import { useAccess, useProviderName } from "../account/account.ts";
 import { AccountPanel } from "../account/AccountUI.tsx";
 import { GUEST_NOTICE } from "../pantry/PantriesPage.tsx";
 import { AiKeySection } from "./AiKeySection.tsx";
 import { DietarySection } from "./DietarySection.tsx";
+import styles from "./Settings.module.css";
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { dateStyle: "long" });
 
-const THEMES: [Theme, string][] = [
-  ["system", "Come il dispositivo"],
-  ["dark", "Scuro"],
-  ["light", "Chiaro"],
+const THEMES: { value: Theme; label: string }[] = [
+  { value: "system", label: "Come il dispositivo" },
+  { value: "dark", label: "Scuro" },
+  { value: "light", label: "Chiaro" },
 ];
 
+/**
+ * One panel per topic, wide like the other pages (docs/decisions.md, «Impostazioni, larghe e per
+ * argomento»): who you are and how the site works, beside it what you don't eat; below, your data
+ * and, on its own, deleting it.
+ */
 export function SettingsPage() {
   const qc = useQueryClient();
   const me = useQuery(meQuery);
+  const access = useAccess();
   const providerName = useProviderName();
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -51,82 +59,91 @@ export function SettingsPage() {
     if (me.data) saveTheme.mutate(t);
   };
 
+  const account = access !== "visitor";
   return (
-    <Reading>
+    <>
       <PageHeader title="Boh, impostazioni" />
-      <AccountPanel />
-      <fieldset className={f.fieldset}>
-        <legend className={f.label}>Tema</legend>
-        {THEMES.map(([value, label]) => (
-          <label key={value} className={f.radio}>
-            <input type="radio" name="theme" value={value} checked={theme === value} onChange={() => onTheme(value)} />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      <div className={styles.columns}>
+        <div className={styles.column}>
+          <AccountPanel />
+          <section className={styles.panel} aria-labelledby="theme-title">
+            <h2 id="theme-title">Tema</h2>
+            <Segmented fill="words" label="Tema" name="theme" options={THEMES} value={theme} onChange={onTheme} />
+          </section>
+          {account ? <AiKeySection /> : null}
+        </div>
+        <div className={styles.column}>
+          <DietarySection />
+          {/* One line each for a guest: together they stand level with the sign-in beside them. */}
+          {account ? null : <AiKeySection />}
+        </div>
 
-      <DietarySection />
+        {me.data?.kind === "operator" ? (
+          <section className={`${styles.panel} ${styles.wide} ${styles.strip}`} aria-labelledby="operator-title">
+            <h2 id="operator-title">Operatrice</h2>
+            <p>Gestisci i nomi non riconosciuti, i sinonimi proposti, gli alimenti in attesa e le correzioni sulle ricette pubbliche.</p>
+            <div className="fill-rows">
+              <ButtonLink variant="secondary" to="/operatore/catalogo">
+                Coda del catalogo
+              </ButtonLink>
+            </div>
+          </section>
+        ) : null}
 
-      <AiKeySection />
-
-      {me.data?.kind === "operator" ? (
-        <section aria-labelledby="operator-title">
-          <h2 id="operator-title" className={f.sectionTitle}>
-            Operatrice
-          </h2>
-          <p>Gestisci i nomi non riconosciuti, i sinonimi proposti, gli alimenti in attesa e le correzioni sulle ricette pubbliche.</p>
-          <div className={f.actions}>
-            <ButtonLink variant="secondary" to="/operatore/catalogo">
-              Coda del catalogo
-            </ButtonLink>
-          </div>
-        </section>
-      ) : null}
-
-      <h2 className={f.sectionTitle}>I tuoi dati</h2>
-      {me.data ? (
-        <>
-          {me.data.kind === "guest" ? (
+        <section className={me.data ? styles.panel : `${styles.panel} ${styles.wide}`} aria-labelledby="data-title">
+          <h2 id="data-title">I tuoi dati</h2>
+          {me.data ? (
             <>
-              <p>{GUEST_NOTICE}</p>
-              <p className={f.hint}>
-                Sessione ospite valida fino al {longDate(me.data.expiresAt)} se non torni prima: ogni visita la rinnova.
-              </p>
+              {me.data.kind === "guest" ? (
+                <>
+                  <p>{GUEST_NOTICE}</p>
+                  <p className={f.hint}>
+                    Sessione ospite valida fino al {longDate(me.data.expiresAt)} se non torni prima: ogni visita la rinnova.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>Sono salvati sul servizio, non su questo dispositivo.</p>
+                  <p className={f.hint}>
+                    Conserviamo l&apos;account finché lo usi. Se non accedi per molto tempo (di norma due anni) lo cancelliamo, con tutti i dati. Su
+                    questo browser resti dentro fino al {longDate(me.data.expiresAt)} se non torni prima.
+                  </p>
+                </>
+              )}
+              <div className="fill-rows">
+                <ButtonAnchor variant="secondary" href="/api/v1/me/export" download="boh-fame-export.json">
+                  Scarica i tuoi dati (JSON)
+                </ButtonAnchor>
+              </div>
             </>
+          ) : deleteAll.isSuccess ? (
+            <p role="status">Fatto: i tuoi dati sono stati cancellati.</p>
           ) : (
-            <>
-              <p>I tuoi dati sono salvati sul servizio e legati al tuo account: li ritrovi accedendo con {providerName} da qualsiasi dispositivo.</p>
-              <p className={f.hint}>
-                Conserviamo l&apos;account finché lo usi. Se non accedi per molto tempo (di norma due anni) lo cancelliamo, con tutti i dati. Su questo
-                browser resti dentro fino al {longDate(me.data.expiresAt)} se non torni prima.
-              </p>
-            </>
+            <p className={f.hint}>Non hai ancora salvato niente: nessun dato personale è conservato sul servizio.</p>
           )}
-          <div className={f.actions} style={{ marginTop: "var(--space-3)" }}>
-            <ButtonAnchor variant="secondary" className="fill-narrow" href="/api/v1/me/export" download="boh-fame-export.json">
-              Scarica i tuoi dati (JSON)
-            </ButtonAnchor>
-          </div>
-          <h3 className={f.sectionTitle}>Cancella tutto</h3>
-          <p>
-            {me.data.kind === "guest"
-              ? "Elimina dispense, preferenze e sessione da questo servizio. Non si può annullare."
-              : `Elimina l'account, il collegamento con ${providerName} e tutti i dati: dispense, preferiti, ricette. Non si può annullare.`}
-          </p>
-          <label className={f.radio} htmlFor={confirmId}>
-            <input id={confirmId} type="checkbox" checked={confirmDelete} onChange={(e) => setConfirmDelete(e.target.checked)} />
-            Ho capito, voglio cancellare i miei dati
-          </label>
-          <Button variant="danger" className="fill-narrow" disabled={!confirmDelete || deleteAll.isPending} onClick={() => deleteAll.mutate()}>
-            {me.data.kind === "guest" ? "Cancella i miei dati" : "Cancella account e dati"}
-          </Button>
-          {deleteAll.isError ? <ErrorState error={deleteAll.error} /> : null}
-        </>
-      ) : deleteAll.isSuccess ? (
-        <p role="status">Fatto: i tuoi dati sono stati cancellati.</p>
-      ) : (
-        <p className={f.hint}>Non hai ancora salvato niente: nessun dato personale è conservato sul servizio.</p>
-      )}
-    </Reading>
+        </section>
+
+        {me.data ? (
+          <section className={styles.panel} aria-labelledby="delete-title">
+            <h2 id="delete-title">Cancella tutto</h2>
+            <p>
+              {me.data.kind === "guest"
+                ? "Elimina dispense, preferenze e sessione da questo servizio. Non si può annullare."
+                : `Elimina l'account, il collegamento con ${providerName} e tutti i dati: dispense, preferiti, ricette. Non si può annullare.`}
+            </p>
+            <label className={f.radio} htmlFor={confirmId}>
+              <input id={confirmId} type="checkbox" checked={confirmDelete} onChange={(e) => setConfirmDelete(e.target.checked)} />
+              Ho capito, voglio cancellare i miei dati
+            </label>
+            <div className="fill-rows">
+              <Button variant="danger" disabled={!confirmDelete || deleteAll.isPending} onClick={() => deleteAll.mutate()}>
+                {me.data.kind === "guest" ? "Cancella i miei dati" : "Cancella account e dati"}
+              </Button>
+            </div>
+            {deleteAll.isError ? <ErrorState error={deleteAll.error} /> : null}
+          </section>
+        ) : null}
+      </div>
+    </>
   );
 }

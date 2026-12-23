@@ -10,6 +10,8 @@ import { GATES } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import f from "../forms.module.css";
 import { AI_KEY_HASH, type AiKeyFrom, aiKeyWorks } from "./aiKey.tsx";
+import { useArrival } from "./arrival.ts";
+import settings from "./Settings.module.css";
 import styles from "./AiKeySection.module.css";
 
 const CONSOLE_URL = "https://platform.claude.com/settings/keys";
@@ -22,17 +24,10 @@ const longDate = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { da
 export function AiKeySection() {
   const access = useAccess();
   const ref = useRef<HTMLElement>(null);
-  const { hash } = useLocation();
-  // The account panel and the allergies above appear once they are read: too late for the
-  // router's own scroll to the hash, so it is done again when this section knows who you are.
-  useEffect(() => {
-    if (hash === `#${AI_KEY_HASH}` && access !== "loading") ref.current?.scrollIntoView?.({ block: "start" });
-  }, [hash, access]);
+  useArrival(ref, AI_KEY_HASH, access !== "loading");
   return (
-    <section ref={ref} id={AI_KEY_HASH} aria-labelledby="chiave-ai-title" className={styles.section}>
-      <h2 id="chiave-ai-title" className={f.sectionTitle}>
-        Chiave AI
-      </h2>
+    <section ref={ref} id={AI_KEY_HASH} aria-labelledby="chiave-ai-title" className={settings.panel}>
+      <h2 id="chiave-ai-title">Chiave AI</h2>
       {access === "loading" ? null : access === "account" ? <AiKeyPanel /> : <p className={f.hint}>{GATES.aiKey.text}</p>}
     </section>
   );
@@ -42,7 +37,18 @@ function AiKeyPanel() {
   const qc = useQueryClient();
   // Always read again: an import may have just found out that the key is refused.
   const status = useQuery({ ...aiKeyQuery, refetchOnMount: "always" });
-  const from = (useLocation().state as AiKeyFrom | null)?.aiKeyFrom;
+  const { state, hash } = useLocation();
+  const from = (state as AiKeyFrom | null)?.aiKeyFrom;
+  // «Aggiungi la chiave» on another page has already asked for the field.
+  const [adding, setAdding] = useState(hash === `#${AI_KEY_HASH}`);
+  const [pressed, setPressed] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (adding || !cancelled.current) return;
+    cancelled.current = false;
+    opener.current?.focus();
+  }, [adding]);
   const [replacing, setReplacing] = useState(false);
   const [done, setDone] = useState<"saved" | "removed" | null>(null);
   const outcome = useRef<HTMLParagraphElement>(null);
@@ -56,6 +62,7 @@ function AiKeyPanel() {
     // An open TikTok draft says whether a video can be added: it depends on the key.
     void qc.invalidateQueries({ queryKey: ["drafts"] });
     setReplacing(false);
+    setAdding(false);
     setDone(what);
   };
   const remove = useMutation({
@@ -63,16 +70,20 @@ function AiKeyPanel() {
     onSuccess: (s) => settled(s, "removed"),
   });
 
-  if (status.isPending) return null;
+  const purpose = (
+    <p>
+      Serve per importare le ricette dai video TikTok, e per leggere le pagine di altri siti dove da soli troviamo solo titolo e foto. In questi
+      casi il testo lo legge un&apos;AI, con la tua chiave. Quello che consumi lo paghi tu, sul tuo conto Anthropic.
+    </p>
+  );
+  // Already there while the key is read: less of the page moves when it comes.
+  if (status.isPending) return purpose;
   if (status.isError) return <ErrorState error={status.error} onRetry={() => void status.refetch()} />;
   const { available, key } = status.data;
-  const editing = available && (!key || key.state === "unreadable" || replacing);
+  const editing = available && (key ? key.state === "unreadable" || replacing : adding);
   return (
     <>
-      <p>
-        Serve per importare le ricette dai video TikTok, e per leggere le pagine di altri siti dove da soli troviamo solo titolo e foto. In questi
-        casi il testo lo legge un&apos;AI, con la tua chiave. Quello che consumi lo paghi tu, sul tuo conto Anthropic.
-      </p>
+      {purpose}
       {!available ? <p className={f.hint}>Per ora le chiavi non si possono usare, quindi da TikTok non si importa. Dagli altri siti sì, ma senza l&apos;AI.</p> : null}
       {key ? <KeyState info={key} focusRef={outcome} /> : null}
       {done === "removed" && !key ? (
@@ -83,9 +94,33 @@ function AiKeyPanel() {
       {editing ? (
         <KeyForm
           replacing={replacing}
+          focusFirst={replacing || pressed}
           onSaved={(s) => settled(s, "saved")}
-          onCancel={() => setReplacing(false)}
+          onCancel={
+            key?.state === "unreadable"
+              ? undefined
+              : () => {
+                  cancelled.current = !replacing;
+                  setReplacing(false);
+                  setAdding(false);
+                }
+          }
         />
+      ) : null}
+      {available && !key && !adding ? (
+        <div className="fill-rows">
+          <Button
+            ref={opener}
+            variant="secondary"
+            onClick={() => {
+              setDone(null);
+              setPressed(true);
+              setAdding(true);
+            }}
+          >
+            Aggiungi la chiave
+          </Button>
+        </div>
       ) : null}
       {remove.isError ? <ErrorState error={remove.error} /> : null}
       {key && !replacing ? (
@@ -138,7 +173,19 @@ function KeyState({ info, focusRef }: { info: AiKeyInfo; focusRef: RefObject<HTM
   );
 }
 
-function KeyForm({ replacing, onSaved, onCancel }: { replacing: boolean; onSaved: (s: AiKeyStatus) => void; onCancel: () => void }) {
+function KeyForm({
+  replacing,
+  focusFirst,
+  onSaved,
+  onCancel,
+}: {
+  replacing: boolean;
+  /** Opened by a button here, which is gone: the field takes the focus. */
+  focusFirst: boolean;
+  onSaved: (s: AiKeyStatus) => void;
+  /** Not where the key has to be written again: there is nothing to go back to. */
+  onCancel?: () => void;
+}) {
   const [value, setValue] = useState("");
   const field = useRef<HTMLInputElement>(null);
   const ids = { input: useId(), help: useId(), error: useId() };
@@ -154,8 +201,8 @@ function KeyForm({ replacing, onSaved, onCancel }: { replacing: boolean; onSaved
     onError: () => field.current?.focus(),
   });
   useEffect(() => {
-    if (replacing) field.current?.focus();
-  }, [replacing]);
+    if (focusFirst) field.current?.focus();
+  }, [focusFirst]);
   const error = save.error ? ((save.error instanceof ApiError ? save.error.fieldErrors.key?.[0] : undefined) ?? save.error.message) : null;
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -201,7 +248,7 @@ function KeyForm({ replacing, onSaved, onCancel }: { replacing: boolean; onSaved
         <Button type="submit" disabled={save.isPending || !typed} aria-label={save.isPending ? undefined : "Salva la chiave"}>
           {save.isPending ? "La provo…" : "Salva"}
         </Button>
-        {replacing ? (
+        {onCancel ? (
           <Button variant="secondary" disabled={save.isPending} onClick={onCancel}>
             Annulla
           </Button>
