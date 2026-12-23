@@ -43,7 +43,7 @@ export interface PlannedRecipe {
   lost?: boolean;
 }
 
-const asStored = (row: StoredRecipe): PlannedRecipe => ({ input: row.input, meal: row.meal, gone: row.recipeVersionId === null ? { title: row.title } : null, lost: row.lost ?? false });
+export const asStored = (row: StoredRecipe): PlannedRecipe => ({ input: row.input, meal: row.meal, gone: row.recipeVersionId === null ? { title: row.title } : null, lost: row.lost ?? false });
 
 const asPlanned = (next: NextRecipe<RecipeInput>): PlannedRecipe => {
   if (next.from === "list") return asStored(next.row as StoredRecipe);
@@ -57,6 +57,13 @@ export interface ListBefore {
   list: ListRow;
   calendar: CalendarRow | null;
   unclear: ReadonlySet<string>;
+}
+
+/** The recipes that still ask for shopping: not deleted, their meal neither cooked nor of a day gone by. */
+export function stillToCook(recipes: readonly PlannedRecipe[], stored: readonly StoredRecipe[], today: string) {
+  const eaten = new Map(stored.flatMap((r) => (r.meal?.id && r.recipeVersionId && r.place && (r.cooked || isPast(r.place.date, today)) ? [[r.meal.id, r] as const] : [])));
+  const pastOf = (r: PlannedRecipe) => (r.meal?.id ? eaten.get(r.meal.id) : undefined);
+  return { live: recipes.filter((r) => !r.gone && !pastOf(r)), pastOf };
 }
 
 /**
@@ -77,9 +84,7 @@ export async function proposeRecipes(
 ): Promise<Proposal> {
   const allowedVersionIds = new Set(stored.flatMap((r) => (r.recipeVersionId ? [r.recipeVersionId] : [])));
   const today = zonedDate(now);
-  const eaten = new Map(stored.flatMap((r) => (r.meal?.id && r.recipeVersionId && r.place && (r.cooked || isPast(r.place.date, today)) ? [[r.meal.id, r] as const] : [])));
-  const pastOf = (r: PlannedRecipe) => (r.meal?.id ? eaten.get(r.meal.id) : undefined);
-  const live = recipes.filter((r) => !r.gone && !pastOf(r));
+  const { live, pastOf } = stillToCook(recipes, stored, today);
   const { proposal } = await computeProposal(db, config, principalId, { ...context, recipes: live.map((r) => r.input), allowedVersionIds }, now);
   let next = 0;
   const selections = recipes.map((r, position): StoredSelection => {

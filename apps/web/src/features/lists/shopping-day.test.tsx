@@ -77,10 +77,10 @@ describe("the day of the shopping (spesa.md §6.5)", () => {
     const change = { kind: "update" as const, itemId: LIST, before: g("200"), after: g("200") };
     const preview = {
       recalculationId: LIST, listId: LIST, baseListVersion: 1, expiresAt: "2026-12-24T12:00:00.000Z", quoteId: null, manualKept: 0, selections: [],
-      changes: [{ ...change, name: "spaghetti", cost: { beforeCents: 87, afterCents: 109 } }, { ...change, name: "riso", after: g("300") }],
+      changes: [{ ...change, name: "spaghetti", cost: { beforeCents: 87, afterCents: 109 } }, { ...change, name: "zafferano", cost: { beforeCents: null, afterCents: 299 } }, { ...change, name: "burro", cost: { beforeCents: 165, afterCents: null } }, { ...change, name: "riso", after: g("300") }],
     };
     renderUi(<Preview preview={preview} onApply={() => {}} onCancel={() => {}} applying={false} />);
-    expect(screen.getByText("Prezzi o prodotti cambiati").nextSibling?.textContent).toMatch(/^Spaghetti: da 0,87.€ a 1,09.€$/);
+    expect(screen.getByText("Prezzi o prodotti cambiati").nextSibling?.textContent).toMatch(/^Spaghetti: da 0,87.€ a 1,09.€Zafferano: 2,99.€, prima senza prezzoBurro: senza prezzo$/);
     expect(screen.getByText("Quantità cambiate").nextSibling?.textContent).toMatch(/^Riso: da 200.g a 300.g$/);
   });
 

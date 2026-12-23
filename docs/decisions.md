@@ -6865,3 +6865,21 @@ si può cambiare:**
 - Nei gruppi e nei costi di una ricetta il giorno non c'è: lì vale oggi.
 
 **Ritorno alla versione precedente.** La migrazione 0045 aggiunge solo una colonna vuota, che la versione di prima ignora.
+
+## La spesa: il confronto tra negozi (23/12/2026)
+
+La prima metà del passo 5 di `docs/algoritmi/spesa.md` §11 (S6, issue #40). **Deciso su delega della proprietaria, 23/12/2026,
+si può cambiare:**
+
+- **«Altri negozi» sta chiuso nella lista** e si calcola solo quando si apre. L'ordine è quello di §7.1: prima chi ha più righe con
+  un prezzo, poi il totale, poi i prezzi più freschi. «Scegli» passa dall'anteprima, come ogni cambio di negozio.
+- **Si confrontano al massimo 8 negozi**: quello della lista e quelli che hanno un prezzo per più alimenti della lista. Il documento
+  diceva «scelti e vicini», ma le distanze non ci sono ancora (S7). Prezzi demo e veri non si confrontano mai.
+- **Conta solo quello che resta da prendere per le ricette**: non le righe spuntate (nemmeno il pezzo «da integrare»), non quelle
+  scritte a mano o «da ricomprare», che non hanno un prezzo del motore. Le righe con una domanda aperta sulla dispensa
+  restano fuori in tutti i negozi, e la pagina dice quante sono.
+- **I negozi online stanno a parte**, sotto gli altri: consegna e minimo d'ordine non li sappiamo.
+- **Un negozio con due fonti di prezzi compare due volte**, una per fonte: unirle (A.7) chiede di scegliere quale prezzo vale.
+- **L'anteprima dice anche i prezzi che prima mancavano** («Zafferano in polvere: 2,99 €, prima senza prezzo»), o che mancano ora.
+- **Niente si salva**: nessuna migrazione, e il confronto si rifà a ogni apertura, un negozio alla volta.
+- Mancano la proposta dei due negozi, la distanza e «chi ce l'ha» sulle righe senza prezzo (S7, §7.3).

@@ -47,6 +47,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { compareListStores } from "../lists/stores.ts";
 import { chooseProduct, forgetChoices, itemProducts } from "../lists/products.ts";
 import { addPurchases } from "../lists/purchases.ts";
 import { freeEntriesNow, NO_CALENDAR, storedRecipes, withCalendar } from "../lists/week-meals.ts";
@@ -422,6 +423,15 @@ export const listRoutes = new Hono<AppEnv>()
     if (!list) throw notFound();
     const out: ListPurchasesResult = { ...outcome, list };
     return c.json(out, outcome.eventId && !outcome.replayed ? 201 : 200);
+  })
+  /** «Altri negozi»: what is still to buy, in each store that has it (docs/algoritmi/spesa.md §7.1). */
+  .get("/shopping-lists/:id/stores", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db, config } = c.get("deps");
+    const list = await requireList(db, session.principalId, id);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await compareListStores(db, config, session.principalId, list, nowOf(c)));
   })
   /** Server preview of a change of recipes, portions, pantry or store (spec §15.3). */
   .post("/shopping-lists/:id/recalculate", async (c) => {

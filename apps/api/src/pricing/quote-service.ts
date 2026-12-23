@@ -435,20 +435,36 @@ export interface Evaluation {
   pastLotIds: ReadonlySet<string>;
 }
 
-/**
- * Load everything the engine needs for one set of recipes and run it once
- * (spec §12.2). Without a store there are no products: quantities, pantry and
- * extras are still computed, costs stay unknown. `principalId` is whose
- * private data (recipes, pantry, store, prices) may be read: null for guests.
- */
-export async function evaluateRecipes(db: Db, config: Config, principalId: string | null, body: EvaluationRequest, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
-  const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId, !!room) : null;
-  if (body.salesContextId && !ctx) throw notFound();
+/** What an evaluation needs whatever the store: loaded once to compare several (spesa.md A.7). */
+export interface LoadedNeeds {
+  recipes: LoadedRecipe[];
+  pantry: PantryRef | null;
+  lots: EngineLot[] | null;
+  pastLotIds: ReadonlySet<string>;
+  ingredientIds: string[];
+  conversions: EngineConversion[];
+  excludedIngredients: EngineInput["excludedIngredients"];
+}
+
+export async function loadNeeds(db: Db, principalId: string | null, body: EvaluationRequest, now: Date, room?: RoomEvaluation): Promise<LoadedNeeds> {
   const recipes = await loadQuoteRecipes(db, principalId, body.recipes, room?.allowedVersionIds ?? body.allowedVersionIds);
   if (!room && body.pantryId && !principalId) throw notFound();
   const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion, now) : null;
-  const pastLotIds = (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>();
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
+  return {
+    recipes,
+    pantry: pantryData?.pantry ?? null,
+    lots: room ? room.lots : (pantryData?.lots ?? null),
+    pastLotIds: (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>(),
+    ingredientIds,
+    conversions: await loadConversions(db, ingredientIds),
+    excludedIngredients: await loadExclusions(db),
+  };
+}
+
+/** One engine run of those needs in one store; null: no store, so no products and no costs. */
+export async function evaluateAt(db: Db, config: Config, principalId: string | null, body: EvaluationRequest, needs: LoadedNeeds, ctx: ContextRow | null, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
+  const { recipes, ingredientIds, pastLotIds } = needs;
   const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds, !!room) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
   // Not in a room: what one person buys is not what the table buys, and it would tell the others.
   const preferences = ctx && principalId && !room ? await loadPreferences(db, body.houseId ? { houseId: body.houseId } : { principalId }, ctx, ingredientIds, principalId) : {};
@@ -458,11 +474,11 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     now: now.toISOString(),
     ...(shoppingAt > now ? { shoppingAt: shoppingAt.toISOString() } : {}),
     recipes: recipes.map((r) => r.engine),
-    lots: room ? room.lots : (pantryData?.lots ?? null),
+    lots: needs.lots,
     products: market.products,
     observations: market.observations,
-    conversions: await loadConversions(db, ingredientIds),
-    excludedIngredients: await loadExclusions(db),
+    conversions: needs.conversions,
+    excludedIngredients: needs.excludedIngredients,
     // A table has nobody's card.
     loyaltyEligibility: room ? false : await hasCard(db, principalId, ctx, body.loyaltyEligibility),
     productOverrides: Object.fromEntries(body.productOverrides.map((o) => [o.requirementId, o.productId])),
@@ -474,7 +490,19 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     recheckMinutes: config.QUOTE_RECHECK_MINUTES,
   };
   const engineInput = doubtOldFood(written, pastLotIds);
-  return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions, pastLotIds };
+  return { recipes, pantry: needs.pantry, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions, pastLotIds };
+}
+
+/**
+ * Load everything the engine needs for one set of recipes and run it once
+ * (spec §12.2). Without a store there are no products: quantities, pantry and
+ * extras are still computed, costs stay unknown. `principalId` is whose
+ * private data (recipes, pantry, store, prices) may be read: null for guests.
+ */
+export async function evaluateRecipes(db: Db, config: Config, principalId: string | null, body: EvaluationRequest, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
+  const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId, !!room) : null;
+  if (body.salesContextId && !ctx) throw notFound();
+  return evaluateAt(db, config, principalId, body, await loadNeeds(db, principalId, body, now, room), ctx, now, room);
 }
 
 /** Purchase lines with the licence credit of every price from a real provider (ODbL). */
