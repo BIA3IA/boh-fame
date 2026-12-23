@@ -122,7 +122,7 @@ export function StoreComparison({ list }: { list: ShoppingList }) {
             </Button>
           </>
         ) : all.length === 0 ? (
-          <p className={f.hint}>{stores.data.toCheck > 0 ? "Prima rispondi alle domande sulla dispensa: per ora non c'è altro da comprare." : "Nessun negozio ha prezzi per le cose che mancano."}</p>
+          <p className={f.hint}>{stores.data.toCheck > 0 ? "Prima rispondi alle domande sulla dispensa: per ora non c'è altro da comprare." : "Niente da confrontare: per le ricette hai già preso tutto, o nessun negozio ha prezzi per quello che manca."}</p>
         ) : (
           <>
             <p className={f.hint}>
