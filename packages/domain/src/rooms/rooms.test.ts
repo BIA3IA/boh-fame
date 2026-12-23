@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ALLERGEN_LABELS, type Allergen } from "@boh/contracts";
 import { compatibilityNotes, recipeCompatibility, sameConstraints, unionConstraints, violatesDiet, type CompatibilityLine } from "./constraints.ts";
 import { deriveRoundResults, memberProgress, outcomeOf, selectableIds, type RoundVote, type VoteValue } from "./results.ts";
 
@@ -251,5 +252,33 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     expect(u.allergens).toEqual(["glutine", "uova"]);
     expect(sameConstraints({ diet: null, excludedIngredientIds: [] }, { diet: null, excludedIngredientIds: [], allergens: [] })).toBe(true);
     expect(sameConstraints({ diet: null, excludedIngredientIds: [] }, { diet: null, excludedIngredientIds: [], allergens: ["sesamo"] })).toBe(false);
+  });
+});
+
+describe("«Pistacchi non salati» and allergies (docs/decisions.md, «Pistacchi non salati»)", () => {
+  const recipe = (over: Partial<CompatibilityLine>) => ({
+    attributes: [],
+    lines: [{ ingredientId: null, ingredientKey: null, name: "Pistacchi non salati", optional: false, alternativeGroup: null, text: "60 g di Pistacchi non salati", ...over }],
+  });
+  const known = recipe({ ingredientId: "id-pistacchi", ingredientKey: "pistacchi", allergens: ["frutta_a_guscio"] });
+  const allergicTo = (...allergens: Allergen[]) => ({ diet: null, excludedIngredientIds: [], allergens });
+
+  it("names the nuts to someone allergic to them, recognised or not", () => {
+    for (const r of [recipe({}), known]) {
+      const check = recipeCompatibility(r, allergicTo("frutta_a_guscio"));
+      expect(check).toMatchObject({ status: "incompatible", contains: [ALLERGEN_LABELS.frutta_a_guscio] });
+      expect(check.notes.join(" ")).toContain(ALLERGEN_LABELS.frutta_a_guscio);
+      expect(check.notes.join(" ")).not.toMatch(/riconosciut/);
+    }
+  });
+
+  it("says nothing to someone with other allergies once the food is known", () => {
+    expect(recipeCompatibility(known, allergicTo("crostacei", "latte"))).toEqual({ status: "compatible", notes: [], contains: [] });
+  });
+
+  it("names the nuts on an optional line too", () => {
+    const check = recipeCompatibility(recipe({ optional: true }), allergicTo("frutta_a_guscio"));
+    expect(check.status).toBe("unverified");
+    expect(check.notes.join(" ")).toContain(ALLERGEN_LABELS.frutta_a_guscio);
   });
 });

@@ -30,6 +30,7 @@ const GROUPS: Record<"ortofrutta" | "carne_pesce" | "latticini_uova" | "surgelat
     "wurstel", "nduja", "salsiccia-pollo", "tonno-fresco", "salmone-affumicato", "pesce-spada", "orata", "branzino",
     "sogliola", "platessa", "nasello", "sgombro", "sardine", "alici-fresche", "trota", "rana-pescatrice",
     "baccala-dissalato", "stoccafisso", "bottarga", "polpo", "seppia", "totani", "capesante", "scampi", "frutti-mare",
+    "faraona", "stinco-maiale", "midollo",
   ],
   latticini_uova: [
     "burro", "uovo", "tuorlo", "albume", "latte-intero", "latte-parzialmente-scremato", "panna-fresca", "panna-cucina",

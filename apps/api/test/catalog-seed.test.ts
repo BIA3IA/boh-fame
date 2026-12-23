@@ -108,13 +108,13 @@ describe("the catalogue of step 7", () => {
       categories: ["primi"],
       occasions: [],
       attributes: [],
-      ingredients: parseIngredientsText("200 ml di latte\n100 g di farina\n50 g di farina di mandorle"),
+      ingredients: parseIngredientsText("200 ml di latte\n100 g di farina\n50 g di farina di mandorle\n2 cucchiai di olio d'oliva\n1 cucchiaio di olio extravergine di oliva"),
       steps: parseStepsText("Mescola."),
       visibility: "private",
     });
     expect(created.status).toBe(201);
     const detail = created.json as RecipeDetail;
-    expect(detail.ingredients.map((l) => l.ingredient?.name ?? null)).toEqual(["latte", "farina", "farina di mandorle"]);
+    expect(detail.ingredients.map((l) => l.ingredient?.name ?? null)).toEqual(["latte", "farina", "farina di mandorle", "olio d'oliva", "olio extravergine d'oliva"]);
     const [v] = rows<{ v: string }>(await ctx.db.execute(sql`select current_version_id as v from recipes where id = ${detail.id}`));
     const lines = (await loadEngineLines(ctx.db, [v!.v], me.principalId)).get(v!.v)!;
     const latte = await Promise.all(["latte", "latte-intero", "latte-parzialmente-scremato", "latte-scremato", "latte-senza-lattosio"].map(idOf));
@@ -125,6 +125,10 @@ describe("the catalogue of step 7", () => {
     expect(farina).not.toContain(await idOf("farina-integrale"));
     // A child has no family of its own below it: its line is only itself.
     expect(lines[2]!.acceptedIngredientIds).toBeUndefined();
+    // Extra virgin oil at home covers olive oil, never the other way round.
+    const [oil, evo] = await Promise.all(["olio-oliva", "olio-evo"].map(idOf));
+    expect(lines[3]!.acceptedIngredientIds?.slice().sort()).toEqual([oil, evo].sort());
+    expect(lines[4]!.acceptedIngredientIds).toBeUndefined();
   });
 });
 

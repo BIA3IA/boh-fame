@@ -199,6 +199,7 @@ const SHELLED_WORDS = /(?<!\p{L})(?:sgusciat[oaie]|pelat[oaie]|gherigli|granella
 const SPICES: readonly string[] = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry", "chiodi-garofano", "anice-stellato", "semi-finocchio",
   "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "zafferano", "zafferano-pistilli",
+  "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo",
 ];
 const RAW_MEAT: readonly string[] = [
   "petto-pollo", "cosce-pollo", "ali-pollo", "pollo-pezzi", "pollo-intero", "macinato-pollo", "petto-tacchino", "macinato-manzo", "macinato-maiale", "macinato-misto", "macinato-vitello", "fettine-manzo", "spezzatino-manzo",

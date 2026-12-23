@@ -175,7 +175,9 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
     if (hits.length > 0 || traces.length > 0 || dietHit) {
       if (line.optional || line.alternativeGroup) {
         unverified = true;
-        notes.push(`Senza «${line.name}»: è facoltativo o ha un'alternativa.`);
+        // The allergen is named here too: a nut allergy must read «frutta a guscio», not guess it from the food.
+        const why = [...new Set([...hits.filter((h) => h !== line.name), ...traces.map((a) => ALLERGEN_LABELS[a])])];
+        notes.push(`Senza «${line.name}»${why.length ? ` (${why.join(", ")})` : ""}: è facoltativo o ha un'alternativa.`);
       } else {
         incompatible = true;
         for (const h of hits) found(h);
