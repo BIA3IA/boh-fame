@@ -101,14 +101,14 @@ describe("«Fai una lista»", () => {
     expect(byOrigin(list, "restock")).toEqual(["guanciale", "latte intero"]);
     expect(byOrigin(list, "recipe")).toContain("guanciale");
     expect(byOrigin(list, "manual")).toEqual(["pane"]);
+    // The meal is in this list now: another «Fai una lista» on the same days finds nothing to cook.
+    const again = await guided(c, { calendar: { calendarId: cal.id, from: MON, to: SUN } });
+    expect(again.status).toBe(422);
     // Without the recipe the staple stays.
     const res = await c.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [] });
     expect(res.status, JSON.stringify(res.json)).toBe(201);
     const after = await apply(c, await get(c, list.id), res.json as Recalculation);
     expect(byOrigin(after, "restock")).toEqual(["guanciale", "latte intero"]);
-    // The meal is in this list now: another «Fai una lista» on the same days finds nothing to cook.
-    const again = await guided(c, { calendar: { calendarId: cal.id, from: MON, to: SUN } });
-    expect(again.status).toBe(422);
   });
 
   it("someone else's calendar or pantry, or a house of others: 404 and no list", async () => {
