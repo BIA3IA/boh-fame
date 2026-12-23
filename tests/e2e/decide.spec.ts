@@ -21,7 +21,7 @@ async function setup(page: Page, lots: Array<[string, string | null]>) {
   }
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
-  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Il tuo negozio" })).toBeVisible();
 }
 
 const proposals = (page: Page) => page.getByRole("list").filter({ has: page.getByRole("link", { name: /^Cucina: / }) }).first().locator(":scope > li");
