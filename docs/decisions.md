@@ -6795,7 +6795,7 @@ non si sprecano risorse. Il resto è **deciso su delega della proprietaria, 23/1
 - **L'elenco dei file è un `POST`** perché può segnare la ricetta nella coda. Si segna la ricetta e il giorno, non la persona.
 - **Il tetto conta secondi stimati, alla consegna.** Un testo riconsegnato conta due volte: meglio fermarsi prima che dopo.
 - **Se un pezzo del passo non avrà mai l'audio** (tre errori, o più di 2 minuti) non si chiedono nemmeno gli altri.
-- **Se qualcosa va storto legge il dispositivo**, se può, dall'inizio del passo e senza messaggi. Senza rete subito; se il file tarda,
+- **Se qualcosa va storto legge il dispositivo**, se può, dall'inizio del passo e senza messaggi. Senza rete subito, salvo i passi già scaricati; se il file tarda,
   dopo 2 secondi.
 - **Niente `Range` né link ai file**: la pagina scarica il file intero (massimo 1 MB) e lo suona dalla memoria. Per questo la
   regola di sicurezza della pagina ammette `media-src 'self' blob:`.

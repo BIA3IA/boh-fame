@@ -105,11 +105,39 @@ test("who has an account hears the recordings when they are there, and the devic
   await expect.poll(async () => (await played(page)).length).toBe(5);
   expect(await spoken(page)).toEqual([]);
 
-  // Without the connection the next step is the device's.
+  // Without the connection a step already downloaded keeps the same voice.
   await page.context().setOffline(true);
   await page.keyboard.press("ArrowLeft");
-  await expect.poll(() => spoken(page)).toEqual(["Passo 1."]);
+  await expect.poll(async () => (await played(page)).length).toBe(7);
+  expect(await spoken(page)).toEqual([]);
   await page.context().setOffline(false);
+});
+
+test("without an Italian voice on the device the page says what is missing, then plays the recordings", async ({ page, request }) => {
+  // No stand-in here: headless Chromium really has no voices.
+  await watchAudio(page);
+  await signIn(page);
+  const { id, steps } = await newRecipe(page);
+  const toggle = page.getByRole("checkbox", { name: "Leggi i passi" });
+  await page.goto(`/cucina/${id}`);
+  expect(await page.evaluate(() => speechSynthesis.getVoices().length)).toBe(0);
+  await toggle.check();
+  await expect(page.getByText("L'audio di questo passo non è ancora pronto")).toBeVisible();
+  expect(await played(page)).toEqual([]);
+
+  // Opening it was enough to put the recipe in the queue.
+  const asked: string[] = [];
+  for (let round = await generate(request); round.length > 0; round = await generate(request)) asked.push(...round);
+  expect(asked).toEqual(expect.arrayContaining(steps));
+
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  await page.getByRole("heading", { name: /^Passo 1 di/ }).click();
+  await expect(page.getByRole("button", { name: "Ferma" })).toBeVisible();
+  await expect.poll(async () => (await played(page)).length).toBe(2);
+  await expect(page.getByText("non è ancora pronto")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await played(page)).length).toBe(4);
 });
 
 test("a guest never gets the recordings, nor asks for them", async ({ page }) => {
