@@ -104,6 +104,9 @@ describe("the step's round clock", () => {
       expect(screen.getByRole("button", { name: "Avvia" })).toBeDisabled();
       expect(field).toHaveAttribute("aria-invalid", "true");
       expect(field).toHaveAccessibleDescription("Da 1 a 600 minuti");
+      // No time is not zero minutes.
+      expect(screen.getByRole("region", { name: "Timer del passo" })).toHaveTextContent("–:––");
+      expect(screen.getByRole("region", { name: "Timer del passo" })).not.toHaveTextContent("pronto");
     }
     expect(h.onStart).not.toHaveBeenCalled();
     // Emptied, the step's duration is back.

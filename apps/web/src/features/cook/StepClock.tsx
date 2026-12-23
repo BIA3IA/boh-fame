@@ -23,7 +23,8 @@ const leftFraction = (left: number, total: number) => (total > 0 ? Math.min(1, M
 /** The numbers, inside a ring that empties on a phone; on a wider screen `Bar` takes the ring's place. */
 function Face({ left, total, state }: { left: number; total: number; state: ClockState }) {
   const fraction = leftFraction(left, total);
-  const time = state === "done" ? "Finito!" : formatClock(left);
+  // Minutes typed but not usable: no time to show, which is not «0:00».
+  const time = state === "done" ? "Finito!" : total > 0 ? formatClock(left) : "–:––";
   // With hours the digits get smaller, so «10:00:00» still fits inside the ring.
   const size = state === "done" ? undefined : time.length >= 8 ? "hours-long" : time.length === 7 ? "hours" : undefined;
   return (
@@ -46,7 +47,7 @@ function Face({ left, total, state }: { left: number; total: number; state: Cloc
           {time}
         </span>
         <span className={styles.clockState}>
-          {state === "running" ? `di ${formatClock(total)}` : state === "paused" ? "in pausa" : state === "done" ? "tempo scaduto" : "pronto"}
+          {state === "running" ? `di ${formatClock(total)}` : state === "paused" ? "in pausa" : state === "done" ? "tempo scaduto" : total > 0 ? "pronto" : "scegli i minuti"}
         </span>
       </span>
     </div>
@@ -127,15 +128,17 @@ export function StepClock({
   const quickRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
+  // «Avvia» when there is a time to start, otherwise the first of the quick minutes.
+  const focusIdle = () => (startRef.current && !startRef.current.disabled ? startRef.current : quickRef.current?.querySelector("button"))?.focus();
   useEffect(() => {
     if (refocus.current === "running" && state !== "idle") (toggleRef.current ?? resetRef.current)?.focus();
-    else if (refocus.current === "idle" && state === "idle") (startRef.current && !startRef.current.disabled ? startRef.current : quickRef.current?.querySelector("button"))?.focus();
+    else if (refocus.current === "idle" && state === "idle") focusIdle();
     else return;
     refocus.current = null;
   }, [state]);
 
   useEffect(() => {
-    if (focusMinutes) quickRef.current?.querySelector("button")?.focus();
+    if (focusMinutes) focusIdle();
   }, [focusMinutes]);
 
   const start = () => {

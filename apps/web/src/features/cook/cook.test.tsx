@@ -181,6 +181,16 @@ describe("the step's timer, only when there is something to wait for", () => {
     const again = screen.getByRole("region", { name: "Timer del passo" });
     expect(within(again).getByRole("button", { name: "5" })).toHaveFocus();
   });
+
+  it("is ready to start again after «Azzera» when the minutes were chosen here", async () => {
+    renderCook([], undefined, "Tritate i pistacchi in 2 minuti con il mixer.");
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi un timer" }));
+    await userEvent.click(screen.getByRole("button", { name: "10" }));
+    await userEvent.click(screen.getByRole("button", { name: "Avvia" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Azzera" }));
+    expect(screen.getByRole("button", { name: "10" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Avvia" })).toHaveFocus();
+  });
 });
 
 describe("«Leggi i passi»", () => {

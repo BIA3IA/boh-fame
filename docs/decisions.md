@@ -2787,7 +2787,8 @@ suono e i dati restano quelli della sezione qui sopra.
   barra che progredisce», «si colora progredendo con arancio viola a strisce animate, a mo' di coso dei barbieri». Il tempo a
   sinistra, i pulsanti a destra, la barra sotto a tutta larghezza. Si riempie con il tempo passato; in pausa le strisce si
   fermano e sbiadiscono; a tempo scaduto è tutta arancione. Con il movimento ridotto le strisce stanno ferme.
-- **Sul telefono resta l'orologio rotondo**, con i pulsanti in colonna a fianco (in fila sotto fino a 350 px): lei ha parlato
+- **Sul telefono resta l'orologio rotondo**, ora di 128 px (erano 112 dentro un pannello con il suo margine: lo spazio
+  occupato è lo stesso, così «Avanti» resta dov'era), con i pulsanti in colonna a fianco (in fila sotto fino a 350 px): lei ha parlato
   del computer.
 - **Niente orologio vuoto.** Senza una durata si chiede «Quanti minuti?»: 5, 10, 15, 20 o 30 con un tocco, oppure «Altri minuti»
   da scrivere. Orologio e barra compaiono quando c'è un tempo da mostrare.
