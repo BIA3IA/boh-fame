@@ -10,7 +10,9 @@
   align-self: flex-start;
 }
 
+/* Too narrow for both: the button goes under the field, and they are as wide as each other. */
 .manual {
+  --side-by-side: 19.5rem;
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -21,7 +23,7 @@
 .manual .codeField {
   flex: 1 1 10rem;
   min-width: 0;
-  max-width: 16rem;
+  max-width: max(16rem, min(100%, calc((var(--side-by-side) - 100%) * 999)));
 }
 
 /* Without a width the input keeps its default size and pushes «Usa il numero» to a new line. */
