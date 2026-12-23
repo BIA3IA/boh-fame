@@ -1,6 +1,6 @@
 import type { IngredientLine } from "@boh/contracts";
 import { type D, formatNumberIt, formatQuantityIt, scaleLine } from "@boh/domain";
-import { type ReactNode, useId } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import styles from "./detail.module.css";
 
 export interface IngredientChoices {
@@ -23,7 +23,16 @@ function quantityParts(line: IngredientLine, factor: D, choices: IngredientChoic
     case "to_taste":
       return { main: "q.b.", extra: null };
     case "unspecified":
-      return { main: <span className={styles.qtyMuted} aria-hidden="true">–</span>, extra: "quantità non indicata" };
+      // A dash in the column and no line of its own: salt and parsley without a dose are ordinary.
+      return {
+        main: (
+          <span className={styles.qtyMuted}>
+            <span aria-hidden="true">–</span>
+            <span className="visually-hidden">quantità non indicata</span>
+          </span>
+        ),
+        extra: null,
+      };
     case "fixed":
       return { main: formatQuantityIt(q.min, q.max, q.unit, q.unitText), extra: "dose fissa" };
     case "manual":
@@ -59,6 +68,7 @@ function LineBody({
   muted,
   tag,
   control,
+  toCheck,
 }: {
   line: IngredientLine;
   factor: D;
@@ -69,9 +79,14 @@ function LineBody({
   tag?: string;
   /** The checkbox or radio of a line to choose, in the quantity column so the names stay aligned. */
   control?: ReactNode;
+  toCheck?: ReadonlySet<string>;
 }) {
   const { main, extra } = quantityParts(line, factor, choices, onRound);
-  const notes = [tag, line.resolutionStatus === "unresolved" ? "ingrediente non riconosciuto" : null, line.review ? "da rivedere" : null].filter(Boolean).join(" · ");
+  const notes: ReactNode[] = [];
+  if (extra) notes.push(extra);
+  if (tag) notes.push(tag);
+  if (line.resolutionStatus === "unresolved") notes.push(toCheck?.has(line.name) ? <span className={styles.lineToCheck}>ingrediente non riconosciuto</span> : "ingrediente non riconosciuto");
+  if (line.review) notes.push("da rivedere");
   return (
     <span className={styles.lineBody} data-muted={muted || undefined}>
       <span className={styles.qty}>
@@ -81,11 +96,14 @@ function LineBody({
       <span className={styles.name}>
         {line.name}
         {line.preparationNote ? <span className={styles.note}>, {line.preparationNote}</span> : null}
-        {extra || notes ? (
+        {notes.length > 0 ? (
           <span className={styles.lineExtra}>
-            {extra}
-            {extra && notes ? " · " : null}
-            {notes}
+            {notes.map((n, i) => (
+              <Fragment key={i}>
+                {i > 0 ? <span aria-hidden="true">·</span> : null}
+                {n}
+              </Fragment>
+            ))}
           </span>
         ) : null}
       </span>
@@ -98,11 +116,14 @@ export function IngredientList({
   factor,
   choices,
   onChange,
+  toCheck,
 }: {
   lines: IngredientLine[];
   factor: D;
   choices: IngredientChoices;
   onChange: (next: IngredientChoices) => void;
+  /** Names the allergy notice asks to check: the same lines stand out here. */
+  toCheck?: ReadonlySet<string>;
 }) {
   const baseId = useId();
   const sections: Array<{ title: string | null; lines: IngredientLine[] }> = [];
@@ -140,6 +161,7 @@ export function IngredientList({
                           <label key={g.id} className={styles.lineLabel}>
                             <LineBody
                               line={g}
+                              toCheck={toCheck}
                               factor={factor}
                               choices={choices}
                               onRound={setRound(g.id)}
@@ -166,6 +188,7 @@ export function IngredientList({
                       <label className={styles.lineLabel}>
                         <LineBody
                           line={l}
+                          toCheck={toCheck}
                           factor={factor}
                           choices={choices}
                           onRound={setRound(l.id)}
@@ -187,7 +210,7 @@ export function IngredientList({
                 }
                 return (
                   <li key={l.id} className={styles.line}>
-                    <LineBody line={l} factor={factor} choices={choices} onRound={setRound(l.id)} />
+                    <LineBody toCheck={toCheck} line={l} factor={factor} choices={choices} onRound={setRound(l.id)} />
                   </li>
                 );
               })}

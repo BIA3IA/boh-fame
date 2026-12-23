@@ -1,30 +1,73 @@
 .panel {
   container: cost / inline-size;
+  margin-bottom: var(--space-6);
+}
+
+/* A recipe that can't be priced: one quiet line, nothing to open. */
+.none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.none p {
+  margin: 0;
+}
+
+/* «Costo» and the answer on one line, on two where they don't fit. */
+.row > summary > span:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-4);
+}
+
+.row > summary > span:first-child > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.amount {
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.result,
+.settings,
+.details {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--border));
-  background: var(--surface);
-  box-shadow: var(--shadow-s);
+  min-width: 0;
+}
+
+.details[hidden],
+.budgetFields[hidden] {
+  display: none;
+}
+
+/* Reached only when «Calcola il costo» goes away under the finger: nothing to outline. */
+.result:focus {
+  outline: none;
+}
+
+.settings {
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.opener {
+  align-self: flex-start;
 }
 
 .panel[aria-busy="true"] .tiles {
   opacity: 0.65;
   transition: opacity 120ms;
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.title {
-  font-size: 1.375rem;
-  margin: 0;
 }
 
 .subTitle {
@@ -77,53 +120,36 @@
 
 .partial {
   margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--warning) 14%, transparent);
-  border-left: 4px solid var(--warning);
-  font-weight: 600;
 }
 
 .tiles {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-4);
 }
 
 .tile {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--bg);
-  border: 1px solid var(--border);
-}
-
-.tile[data-primary] {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 12%, var(--bg));
 }
 
 .tileTitle {
   margin: 0;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .tileValue {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: 1.25rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
 }
 
 .tile[data-primary] .tileValue {
-  color: var(--accent);
+  font-size: 1.75rem;
+  letter-spacing: -0.01em;
 }
 
 .tileNote {
@@ -145,9 +171,6 @@
 .budgetStatus {
   margin: 0;
   font-weight: 700;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  border: 1px solid currentColor;
 }
 
 .budgetStatus[data-status="within"] {
@@ -172,19 +195,21 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 
 .confirm {
-  padding: var(--space-3);
-  border-radius: var(--radius-m);
-  border: 1px solid color-mix(in srgb, var(--warning) 50%, var(--border));
-  background: var(--bg);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding-block: var(--space-3);
+}
+
+.confirm + .confirm {
+  border-top: 1px solid var(--border-soft);
+}
+
+.confirm p {
+  margin: 0;
 }
 
 .confirmTitle {
@@ -355,11 +380,6 @@
   }
 }
 
-.panel > *,
-.confirm > * {
-  flex: none;
-}
-
 .controls > *,
 .budgetFields > * {
   min-width: 0;
@@ -384,5 +404,6 @@
 @container cost (min-width: 640px) {
   .tiles {
     grid-template-columns: repeat(3, 1fr);
+    align-items: end;
   }
 }

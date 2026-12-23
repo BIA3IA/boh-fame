@@ -16,7 +16,7 @@ const FILL: WheelFillResponse = {
   personal: false,
   items: [
     { recipeId: R1, slug: "pasta-al-pesto", title: "Pasta al pesto", category: "primi", reason: "Ti era piaciuta", dietary: null },
-    { recipeId: R2, slug: "hummus", title: "Hummus", category: "antipasti", reason: null, dietary: { status: "unverified", contains: [], notes: [] } },
+    { recipeId: R2, slug: "hummus", title: "Hummus", category: "antipasti", reason: null, dietary: { status: "unverified", contains: [], notes: [], unrecognised: [] } },
   ],
 };
 
@@ -42,7 +42,7 @@ function renderWheel(opts: { signedIn?: boolean } = {}) {
       if (url.endsWith("/meta")) return json({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } });
       if (url.endsWith("/me")) return opts.signedIn ? json(ACCOUNT_ME) : json({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }, 401);
       // Since the fill, the person added an allergy: the recipe is checked again when it wins.
-      if (url.endsWith(`/recipes/${R1}`)) return json({ id: R1, dietary: { status: "incompatible", contains: ["frutta a guscio"], notes: [] } });
+      if (url.endsWith(`/recipes/${R1}`)) return json({ id: R1, dietary: { status: "incompatible", contains: ["frutta a guscio"], notes: [], unrecognised: [] } });
       if (url.endsWith("/wheel-fill")) {
         calls.push({ url, body: JSON.parse(String(init?.body)) });
         return json(FILL);
