@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+const REFUSED = "Il browser non tiene acceso lo schermo: può essere il risparmio energetico o la batteria scarica.";
+
 /**
  * Screen wake lock (spec §27 M4): asked only on an explicit toggle, asked
  * again when the tab becomes visible (browsers drop it when hidden).
@@ -7,42 +9,52 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useWakeLock() {
   const supported = typeof navigator !== "undefined" && "wakeLock" in navigator;
   const [wanted, setWanted] = useState(false);
-  const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const sentinel = useRef<WakeLockSentinel | null>(null);
-
-  const acquire = useCallback(async () => {
-    if (!supported || document.visibilityState !== "visible") return;
-    try {
-      sentinel.current = await navigator.wakeLock.request("screen");
-      setActive(true);
-      setError(null);
-      sentinel.current.addEventListener("release", () => setActive(false));
-    } catch {
-      setActive(false);
-      setError("Il browser non ha concesso di tenere acceso lo schermo (batteria scarica o risparmio energetico?).");
-    }
-  }, [supported]);
 
   useEffect(() => {
-    if (!wanted) {
-      void sentinel.current?.release();
-      sentinel.current = null;
-      return;
-    }
-    void acquire();
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && (!sentinel.current || sentinel.current.released)) void acquire();
+    if (!wanted || !supported) return;
+    let over = false;
+    let asking = false;
+    let held: WakeLockSentinel | null = null;
+    let again = false;
+    const acquire = async () => {
+      // Back on the page before the browser answered: that answer may be a no for a hidden page.
+      if (asking) again = true;
+      if (asking || (held && !held.released) || document.visibilityState !== "visible") return;
+      asking = true;
+      try {
+        const lock = await navigator.wakeLock.request("screen");
+        // Switched off, or left the page, while the browser was answering.
+        if (over) return void lock.release();
+        held = lock;
+        setError(null);
+        lock.addEventListener("release", () => {
+          // Hidden page: it is asked again on the way back. In sight, the system took it away.
+          if (!over && document.visibilityState === "visible") setError(REFUSED);
+        });
+      } catch {
+        // Hidden meanwhile: not a refusal, it is asked again on the way back.
+        if (!over && document.visibilityState === "visible") setError(REFUSED);
+      } finally {
+        asking = false;
+      }
+      if (again && !over) {
+        again = false;
+        await acquire();
+      }
     };
+    const onVisible = () => void acquire();
+    void acquire();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      over = true;
       document.removeEventListener("visibilitychange", onVisible);
-      void sentinel.current?.release();
-      sentinel.current = null;
+      void held?.release();
+      setError(null);
     };
-  }, [wanted, acquire]);
+  }, [wanted, supported]);
 
-  return { supported, wanted, setWanted, active, error };
+  return { supported, wanted, setWanted, error };
 }
 
 /**

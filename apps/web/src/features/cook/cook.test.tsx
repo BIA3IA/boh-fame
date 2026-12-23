@@ -183,7 +183,7 @@ describe("the step's timer, only when there is something to wait for", () => {
 });
 
 describe("«Leggi i passi»", () => {
-  const toggle = () => screen.findByRole("checkbox", { name: /Leggi i passi/ });
+  const toggle = () => screen.findByRole("switch", { name: /Leggi i passi/ });
 
   it("is off at first and says nothing", async () => {
     const speech = fakeSpeech([ITALIAN]);
@@ -257,7 +257,7 @@ describe("«Leggi i passi»", () => {
   it("is disabled, with the reason, where the browser cannot speak", async () => {
     renderCook([]);
     expect(await toggle()).toBeDisabled();
-    expect(await toggle()).toHaveAccessibleName(/Leggi i passi\s?· non supportato/);
+    expect(await toggle()).toHaveAccessibleName(/Leggi i passi\s*non supportato/);
   });
 
   it("names a finished timer after the step", async () => {
