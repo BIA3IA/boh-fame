@@ -76,7 +76,7 @@ export function AccountPanel() {
           Dispense, preferiti e ricette sono legati al tuo account {name}: li ritrovi su ogni dispositivo in cui accedi.
         </p>
         <div className={styles.row}>
-          <button type="button" className={styles.logout} disabled={logout.pending} onClick={logout.run}>
+          <button type="button" className={`${styles.logout} fill-narrow`} disabled={logout.pending} onClick={logout.run}>
             {logout.pending ? "Esco…" : "Esci"}
           </button>
           <span className={styles.small}>Esci solo da questo browser: i tuoi dati restano nell'account.</span>

@@ -6932,7 +6932,8 @@ La proprietaria, 23/12/2026: «le impostazioni, a differenza di altre pagine son
 come il resto e così è molto confusionaria». **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
 
 - **Larga come le altre, un riquadro per argomento.** Da 768 px in su due colonne: a sinistra account, tema e chiave AI, a destra
-  allergie e cibi che non mangi (e, per l'operatrice, la coda del catalogo). Sotto, i tuoi dati e accanto «Cancella tutto».
+  allergie e cibi che non mangi. Sotto, i tuoi dati e accanto «Cancella tutto». L'operatrice ha in mezzo una riga larga con la coda del
+  catalogo: in una delle due colonne lasciava un buco nell'altra.
 - **Un ospite** ha la chiave AI a destra: per lui allergie e chiave sono una frase l'una, e così le colonne finiscono quasi insieme.
 - **Il tema è un selettore a segmenti**, non tre righe.
 - **La chiave AI si aggiunge da un pulsante**: il campo si apre lì. Chi arriva da «Aggiungi la chiave» dell'importazione lo trova già

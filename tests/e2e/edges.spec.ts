@@ -66,6 +66,8 @@ test("settings are as wide as the other pages, in two columns, and one on a phon
       expect(Math.abs(b.width - column[0]!.width)).toBeLessThanOrEqual(1);
       if (i > 0) expect(b.y).toBeGreaterThanOrEqual(column[i - 1]!.y + column[i - 1]!.height);
     }
+    const buttons = await Promise.all(["Esci", "Aggiungi la chiave", "Salva"].map(async (name) => (await page.getByRole("main").getByRole("button", { name, exact: true }).boundingBox())!));
+    for (const b of buttons) expect(Math.abs(b.width - buttons[0]!.width)).toBeLessThanOrEqual(1);
   }
 });
 

@@ -51,3 +51,16 @@
 .wide {
   grid-column: 1 / -1;
 }
+
+/* One line and one button: with room, side by side. */
+@media (min-width: 768px) {
+  .strip {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-5);
+  }
+
+  .strip > h2 {
+    grid-column: 1 / -1;
+  }
+}

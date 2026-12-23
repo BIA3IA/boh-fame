@@ -76,18 +76,19 @@ export function SettingsPage() {
           <DietarySection />
           {/* One line each for a guest: together they stand level with the sign-in beside them. */}
           {account ? null : <AiKeySection />}
-          {me.data?.kind === "operator" ? (
-            <section className={styles.panel} aria-labelledby="operator-title">
-              <h2 id="operator-title">Operatrice</h2>
-              <p>Gestisci i nomi non riconosciuti, i sinonimi proposti, gli alimenti in attesa e le correzioni sulle ricette pubbliche.</p>
-              <div className="fill-rows">
-                <ButtonLink variant="secondary" to="/operatore/catalogo">
-                  Coda del catalogo
-                </ButtonLink>
-              </div>
-            </section>
-          ) : null}
         </div>
+
+        {me.data?.kind === "operator" ? (
+          <section className={`${styles.panel} ${styles.wide} ${styles.strip}`} aria-labelledby="operator-title">
+            <h2 id="operator-title">Operatrice</h2>
+            <p>Gestisci i nomi non riconosciuti, i sinonimi proposti, gli alimenti in attesa e le correzioni sulle ricette pubbliche.</p>
+            <div className="fill-rows">
+              <ButtonLink variant="secondary" to="/operatore/catalogo">
+                Coda del catalogo
+              </ButtonLink>
+            </div>
+          </section>
+        ) : null}
 
         <section className={me.data ? styles.panel : `${styles.panel} ${styles.wide}`} aria-labelledby="data-title">
           <h2 id="data-title">I tuoi dati</h2>
