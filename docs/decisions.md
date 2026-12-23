@@ -6399,7 +6399,8 @@ Il disegno è in `docs/algoritmi/spesa.md` §3.6.
   - Le righe scritte a mano: ci sono sempre, così chi non ha calendario né dispensa fa una lista subito.
   - Una ricetta si aggiunge dopo, come oggi.
 - **Dispensa e negozio** sono quelli in uso; per una lista di casa una dispensa della casa; quando
-  entrano le ricette del calendario quella del calendario. Si cambiano in una riga chiusa.
+  entrano le ricette del calendario quella del calendario, e lo stesso quando non ce n'è una in uso.
+  Si cambiano in una riga chiusa.
 - **Ricetta e «Da ricomprare» dello stesso alimento restano due righe**, come già in «In lista» e «Fai la
   spesa»: unirle farebbe perdere un bisogno (togliendo la ricetta sparirebbe la scorta). Una riga
   scritta a mano uguale a un'altra (maiuscole e spazi a parte) non entra due volte.

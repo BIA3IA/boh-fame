@@ -60,6 +60,8 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(title).toBeVisible();
   const name = (await title.textContent())!.trim();
   await expect(page.getByText("lunedì, pizza fuori")).toBeVisible();
+  // The recipes wait in a closed row beside the list (spesa.md §3.6).
+  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
   await expect(page.getByText(/^Lunedì \d+, a cena$/)).toBeVisible();
   const guanciale = page.getByRole("checkbox", { name: /^Guanciale/ });
   await guanciale.click();

@@ -122,9 +122,11 @@ function GuidedForm({ owner, calendar, today, freeText, setFreeText, storePick, 
 
   // The calendar's pantry when its meals go in, else the one in use (condivisione.md §7.4), like «Fai la spesa».
   const [pantryPick, setPantryPick] = useState<string | null | undefined>(undefined);
-  const own = takesMeals && calendar?.pantry && pantryOptions.some((o) => o.value === calendar.pantry!.id) ? calendar.pantry.id : null;
+  // Without its meals the calendar's pantry is only the last resort, when none is in use.
+  const calendarPantry = calendar?.pantry && pantryOptions.some((o) => o.value === calendar.pantry!.id) ? calendar.pantry.id : null;
+  const own = takesMeals ? calendarPantry : null;
   const leftHouse = takesMeals && !own && calendar?.pantryNotice === "left_house";
-  const pantryId = pantryPick !== undefined ? pantryPick : (own ?? (leftHouse ? null : (pantryForList(places, houseId)?.id ?? null)));
+  const pantryId = pantryPick !== undefined ? pantryPick : (own ?? (leftHouse ? null : (pantryForList(places, houseId)?.id ?? calendarPantry)));
   const pantryName = pantryOptions.find((o) => o.value === pantryId)?.label ?? null;
   const salesContextId = storePick !== undefined ? storePick : places.salesContextId;
   const store = places.contexts.find((c) => c.id === salesContextId) ?? null;

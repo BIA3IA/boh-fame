@@ -188,7 +188,8 @@ nessuna. Apre una pagina sola, `/liste/nuova`, senza passi:
 **Dispensa e negozio.** Quelli che usi già (`useResolvedPlaces`). Per una lista di casa la
 dispensa è una di quella casa (condivisione.md §7.4). Se entrano le ricette del calendario, la
 dispensa è quella del calendario, come in «Fai la spesa»; se era di una casa lasciata, nessuna, e lo
-si dice. Si vedono in una riga chiusa e lì si cambiano. Senza negozio, la
+si dice. Senza le sue ricette e senza una dispensa in uso, è ancora quella del calendario, così
+«Da ricomprare» non sparisce. Si vedono in una riga chiusa e lì si cambiano. Senza negozio, la
 lista ha le quantità ma non i prezzi, come oggi.
 
 **Prima di creare.** «Crea la lista» resta spento finché quello che si vede non è la risposta di
