@@ -7139,3 +7139,25 @@ messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propong
 - **Se l'etichetta contraddice l'alimento, o non si legge tutta**, la riga non si spunta da sola: prima si vede l'avviso,
   poi si tocca la riga.
 - `scan-matches` non ha un limite suo: ogni scansione passa prima dalla ricerca, che ne ha uno (30 al minuto).
+
+## Codice a barre, passo 7 (23/12/2026)
+
+La tabella delle categorie di Open Food Facts (`algoritmi/codice-a-barre.md` §4, passo 3) è
+`packages/db/seed-data/off-categories.json`: il seed, a ogni avvio, rende la tabella uguale al file. Le scelte qui sotto
+sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Solo categorie che sono un alimento solo.** Restano fuori quelle larghe («pasta», «latte», «riso bianco», «farina»,
+  «panna») e quelle ambigue (la «shortcrust» può essere brisée o frolla): non propongono niente, e si prova con il nome.
+- **Categorie che fermano.** Open Food Facts dà a un prodotto anche tutte le categorie più larghe: un fondente ripieno
+  al caramello è anche «cioccolato fondente». Le categorie più strette che sono un'altra cosa stanno in `other`, e nella
+  tabella non hanno un alimento (migrazione 0048: `ingredient_id` può essere vuoto): un prodotto che ne ha una non
+  riceve proposte dalle categorie. Può ancora riceverla dal nome.
+- **Nel file ci sono varianti dello stesso alimento**, non solo il nome esatto: gli spaghetti integrali sono
+  «pasta integrale», il miele d'acacia è «miele», le arachidi salate sono «arachidi».
+- **La proposta va sempre confermata** in dispensa, e un'etichetta con altri allergeni la toglie, come prima.
+- **I nomi delle categorie** sono stati controllati il 23/12/2026 sulla tassonomia pubblica di Open Food Facts, che non è
+  copiata nel repo: una categoria rinominata da loro smette di proporre, senza errori.
+- **Quanto prende davvero** non è misurato: si vede nella prova a mano (§F), su prodotti veri.
+
+**Ritorno alla versione precedente.** La versione di prima cerca un alimento per ogni categoria trovata: con Open Food Facts
+spento non lo fa mai; se è acceso, prima di tornare indietro si tolgono le righe senza alimento.
