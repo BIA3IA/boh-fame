@@ -2777,6 +2777,27 @@ proprietaria, 19/12/2026, si può cambiare.
 - **«Costo»** è un titolo di secondo livello come «Ingredienti» e «Procedimento», con lo
   stesso aspetto di prima.
 
+## Modalità cucina: il timer ridisegnato (23/12/2026)
+
+La proprietaria, davanti al timer senza durata su computer: «il timer è brutto». Le scelte sono **decise su delega della
+proprietaria, 23/12/2026, si può cambiare**, tranne la barra, che ha chiesto lei. Cambiano l'aspetto e il modo di scegliere i minuti; quando il timer compare, il
+suono e i dati restano quelli della sezione qui sopra.
+
+- **Su computer e tablet una barra al posto dell'orologio rotondo** (da 641 px). Parole sue: «magari non rotondo ma come una
+  barra che progredisce», «si colora progredendo con arancio viola a strisce animate, a mo' di coso dei barbieri». Il tempo a
+  sinistra, i pulsanti a destra, la barra sotto a tutta larghezza. Si riempie con il tempo passato; in pausa le strisce si
+  fermano e sbiadiscono; a tempo scaduto è tutta arancione. Con il movimento ridotto le strisce stanno ferme.
+- **Sul telefono resta l'orologio rotondo**, con i pulsanti in colonna a fianco (in fila sotto fino a 350 px): lei ha parlato
+  del computer.
+- **Niente orologio vuoto.** Senza una durata si chiede «Quanti minuti?»: 5, 10, 15, 20 o 30 con un tocco, oppure «Altri minuti»
+  da scrivere. Orologio e barra compaiono quando c'è un tempo da mostrare.
+- **Il fuoco va su «5», non sul campo.** Dopo «Aggiungi un timer», e dopo «Azzera» se non c'è una durata scelta, il campo aprirebbe
+  la tastiera del telefono sopra le scelte rapide.
+- **Un tocco sceglie, «Avvia» fa partire.** Un numero toccato per sbaglio con le mani sporche non fa partire niente.
+- **Senza riquadro.** L'orologio stava in un pannello dentro la scheda, quasi tutto vuoto su computer.
+- **Numeri più grandi**, da leggere dai fornelli. L'anello del telefono è pieno quando è pronto, si svuota, è grigio in pausa;
+  quando il tempo è scaduto si colora anche dentro, così da lontano non si confonde con uno pronto.
+
 ## Le frasi della proprietaria e «Boh,» nella barra in basso (19/12/2026, issue #35)
 
 Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Lei aveva chiesto le sue
