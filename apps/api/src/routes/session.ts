@@ -3,6 +3,7 @@ import { schema as s } from "@boh/db";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { zonedDate } from "@boh/domain";
+import { exportBarcodeFoods } from "../barcodes/service.ts";
 import { syncHouseTable } from "../calendar/table.ts";
 import { forgetAudioOf, transcriberFor } from "../import/transcript.ts";
 import { enforceLimit, LIMITS } from "../security/rate-limit.ts";
@@ -110,6 +111,8 @@ export const sessionRoutes = new Hono<AppEnv>()
       .from(s.recipeBookmarks)
       .where(eq(s.recipeBookmarks.ownerPrincipalId, session.principalId))
       .orderBy(asc(s.recipeBookmarks.createdAt));
+    // Barcodes one linked to a food, with the names one typed (docs/algoritmi/codice-a-barre.md §5).
+    const barcodes = await exportBarcodeFoods(db, session.principalId);
     // The personal calendar, whole (calendario.md §12). Of the house calendars, below, only the meals one put.
     const calendar = await exportCalendar(db, session.principalId);
     const shoppingLists = [];
@@ -269,6 +272,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       pantries,
       recipes,
       bookmarks,
+      barcodes,
       favorites,
       calendar,
       mealComments: await exportComments(db, null, session.principalId, true),

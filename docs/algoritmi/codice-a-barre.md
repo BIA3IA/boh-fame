@@ -296,6 +296,10 @@ Poi:
 - **Un elenco vuoto non vuol dire «senza allergeni».** Se Open Food Facts non dichiara niente, la
   scheda dice «Open Food Facts non dichiara allergeni: controlla l'etichetta». Se l'alimento ha
   allergeni mai rivisti, vale «da controllare», come nel catalogo.
+- **Una voce che non sappiamo leggere** («de:…», una parola nuova) può essere qualsiasi allergene: l'elenco è
+  «incompleto», c'è sempre un avviso e la conferma si chiede ogni volta, anche sulla tua scelta.
+- **Gli allergeni letti una volta restano** anche se poi la pagina perde il nome o sparisce, e valgono per avvisi e
+  rifiuti anche con Open Food Facts spento.
 
 ## 5. Codici sconosciuti
 
@@ -582,7 +586,7 @@ solo un indice su `products.gtin` e non usa `product_matches`.
 | Nuova `off_products`: `gtin` (chiave), `outcome` `found`/`not_found`, `name`, `brand`, `quantity_label`, `net_quantity` e `net_unit` (nullable), `categories`, `allergens`, `traces` (array di tag), `lang`, `source_modified_at`, `checked_at`. **Senza principal**, nessun legame con le altre tabelle dei prodotti | la cache del §3.5, compresi «non lo hanno» e i prodotti senza quantità; i dati di Open Food Facts restano separati, com'erano |
 | Nuova `barcode_foods`: `scope` e `owner_principal_id` (come `products`: privata ⇔ proprietario), `gtin`, `retailer_id` (nullable: solo per i codici del negozio), `ingredient_id` (nullable), `is_food`, `name`, `brand`, `quantity`, `unit` (nullable: scritti dalla persona per un codice sconosciuto), `created_at`, `updated_at`. Unica su (`owner_principal_id`, `gtin`, `retailer_id`) nulls not distinct | «conferma una volta, poi si ricorda» (riga privata) e il legame rivisto dall'operatrice (riga pubblica); i codici sconosciuti del §5. Non tocca `product_matches`, quindi non cambia i preventivi |
 | Nuova `off_category_ingredients` (categoria → `ingredient_id`), scritta dal seed da un file rivisto | il passo 3 del §4 |
-| `pantry_lots.gtin` (nullable) e `pantry_lots.declared_allergens` (jsonb nullable: `{ contains, mayContain }`) | il lotto ricorda il codice e gli allergeni del prodotto (§4.1). `product_id` si riempie solo quando il prodotto è una riga di `products` |
+| `pantry_lots.gtin` (nullable) e `pantry_lots.declared_allergens` (jsonb nullable: `{ contains, mayContain, incomplete }`) | il lotto ricorda il codice e gli allergeni del prodotto (§4.1). `product_id` si riempie solo quando il prodotto è una riga di `products` |
 | `shopping_items.purchased_gtin` (nullable) | il prodotto preso davvero (spec §15.2), solo nelle liste personali |
 | `products`: indice su `gtin` | passi 1 e 2 del §3.2 |
 | `LIMITS.barcodeLookups` = 30 al minuto (`security/rate-limit.ts`) | §9, Decisione 7 (già in `docs/decisions.md`) |
@@ -615,7 +619,7 @@ export const BarcodeLookup = z.object({
     source: z.enum(["yours", "reviewed", "price_source", "open_food_facts"]),
     providerKey: z.string().nullable(),
     attribution: SourceAttribution.nullable(), // per OFF: testo, licenza ODbL, link alla pagina del prodotto
-    declaredAllergens: z.object({ contains: z.array(Allergen), mayContain: z.array(Allergen) }).nullable(),
+    declaredAllergens: z.object({ contains: z.array(Allergen), mayContain: z.array(Allergen), incomplete: z.boolean() }).nullable(),
     fetchedAt: Timestamp.nullable(),
   }).nullable(),
   food: z.object({
@@ -623,7 +627,9 @@ export const BarcodeLookup = z.object({
       reason: z.enum(["your_choice", "reviewed", "category", "name"]) }).nullable(),
     isFood: z.boolean().nullable(),       // false: «Non è un alimento» scelto da te
     needsConfirmation: z.boolean(),
-    allergenWarning: z.object({ allergens: z.array(Allergen), ingredientName: z.string() }).nullable(),
+    allergenWarning: z.object({           // ingredientName vuoto: riguarda il prodotto, non un alimento
+      allergens: z.array(Allergen), mayContain: z.array(Allergen), incomplete: z.boolean(),
+      ingredientName: z.string().nullable(), attribution: SourceAttribution }).nullable(),
     candidates: z.array(z.object({ ingredientId: Id, name: z.string() })).max(3),
   }),
   prices: z.array(z.object({
@@ -632,7 +638,7 @@ export const BarcodeLookup = z.object({
   })),
 });
 
-// PUT  /barcode-foods/:gtin  { ingredientId | isFood: false, name?, brand?, quantity?, salesContextId? }
+// PUT  /barcode-foods  { code, format?, ingredientId | isFood: false, name?, brand?, quantity?, salesContextId? }
 //        → il tuo codice (§4, §5). Non accetta una scelta segnata con avviso allergeni.
 // POST /pantries/:id/lots  + gtin?, productId?, declaredAllergens?   → contratto esistente, campi in più
 // POST /shopping-lists/:id/scan-matches { gtin, ingredientId? }      → righe candidate, non cambia niente
@@ -671,7 +677,7 @@ non trovato   HTTP 404  {"code":"9520000000010","result":{"id":"product_not_foun
   un codice malformato risponde 200 con `"no code or invalid code"`: a noi non arriva, perché
   `parseBarcode` lo ferma prima.) Le fixture fissano la forma esatta, presa dal server di prova.
 - Nome: `product_name_it`, poi `product_name`, poi `generic_name`; se mancano tutti, vale come
-  `not_found` (si chiede alla persona).
+  `not_found` (si chiede alla persona), ma allergeni e tracce si tengono (§4.1).
 - Quantità: `product_quantity` + `product_quantity_unit` solo se l'unità è g, kg, ml, cl, l e il
   numero è positivo; altrimenti `net_quantity` resta null e si tiene solo il testo `quantity`.
 - Client: `SafeFetcher` (solo l'host configurato, niente redirect, risposta fino a 1 MB), **timeout
@@ -734,10 +740,11 @@ già nei file rivisti.
 Ogni passo è una PR con i suoi test.
 
 1. `parseBarcode` e i suoi test (dominio puro). **Fatto** (19/12/2026, PR #86).
-2. Schema del §C, registro con `open-food-facts` in `evaluating`, contratti del §D.
+2. Schema del §C, registro con `open-food-facts` in `evaluating`, contratti del §D. **Fatto** (22/12/2026).
 3. `POST /barcode-lookups` con i passi 1 e 2 (solo dati nostri e delle fonti dei prezzi), codici tuoi
-   (`PUT /barcode-foods`).
-4. Adapter Open Food Facts con cache e limiti, spento; voce in `docs/sources.md`.
+   (`PUT /barcode-foods`). **Fatto** (22/12/2026), solo API.
+4. Adapter Open Food Facts con cache e limiti, spento; voce in `docs/sources.md`. **Fatto** (22/12/2026),
+   spento. Differenze dal progetto in `docs/decisions.md`, «Codice a barre, passi 2–4».
 5. Lettore nel browser e campo a mano in dispensa (lotto con codice e allergeni). CSP e
    Permissions-Policy.
    **Fatta la parte del browser** (20/12/2026, prima dei passi 2–4): lettore, campo a mano,

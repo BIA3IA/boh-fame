@@ -27,14 +27,14 @@ import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
-import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, queryKeys, salesContextQuery, storeDepartmentsQuery, type StoreFilter, storeProductsQuery } from "../../lib/queries.ts";
 import { keepUnits } from "../../lib/text.ts";
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
+import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
-import { contextDetails, contextName, coverageLabel, NEARBY_PRICES_NOTE } from "./labels.ts";
+import { contextDetails, contextName, coverageLabel, NEARBY_PRICES_NOTE, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./pricing.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -536,7 +536,7 @@ function StoreFoods({ contextId, canPrice }: { contextId: string; canPrice: bool
 export function StoreDetailPage() {
   const { contextId = "" } = useParams();
   const ctx = useQuery(salesContextQuery(contextId));
-  const [currentId, setCurrentId] = usePreference("salesContextId");
+  const { contextId: currentId, suggested, setContextId: setCurrentId } = useStoreChoice();
   const access = useAccess();
 
   if (ctx.isPending) return <Loading />;
@@ -571,8 +571,9 @@ export function StoreDetailPage() {
           <Badge tone={c.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(c)}</Badge>
           {c.coverage?.lastObservedAt ? <Badge>Ultimo prezzo: {seenOn(c.coverage.lastObservedAt)}</Badge> : null}
         </div>
+        {suggested && currentId === c.id ? <p className={`${f.hint} ${styles.headNote}`}>{ONLY_STORE_HINT}</p> : null}
         {c.osmId ? (
-          <p className={`${f.hint} ${styles.osmNote}`}>
+          <p className={`${f.hint} ${styles.headNote}`}>
             {NEARBY_PRICES_NOTE} Nome e indirizzo da{" "}
             <a href={OSM_ATTRIBUTION.url} target="_blank" rel="noreferrer">
               {OSM_ATTRIBUTION.text}

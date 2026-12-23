@@ -69,11 +69,13 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await page.getByRole("button", { name: "In lista" }).click();
   await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Ricette e dosi" })).toBeVisible();
+  // What is not the shopping itself waits in closed rows beside the list (spesa.md §3.6).
+  await expect(page.locator("summary", { hasText: "Ricette, negozio e dispensa" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Dispensa/ })).toBeVisible();
   const spaghetti = page.getByRole("checkbox", { name: /^Spaghetti/ });
   await expect(spaghetti).toBeVisible();
   await spaghetti.check();
+  await page.locator("summary", { hasText: "Aggiungi a mano" }).click();
   await page.getByLabel("Aggiungi a mano").fill("Tovaglioli");
   await page.getByLabel("Quanto", { exact: true }).fill("1 pacco");
   await page.getByRole("button", { name: "Aggiungi", exact: true }).click();
@@ -82,6 +84,7 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await expect(page.getByRole("checkbox", { name: /^Spaghetti/ })).toBeChecked();
 
   // Fewer people: preview first, then apply; the manual row and the tick stay.
+  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
   await page.getByRole("button", { name: "Persone per Spaghetti alla carbonara: meno" }).click();
   await page.getByRole("button", { name: "Persone per Spaghetti alla carbonara: meno" }).click();
   await page.getByRole("button", { name: "Vedi cosa cambia" }).click();

@@ -1,0 +1,10 @@
+{
+  "status": "failure",
+  "errors": [
+    {
+      "message": {
+        "id": "rate_limited"
+      }
+    }
+  ]
+}

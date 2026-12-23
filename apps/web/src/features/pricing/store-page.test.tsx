@@ -1,8 +1,9 @@
 import type { NearbyResult, ProductWithPrice, SalesContext } from "@boh/contracts";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
+import { writePreference } from "../../lib/preferences.ts";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 
 const ID = "77777777-7777-4777-8777-777777777777";
@@ -253,4 +254,41 @@ it("the nearby shops are five at a time, and another search starts again from fi
   expect(screen.queryByRole("button", { name: "Mostra altri negozi vicini" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "5 km" }));
   await waitFor(async () => expect(await rows()).toHaveLength(5));
+});
+
+describe("the only store with prices, for who never chose one", () => {
+  const HINT = /è l'unico negozio con i prezzi/;
+  const none = { pricedProducts: 0, lastObservedAt: null };
+  const stores = { "GET /sales-contexts": () => json({ items: [store(0), store(1, { coverage: none })] }) };
+
+  it("is in use in the list of stores, and «Non usare un negozio» lasts", async () => {
+    open(stores, "/negozi");
+    const current = await screen.findByRole("region", { name: "Il tuo negozio per le stime" }, { timeout: 5000 });
+    expect(current).toHaveTextContent("Bottega di prova");
+    expect(within(current).getByText(HINT)).toBeInTheDocument();
+    expect(localStorage.getItem("bohfame.salesContextId")).toBeNull();
+
+    await userEvent.click(within(current).getByRole("button", { name: "Non usare un negozio" }));
+    expect(localStorage.getItem("bohfame.salesContextId")).toBe("");
+    // Back among the others, and still not in use with the stores already read.
+    expect(await screen.findByRole("button", { name: "Usa Bottega di prova per le stime" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Il tuo negozio per le stime" })).toBeNull();
+  });
+
+  it("is in use on its own page too, until the choice is «none»", async () => {
+    open(stores);
+    expect(await screen.findByText("In uso per le stime", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Usa questo negozio" })).toBeNull();
+    act(() => writePreference("salesContextId", ""));
+    expect(await screen.findByRole("button", { name: "Usa questo negozio" })).toBeInTheDocument();
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  it("without the sentence once it is chosen", async () => {
+    writePreference("salesContextId", ID);
+    open(stores);
+    expect(await screen.findByText("In uso per le stime", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
 });

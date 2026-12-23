@@ -1,0 +1,31 @@
+{
+  "code": "{{code}}",
+  "product": {
+    "product_name": "Riso carnaroli",
+    "product_name_it": "Riso carnaroli",
+    "brands": "Marca Prova",
+    "quantity": "1 kg",
+    "product_quantity": "1000",
+    "product_quantity_unit": "g",
+    "categories_tags": [
+      "en:test-rices"
+    ],
+    "allergens_tags": [
+      "en:milk"
+    ],
+    "traces_tags": [
+      "en:nuts",
+      "en:milk"
+    ],
+    "last_modified_t": 1765000000,
+    "lang": "it"
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "errors": [],
+  "warnings": []
+}

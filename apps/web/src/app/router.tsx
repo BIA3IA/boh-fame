@@ -25,6 +25,7 @@ const SettingsPage = page(() => import("../features/settings/SettingsPage.tsx"),
 const SourcesPage = page(() => import("../features/sources/SourcesPage.tsx"), "SourcesPage");
 const DecidePage = page(() => import("../features/decide/DecidePage.tsx"), "DecidePage");
 const ListsPage = page(() => import("../features/lists/ListsPage.tsx"), "ListsPage");
+const GuidedListPage = page(() => import("../features/lists/GuidedListPage.tsx"), "GuidedListPage");
 const ListDetailPage = page(() => import("../features/lists/ListDetailPage.tsx"), "ListDetailPage");
 const CookPage = page(() => import("../features/cook/CookPage.tsx"), "CookPage");
 const HistoryPage = page(() => import("../features/history/HistoryPage.tsx"), "HistoryPage");
@@ -69,6 +70,7 @@ export const routes = [
           { path: "importa", element: lazyPage(<ImportPage />) },
           { path: "importazioni/:draftId", element: lazyPage(<DraftReviewPage />) },
           { path: "liste", element: lazyPage(<ListsPage />) },
+          { path: "liste/nuova", element: lazyPage(<GuidedListPage />) },
           { path: "liste/:listId", element: lazyPage(<ListDetailPage />) },
           { path: "gruppi", element: lazyPage(<GroupsPage />) },
           { path: "gruppi/:roomId", element: lazyPage(<RoomPage />) },

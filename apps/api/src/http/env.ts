@@ -24,6 +24,8 @@ export interface Deps {
   rateLimiter?: RateLimiter;
   /** Tests: where OpenStreetMap requests go (a fake transport), a sleep that does not wait, a smaller budget. */
   places?: { resolver?: Resolver; transport?: Transport; sleep?: (ms: number) => Promise<void>; budget?: UpstreamBudget };
+  /** Tests: where Open Food Facts requests go. */
+  openFoodFacts?: { resolver?: Resolver; transport?: Transport };
   /** The `transcriber` service (TRANSCRIBE_ENABLED). Default: an http client from TRANSCRIBER_URL; tests pass their own. */
   transcriber?: TranscriberClient | null;
   /** Tests: a fake AI provider. Default: the real one, always with the person's own key. */

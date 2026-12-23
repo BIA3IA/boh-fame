@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  GuidedListCreate,
   ApiError,
   DecimalString,
   ExpirySuggestionsRequest,
@@ -334,5 +335,19 @@ describe("imports to check (docs/algoritmi/import.md §4.2)", () => {
     };
     expect(ImportToCheck.parse(row)).toEqual(row);
     expect(ImportToCheck.safeParse({ ...row, ingredientsToConfirm: undefined }).success).toBe(false);
+  });
+});
+
+describe("«Fai una lista» (spesa.md §3.6)", () => {
+  const ID = "00000000-0000-4000-8000-000000000001";
+  it("needs at least one thing to put in the list", () => {
+    expect(GuidedListCreate.safeParse({}).success).toBe(false);
+    expect(GuidedListCreate.safeParse({ freeItems: ["   "] }).success).toBe(false);
+    expect(GuidedListCreate.parse({ freeItems: [" pane "] })).toMatchObject({ houseId: null, calendar: null, restockIngredientIds: [], freeItems: ["pane"], pantryId: null });
+    expect(GuidedListCreate.parse({ restockIngredientIds: [ID, ID] }).restockIngredientIds).toEqual([ID]);
+    expect(GuidedListCreate.safeParse({ calendar: { calendarId: ID, from: "2026-12-21", to: "2026-12-27" } }).success).toBe(true);
+  });
+  it("at most 40 lines written by hand", () => {
+    expect(GuidedListCreate.safeParse({ freeItems: Array.from({ length: 41 }, (_, i) => `cosa ${i}`) }).success).toBe(false);
   });
 });

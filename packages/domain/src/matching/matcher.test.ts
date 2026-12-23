@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import seedJson from "../../../db/seed-data/ingredients.json" with { type: "json" };
 import { parseIngredientLine } from "../ingredient-line.ts";
 import { buildMatcherIndex, canLearnPrivateAlias, type CatalogIngredient, matchKey, matchLine, matchName, type MatcherCatalog } from "./matcher.ts";
+
+interface SeedFood { key: string; name: string; aliases: string[]; plurals?: string[]; plural?: string; parent?: string; varieties?: string[]; allergens?: string[]; mayContain?: string[] }
+const seedFile = seedJson as SeedFood[];
 
 /** A small synthetic catalogue: ids are keys, so the expectations read plainly. */
 const ingredients: CatalogIngredient[] = [
@@ -221,5 +225,149 @@ describe("matchLine: reading with the catalogue (§6.1)", () => {
     expect(canLearnPrivateAlias("2 cucchiai di burro di arachidi", { allergens: ["latte"], mayContain: [] })).toBe(false);
     expect(canLearnPrivateAlias("2 cucchiai di burro di arachidi", { allergens: ["arachidi"], mayContain: [] })).toBe(true);
     expect(canLearnPrivateAlias("200 g di pasta senza glutine", { allergens: ["glutine"], mayContain: [] })).toBe(false);
+  });
+});
+
+describe("qualifiers that are neutral only for some foods (§4.1)", () => {
+  const real = buildMatcherIndex({
+    ingredients: seedFile.map((f) => ({
+      id: f.key, name: f.name, plural: f.plural ?? null, parentId: f.parent ?? null, varieties: f.varieties ?? null,
+      allergens: (f.allergens ?? null) as CatalogIngredient["allergens"], mayContain: (f.mayContain ?? []) as CatalogIngredient["mayContain"],
+    })),
+    aliases: seedFile.flatMap((f) => [...f.aliases, ...(f.plurals ?? [])].map((alias) => ({ alias: alias.toLowerCase(), ingredientId: f.key }))),
+  });
+  const read = (text: string) => matchLine(real, parseIngredientLine(text)).items[0]!;
+
+  it.each([
+    ["60 g di Pistacchi non salati", "pistacchi"],
+    ["pistacchi sgusciati e non salati", "pistacchi"],
+    ["40 g di granella di pistacchi non salati", "pistacchi"],
+    ["pistacchi non salati sgusciati", "pistacchi"],
+    ["30 g di pistacchi tostati non salati", "pistacchi"],
+    ["100 g di arachidi tostate senza sale", "arachidi"],
+    ["50 g di mandorle al naturale", "mandorle"],
+    ["20 g di semi di zucca non salati", "semi-zucca"],
+    ["80 g di burro senza sale", "burro"],
+    ["80 g di burro non salato morbido", "burro"],
+    ["2 cucchiai di burro di arachidi senza zuccheri aggiunti", "burro-arachidi"],
+    ["150 g di ricotta non salata", "ricotta"],
+    ["125 g di yogurt greco al naturale", "yogurt-bianco"],
+    ["200 ml di latte di mandorla non zuccherato", "bevanda-mandorla"],
+    ["1 lime non trattato", "lime"],
+    ["100 g di pancetta non affumicata", "pancetta"],
+    ["200 ml di acqua naturale", "acqua"],
+  ])("«%s» is %s, without asking", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred", method: "alias", ask: false });
+  });
+
+  it("keeps the qualifier in the note", () => {
+    expect(read("60 g di pistacchi tostati e non salati").preparationNote).toBe("tostati, non salati");
+  });
+
+  it.each([
+    ["100 g di burro salato", "burro-salato"],
+    ["100 g di ricotta salata", "ricotta-salata"],
+    ["2 cucchiai di crema di pistacchio", "crema-pistacchio"],
+    ["160 g di tonno al naturale", "tonno-naturale"],
+    ["200 ml di acqua frizzante", "acqua-frizzante"],
+  ])("«%s» stays %s", (text, id) => {
+    expect(read(text).ingredientId).toBe(id);
+  });
+
+  it.each([
+    "50 g di pistacchi salati",
+    "50 g di pistacchi tostati e salati",
+    "50 g di pistacchi salati tostati",
+    "200 g di lenticchie al naturale",
+    "200 g di salmone al naturale",
+    "200 g di ananas al naturale",
+    "100 g di noci di cocco tostate",
+    "200 g di latte condensato non zuccherato",
+    "100 g di cioccolato fondente senza zucchero",
+  ])("«%s» is not read as the plain food", (text) => {
+    expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" });
+  });
+
+  it.each([
+    // The two shapes reported by the owner, with other words and amounts.
+    ["petto di tacchino 600 g", "petto-tacchino"],
+    ["burro 40  g", "burro"],
+    ["latte di cocco 300 ml non zuccherato", "latte-cocco"],
+    ["amido di mais 3 cucchiai", "amido-mais"],
+    ["cipolle 2", "cipolla"],
+    ["aglio 2 spicchi schiacciati", "aglio"],
+    ["peperoncini 2 freschi", "peperoncino-fresco"],
+    ["anice stellato 2 bacche", "anice-stellato"],
+    ["zenzero fresco 20 g grattugiato", "zenzero-fresco"],
+    ["lime 2 il succo", "lime"],
+    ["garam masala 2 cucchiaini", "garam-masala"],
+    ["olio d'oliva", "olio-oliva"],
+    ["olio di oliva 2 cucchiai", "olio-oliva"],
+    ["olio extravergine di oliva 3 cucchiai", "olio-evo"],
+    // Qualifiers.
+    ["Parmigiano Reggiano DOP 40 g da grattugiare", "parmigiano"],
+    ["olive verdi denocciolate 60 g", "olive-verdi"],
+    ["farina 00 W 280 400 g", "farina-00"],
+    ["cioccolato fondente al 60% 90 g", "cioccolato-fondente"],
+    ["pane raffermo 120 g", "pane-casereccio"],
+    ["spaghetti n. 5", "spaghetti"],
+    ["pasta sfoglia 1 rotolo rotondo 220 g", "pasta-sfoglia"],
+    // Singulars and foods added.
+    ["1 pistacchio", "pistacchi"],
+    ["semolino 120 g", "semolino"],
+    ["olio di semi di mais 1 cucchiaio", "olio-mais"],
+  ])("«%s» is %s, without asking", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred", ask: false });
+  });
+
+  it.each([
+    ["burro 40 g salato", "burro"],
+    ["pistacchi 40 g salati", "pistacchi"],
+    ["ricotta 40 g salata", "ricotta"],
+    ["tonno 90 g al naturale", "tonno-olio"],
+    ["latte 150 ml di cocco", "latte"],
+    ["latte di cocco 150 ml", "latte"],
+    ["crema di pistacchio 40 g", "pistacchi"],
+    ["olio di semi di mais 1 l", "olio-semi"],
+    ["ricotta di pecora 90 g", "ricotta"],
+    ["pasta 200 g fresca", "pasta"],
+    ["olio d'oliva 2 cucchiai", "olio-evo"],
+  ])("«%s» does not become %s", (text, id) => {
+    expect(read(text).ingredientId).not.toBe(id);
+  });
+
+  it.each([
+    ["pomodori 300 g pelati", "pomodori-pelati", "pomodoro"],
+    ["cocco 40 g grattugiato", "farina-cocco", "cocco"],
+  ])("«%s»: the way of preparing would change the food, so %s is proposed and the line asks", (text, proposed, other) => {
+    const m = read(text);
+    expect(m).toMatchObject({ ingredientId: null, status: "unresolved", proposed, ask: true });
+    expect(m.candidates.map((c) => c.id)).toEqual([proposed, other]);
+  });
+
+  it.each([
+    ["pasta 200 g fresca", "pasta-fresca-uovo"],
+    ["peperoncino 2 fresco", "peperoncino-fresco"],
+    ["parmigiano 30 g grattugiato", "parmigiano"],
+    ["patate 300 g grandi e pelate", "patata"],
+  ])("«%s» is %s: «fresco» says what to buy, and the rest leaves the food as it is", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, ask: false });
+  });
+
+  it("«burro 1 noce» is a knob of butter, with no nut warning", () => {
+    expect(read("burro 1 noce")).toMatchObject({ ingredientId: "burro", ask: false, warning: null, quantityMin: "1", unitText: "noce" });
+  });
+
+  it("«stinco» may be pork or veal: never pork without asking", () => {
+    expect(read("1 stinco").ingredientId).toBeNull();
+    expect(read("1 stinco di maiale").ingredientId).toBe("stinco-maiale");
+  });
+
+  it("«nocciole intere spellate di Giffoni»: qualifiers and place, no alias needed", () => {
+    expect(read("80 g di nocciole intere spellate di Giffoni")).toMatchObject({ ingredientId: "nocciole", ask: false });
+  });
+
+  it("«peperoncino» alone still asks: fresh or dried is not written", () => {
+    expect(read("peperoncino")).toMatchObject({ ingredientId: null, ask: true });
   });
 });

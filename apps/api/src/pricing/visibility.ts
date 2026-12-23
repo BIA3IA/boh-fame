@@ -1,10 +1,10 @@
-import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, type SalesContext } from "@boh/contracts";
+import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { DEFAULT_TIME_ZONE } from "@boh/domain";
 import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
-import { accountRequired, hasAccount } from "../security/session.ts";
+import { ACCOUNT_KINDS, accountRequired, hasAccount } from "../security/session.ts";
 
 /** Trim the decimal tail Postgres numeric(20,6) adds: "4.000000" → "4". */
 export function dec(v: string): string;
@@ -27,10 +27,23 @@ export function providerReadable(status: string): boolean {
   return (READABLE_PROVIDER_STATUSES as readonly string[]).includes(status);
 }
 
-/** The row's source may be read; a row without a source has none to check. */
-export function providerActive(providerId: Column): SQL {
-  const statuses = sql.raw(READABLE_PROVIDER_STATUSES.map((x) => `'${x}'`).join(", "));
-  return sql`(${providerId} is null or exists (select 1 from ${s.priceProviders} pp where pp.id = ${providerId} and pp.status in (${statuses})))`;
+const quoted = (values: readonly string[]) => sql.raw(values.map((x) => `'${x}'`).join(", "));
+
+/** The source is read from a chain's own site: its policy keeps it to people with an account (docs/decisions.md). */
+const accountOnly = (policy: SQL) => sql`coalesce(${policy} ->> 'accountOnly', 'false') = 'true'`;
+
+/**
+ * The row's source may be read by this principal; a row without a source has none to check.
+ * An `accountOnly` source is for accounts: a guest has a principal too, so its kind decides.
+ * `shared`: the answer is read by others as well, some without an account (a room), and then
+ * such a source is never used, whoever asks.
+ */
+function providerActive(providerId: Column, principalId: string | null, shared: boolean): SQL {
+  const mayRead =
+    principalId && !shared
+      ? sql`(not ${accountOnly(sql`pp.policy`)} or exists (select 1 from ${s.principals} reader where reader.id = ${principalId} and reader.kind in (${quoted(ACCOUNT_KINDS)})))`
+      : sql`not ${accountOnly(sql`pp.policy`)}`;
+  return sql`(${providerId} is null or exists (select 1 from ${s.priceProviders} pp where pp.id = ${providerId} and pp.status in (${quoted(READABLE_PROVIDER_STATUSES)}) and ${mayRead}))`;
 }
 
 /**
@@ -38,11 +51,11 @@ export function providerActive(providerId: Column): SQL {
  * (and not demo outside DEMO_MODE) or private and owned by the caller (spec §11.6,
  * AC-27, AC-53).
  */
-export function contextVisible(config: Pick<Config, "DEMO_MODE">, principalId: string | null): SQL {
+export function contextVisible(config: Pick<Config, "DEMO_MODE">, principalId: string | null, shared = false): SQL {
   const scope = principalId
     ? or(eq(s.salesContexts.scope, "public"), eq(s.salesContexts.ownerPrincipalId, principalId))!
     : eq(s.salesContexts.scope, "public");
-  const visible = and(scope, providerActive(s.salesContexts.providerId))!;
+  const visible = and(scope, providerActive(s.salesContexts.providerId, principalId, shared))!;
   return config.DEMO_MODE ? visible : and(visible, sql`${s.salesContexts.dataMode} <> 'demo'`)!;
 }
 
@@ -50,11 +63,11 @@ export function contextVisible(config: Pick<Config, "DEMO_MODE">, principalId: s
  * Observations the caller may use: public ones and their own manual prices, from
  * an active source (spesa.md §10: a source under evaluation never shows).
  */
-export function observationVisible(principalId: string | null): SQL {
+export function observationVisible(principalId: string | null, shared = false): SQL {
   const owner = principalId
     ? or(isNull(s.priceObservations.ownerPrincipalId), eq(s.priceObservations.ownerPrincipalId, principalId))!
     : isNull(s.priceObservations.ownerPrincipalId);
-  return and(owner, providerActive(s.priceObservations.providerId))!;
+  return and(owner, providerActive(s.priceObservations.providerId, principalId, shared))!;
 }
 
 /**
@@ -75,12 +88,13 @@ export function priceRoleIs(role: PriceRole): SQL {
  * private ones. Like stores and prices (spesa.md §10), a public product of a source that is
  * evaluating or disabled never shows: not in a search, not as a quote candidate.
  */
-export function productVisible(principalId: string | null, demoContext: boolean): SQL {
+export function productVisible(principalId: string | null, demoContext: boolean, shared = false): SQL {
+  const active = providerActive(s.products.providerId, principalId, shared);
   const pub = demoContext
-    ? and(eq(s.products.scope, "public"), providerActive(s.products.providerId))!
+    ? and(eq(s.products.scope, "public"), active)!
     : and(
         eq(s.products.scope, "public"),
-        providerActive(s.products.providerId),
+        active,
         sql`not exists (select 1 from ${s.priceProviders} pp where pp.id = ${s.products.providerId} and pp.is_demo)`,
       )!;
   return principalId ? or(pub, eq(s.products.ownerPrincipalId, principalId))! : pub;
@@ -110,9 +124,11 @@ export type ContextRow = {
   ctx: typeof s.salesContexts.$inferSelect;
   store: typeof s.stores.$inferSelect | null;
   retailer: typeof s.retailers.$inferSelect | null;
+  /** Only people with an account may see it, so never in a room. */
+  accountOnly: boolean;
 };
 
-export function toSalesContext({ ctx, store, retailer }: ContextRow, coverage?: ContextCoverage): SalesContext {
+export function toSalesContext({ ctx, store, retailer, accountOnly }: ContextRow, coverage?: ContextCoverage): SalesContext {
   return {
     id: ctx.id,
     providerId: ctx.providerId,
@@ -129,13 +145,19 @@ export function toSalesContext({ ctx, store, retailer }: ContextRow, coverage?: 
     scope: ctx.scope,
     dataMode: ctx.dataMode,
     osmId: store?.osmId ?? null,
+    ...(accountOnly ? { accountOnly } : {}),
     ...(coverage ? { coverage } : {}),
   };
 }
 
-export async function loadContexts(db: Db, where: SQL, limit = 50): Promise<ContextRow[]> {
+export async function loadContexts(db: Db, where: SQL, limit = SALES_CONTEXTS_MAX): Promise<ContextRow[]> {
   return db
-    .select({ ctx: s.salesContexts, store: s.stores, retailer: s.retailers })
+    .select({
+      ctx: s.salesContexts,
+      store: s.stores,
+      retailer: s.retailers,
+      accountOnly: sql<boolean>`exists (select 1 from ${s.priceProviders} pp where pp.id = ${s.salesContexts.providerId} and ${accountOnly(sql`pp.policy`)})`,
+    })
     .from(s.salesContexts)
     .leftJoin(s.stores, eq(s.stores.id, s.salesContexts.storeId))
     .leftJoin(s.retailers, eq(s.retailers.id, s.stores.retailerId))
@@ -144,8 +166,8 @@ export async function loadContexts(db: Db, where: SQL, limit = 50): Promise<Cont
     .limit(limit);
 }
 
-export async function loadVisibleContext(db: Db, config: Pick<Config, "DEMO_MODE">, id: string, principalId: string | null): Promise<ContextRow | null> {
-  const [row] = await loadContexts(db, and(eq(s.salesContexts.id, id), contextVisible(config, principalId))!, 1);
+export async function loadVisibleContext(db: Db, config: Pick<Config, "DEMO_MODE">, id: string, principalId: string | null, shared = false): Promise<ContextRow | null> {
+  const [row] = await loadContexts(db, and(eq(s.salesContexts.id, id), contextVisible(config, principalId, shared))!, 1);
   return row ?? null;
 }
 
@@ -259,6 +281,7 @@ export async function latestObservations(
   productIds: string[],
   principalId: string | null,
   role: PriceRole = "full",
+  shared = false,
 ): Promise<Map<string, ObservationRow>> {
   const out = new Map<string, ObservationRow>();
   if (productIds.length === 0) return out;
@@ -269,7 +292,7 @@ export async function latestObservations(
       and(
         eq(s.priceObservations.contextId, contextId),
         inArray(s.priceObservations.productId, productIds),
-        observationVisible(principalId),
+        observationVisible(principalId, shared),
         priceRoleIs(role),
       ),
     )

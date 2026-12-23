@@ -1,4 +1,4 @@
-import type { ManualContextCreate, SalesContext } from "@boh/contracts";
+import { type ManualContextCreate, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -9,12 +9,12 @@ import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
-import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, queryKeys, salesContextQuery, salesContextsQuery } from "../../lib/queries.ts";
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
+import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
-import { contextDetails, contextName, coverageLabel } from "./labels.ts";
+import { contextDetails, contextName, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
 import { NearbyStores, STORES_STEP } from "./NearbyStores.tsx";
 import styles from "./pricing.module.css";
 
@@ -28,7 +28,7 @@ function ContextBadges({ ctx }: { ctx: SalesContext }) {
   );
 }
 
-function CurrentStore({ id, picked, onClear }: { id: string; picked: boolean; onClear: () => void }) {
+function CurrentStore({ id, picked, suggested, onClear }: { id: string; picked: boolean; suggested: boolean; onClear: () => void }) {
   const ctx = useQuery(salesContextQuery(id));
   const section = useRef<HTMLElement>(null);
   const ready = ctx.data !== undefined;
@@ -50,6 +50,7 @@ function CurrentStore({ id, picked, onClear }: { id: string; picked: boolean; on
       </p>
       <p className={styles.currentName}>{contextName(ctx.data)}</p>
       <p className={f.hint}>{contextDetails(ctx.data)}</p>
+      {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
       <div className={styles.badges}>
         <ContextBadges ctx={ctx.data} />
       </div>
@@ -63,9 +64,6 @@ function CurrentStore({ id, picked, onClear }: { id: string; picked: boolean; on
   );
 }
 
-/** How many stores the server answers with (`GET /sales-contexts`): past them, only the filter finds the others. */
-const STORES_READ = 50;
-
 /** The stores of the list, a few at a time. */
 function StoreList({ items, q, currentId, onUse, busy }: { items: SalesContext[]; q: string; currentId: string | null; onUse: (id: string) => void; busy: boolean }) {
   const [limit, setLimit] = useState(STORES_STEP);
@@ -73,7 +71,8 @@ function StoreList({ items, q, currentId, onUse, busy }: { items: SalesContext[]
   const others = q ? items : items.filter((ctx) => ctx.id !== currentId);
   const shown = others.slice(0, limit);
   const rows = useFirstNewRow<HTMLUListElement>(shown.length, q);
-  const cut = items.length >= STORES_READ;
+  // Past the most the server answers with, only the filter finds the others.
+  const cut = items.length >= SALES_CONTEXTS_MAX;
   if (others.length === 0) return <p className={f.hint}>Per ora c'è solo quello che usi già.</p>;
   return (
     <>
@@ -114,7 +113,7 @@ function StoreList({ items, q, currentId, onUse, busy }: { items: SalesContext[]
           setLimit((l) => l + STORES_STEP);
         }}
       />
-      {cut && shown.length === others.length ? <p className={f.hint}>Qui ne arrivano al massimo {STORES_READ}: gli altri li trovi con il filtro.</p> : null}
+      {cut && shown.length === others.length ? <p className={f.hint}>Qui ne arrivano al massimo {SALES_CONTEXTS_MAX}: gli altri li trovi con il filtro.</p> : null}
       <p className="visually-hidden" role="status">
         {`Ne vedi ${shown.length} su ${cut ? "almeno " : ""}${others.length}`}
       </p>
@@ -197,7 +196,7 @@ export function StoresPage() {
   const [text, setText] = useState(params.get("q") ?? "");
   const q = useDebounced(text.trim(), 300);
   const inputId = useId();
-  const [currentId, setCurrentId] = usePreference("salesContextId");
+  const { contextId: currentId, suggested, setContextId: setCurrentId } = useStoreChoice();
   const access = useAccess();
   useEffect(() => {
     setParams(q ? { q } : {}, { replace: true, preventScrollReset: true });
@@ -219,7 +218,7 @@ export function StoresPage() {
         title="Boh, negozio e prezzi"
         lead="Scegli dove fai la spesa: il costo delle ricette lo calcoliamo con i prezzi di quel negozio. Un prezzo vale solo dove l'hai visto."
       />
-      {currentId ? <CurrentStore id={currentId} picked={picked === currentId} onClear={clear} /> : null}
+      {currentId ? <CurrentStore id={currentId} picked={picked === currentId} suggested={suggested} onClear={clear} /> : null}
 
       {/* Nearby stores and private stores need an account; public ones stay open to everybody. */}
       {access === "account" ? (

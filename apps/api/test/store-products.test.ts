@@ -1,7 +1,7 @@
 import { type Department, SalesContext, StoreDepartments, StoreProducts } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
 import { zonedDate, zonedHour } from "@boh/domain";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { latestObservations } from "../src/pricing/visibility.ts";
 import { Client, createTestContext } from "./harness.ts";
@@ -330,5 +330,84 @@ describe("one's own price of the day", () => {
     expect([await latest(ownerId), await latest(null)]).toEqual([240, 300]);
     await ctx.db.insert(s.priceObservations).values(catalogue(310, new Date(noon + 86_400_000)));
     expect(await cents(owner)).toBe(310);
+  });
+});
+
+/** docs/decisions.md, «I prezzi letti dai siti delle catene solo a chi ha un account». */
+describe("a source for accounts only", () => {
+  const flag = (on: boolean) =>
+    ctx.db
+      .update(s.priceProviders)
+      .set({ policy: on ? sql`${s.priceProviders.policy} || '{"accountOnly": true}'::jsonb` : sql`${s.priceProviders.policy} - 'accountOnly'` })
+      .where(eq(s.priceProviders.id, provider));
+  const signedGuest = async () => {
+    const c = guest();
+    await c.guest();
+    return c;
+  };
+
+  it("its store answers 404 to a guest on every read, and is not in the list", async () => {
+    await flag(true);
+    try {
+      for (const c of [guest(), await signedGuest()]) {
+        for (const read of ["", "/departments", "/products", "/products?department=dispensa", "/products?q=spaghetti"]) {
+          expect((await c.req("GET", `/sales-contexts/${store}${read}`)).status, read).toBe(404);
+        }
+        const list = (await c.req("GET", "/sales-contexts")).json.items as SalesContext[];
+        expect(list.some((x) => x.id === store)).toBe(false);
+      }
+      expect((await departments(other)).total).toBe(52);
+      expect((await page(other, "?q=spaghetti")).total).toBe(49);
+    } finally {
+      await flag(false);
+    }
+  });
+
+  it("its products and its prices inside an open store are in no list, search or number of a guest", async () => {
+    const shop = await newStore();
+    const [, foreignPrice, foreignProduct] = await addProducts(
+      [
+        { name: "Burro della fonte", foods: [food.burro!] },
+        { name: "Burro col prezzo della fonte", foods: [food.burro!] },
+        { name: "Burro prodotto della fonte", foods: [food.burro!] },
+        { name: "Burro aperto", foods: [food.burro!] },
+      ],
+      shop,
+    );
+    const open = (await ctx.db.select({ id: s.products.id }).from(s.products).where(eq(s.products.name, "Burro aperto")))[0]!.id;
+    await ctx.db.update(s.salesContexts).set({ providerId: null }).where(eq(s.salesContexts.id, shop));
+    await ctx.db.update(s.products).set({ providerId: null }).where(inArray(s.products.id, [foreignPrice!, open]));
+    await ctx.db.update(s.priceObservations).set({ providerId: null }).where(inArray(s.priceObservations.productId, [foreignProduct!, open]));
+    // The open food also has a newer price of the source: a guest reads the one they may see, with its date.
+    const newer = new Date(Date.now() - 60_000);
+    await ctx.db.insert(s.priceObservations).values({
+      productId: open, contextId: shop, priceCents: 999, usableQuantity: "500", usableUnit: "g", observedAt: newer, observedAtPrecision: "instant", sourceType: "provider", providerId: provider,
+    });
+    const seen = async (c: Client) => {
+      const all = await page(c, "", shop);
+      const coverage = (x: SalesContext | undefined) => x!.coverage!;
+      const one = coverage((await c.req("GET", `/sales-contexts/${shop}`)).json as SalesContext);
+      const listed = coverage(((await c.req("GET", "/sales-contexts")).json.items as SalesContext[]).find((x) => x.id === shop));
+      expect(listed).toEqual(one);
+      return {
+        names: all.items.map((i) => i.name),
+        total: all.total,
+        search: (await page(c, "?q=burro", shop)).total,
+        departments: await departments(c, shop),
+        counted: one.pricedProducts,
+        newest: one.lastObservedAt === newer.toISOString(),
+        price: all.items.find((i) => i.name === "Burro aperto")!.observation!.price.amountCents,
+      };
+    };
+    const only = (n: number) => ({ total: n, search: n, counted: n, departments: { departments: [{ department: "latticini_uova", count: n }], total: n } });
+    await flag(true);
+    try {
+      for (const c of [guest(), await signedGuest()]) {
+        expect(await seen(c)).toEqual({ names: ["Burro aperto"], ...only(1), newest: false, price: 103 });
+      }
+      expect(await seen(other)).toMatchObject({ ...only(4), newest: true, price: 999 });
+    } finally {
+      await flag(false);
+    }
   });
 });

@@ -6,6 +6,7 @@ export * from "./sources.ts";
 export * from "./pricing.ts";
 export * from "./ingest.ts";
 export * from "./places.ts";
+export * from "./barcodes.ts";
 export * from "./recipes.ts";
 export * from "./pantry.ts";
 export * from "./imports.ts";

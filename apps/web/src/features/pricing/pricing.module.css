@@ -542,7 +542,7 @@
 }
 
 /* A store found nearby: whose prices, and who to credit for its name and address. */
-.osmNote {
+.headNote {
   margin: var(--space-2) 0 0;
 }
 
