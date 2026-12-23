@@ -10,6 +10,8 @@
  *   pnpm ops retention                         run the retention cleanup once and print the counts
  *   pnpm ops relink [--apply]                  re-read saved recipe lines (alimenti.md §6.8): counts only,
  *                                              or writes with --apply; prints the counts either way
+ *   pnpm ops off-trial <code>...               what Open Food Facts says of real codes, and the food we would
+ *                                              propose: asks them even while switched off, keeps nothing
  *   pnpm ops voice-status                      recorded steps: versions, files, weight, today's quota
  *   pnpm ops voice-delete-all --yes            delete every recorded step (docs/algoritmi/voce-cucina.md)
  *
@@ -20,7 +22,10 @@ import { createDb, relinkProducts, relinkRecipeLines, schema as s } from "@boh/d
 import { zonedDate } from "@boh/domain";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { loadConfig } from "../config.ts";
+import { SafeFetcher } from "../import/safe-fetch.ts";
 import { runRetention } from "../jobs/retention.ts";
+import { OFF_USER_AGENT, OpenFoodFacts } from "../providers/open-food-facts.ts";
+import { OFF_TRIAL_MAX, offTrial, readTrialCodes } from "../barcodes/trial.ts";
 import { PRICE_REFRESH_AREA_JOB, refreshGate } from "../providers/refresh.ts";
 import { deleteAllVoice, voiceStatus } from "../voice/store.ts";
 
@@ -136,6 +141,14 @@ try {
       console.log(apply ? "Righe e prodotti aggiornati." : "Giro di prova: non è cambiato niente. Con --apply si scrive.");
       break;
     }
+    case "off-trial": {
+      const codes = readTrialCodes(args);
+      if (!codes.length) fail(`Scrivi i codici a barre dei prodotti, separati da uno spazio (al massimo ${OFF_TRIAL_MAX}).`);
+      if (codes.length > OFF_TRIAL_MAX) fail(`Troppi codici: ${codes.length}, al massimo ${OFF_TRIAL_MAX} per volta.`);
+      const off = new OpenFoodFacts({ db, fetcher: new SafeFetcher({ userAgent: OFF_USER_AGENT }), enabled: false, baseUrl: config.OFF_BASE_URL });
+      await offTrial({ db, off, print: (line) => console.log(line) }, codes);
+      break;
+    }
     case "voice-status": {
       const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
       const status = await voiceStatus(db, new Date());
@@ -163,7 +176,7 @@ try {
       break;
     }
     default:
-      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply] | voice-status | voice-delete-all --yes");
+      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply] | off-trial <codici> | voice-status | voice-delete-all --yes");
       if (command) process.exitCode = 1;
   }
 } catch (err) {

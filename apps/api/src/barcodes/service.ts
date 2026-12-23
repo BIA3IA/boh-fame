@@ -44,6 +44,8 @@ type Reason = NonNullable<BarcodeFoodAnswer["proposal"]>["reason"];
 type Warning = NonNullable<BarcodeFoodAnswer["allergenWarning"]>;
 
 const MAX_CANDIDATES = 3;
+/** Owns nothing: only the public foods are visible. */
+const NOBODY = "00000000-0000-0000-0000-000000000000";
 const NOTHING_KNOWN: BarcodeFoodAnswer = { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [] };
 
 /** The answer for a code that is not searched: written wrong, or a book. */
@@ -140,7 +142,7 @@ async function linkedFood(
   db: Db,
   principalId: string,
   code: ValidCode,
-  rows: { shared: BarcodeFoodRow | undefined; products: ProductRow[]; off: OffRow | null },
+  rows: { shared: BarcodeFoodRow | undefined; products: ProductRow[]; off: OffRow | null; onlyOff?: boolean },
 ): Promise<{ linked: Linked | null; refused: boolean }> {
   const only = async (ids: string[], reason: Reason): Promise<Linked | null> => {
     const foods = await loadEffectiveIngredients(db, ids, principalId);
@@ -165,7 +167,7 @@ async function linkedFood(
   const all = [...(await loadProductLinks(db, productIds)).values()];
   const links = all.filter((l) => l.ingredientId !== null);
   const mapped =
-    code.kind === "gtin"
+    code.kind === "gtin" && !rows.onlyOff
       ? await db
           .select({ id: s.providerProductMappings.ingredientId })
           .from(s.providerProductMappings)
@@ -284,6 +286,8 @@ async function foodAnswer(
     best: ProductRow | undefined;
     product: Pick<BarcodeProduct, "name" | "brand" | "netQuantity" | "productId"> | null;
     declaredAllergens: DeclaredAllergens | null;
+    /** The trial by hand: what the price lists already know of this code doesn't count. */
+    onlyOff?: boolean;
   },
 ): Promise<BarcodeFoodAnswer> {
   if (k.own && !k.own.isFood) return { ...NOTHING_KNOWN, isFood: false, needsConfirmation: false };
@@ -368,6 +372,13 @@ async function foodAnswer(
     allergenWarning: warning ?? aboutProduct(label),
     candidates: candidates.slice(0, MAX_CANDIDATES).map((f) => ({ ingredientId: f.id, name: f.canonicalName })),
   };
+}
+
+/** What a person new to this product would be proposed with only this answer of Open Food Facts: for the trial by hand. */
+export async function foodFromOff(db: Db, code: ValidCode, off: OffRow): Promise<BarcodeFoodAnswer> {
+  const found = off.outcome === "found";
+  const product = found ? { name: off.name!, brand: off.brand, netQuantity: quantityOf(off.netQuantity, off.netUnit), productId: null } : null;
+  return foodAnswer(db, NOBODY, code, { own: undefined, shared: undefined, products: [], off: found ? off : null, best: undefined, product, declaredAllergens: declaredOf(off), onlyOff: true });
 }
 
 /** What a code's label is known to declare, for what is kept with the code (§4.1). Null: nobody said. */

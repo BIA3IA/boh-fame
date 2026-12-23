@@ -754,7 +754,8 @@ Ogni passo è una PR con i suoi test.
    barre, passo 6»).
 7. Tabella delle categorie (§4, passo 3), iniziata con le categorie degli alimenti più frequenti. **Fatto**
    (23/12/2026, `docs/decisions.md`, «Codice a barre, passo 7»).
-8. Prova a mano (§F) e accensione.
+8. Prova a mano (§F) e accensione. Il comando per la prova è pronto (`ops.js off-trial`, `docs/deploy.md`); la prova la
+   fa la proprietaria, con prodotti veri.
 
 Il passo 4 del §4 (nome del prodotto attraverso l'abbinatore) arriva quando c'è l'abbinatore del
 catalogo (catalogo, §10, passo 6); prima si propone solo con i passi 1–3. Il blocco dei lotti con
