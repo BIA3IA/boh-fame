@@ -5968,6 +5968,51 @@ fonte nella pagina Fonti, e lo dice `docs/sources.md#ingest`, dove restano scrit
 - **Le altre fonti in valutazione restano spente** (Open Prices, Esselunga).
 - **La freschezza non cambia**: dopo 7 giorni un prezzo si vede ancora ma non prova un budget.
 
+## I prezzi letti dai siti delle catene solo a chi ha un account (23/12/2026, issue #28)
+
+Il 22/12/2026 la proprietaria, richiesta di nuovo su come avere i prezzi, ha scelto «dai siti» e non gli scontrini.
+Riapre le catene, che lo stesso giorno erano state messe da parte a favore dei caricamenti. Quello che ha accettato
+e quello che resta vietato sono in «Prezzi delle catene dalle API dei loro siti (18/12/2026)» e valgono ancora. I
+prezzi caricati (`ingest`) restano come sono.
+
+Il 23/12/2026: «esselunga, eurospin, carrefour, md, lidl, coop… un po' di negozi che trovi, prova tu, tanto li
+prendiamo solo per uso personale»; e poi «aldi non mi interessa in realtà».
+
+**Uso personale vuol dire: solo a chi ha un account.** Una fonte con `accountOnly: true` nel registro
+(`packages/db/src/seed/registry.ts`) si vede solo con un account. Lo controlla l'API, in un punto solo
+(`apps/api/src/pricing/visibility.ts`), per negozi, prodotti, prezzi, stime, ricerca e liste. Per chi non ha un
+account il negozio non c'è: 404 se lo chiede, nessun costo «0». La pagina Fonti, pubblica, nomina la fonte ma non i
+suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.*
+
+- **Oggi nessuna fonte ha `accountOnly`**: chi accende la prossima catena lo mette nel registro. Per `ingest`,
+  `open-prices`, i prezzi propri e la demo non cambia niente.
+- **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
+  i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). *Deciso su delega della
+  proprietaria, 23/12/2026, si può cambiare.*
+- **`accountOnly` si mette prima di accendere una fonte, mai su una già in uso.** Messo dopo, una stanza che usava un suo
+  negozio lo perde: niente nome né costi, e i giri nuovi partono senza. Ma un giro già cominciato con quel negozio non
+  si può più chiudere (404 alla scelta), e la lista già fatta di una stanza può avere ancora le cifre salvate allora. Non
+  lo gestiamo, perché seguendo la regola non capita.
+- **Una stima già fatta resta di chi l'ha chiesta**, come prima: contiene i prezzi di quel momento.
+
+**Lidl e le offerte Eurospin: misurate, non fatte.** La regola era: sotto 15 alimenti con un prezzo, niente adapter.
+Sui 461 alimenti del catalogo, con il riconoscimento dei nomi di oggi, Lidl ne dà 3 ed Eurospin 2; trattando come note le marche delle catene, 5 e 8. I
+numeri sono in `docs/sources.md`. Nessuna fonte nuova è accesa e nessuna variabile di produzione cambia.
+
+**Il negozio già scelto in «Costo».** Se un solo negozio ha dei prezzi e la persona non ne ha mai scelto uno, «Costo» usa
+quello, lo dice sotto il campo e lascia cambiare. Vale lo stesso negozio nei filtri, nelle stime sulle schede e nelle
+liste nuove. Con due o più non indovina, e nemmeno con 50 negozi o più, perché l'elenco si ferma a 50. Se il negozio scelto
+sparisce si resta senza: non si passa a un altro da soli. Chi sceglie «nessuno» in «Costo» o nei
+filtri di «Boh, scegli tu» resta senza. La scelta automatica non si salva: quando arriva un secondo negozio con dei
+prezzi sparisce da sola. *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
+
+- **Manca un pezzo**: «Non usare un negozio», nella pagina dei negozi, cancella la scelta invece di salvare «nessuno», quindi
+  dopo «Costo» può riproporre l'unico negozio. Quella pagina la sta rifacendo un altro lavoro: basta salvare `""` al
+  posto di `null`.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Ma la versione di prima non conosce `accountOnly`: se una fonte
+così è accesa, prima di tornare indietro va spenta (`pnpm ops provider-status <chiave> disabled`).
+
 ## Si importa da qualsiasi sito (22/12/2026)
 
 La proprietaria ha chiesto di importare da qualsiasi sito, non solo da quelli del registro, e ha deciso che quelle
@@ -6386,47 +6431,34 @@ cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da 
 **Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
 dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
 
-## I prezzi letti dai siti delle catene solo a chi ha un account (23/12/2026, issue #28)
+## «Leggi i passi» in modalità cucina (23/12/2026)
 
-Il 22/12/2026 la proprietaria, richiesta di nuovo su come avere i prezzi, ha scelto «dai siti» e non gli scontrini.
-Riapre le catene, che lo stesso giorno erano state messe da parte a favore dei caricamenti. Quello che ha accettato
-e quello che resta vietato sono in «Prezzi delle catene dalle API dei loro siti (18/12/2026)» e valgono ancora. I
-prezzi caricati (`ingest`) restano come sono.
+Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo. Questa parte usa la voce del dispositivo
+(`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
 
-Il 23/12/2026: «esselunga, eurospin, carrefour, md, lidl, coop… un po' di negozi che trovi, prova tu, tanto li
-prendiamo solo per uso personale»; e poi «aldi non mi interessa in realtà».
+**Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
+I file si servono solo con una sessione valida, senza link pubblici. Non si sprecano risorse: solo le ricette
+che servono, ogni testo una volta sola, con un tetto.
 
-**Uso personale vuol dire: solo a chi ha un account.** Una fonte con `accountOnly: true` nel registro
-(`packages/db/src/seed/registry.ts`) si vede solo con un account. Lo controlla l'API, in un punto solo
-(`apps/api/src/pricing/visibility.ts`), per negozi, prodotti, prezzi, stime, ricerca e liste. Per chi non ha un
-account il negozio non c'è: 404 se lo chiede, nessun costo «0». La pagina Fonti, pubblica, nomina la fonte ma non i
-suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.*
+Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
 
-- **Oggi nessuna fonte ha `accountOnly`**: chi accende la prossima catena lo mette nel registro. Per `ingest`,
-  `open-prices`, i prezzi propri e la demo non cambia niente.
-- **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
-  i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). *Deciso su delega della
-  proprietaria, 23/12/2026, si può cambiare.*
-- **`accountOnly` si mette prima di accendere una fonte, mai su una già in uso.** Messo dopo, una stanza che usava un suo
-  negozio lo perde: niente nome né costi, e i giri nuovi partono senza. Ma un giro già cominciato con quel negozio non
-  si può più chiudere (404 alla scelta), e la lista già fatta di una stanza può avere ancora le cifre salvate allora. Non
-  lo gestiamo, perché seguendo la regola non capita.
-- **Una stima già fatta resta di chi l'ha chiesta**, come prima: contiene i prezzi di quel momento.
-
-**Lidl e le offerte Eurospin: misurate, non fatte.** La regola era: sotto 15 alimenti con un prezzo, niente adapter.
-Sui 461 alimenti del catalogo, con il riconoscimento dei nomi di oggi, Lidl ne dà 3 ed Eurospin 2; trattando come note le marche delle catene, 5 e 8. I
-numeri sono in `docs/sources.md`. Nessuna fonte nuova è accesa e nessuna variabile di produzione cambia.
-
-**Il negozio già scelto in «Costo».** Se un solo negozio ha dei prezzi e la persona non ne ha mai scelto uno, «Costo» usa
-quello, lo dice sotto il campo e lascia cambiare. Vale lo stesso negozio nei filtri, nelle stime sulle schede e nelle
-liste nuove. Con due o più non indovina, e nemmeno con 50 negozi o più, perché l'elenco si ferma a 50. Se il negozio scelto
-sparisce si resta senza: non si passa a un altro da soli. Chi sceglie «nessuno» in «Costo» o nei
-filtri di «Boh, scegli tu» resta senza. La scelta automatica non si salva: quando arriva un secondo negozio con dei
-prezzi sparisce da sola. *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
-
-- **Manca un pezzo**: «Non usare un negozio», nella pagina dei negozi, cancella la scelta invece di salvare «nessuno», quindi
-  dopo «Costo» può riproporre l'unico negozio. Quella pagina la sta rifacendo un altro lavoro: basta salvare `""` al
-  posto di `null`.
-
-**Ritorno alla versione precedente.** Nessuna migrazione. Ma la versione di prima non conosce `accountOnly`: se una fonte
-così è accesa, prima di tornare indietro va spenta (`pnpm ops provider-status <chiave> disabled`).
+- **Spento all'inizio**, e la scelta si ricorda sul dispositivo, non nell'account: il telefono in cucina può leggere e il
+  computer no. Chi usa uno screen reader così non sente tutto due volte; il passo non è `aria-live`.
+- **Solo una voce italiana.** Prima quelle del dispositivo, poi quelle in rete, che possono mandare il testo del passo a chi fa
+  il browser. Se non ce n'è nessuna lo diciamo e non leggiamo: un italiano letto da una voce inglese non si capisce.
+- **Scheda nascosta: la lettura si ferma e non riparte da sola.** Una voce che continua o ricomincia da una scheda che non si
+  vede sorprende; al ritorno c'è «Rileggi». Il suono dei timer resta, il loro nome a voce no.
+- **Dopo un ricaricamento** il browser può volere un tocco: lo scriviamo, e il primo tocco sulla pagina fa partire la lettura.
+  «Ferma» compare solo quando il suono è cominciato davvero.
+- **Un timer finito** suona subito; il suo nome si dice dopo il passo in corso, e sopravvive a un cambio di passo. «Ferma»
+  zittisce tutto, anche i nomi in attesa; «Azzera» toglie quello del suo timer. Dopo «Ho finito» la voce tace: restano il
+  suono e l'avviso scritto.
+- **La sezione si dice quando cambia** rispetto all'ultima sentita fino in fondo.
+- **Se il motore vocale perde una frase** la ripetiamo una volta sola; se non parte nemmeno allora, lo diciamo. Se non segnala
+  mai la fine, dopo un tempo largo passiamo alla frase dopo.
+- **Il testo si prepara nel dominio** (`speakableText`): unità, frazioni e intervalli diventano parole; quello che non è sicuro
+  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», e «1/2 cucchiai» «1 o 2»: non
+  diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
+  minuti»).
+- **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
+- **Il riconoscimento vocale** (dire «avanti») non c'è.

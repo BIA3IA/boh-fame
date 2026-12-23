@@ -44,8 +44,9 @@ function subscribe(onChange: () => void): () => void {
  * `salesContextId`: the store in use; "" when the person picked none, null when they never chose.
  * `pantryId`: the pantry proposals, costs and new lists start from. `lastPantryId`: only the one
  * looked at last, which «Boh, dispensa» opens again: looking at a pantry never changes the other.
+ * `cookVoice`: «Leggi i passi» in cook mode, "1" when on.
  */
-export type PreferenceKey = "salesContextId" | "pantryId" | "lastPantryId" | "loyalty" | `owner.${string}`;
+export type PreferenceKey = "cookVoice" | "salesContextId" | "pantryId" | "lastPantryId" | "loyalty" | `owner.${string}`;
 
 export function usePreference(key: PreferenceKey): [string | null, (v: string | null) => void] {
   const value = useSyncExternalStore(subscribe, () => readPreference(key), () => null);
