@@ -6340,7 +6340,8 @@ guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo deci
 - «45 cibi con prezzo» (`coverage.pricedProducts`) conta la stessa cosa in ogni pagina: cibi abbinati con almeno un prezzo
   intero in quel negozio. Il numero grezzo resta solo nell'API di caricamento dei cataloghi, per chi li carica.
 - La ricerca guarda nome e marca del prodotto e anche il nome del cibo, i suoi sinonimi e la sua famiglia: «pasta» trova gli
-  spaghetti, non «Adesivo in pasta per protesi».
+  spaghetti, non «Adesivo in pasta per protesi». In un sinonimo ciò che segue «a» descrive e basta: «patate a pasta
+  gialla» non escono cercando «pasta».
 - Un negozio senza abbinamenti dice una frase sola, senza un campo di ricerca che non può trovare niente.
 - I prodotti scritti a mano hanno già il loro alimento: chi li ha inseriti li vede, gli altri no.
 - `GET /products` e le pagine dell'operatore vedono ancora tutto: gli abbinamenti si correggono lì.

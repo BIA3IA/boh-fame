@@ -59,13 +59,15 @@ export async function storeDepartments(db: Database, view: StoreView): Promise<S
 /**
  * The foods a search names, with everything under them: «pasta» gives spaghetti, whose family is
  * pasta. The names are read as the ingredient picker does (`suggestIngredients`): from the start of
- * a word, public synonyms included, a private name only for its owner.
+ * a word, public synonyms included, a private name only for its owner. In a synonym what follows «a»
+ * describes the food and doesn't name it: «patate a pasta gialla» are not pasta.
  */
 async function foodsNamed(db: Database, q: string, principalId: string | null): Promise<string[]> {
   const key = normalizeIngredientName(q);
   if (key.length < 2) return [];
   const prefix = `${likeEscape(key)}%`;
   const word = `% ${prefix}`;
+  const described = `% a ${prefix}`;
   const eff = effectiveIngredients(principalId, "named_eff");
   const rows = await db.execute<{ id: string }>(sql`
     with recursive named(id) as (
@@ -75,7 +77,7 @@ async function foodsNamed(db: Database, q: string, principalId: string | null): 
           or exists (
             select 1 from ${s.ingredientAliases} a
             where a.ingredient_id = ${eff.sourceId} and a.status = 'approved' and a.owner_principal_id is null
-              and (a.alias_normalized like ${prefix} or a.alias_normalized like ${word})))
+              and (a.alias_normalized like ${prefix} or (a.alias_normalized like ${word} and a.alias_normalized not like ${described}))))
       union
       select child.id from ${s.ingredients} child inner join named on child.parent_id = named.id
     )

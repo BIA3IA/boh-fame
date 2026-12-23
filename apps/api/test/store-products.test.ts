@@ -1,6 +1,6 @@
 import { type Department, SalesContext, StoreDepartments, StoreProducts } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, createTestContext } from "./harness.ts";
 
@@ -101,7 +101,7 @@ beforeAll(async () => {
   const rows = await ctx.db
     .select({ id: s.ingredients.id, key: s.ingredients.key })
     .from(s.ingredients)
-    .where(inArray(s.ingredients.key, ["spaghetti", "zucchina", "uovo", "burro", "basilico"]));
+    .where(inArray(s.ingredients.key, ["spaghetti", "zucchina", "uovo", "burro", "basilico", "patata"]));
   food = Object.fromEntries(rows.map((r) => [r.key, r.id]));
   const [secret, merged] = await ctx.db
     .insert(s.ingredients)
@@ -211,6 +211,18 @@ describe("GET /sales-contexts/:id/products", () => {
     expect(await names(guest(), "?q=zucchine")).toEqual(["Ortaggio unito", "Zucchine chiare"]);
     expect((await page(guest(), "?q=marca%20finta")).total).toBe(45);
     for (const q of ["adesivo", "lampadina", "uova", "%25", "_"]) expect(await names(guest(), `?q=${q}`), q).toEqual([]);
+  });
+
+  it("a synonym that only describes a food doesn't name it: «patate a pasta gialla» are not pasta", async () => {
+    const shop = await newStore();
+    await addProducts([{ name: "Tuberi novelli", foods: [food.patata!] }, { name: "Vermicellini", foods: [food.spaghetti!] }], shop);
+    const [described] = await ctx.db
+      .select()
+      .from(s.ingredientAliases)
+      .where(and(eq(s.ingredientAliases.ingredientId, food.patata!), eq(s.ingredientAliases.aliasNormalized, "patate a pasta gialla")));
+    expect(described).toBeDefined();
+    expect(await names(guest(), "?q=pasta", shop)).toEqual(["Vermicellini"]);
+    expect(await names(guest(), "?q=patate", shop)).toEqual(["Tuberi novelli"]);
   });
 
   it("private products, matches and foods are found only by their owner", async () => {
