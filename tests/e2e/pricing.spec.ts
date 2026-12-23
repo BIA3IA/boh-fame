@@ -47,7 +47,7 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
   }
   // Pepper and salt are q.b.: the cost is honest about what is missing (spec §5.6).
   await expect(cost.getByText("Possiamo suggerirti il piatto. Per il costo mancano ancora dei prezzi.")).toBeVisible();
-  await expect(tile(page, "Spesa partendo da zero")).toContainText(/mancano 2 prezzi/);
+  await expect(tile(page, "Spesa partendo da zero")).toContainText("2 ingredienti da confermare");
   await expect(cost.getByText(/Prezzi demo/)).toBeVisible();
 
   // 300 g in the pantry against 360 g: spaghetti are only partly covered.

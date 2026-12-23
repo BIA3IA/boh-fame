@@ -4,6 +4,7 @@ import type {
   Budget,
   BudgetResult,
   ConfirmationKind,
+  CostGaps,
   CostMetric,
   DataSourceType,
   Dimension,
@@ -928,6 +929,7 @@ function summarize(metric: MetricKey, states: ReqState[], cells: Map<string, Cel
     totalCents: allDetermined ? knownSubtotal : null,
     estimatedTotalCents: allValued ? estimated : null,
     knownSubtotalCents: knownSubtotal,
+    estimatedSubtotalCents: estimated,
     eligibleSubtotalCents: eligibleSubtotal,
     coverage: list.length === 0 || covered === list.length ? "complete" : covered === 0 ? "none" : "partial",
     coveredGroups: covered,
@@ -936,6 +938,15 @@ function summarize(metric: MetricKey, states: ReqState[], cells: Map<string, Cel
     quality: qualityOf(list),
     unresolved,
   };
+}
+
+/** The person can settle these («Da confermare»): the price is not what is missing. */
+const TO_CONFIRM: ReadonlySet<UnresolvedReason> = new Set(["ingredient_unresolved", "quantity_unknown", "unit_not_convertible", "pantry_quantity_unknown"]);
+
+/** What keeps a metric from being complete: one entry of `unresolved` for every group without a value. */
+export function costGaps(metric: Pick<CostMetric, "unresolved">): CostGaps {
+  const toConfirm = metric.unresolved.filter((u) => TO_CONFIRM.has(u.reason)).length;
+  return { prices: metric.unresolved.length - toConfirm, toConfirm };
 }
 
 // ---------------------------------------------------------------------------

@@ -133,14 +133,14 @@ describe("one package for two rows", () => {
     expect(other.pantryCheck!.ifBought).toEqual({ missing: { value: "2", unit: "piece" }, product: null, uncertainty: "in_other_package", inPackageOf: holders[0]!.key });
     const bought = buyAll(items);
     expect(bought.every((i) => !("inPackageOf" in i))).toBe(true);
-    expect(listTotals(shown(bought), true)).toEqual({ knownCents: 259, undeterminedRows: 0, complete: true });
+    expect(listTotals(shown(bought), true)).toEqual({ knownCents: 259, undeterminedRows: 0, estimatedCents: 259, unpricedRows: 0, complete: true });
   });
 
   it("only one in doubt: it is in the package the list buys anyway", () => {
     const items = list("2", ["uovo"]);
     expect(named(items, "tuorlo").product).toMatchObject({ packages: 1, costCents: 259 });
     expect(named(items, "uovo").pantryCheck!.ifBought).toMatchObject({ product: null, uncertainty: "in_other_package", inPackageOf: named(items, "tuorlo").key });
-    expect(listTotals(shown(buyAll(items)), true)).toEqual({ knownCents: 259, undeterminedRows: 0, complete: true });
+    expect(listTotals(shown(buyAll(items)), true)).toEqual({ knownCents: 259, undeterminedRows: 0, estimatedCents: 259, unpricedRows: 0, complete: true });
   });
 
   it("when one package is no longer enough, the row in doubt has only the ones more", () => {
@@ -154,7 +154,7 @@ describe("one package for two rows", () => {
     const split = items.map((i) => answerPantry(i, i.pantryCheck!.ifBought.product ? "have" : "buy"));
     const rowsNow = shown(split);
     expect(rowsNow.find((r) => r.state === "needed")!.content).toMatchObject({ uncertainty: null, product: { packages: 1, costCents: 259 } });
-    expect(listTotals(rowsNow, true)).toEqual({ knownCents: 259, undeterminedRows: 0, complete: true });
+    expect(listTotals(rowsNow, true)).toEqual({ knownCents: 259, undeterminedRows: 0, estimatedCents: 259, unpricedRows: 0, complete: true });
     expect(listTotals(shown(split.map((i) => answerPantry(i, "buy"))), true).knownCents).toBe(259);
   });
   it("without the other row the price is not known", () => {

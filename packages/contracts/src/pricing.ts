@@ -296,6 +296,10 @@ export const UnresolvedRequirement = z.object({
 });
 export type UnresolvedRequirement = z.infer<typeof UnresolvedRequirement>;
 
+/** Why a cost is not complete: prices we don't have, and ingredients the person can still confirm. */
+export const CostGaps = z.object({ prices: z.int().nonnegative(), toConfirm: z.int().nonnegative() });
+export type CostGaps = z.infer<typeof CostGaps>;
+
 /** One of the three metrics (spec §12.1, §12.8). Coverages are independent. */
 export const CostMetric = z.object({
   /** Only for a complete, determined calculation. Never a disguised subtotal. */
@@ -304,6 +308,8 @@ export const CostMetric = z.object({
   estimatedTotalCents: z.int().nonnegative().nullable(),
   /** Determined rows only. */
   knownSubtotalCents: z.int().nonnegative(),
+  /** Certain and indicative prices together: something to show, never a proof for the budget. Missing in what was saved before it existed. */
+  estimatedSubtotalCents: z.int().nonnegative().optional(),
   /** Determined rows backed by fresh, valid observations: the only basis for "already over". */
   eligibleSubtotalCents: z.int().nonnegative(),
   coverage: Coverage,

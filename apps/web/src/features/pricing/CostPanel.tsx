@@ -10,6 +10,7 @@ import type {
   SufficiencyConfirmation,
   UnresolvedReason,
 } from "@boh/contracts";
+import { costGaps } from "@boh/domain";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -32,6 +33,7 @@ import f from "../forms.module.css";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
 import { contextName, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
+import { gapsText, partialCost } from "./partial.ts";
 import { PriceCredit } from "./PriceCredit.tsx";
 
 const STATUS: Record<RequirementStatus, { label: string; tone: "success" | "warning" | "muted" }> = {
@@ -57,10 +59,8 @@ const METRICS = [
   { key: "consumption", title: "Valore degli ingredienti usati", hint: "Solo la parte che finisce nel piatto." },
 ] as const;
 
-const missingCount = (m: CostMetric) => m.totalGroups - m.coveredGroups;
-
 function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; title: string; hint: string; primary?: boolean }) {
-  const missing = missingCount(metric);
+  const partial = partialCost(metric);
   let value: string;
   let note: string;
   if (metric.totalCents !== null) {
@@ -69,12 +69,9 @@ function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; titl
   } else if (metric.estimatedTotalCents !== null) {
     value = `circa ${euro(metric.estimatedTotalCents)}`;
     note = "Alcuni prezzi sono indicativi";
-  } else if (metric.coveredGroups > 0) {
-    value = `${euro(metric.knownSubtotalCents)} + ?`;
-    note = missing === 1 ? "manca 1 prezzo" : `mancano ${missing} prezzi`;
   } else {
-    value = "Non calcolabile";
-    note = metric.totalGroups === 1 ? "manca 1 prezzo" : `mancano ${metric.totalGroups} prezzi`;
+    value = partial ? `${partial.amount} + ?` : "Non calcolabile";
+    note = gapsText(costGaps(metric));
   }
   return (
     <div role="group" aria-label={title} className={styles.tile} data-primary={primary || undefined} data-complete={metric.coverage === "complete" || undefined}>
