@@ -1,7 +1,7 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { isAtHome, isPantryQuestion, zonedDate } from "@boh/domain";
+import { addBase, type BaseQuantity, fromBase, isAtHome, isPantryQuestion, toBase, zonedDate } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
-import { dayLong } from "../calendar/data.ts";
+import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
 export const UNCERTAINTY: Record<ItemUncertainty, string> = {
@@ -47,6 +47,21 @@ export function needText(item: ShoppingItem): string | null {
   else if (c.hasUnknownPart) parts.push("q.b.");
   if (c.missing && c.required && c.missing.value !== c.required.value) parts.push(`ne mancano ${qtyLabel(c.missing)}`);
   return parts.join(" · ") || null;
+}
+
+/**
+ * What is at home and already for a meal before the shopping, so not in this list's count
+ * (docs/algoritmi/spesa.md §4.4). Only the meals the calendar still has: the others wait for the next count.
+ */
+export function reservedText(item: ShoppingItem, meals: NonNullable<ShoppingList["calendar"]>["reserved"]): string | null {
+  const live = new Map((meals ?? []).filter((m) => !m.released).map((m) => [m.id, m]));
+  const kept = (item.content?.reserved ?? []).filter((r) => live.has(r.mealId));
+  if (kept.length === 0) return null;
+  const amounts = new Map<string, BaseQuantity>();
+  for (const q of kept.map((r) => toBase(r.quantity))) amounts.set(q.dimension, amounts.has(q.dimension) ? addBase(amounts.get(q.dimension)!, q) : q);
+  const of = [...new Set(kept.map((r) => r.mealId))].map((id) => live.get(id)!);
+  const what = [...amounts.values()].map((q) => qtyLabel(fromBase(q))).join(" e ");
+  return `${what} in dispensa già per ${of.length === 1 ? `${dayInSentence(of[0]!.date)} ${SLOT_IN_SENTENCE[of[0]!.slot]}` : `${of.length} pasti prima della spesa`}`;
 }
 
 /** "490 g", "490 g + q.b.", "2 pacchi": how much to buy. Null when the row doesn't say. */

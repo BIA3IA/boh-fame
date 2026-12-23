@@ -344,6 +344,13 @@
       "when": 1798053769027,
       "tag": "0048_off-categories-other",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798058849484,
+      "tag": "0049_released-meals",
+      "breakpoints": true
     }
   ]
 }

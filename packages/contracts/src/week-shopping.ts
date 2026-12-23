@@ -88,7 +88,16 @@ export const ShoppingCalendarChange = z.discriminatedUnion("kind", [
 export type ShoppingCalendarChange = z.infer<typeof ShoppingCalendarChange>;
 
 /** The link of a list with its calendar; the changes only while the list is open. */
-export const ListCalendar = z.object({ id: Id, days: z.array(IsoDate), changes: z.array(ShoppingCalendarChange) });
+export const ListCalendar = z.object({
+  id: Id,
+  days: z.array(IsoDate),
+  changes: z.array(ShoppingCalendarChange),
+  /**
+   * Meals between today and the list that its pantry is for too (spesa.md §4.4): those its rows keep
+   * food for, and those told not to (`released`). Missing from an older server and in a closed list.
+   */
+  reserved: z.array(ShoppingMealRef.extend({ released: z.boolean() })).optional(),
+});
 export type ListCalendar = z.infer<typeof ListCalendar>;
 
 /**

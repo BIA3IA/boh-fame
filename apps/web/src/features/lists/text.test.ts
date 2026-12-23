@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, restockText, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -216,5 +216,22 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
 
   it("the copied text says to look in the pantry", () => {
     expect(listAsText({ ...listOf([asked], 1), name: "Spesa", context: { storeName: null } } as unknown as ShoppingList)).toContain("(controlla in dispensa)");
+  });
+});
+
+describe("what is at home for the meals before the shopping (spesa.md §4.4)", () => {
+  const meal = (id: string, date: string, released = false) => ({ id, date, slot: "dinner" as const, title: "Pasta", released });
+  const kept = (...reserved: Array<{ mealId: string; quantity: { value: string; unit: "g" | "piece" } }>) => ({ ...spaghetti, content: { ...spaghetti.content!, reserved } });
+  const g = (mealId: string, value: string) => ({ mealId, quantity: { value, unit: "g" as const } });
+
+  it("says how much and for which meal, or for how many", () => {
+    expect(reservedText(kept(g("a", "200")), [meal("a", "2026-12-23")])).toBe("200\u00a0g in dispensa già per mercoledì 23 a cena");
+    expect(reservedText(kept(g("a", "200"), g("b", "100")), [meal("a", "2026-12-23"), meal("b", "2026-12-24")])).toBe("300\u00a0g in dispensa già per 2 pasti prima della spesa");
+  });
+
+  it("nothing for a meal no longer there, released, or a list from an older server", () => {
+    expect(reservedText(kept(g("a", "200")), [])).toBeNull();
+    expect(reservedText(kept(g("a", "200")), [meal("a", "2026-12-23", true)])).toBeNull();
+    expect(reservedText(spaghetti, undefined)).toBeNull();
   });
 });

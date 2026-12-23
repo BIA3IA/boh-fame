@@ -1,14 +1,15 @@
 import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { addBase, answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { MERGE_ACTION } from "../catalog/merge.ts";
 import { AppError, notFound } from "../http/errors.ts";
-import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
+import { attributedPurchaseLines, evaluateRecipes, loadConversions, storeQuote, type EarlierMeals, type Evaluation, type RoomEvaluation } from "../pricing/quote-service.ts";
 import { dec, loadContexts, loadVisibleContext } from "../pricing/visibility.ts";
+import { ofList } from "./reserved.ts";
 import { listVisible, pantryVisible as pantryVisibleSql } from "../houses/access.ts";
 import { readerOf, type Reader } from "../houses/service.ts";
 import { holdRecipes } from "../transaction.ts";
@@ -28,6 +29,8 @@ export interface ListInputs {
   houseId: string | null;
   /** Revisions already in the list: readable for its recalculation even if no longer shared. */
   allowedVersionIds?: ReadonlySet<string>;
+  /** The meals before the list that its pantry is for too: `earlierInputs`. */
+  earlier?: EarlierMeals | undefined;
   /** Only to compare: no quote is kept. */
   dry?: boolean;
 }
@@ -73,6 +76,7 @@ export interface ProposalPlan {
   calendarId?: string | null;
   planDays?: string[];
   excludedMealIds?: string[];
+  releasedMealIds?: string[];
   freeEntries?: FreeEntry[];
 }
 
@@ -139,6 +143,7 @@ export const requestOf = (inputs: ListInputs) => ({
   people: null,
   allowedVersionIds: inputs.allowedVersionIds,
   doubtOldFood: true,
+  earlier: inputs.earlier,
 });
 
 /** An engine run as list rows. */
@@ -160,7 +165,8 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
       { requirements: ev.result.requirements, purchaseLines: attributedPurchaseLines(ev), missingUnresolved: ev.result.costs.missingPurchase.unresolved },
       { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
     );
-  const built = build(evaluation);
+  const plain = build(evaluation);
+  const built = { ...plain, items: withReserved(plain.items, evaluation.reserved) };
   const doubts = pantryDoubts(evaluation.result.requirements);
   if (doubts.length === 0) return built;
   // The same run as if none of it were at home: what «Da comprare» would put in the list.
@@ -169,6 +175,22 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
   const result = computeQuote({ ...evaluation.engineInput, confirmations: [...others, ...asked] });
   const bought = { items: build({ result, attributions: evaluation.attributions }).items, requirements: result.requirements };
   return { ...built, items: withPantryChecks(built.items, doubts, bought, { pastLotIds: evaluation.pastLotIds, hasStore }) };
+}
+
+/** «400 g in dispensa servono già per mercoledì» (docs/algoritmi/spesa.md §4.4), on the rows of those foods. */
+function withReserved(items: ProposedItem[], reserved: Evaluation["reserved"]): ProposedItem[] {
+  if (reserved.length === 0) return items;
+  return items.map((item) => {
+    const foods = new Set(item.requirementIds.flatMap(foodsOfRequirement));
+    const byMeal = new Map<string, { mealId: string; quantity: Quantity }>();
+    for (const { mealId, ingredientId, quantity } of reserved) {
+      if (!foods.has(ingredientId)) continue;
+      const key = `${mealId} ${quantity.unit}`;
+      const had = byMeal.get(key)?.quantity;
+      byMeal.set(key, { mealId, quantity: had ? fromBase(addBase(toBase(had), toBase(quantity))) : quantity });
+    }
+    return byMeal.size ? { ...item, reserved: [...byMeal.values()] } : item;
+  });
 }
 
 type ItemRow = typeof s.shoppingItems.$inferSelect;
@@ -462,7 +484,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
-    calendar: await listCalendar(db, list, calendar, stored, now),
+    calendar: await listCalendar(db, list, calendar, stored, { principalId: reader?.principalId ?? null, items }, now),
     // Of an open list, as the calendar says now: they change with nothing to buy more or less.
     freeEntries: calendar && list.status === "active" ? await freeEntriesNow(db, calendar, list.planDays, stored.rows) : readFreeEntries(list.freeEntries),
   };
@@ -600,8 +622,7 @@ export async function pantryEntries(db: Db, listId: string, items: readonly Item
   const events = await db
     .select({ pantryId: s.inventoryEvents.pantryId, adjustments: s.inventoryEvents.adjustments, result: s.inventoryEvents.result })
     .from(s.inventoryEvents)
-    // By prefix, and with these operators, so that `inventory_events_operation_idx` is used (';' comes after ':').
-    .where(and(sql`${s.inventoryEvents.operationId} ~>=~ ${`list:${listId}:`}`, sql`${s.inventoryEvents.operationId} ~<~ ${`list:${listId};`}`, eq(s.inventoryEvents.type, "purchase")))
+    .where(ofList(listId))
     .orderBy(asc(s.inventoryEvents.createdAt), asc(s.inventoryEvents.id));
   const several = new Set(items.filter(boughtForSeveral).map((i) => i.id));
   for (const e of events) {
@@ -747,6 +768,10 @@ const backInPantry = {
 export const LOOKED_AT = { toCheck: false, checkedFor: null };
 const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
 
+/** Of a bought row only the note of what other meals keep moves: it is why there may be more to buy. */
+const reservedNow = (reserved: ProposedItem["reserved"]) =>
+  sql`case when ${s.shoppingItems.content} is null then null else ${s.shoppingItems.content} - 'reserved' || ${JSON.stringify(reserved ? { reserved } : {})}::jsonb end`;
+
 /** Apply a recalculation plan on the rows as they are now: ticks and manual rows stay (spec §15.3). */
 export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) {
   for (const op of ops) {
@@ -776,6 +801,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .update(s.shoppingItems)
         .set({
           state: "needed",
+          content: reservedNow(op.item.reserved),
           topUp: op.topUp,
           ...checkValues(op.check),
           ...(op.topUp ? { addedToPantryAt: null, addedToPantryByPrincipalId: null } : backInPantry),
@@ -795,6 +821,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
         .update(s.shoppingItems)
         .set({
           state: "needed",
+          content: reservedNow(op.reserved),
           topUp: sql`case when ${s.shoppingItems.addedToPantryAt} is null then ${s.shoppingItems.topUp} end`,
           ...checkValues(op.check),
           version: sql`${s.shoppingItems.version} + 1`,

@@ -33,7 +33,7 @@ import type {
   UnresolvedRequirement,
 } from "@boh/contracts";
 import { D, parseDecimalString, toDecimalString } from "../decimal.ts";
-import { BASE_UNIT, dimensionOf, toBase, unitToBaseFactor } from "../quantity.ts";
+import { BASE_UNIT, dimensionOf, fromBase, toBase, unitToBaseFactor } from "../quantity.ts";
 import { scaleLine } from "../scaling.ts";
 import { unitByKey } from "../units.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
@@ -407,7 +407,7 @@ interface Excluded {
   reason: ExclusionReason;
 }
 
-function buildRequirements(input: EngineInput): { reqs: Req[]; excluded: Excluded[] } {
+function buildRequirements(input: Pick<EngineInput, "recipes" | "conversions" | "excludedIngredients">): { reqs: Req[]; excluded: Excluded[] } {
   const groups = new Map<string, Req>();
   const excluded: Excluded[] = [];
   const excludedIngredients = new Map(input.excludedIngredients.map((e) => [e.ingredientId, e.reason]));
@@ -516,7 +516,9 @@ interface ReqState {
   extra: ExtraClass;
 }
 
-function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
+type AllocationInput = Pick<EngineInput, "now" | "timeZone" | "lots" | "conversions" | "confirmations">;
+
+function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, ReqState>; capacity: Map<string, { dimension: Dimension; value: D }> } {
   const states = new Map<string, ReqState>();
   for (const req of reqs) {
     const c = input.confirmations.find((x) => x.requirementId === req.id);
@@ -648,7 +650,56 @@ function allocate(input: EngineInput, reqs: Req[]): Map<string, ReqState> {
       st.extra = "certain";
     }
   }
-  return states;
+  return { states, capacity };
+}
+
+/** What a meal before the shopping takes from a lot, in the base unit of the lot. */
+export interface Reservation {
+  mealId: string;
+  lotId: string;
+  ingredientId: string;
+  quantity: Quantity;
+}
+
+/**
+ * The pantry once some meals have been cooked (docs/algoritmi/spesa.md §4.4): one after the other, in
+ * the order given, each takes its part of the lots as a list would, and the next finds what is left.
+ * What has no amount, in the recipe or in the pantry, takes nothing and stays as it is.
+ *
+ * `aside`: how much of a lot, by its id, those meals can't take.
+ */
+export function commitPantry(
+  input: Pick<EngineInput, "now" | "timeZone" | "conversions" | "excludedIngredients"> & { lots: EngineLot[]; aside?: ReadonlyMap<string, Quantity> },
+  meals: ReadonlyArray<{ mealId: string; recipe: EngineRecipe }>,
+): { lots: EngineLot[]; reserved: Reservation[] } {
+  /** The lots with less in them; one with nothing left is as if it had never been there. */
+  const without = (lots: EngineLot[], less: ReadonlyMap<string, { dimension: Dimension; value: D }>) =>
+    lots.flatMap((lot) => {
+      const out = less.get(lot.lotId);
+      if (!out || !lot.quantity) return [lot];
+      const { dimension, value } = toBase(lot.quantity);
+      const left = dimension === out.dimension ? value.minus(out.value) : new D(0);
+      return left.gt(0) ? [{ ...lot, quantity: fromBase({ dimension, value: left }) }] : [];
+    });
+  let free = without(input.lots, new Map([...(input.aside ?? [])].map(([id, q]) => [id, toBase(q)])));
+  const taken = new Map<string, { dimension: Dimension; value: D }>();
+  const reserved: Reservation[] = [];
+  for (const { mealId, recipe } of meals) {
+    const { reqs } = buildRequirements({ ...input, recipes: [recipe] });
+    const { capacity } = allocate({ ...input, lots: free, confirmations: [] }, reqs);
+    const now = new Map<string, { dimension: Dimension; value: D }>();
+    for (const lot of free) {
+      const left = capacity.get(lot.lotId);
+      if (!left || !lot.quantity) continue;
+      const used = { dimension: left.dimension, value: toBase(lot.quantity).value.minus(left.value) };
+      if (used.value.lte(0)) continue;
+      now.set(lot.lotId, used);
+      taken.set(lot.lotId, { ...used, value: used.value.plus(taken.get(lot.lotId)?.value ?? 0) });
+      reserved.push({ mealId, lotId: lot.lotId, ingredientId: lot.ingredientId, quantity: fromBase(used) });
+    }
+    free = without(free, now);
+  }
+  return { lots: without(input.lots, taken), reserved };
 }
 
 // ---------------------------------------------------------------------------
@@ -1130,7 +1181,7 @@ function unknownReason(req: Req): UnresolvedReason {
 export function computeQuote(input: EngineInput): EngineResult {
   const now = new Date(input.now);
   const { reqs, excluded } = buildRequirements(input);
-  const stateMap = allocate(input, reqs);
+  const { states: stateMap } = allocate(input, reqs);
   const states = reqs.map((r) => stateMap.get(r.id)!);
   const selector = new Selector(input);
 

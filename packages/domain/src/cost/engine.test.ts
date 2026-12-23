@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { D } from "../decimal.ts";
-import { computeQuote, convertBase, costGaps, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
+import { commitPantry, computeQuote, convertBase, costGaps, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
 import { fixtureA, input, line, lot, NOW, observation, product, recipe } from "./fixtures.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
 import { shoppingTime, zonedDate, zonedStartOfDay } from "./time.ts";
@@ -738,5 +738,46 @@ describe("review of the A.10 fixes", () => {
     ];
     const heads = convertBase(new D(100), "mass", "count", ["aglio"], conversions)!;
     expect(convertBase(heads, "count", "mass", ["aglio"], conversions)!.toString()).toBe("100");
+  });
+});
+
+describe("the pantry after the meals before the shopping (spesa.md §4.4)", () => {
+  const pasta = (grams: string, scale = "1") => recipe([line("pasta", "pasta", grams, "g")], scale);
+  const ctx = { now: NOW, conversions: [], excludedIngredients: [] };
+
+  it("each meal takes its part, the oldest lot first, and the next finds what is left", () => {
+    const lots = [lot("pasta", { value: "300", unit: "g" }, { lotId: "old" }), lot("pasta", { value: "0.5", unit: "kg" }, { lotId: "new", createdAt: "2026-12-10T10:00:00.000Z" })];
+    const out = commitPantry({ ...ctx, lots }, [
+      { mealId: "wed", recipe: pasta("100", "2") },
+      { mealId: "thu", recipe: pasta("200") },
+    ]);
+    expect(out.reserved).toEqual([
+      { mealId: "wed", lotId: "old", ingredientId: "pasta", quantity: { value: "200", unit: "g" } },
+      { mealId: "thu", lotId: "old", ingredientId: "pasta", quantity: { value: "100", unit: "g" } },
+      { mealId: "thu", lotId: "new", ingredientId: "pasta", quantity: { value: "100", unit: "g" } },
+    ]);
+    expect(out.lots).toEqual([{ ...lots[1], quantity: { value: "400", unit: "g" } }]);
+    expect(lots[0]!.quantity).toEqual({ value: "300", unit: "g" });
+  });
+
+  it("what is set aside is not for them, and stays in the pantry", () => {
+    const lots = [lot("pasta", { value: "500", unit: "g" }, { lotId: "both" }), lot("pasta", { value: "400", unit: "g" }, { lotId: "bought", createdAt: "2026-12-10T10:00:00.000Z" })];
+    const aside = new Map([["both", { value: "0.4", unit: "kg" as const }], ["bought", { value: "400", unit: "g" as const }]]);
+    const out = commitPantry({ ...ctx, lots, aside }, [{ mealId: "wed", recipe: pasta("200") }]);
+    expect(out.reserved.map((r) => [r.lotId, r.quantity.value])).toEqual([["both", "100"]]);
+    expect(out.lots).toEqual([{ ...lots[0], quantity: { value: "400", unit: "g" } }, lots[1]]);
+  });
+
+  it("never takes more than there is, and leaves alone what has no amount or is past its date", () => {
+    const lots = [
+      lot("pasta", { value: "50", unit: "g" }),
+      lot("sale", null),
+      lot("sale", { value: "10", unit: "g" }),
+      lot("riso", { value: "100", unit: "g" }, { expiresOn: "2026-12-01" }),
+    ];
+    const dish = recipe([line("pasta", "pasta", "200", "g"), line("sale", "sale", null, null), line("riso", "riso", "80", "g")]);
+    const out = commitPantry({ ...ctx, lots }, [{ mealId: "wed", recipe: dish }]);
+    expect(out.reserved.map((r) => [r.ingredientId, r.quantity.value])).toEqual([["pasta", "50"]]);
+    expect(out.lots).toEqual(lots.slice(1));
   });
 });

@@ -1172,6 +1172,8 @@ export const shoppingLists = pgTable(
     planDays: date("plan_days", { mode: "string" }).array().notNull().default(sql`'{}'::date[]`),
     /** Meals of those days left out on purpose. */
     excludedMealIds: uuid("excluded_meal_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** Meals before the shopping that keep nothing aside in the pantry, by choice (spesa.md §4.4). */
+    releasedMealIds: uuid("released_meal_ids").array().notNull().default(sql`'{}'::uuid[]`),
     /** «Non nella spesa» (spesa.md A.2): FreeEntry[] as they were at the last computation. */
     freeEntries: jsonb("free_entries").notNull().default(sql`'[]'::jsonb`),
     version: version(),
