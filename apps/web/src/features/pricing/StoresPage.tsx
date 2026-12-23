@@ -197,9 +197,15 @@ export function StoresPage() {
   const stores = contexts.data?.items ?? [];
 
   // The finder appears too late for the router's own scroll to the hash.
+  const scrolled = useRef(false);
   useEffect(() => {
-    if (looking && hash === "#vicini") finder.current?.scrollIntoView?.({ block: "start" });
+    if (!looking || hash !== "#vicini" || scrolled.current) return;
+    scrolled.current = true;
+    finder.current?.scrollIntoView?.({ block: "start" });
   }, [looking, hash]);
+
+  // Once used, it stays open when the screen gets narrow (a turned tablet): what is typed or found is not lost.
+  const keepOpen = () => setChanging(true);
 
   const canSearch = access === "account";
   const none = (
@@ -234,11 +240,12 @@ export function StoresPage() {
           ) : null}
 
           {looking ? (
-            <section ref={finder} tabIndex={-1} id="vicini" className={`${styles.findStore} ${store ? "" : canSearch ? styles.sideBySide : styles.visitor}`} aria-labelledby="find-store">
+            <section ref={finder} tabIndex={-1} id="vicini" className={`${styles.findStore} ${store ? "" : canSearch ? styles.sideBySide : styles.visitor}`} aria-labelledby="find-store" onClickCapture={keepOpen} onChangeCapture={keepOpen}>
               <StoreFinder
                 // A choice made: the search starts afresh.
                 key={currentId ?? ""}
                 stores={stores}
+                listed={contexts.isSuccess}
                 currentId={currentId}
                 canSearch={canSearch}
                 primary={!currentId && !adding}

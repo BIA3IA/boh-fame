@@ -1,6 +1,6 @@
 import type { Me, NearbyResult, SalesContext } from "@boh/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -257,13 +257,14 @@ describe("Trova un negozio vicino", () => {
 });
 
 describe("the chosen store on «Boh, negozio e prezzi»", () => {
-  function renderStores(store: () => Response | Promise<Response>, path = "/negozi") {
+  function renderStores(store: () => Response | Promise<Response>, path = "/negozi", over: Parameters<typeof stubApi>[0] = {}) {
     writePreference("salesContextId", CHOSEN.id);
     stubApi({
       "GET /meta": () => jsonResponse({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
       "GET /me": () => jsonResponse(ACCOUNT_ME),
       "GET /sales-contexts": () => jsonResponse({ items: [] }),
       [`GET /sales-contexts/${CHOSEN.id}`]: store,
+      ...over,
     });
     renderRoutes(routes, path);
   }
@@ -301,6 +302,36 @@ describe("the chosen store on «Boh, negozio e prezzi»", () => {
     expect(screen.getByRole("region", { name: "Scegli un altro negozio" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cambia negozio" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Non usare un negozio" })).toHaveLength(1);
+  });
+
+  it("once used, the search stays open when the screen gets narrow", async () => {
+    let wide = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media,
+      get matches() {
+        return wide && media === "(min-width: 768px)";
+      },
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+    }));
+    renderStores(() => jsonResponse(CHOSEN));
+    await userEvent.type(await screen.findByLabelText("Comune, indirizzo o CAP", {}, { timeout: 8000 }), "Borgo");
+    act(() => {
+      wide = false;
+      listeners.forEach((l) => l());
+    });
+    expect(screen.getByLabelText("Comune, indirizzo o CAP")).toHaveValue("Borgo");
+    expect(screen.getByRole("button", { name: "Cambia negozio" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("doesn't say there are no stores when the list could not be read", async () => {
+    renderStores(() => jsonResponse(CHOSEN), "/negozi#vicini", {
+      "GET /me": () => jsonResponse({ error: { code: "SESSION_REQUIRED", message: "x", fieldErrors: {}, retryable: true, requestId: "r" } }, 401),
+      "GET /sales-contexts": () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    expect(await screen.findByRole("button", { name: "Riprova" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText("Nessun negozio per ora")).toBeNull();
   });
 
   it("is forgotten when it no longer exists", async () => {

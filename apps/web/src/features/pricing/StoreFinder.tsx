@@ -164,6 +164,7 @@ function KnownStores({
  */
 export function StoreFinder({
   stores,
+  listed,
   currentId,
   canSearch,
   primary,
@@ -173,6 +174,8 @@ export function StoreFinder({
   children,
 }: {
   stores: readonly SalesContext[];
+  /** Whether the list was read: before that, «there is none» would be a guess. */
+  listed: boolean;
   currentId: string | null;
   canSearch: boolean;
   /** Whether the position may be the filled button of the page. */
@@ -180,7 +183,6 @@ export function StoreFinder({
   onUse: (ctx: SalesContext) => void;
   /** The question, over the field. */
   title: ReactNode;
-  /** What else one can do, under the list. */
   /** Something to say above the last buttons, e.g. that the list could not be read. */
   notice: ReactNode;
   /** Other ways to have a store: buttons in one row. */
@@ -268,6 +270,8 @@ export function StoreFinder({
                   type="search"
                   value={text}
                   maxLength={120}
+                  autoComplete="off"
+                  readOnly={locating}
                   placeholder="es. Roccaverano"
                   onChange={(e) => {
                     setText(e.target.value);
@@ -303,7 +307,7 @@ export function StoreFinder({
       <div className={styles.answers}>
         {/* One short line for screen readers when the results change, not the whole list. */}
         <p className="visually-hidden" role="status">
-          {result ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : ""}
+          {result ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : typed && !origin && known.length ? (known.length === 1 ? "1 negozio in elenco" : `${known.length} negozi in elenco`) : ""}
         </p>
         {/* One list at a time: the shops of a place, or the ones the site knows. */}
         {origin ? (
@@ -344,7 +348,7 @@ export function StoreFinder({
           </section>
         ) : known.length > 0 ? (
           <KnownStores key={typed} items={known} currentId={currentId} cut={cut} focus={returned && !typed} onUse={onUse} />
-        ) : problem ? null : typed ? (
+        ) : problem || !listed ? null : typed ? (
           <p className={f.hint} role="status">
             {canSearch ? "Nell'elenco non c'è. Premi «Cerca» per vedere i negozi di quella zona." : "Nessun negozio trovato: prova con un altro nome o comune."}
           </p>
