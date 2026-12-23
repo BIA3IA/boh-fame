@@ -9,7 +9,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
-  max-height: 480px;
+  max-height: 560px;
   overflow: hidden;
   border-radius: var(--radius-m);
   background: var(--surface-raised);
@@ -38,6 +38,11 @@
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+}
+
+/* Notice and buttons end on the same line, also where the column is very wide. */
+.top > .text > section {
+  max-width: 43rem;
 }
 
 /* The gap spaces them: these pieces bring their own margins for the pages where they stand alone. */

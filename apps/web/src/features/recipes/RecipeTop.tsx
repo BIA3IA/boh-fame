@@ -9,13 +9,14 @@ import styles from "./recipeTop.module.css";
  * picture has its size before it loads, so nothing moves when it arrives.
  */
 export function RecipeTop({ r, children }: { r: RecipeDetail; children: ReactNode }) {
-  const photo = r.capabilities.canShowImage ? r.imageUrl : null;
+  const linked = r.capabilities.canShowImage ? r.imageUrl : null;
   // By address: another recipe's photo gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
+  const photo = linked === failed ? null : linked;
   return (
     <div className={styles.top} data-picture={photo ? "photo" : "art"}>
       <div className={styles.picture}>
-        {photo && failed !== photo ? (
+        {photo ? (
           // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
           <img src={photo} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" onError={() => setFailed(photo)} />
         ) : (

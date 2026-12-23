@@ -124,7 +124,7 @@ function Confirm({ req, onConfirm }: { req: Requirement; onConfirm: (kind: Suffi
               : `Serve ${needLabel(req)}: quanto ne usi lo decidi tu.`}
       </p>
       {req.ingredient !== null ? (
-        <div className={styles.confirmActions} role="group" aria-label={`Conferma per ${req.name}`}>
+        <div className="fill-rows" role="group" aria-label={`Conferma per ${req.name}`}>
           <Button variant="secondary" onClick={() => onConfirm("sufficient")}>
             {inPantry ? "Basta" : "Ce l'ho, basta"}
           </Button>
@@ -490,7 +490,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                   {q.context.city ? `, ${q.context.city}` : ""} · {q.context.channel === "online" ? "online" : "in negozio"}
                   {q.pantry ? ` · dispensa «${q.pantry.name}»` : ""}
                 </p>
-                <Button variant="secondary" onClick={refresh} disabled={quote.isFetching}>
+                <Button variant="secondary" className="fill-narrow" onClick={refresh} disabled={quote.isFetching}>
                   {quote.isFetching ? "Aggiorno…" : "Aggiorna stima"}
                 </Button>
                 {delta ? (

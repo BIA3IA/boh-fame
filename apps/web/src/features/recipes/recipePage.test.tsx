@@ -149,6 +149,8 @@ describe("the recipe page", { timeout: 20_000 }, () => {
     await open(recipe());
     fireEvent.error(screen.getByRole("img", { name: "Il piatto pronto" }));
     expect(screen.queryByRole("img", { name: "Il piatto pronto" })).toBeNull();
+    // Laid out like a recipe without a photo, not with a big empty frame.
+    expect(document.querySelector("[data-picture]")).toHaveAttribute("data-picture", "art");
   });
 
   it("the total says the rest the source left out, once", async () => {

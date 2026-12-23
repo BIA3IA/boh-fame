@@ -557,7 +557,6 @@
 
 .lineToCheck {
   color: var(--warning);
-  font-weight: 600;
 }
 
 .name {
