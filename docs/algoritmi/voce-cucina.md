@@ -31,6 +31,7 @@ Mai tutto il catalogo. Un testo entra in coda solo se la sua ricetta è, in ques
 
 1. in calendario nei prossimi 14 giorni, la più vicina per prima;
 2. aperta in modalità cucina con «Leggi i passi» acceso: la pagina chiede l'audio, non c'è, e il sito lo segna;
+   se la pagina resta aperta lo richiede da sola, al massimo una volta al minuto, senza ricaricarla;
 3. fra le preferite di qualcuno.
 
 Se la ricetta esce da questi casi prima del suo turno, esce anche dalla coda. Entrano solo le ricette di cui il sito

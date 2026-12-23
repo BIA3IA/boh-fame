@@ -192,6 +192,33 @@ it("asks the list once, takes one version for the whole step, downloads each fil
   expect(r.clips(["Tre."])).toBe("missing");
 });
 
+it("asks again for what is missing, at most once a minute, and keeps what it has if that fails", async () => {
+  leave = () => {};
+  let now = 1_000_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const uno = voiceKey("Uno.", "v1");
+  const first = site(() => list({ version: "v1", keys: [uno] }));
+  const r = createRecordings("r");
+  expect(await r.clips(["Uno."])).toHaveLength(1);
+  expect(r.clips(["Due."])).toBe("missing");
+  expect(first).toHaveLength(2);
+
+  now += 60_000;
+  const dead = site(() => Promise.reject(new TypeError("network")));
+  expect(r.clips(["Due."])).toBe("missing");
+  await settle();
+  expect(dead).toHaveLength(1);
+  expect(await r.clips(["Uno."])).toHaveLength(1);
+
+  now += 60_000;
+  const arrived = site(() => list({ version: "v1", keys: [uno, voiceKey("Due.", "v1")] }));
+  expect(r.clips(["Due."])).toBe("missing");
+  expect(r.clips(["Due."])).toBe("missing");
+  await settle();
+  expect(arrived).toHaveLength(1);
+  expect(await r.clips(["Due."])).toHaveLength(1);
+});
+
 it("a 404 means never again on this page; a dead connection means at the next step", async () => {
   leave = () => {};
   const refused = site(() => new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "" } }), { status: 404 }));
