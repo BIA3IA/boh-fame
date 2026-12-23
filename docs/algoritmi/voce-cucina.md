@@ -8,7 +8,7 @@ che ha deciso la proprietaria.
 ## In breve
 
 1. **Il sito non chiama nessuno.** Chi genera chiede al sito quali testi mancano e carica i file.
-2. **Si genera solo quello che serve**, una volta sola, a gruppi e con un tetto.
+2. **Si genera solo quello che serve**, una volta sola e con un tetto.
 3. **Se un audio manca, legge il dispositivo.** Chi cucina non aspetta e non vede errori.
 4. **La sente chiunque abbia fatto l'accesso** (decisione della proprietaria, 23/12/2026), mai chi è anonimo.
 
@@ -50,18 +50,12 @@ chiesto lui e controlla da sé formato, durata e peso.
 
 ## Non sprecare risorse
 
-Vincolo della proprietaria (23/12/2026). Chi genera si comporta così:
+Vincolo della proprietaria (23/12/2026). Il sito lo fa rispettare così:
 
-- **Chiede di rado**: ogni 6 ore. La risposta vuota pesa poche centinaia di byte e il motore vocale non si accende.
-- **Un gruppo solo**: se c'è lavoro accende il motore, genera tutto quello che ha ricevuto, carica e lo spegne.
-- **Di notte**, tra l'1 e le 6. Di giorno solo per i pasti di oggi e di domani.
-- **Un tetto**: 10 minuti di audio per giro, 20 al giorno. Il resto aspetta. Il conto lo tiene il sito, così un programma
-  riavviato non riparte da zero.
-- **Un lavoro alla volta**: chi genera non parte se un giro è in corso, e i testi consegnati restano riservati per un'ora.
-- **Gli altri usi del motore passano avanti**: se è occupato il giro si rimanda; se serve ad altri a metà, finisce il testo
-  in corso, carica quello che ha e si ferma.
-- **Dopo 3 errori sullo stesso testo smette.** Ci riprova solo se cambiano il testo o la versione della voce. Rete assente
-  o motore occupato non contano come errori del testo.
+- **Un tetto**: consegna testi per 10 minuti di audio a richiesta e 20 al giorno. Il resto aspetta. Il conto lo tiene il sito,
+  così chi genera non lo azzera ripartendo.
+- **Una prenotazione**: i testi consegnati restano riservati per un'ora, e nessun'altra richiesta li riceve.
+- **Dopo 3 errori sullo stesso testo smette di chiederlo.** Ricomincia solo se cambiano il testo o la versione della voce.
 
 ## Quanto audio
 
@@ -74,7 +68,7 @@ una ricetta fa **circa 2 minuti**. Da ricontrollare sui testi veri prima di cost
 | Settimana piena | 14 a settimana | 28 minuti, 4 al giorno |
 | Accensione, con 30 ricette già in lista | 30 in una volta | 60 minuti: 3 giorni con il tetto di 20 |
 
-In un uso normale quasi tutti i giri trovano la risposta vuota: le ricette ripetute non costano niente.
+In un uso normale quasi tutte le richieste trovano la risposta vuota: le ricette ripetute non costano niente.
 
 ## File e spazio
 

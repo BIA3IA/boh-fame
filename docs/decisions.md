@@ -6333,8 +6333,8 @@ Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo
 (`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
 
 **Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
-I file si servono solo con una sessione valida, senza link pubblici. Chi la genera non deve sprecare risorse: solo le ricette
-che servono, ogni testo una volta sola, a gruppi, con un tetto.
+I file si servono solo con una sessione valida, senza link pubblici. Non si sprecano risorse: solo le ricette
+che servono, ogni testo una volta sola, con un tetto.
 
 Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
 
@@ -6347,9 +6347,14 @@ Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si p
 - **Dopo un ricaricamento** il browser può volere un tocco: lo scriviamo, e il primo tocco sulla pagina fa partire la lettura.
   «Ferma» compare solo quando il suono è cominciato davvero.
 - **Un timer finito** suona subito; il suo nome si dice dopo il passo in corso, e sopravvive a un cambio di passo. «Ferma»
-  zittisce tutto.
-- **La sezione si dice quando cambia** rispetto all'ultimo passo letto.
+  zittisce tutto, anche i nomi in attesa; «Azzera» toglie quello del suo timer. Dopo «Ho finito» la voce tace: restano il
+  suono e l'avviso scritto.
+- **La sezione si dice quando cambia** rispetto all'ultima sentita fino in fondo.
+- **Se il motore vocale perde una frase** la ripetiamo una volta sola; se non parte nemmeno allora, lo diciamo. Se non segnala
+  mai la fine, dopo un tempo largo passiamo alla frase dopo.
 - **Il testo si prepara nel dominio** (`speakableText`): unità, frazioni e intervalli diventano parole; quello che non è sicuro
-  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», quindi non diventa «tre quarti».
+  resta com'è, e il testo mostrato non cambia. «3/4 cucchiai» può voler dire «3 o 4», e «1/2 cucchiai» «1 o 2»: non
+  diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
+  minuti»).
 - **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
 - **Il riconoscimento vocale** (dire «avanti») non c'è.
