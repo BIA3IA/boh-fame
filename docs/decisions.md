@@ -6934,6 +6934,22 @@ Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della pro
 - Con l'avviso del calendario aperto questo non compare: aggiornare dal calendario porta già i prezzi nuovi.
 - **Rimandati**: «La dispensa è cambiata», e l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).
 
+## La barra in alto divisa per quello che vuoi fare (23/12/2026)
+
+La proprietaria: «dobbiamo dividere un attimo le cose nella barra per rendere più chiaro come cliccare dove», perché «Cucina» era
+una tendina di sette voci, alcune scollegate tra loro. La divisione è decisa su delega della proprietaria, 23/12/2026, si può cambiare.
+
+- **Cinque sezioni, al massimo tre pagine ciascuna**: Decidi (scegli tu, sceglie la ruota, decidiamo insieme), Ricette (tutte,
+  preferiti, importa), Calendario (calendario, storico), Spesa (dispensa, lista, negozio e prezzi), Casa (link diretto). Il nome
+  dice cosa vuoi fare, non dove sta la pagina. Un test ferma la quarta voce.
+- **«Gruppi» entra in Decidi.** È il terzo modo di rispondere alla stessa domanda: sceglie l'app, sceglie la ruota, scegliete voi.
+  Fuori, la barra avrebbe avuto sei nomi e due posti con una ruota. La riga sotto comincia con «In gruppo», la parola che si cerca.
+  Costa un clic in più dal computer; sul telefono resta in basso, e la home ha già i suoi pulsanti.
+- **Lo storico sta con il calendario**: quello che hai cucinato e quello che mangerete sono la stessa linea del tempo.
+- **Sotto i 900 px c'è il pulsante Menu** (prima sotto i 768): cinque nomi in fila non ci stanno, e toglierne la freccetta
+  nasconderebbe quali si aprono. Tra 900 e 1023 i nomi restano senza icona. Nel Menu ci sono gli stessi gruppi con gli stessi nomi.
+- **Non cambiano** gli indirizzi, i titoli delle pagine e la barra in basso del telefono.
+
 ## Negozio e prezzi, da capo (23/12/2026)
 
 La proprietaria, 23/12/2026: «una pagina che rimane ancora molto brutta è questa. È molto squilibrata, tutta allungata, con un sacco
@@ -6974,18 +6990,19 @@ La proprietaria, 23/12/2026: «allarga anche le pagine Case e Storico». **Decis
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
 
-## La barra in alto divisa per quello che vuoi fare (23/12/2026)
+## Impostazioni, larghe e per argomento (23/12/2026)
 
-La proprietaria: «dobbiamo dividere un attimo le cose nella barra per rendere più chiaro come cliccare dove», perché «Cucina» era
-una tendina di sette voci, alcune scollegate tra loro. La divisione è decisa su delega della proprietaria, 23/12/2026, si può cambiare.
+La proprietaria, 23/12/2026: «le impostazioni, a differenza di altre pagine sono strette e molto verticali al posto di essere tipo larga
+come il resto e così è molto confusionaria». **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
 
-- **Cinque sezioni, al massimo tre pagine ciascuna**: Decidi (scegli tu, sceglie la ruota, decidiamo insieme), Ricette (tutte,
-  preferiti, importa), Calendario (calendario, storico), Spesa (dispensa, lista, negozio e prezzi), Casa (link diretto). Il nome
-  dice cosa vuoi fare, non dove sta la pagina. Un test ferma la quarta voce.
-- **«Gruppi» entra in Decidi.** È il terzo modo di rispondere alla stessa domanda: sceglie l'app, sceglie la ruota, scegliete voi.
-  Fuori, la barra avrebbe avuto sei nomi e due posti con una ruota. La riga sotto comincia con «In gruppo», la parola che si cerca.
-  Costa un clic in più dal computer; sul telefono resta in basso, e la home ha già i suoi pulsanti.
-- **Lo storico sta con il calendario**: quello che hai cucinato e quello che mangerete sono la stessa linea del tempo.
-- **Sotto i 900 px c'è il pulsante Menu** (prima sotto i 768): cinque nomi in fila non ci stanno, e toglierne la freccetta
-  nasconderebbe quali si aprono. Tra 900 e 1023 i nomi restano senza icona. Nel Menu ci sono gli stessi gruppi con gli stessi nomi.
-- **Non cambiano** gli indirizzi, i titoli delle pagine e la barra in basso del telefono.
+- **Larga come le altre, un riquadro per argomento.** Da 768 px in su due colonne: a sinistra account, tema e chiave AI, a destra
+  allergie e cibi che non mangi. Sotto, i tuoi dati e accanto «Cancella tutto». L'operatrice ha in mezzo una riga larga con la coda del
+  catalogo: in una delle due colonne lasciava un buco nell'altra.
+- **Un ospite** ha la chiave AI a destra: per lui allergie e chiave sono una frase l'una, e così le colonne finiscono quasi insieme.
+- **Il tema è un selettore a segmenti**, non tre righe.
+- **La chiave AI si aggiunge da un pulsante**: il campo si apre lì. Chi arriva da «Aggiungi la chiave» dell'importazione lo trova già
+  aperto.
+- **Cancellare i dati** resta com'era, con la spunta prima del pulsante, ma in un riquadro suo in fondo alla pagina.
+- Tolta dai tuoi dati la frase che ripeteva quella dell'account («li ritrovi da qualsiasi dispositivo»).
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
