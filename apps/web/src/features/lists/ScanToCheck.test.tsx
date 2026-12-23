@@ -41,7 +41,7 @@ const known = (over: Partial<BarcodeLookup> = {}): BarcodeLookup => ({
 const unknown = known({ outcome: "not_found", product: null, food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [] } });
 
 type Kind = "me" | "house" | "room";
-async function open(kind: Kind, items: ShoppingItem[], { lookup = () => json(known()), matches }: { lookup?: () => Response | Promise<Response>; matches: () => ScanMatches | Response }) {
+async function open(kind: Kind, items: ShoppingItem[], { lookup = () => json(known()), matches }: { lookup?: () => Response | Promise<Response>; matches: () => ScanMatches | Response | Promise<Response> }) {
   const user = userEvent.setup();
   const path = kind === "room" ? `/rooms/${ROOM}/list` : `/shopping-lists/${LIST}`;
   const server = { items };
@@ -66,9 +66,9 @@ async function open(kind: Kind, items: ShoppingItem[], { lookup = () => json(kno
     [`GET /rooms/${ROOM}`]: () => json(room),
     [`GET ${path}`]: () => json(list()),
     "POST /barcode-lookups": (init) => (read("lookup", init), lookup()),
-    [`POST ${path}/scan-matches`]: (init) => {
+    [`POST ${path}/scan-matches`]: async (init) => {
       read("matches", init);
-      const answer = matches();
+      const answer = await matches();
       return answer instanceof Response ? answer : json(answer);
     },
     [`POST ${path}/items`]: (init) => {
@@ -191,5 +191,79 @@ describe("Spunta con il codice", { timeout: 20_000 }, () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(of("matches")).toEqual([]);
     expect(of("check")).toEqual([]);
+  });
+
+  it("a label that contradicts the food: the warning first, and the tick only after a tap", async () => {
+    const warning = { allergens: ["latte" as const], mayContain: [], incomplete: false, ingredientName: "riso", attribution: credit };
+    const { user, panel, scan, of } = await open("me", [row(1, "riso"), row(2, "sale")], {
+      lookup: () => json(known({ food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: warning, candidates: [RISO] } })),
+      matches: () => ({ toBuy: [idOf(1)], taken: [] }),
+    });
+    await scan();
+    expect(await within(panel).findByText(/Controlla l'etichetta prima di prenderlo/)).toBeVisible();
+    expect(of("check")).toEqual([]);
+    await user.click(within(within(panel).getByRole("group", { name: "Spunto questa riga?" })).getByRole("button", { name: /^Riso/ }));
+    await waitFor(() => expect(box("Riso")).toBeChecked());
+  });
+
+  it("a row ticked by hand while a candidate is looked for: the late answer ticks nothing else", async () => {
+    const late = deferred<Response>();
+    let asked = 0;
+    const { user, panel, scan, of } = await open("me", [row(1, "riso"), row(2, "sale"), row(3, "pane")], {
+      lookup: () => json(known({ food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [RISO] } })),
+      matches: () => (asked++ === 0 ? { toBuy: [idOf(2), idOf(3)], taken: [] } : late.promise),
+    });
+    await scan();
+    await user.click(within(await within(panel).findByRole("group", { name: "Forse è" })).getByRole("button", { name: "Riso" }));
+    await user.click(within(panel).getByRole("button", { name: /^Sale/ }));
+    await waitFor(() => expect(of("check")).toHaveLength(1));
+    await act(async () => late.resolve(json({ toBuy: [idOf(1)], taken: [] })));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(of("check")).toHaveLength(1);
+    expect(box("Riso")).not.toBeChecked();
+  });
+
+  it("closed while it looks: the answer ticks nothing", async () => {
+    const late = deferred<Response>();
+    const { user, scan, of } = await open("me", [row(1, "riso")], { lookup: () => late.promise, matches: () => ({ toBuy: [idOf(1)], taken: [] }) });
+    await scan();
+    await user.click(screen.getByRole("button", { name: "Spunta con il codice" }));
+    await act(async () => late.resolve(json(known())));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(of("matches")).toEqual([]);
+    expect(of("check")).toEqual([]);
+  });
+
+  it("without a connection it says so at once, instead of ticking later", async () => {
+    const { scan, said, of } = await open("me", [row(1, "riso")], { lookup: () => Promise.reject(new TypeError("offline")), matches: () => { throw new TypeError("offline"); } });
+    await act(async () => void window.dispatchEvent(new Event("offline")));
+    try {
+      await scan();
+      await waitFor(() => expect(said()).toHaveTextContent("spunta la riga a mano"));
+    } finally {
+      await act(async () => void window.dispatchEvent(new Event("online")));
+    }
+    expect(of("check")).toEqual([]);
+  });
+
+  it("in a room a food picked on the card is not proposed as a name: it may be your own old choice", async () => {
+    const { user, panel, scan } = await open("room", [row(2, "sale")], {
+      lookup: () => json(known({ product: null, food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [RISO] } })),
+      matches: () => ({ toBuy: [], taken: [] }),
+    });
+    await scan();
+    await user.click(within(await within(panel).findByRole("group", { name: "Forse è" })).getByRole("button", { name: "Riso" }));
+    await waitFor(() => expect(within(panel).queryByRole("group", { name: "Forse è" })).toBeNull());
+    expect(within(panel).getByLabelText("Lo aggiungo come già preso?")).toHaveValue("");
+  });
+
+  it("the answer to an added row does not stop the next code", async () => {
+    const lookups = [json(unknown), json(known())];
+    const { user, panel, scan, of } = await open("me", [row(1, "riso")], { lookup: () => lookups.shift()!, matches: () => ({ toBuy: of("matches").length > 1 ? [idOf(1)] : [], taken: [] }) });
+    await scan();
+    await user.type(await within(panel).findByLabelText("Lo aggiungo come già preso?"), "Candele{Enter}");
+    await scan();
+    await waitFor(() => expect(box("Riso")).toBeChecked());
+    expect(box("Candele")).toBeChecked();
   });
 });

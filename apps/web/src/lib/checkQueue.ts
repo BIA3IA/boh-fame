@@ -35,12 +35,13 @@ export function checkBody(entry: QueuedCheck): ListItemCheck {
 /**
  * The server saved `sent`. The entry goes, unless the person changed their mind
  * while the request travelled: then it stays, counted from the server's new
- * counter, so the next send does not conflict with this very tick.
+ * counter, so the next send does not conflict with this very tick. The same when they ticked it
+ * again with another code: `sentGtin` is the one the server has.
  */
-export function settleCheck(q: CheckQueue, itemId: string, sent: boolean, serverCheckVersion: number): CheckQueue {
+export function settleCheck(q: CheckQueue, itemId: string, sent: boolean, serverCheckVersion: number, sentGtin?: string): CheckQueue {
   const entry = q[itemId];
   if (!entry) return q;
-  if (entry.checked === sent) return dropCheck(q, itemId);
+  if (entry.checked === sent && (!entry.gtin || entry.gtin === sentGtin)) return dropCheck(q, itemId);
   return { ...q, [itemId]: { ...entry, base: serverCheckVersion } };
 }
 

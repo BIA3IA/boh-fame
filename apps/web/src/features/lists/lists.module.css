@@ -219,6 +219,7 @@
 
 .scanFound {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -230,14 +231,15 @@
   gap: var(--space-3);
 }
 
-.scanPick > :first-child {
+/* Not `:first-child`: Select puts a hidden <template> before its field. */
+.scanPick > :not(template, button) {
   flex: 1 1 14rem;
   min-width: 0;
   max-width: 28rem;
 }
 
 @media (max-width: 40rem) {
-  .scanPick > :first-child,
+  .scanPick > :not(template, button),
   .scanPick > button {
     flex: 1 1 100%;
     max-width: none;

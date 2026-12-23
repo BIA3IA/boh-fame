@@ -17,9 +17,16 @@ import styles from "./lists.module.css";
 import { needText } from "./text.ts";
 
 /** A code that is not one row for sure: the rows it may be, to choose from. None: it is not in the list. */
+type Asked = { scan: Scan; food: IngredientRef | null; /** Chosen on the card, so its warnings were read. */ picked: boolean };
 type Found = { scan: Scan; rows: string[]; food: IngredientRef | null };
 /** `ticked`: the row to give back with «Annulla». */
 type Said = { text: ReactNode; ticked?: string };
+
+/** The label says something to read before taking it (§4.1): nothing is ticked by itself. */
+const hasWarning = ({ lookup }: Scan) => {
+  const warning = lookup?.food.allergenWarning;
+  return !!warning && (warning.incomplete || (warning.ingredientName !== null && warning.allergens.length > 0));
+};
 
 const namesOf = (rows: ShoppingItem[]) => rows.map((r) => `«${cap(r.name)}»`).join(", ");
 
@@ -59,44 +66,57 @@ export function ScanToCheck({
   }, [found]);
   // The answer comes later: what counts are the rows and the ticks of that moment.
   const now = useRef(list);
+  const shown = useRef(found);
   useLayoutEffect(() => {
     now.current = list;
+    shown.current = found;
   });
   const needed = list.items.filter((i) => i.state === "needed");
+  // The one question whose answer still counts: not after another one, a tick by hand, or closing the panel.
+  const asked = useRef<Asked | null>(null);
+  useEffect(
+    () => () => {
+      asked.current = null;
+    },
+    [],
+  );
 
   const tick = (item: ShoppingItem, scan: Scan) => {
+    asked.current = null;
     onCheck(item, true, shared ? undefined : scan.code.gtin);
     setFound(null);
     setSaid({ text: <TickedText item={item} scan={scan} />, ticked: item.id });
     setBacks((n) => n + 1);
   };
 
-  const asked = useRef<Scan | null>(null);
   const matches = useMutation({
-    mutationFn: ({ scan, food }: { scan: Scan; food: IngredientRef | null }) =>
+    networkMode: "always",
+    mutationFn: ({ scan, food }: Asked) =>
       api<ScanMatches>(`${path}/scan-matches`, { method: "POST", body: { gtin: scan.code.gtin, ...(food ? { ingredientId: food.id } : {}) } satisfies ScanMatchesRequest }),
-    onSuccess: (answer, { scan, food }) => {
-      if (asked.current !== scan) return;
+    onSuccess: (answer, question) => {
+      if (asked.current !== question) return;
+      const { scan, food, picked } = question;
       const ids = [...answer.toBuy, ...answer.taken];
       const toBuy = now.current.items.filter((i) => ids.includes(i.id) && i.state === "needed" && !i.checked);
-      if (toBuy.length === 1) return tick(toBuy[0]!, scan);
+      if (toBuy.length === 1 && (picked || !hasWarning(scan))) return tick(toBuy[0]!, scan);
       setSaid(null);
       setFound({ scan, rows: ids, food });
     },
-    onError: (_, { scan }) => {
-      if (asked.current !== scan) return;
+    onError: (_, question) => {
+      if (asked.current !== question) return;
+      const { scan } = question;
       setFound(null);
       setSaid({ text: <>Non riusciamo a cercare il codice <CodeDigits code={scan.code} /> adesso: spunta la riga a mano, o riprova tra poco.</> });
       setBacks((n) => n + 1);
     },
   });
-  const match = (scan: Scan, food: IngredientRef | null) => {
-    asked.current = scan;
-    matches.mutate({ scan, food });
+  const match = (question: Asked) => {
+    asked.current = question;
+    matches.mutate(question);
   };
   const lookup = useBarcodeLookup((scan) => {
     const proposal = scan.lookup?.food.proposal;
-    match(scan, proposal ? { id: proposal.ingredientId, name: proposal.name } : null);
+    match({ scan, food: proposal ? { id: proposal.ingredientId, name: proposal.name } : null, picked: false });
   }, list.context.salesContextId);
 
   const reset = (next: Said | null = null) => {
@@ -114,7 +134,7 @@ export function ScanToCheck({
     lookup.ask(code);
   };
 
-  const searching = lookup.pending ?? (matches.isPending && asked.current ? asked.current.code : null);
+  const searching = lookup.pending ?? (matches.isPending && asked.current ? asked.current.scan.code : null);
   const ticked = said?.ticked ? needed.find((i) => i.id === said.ticked && i.checked) : undefined;
 
   return (
@@ -136,7 +156,7 @@ export function ScanToCheck({
         ) : null}
       </div>
       {found ? (
-        <ProductCard ref={cardRef} scan={found.scan} chosen={found.food} onPick={(food) => match(found.scan, food)} inList>
+        <ProductCard ref={cardRef} scan={found.scan} chosen={found.food} onPick={(food) => match({ scan: found.scan, food, picked: true })} inList>
           <Choice
             key={`${found.scan.code.gtin} ${found.food?.id ?? ""}`}
             found={found}
@@ -146,6 +166,8 @@ export function ScanToCheck({
             onTick={(item) => tick(item, found.scan)}
             onAdded={(next, name) => {
               onAdded(next);
+              // Another code is being looked for already: this answer must not stop it.
+              if (shown.current !== found) return;
               reset({ text: `Aggiunto come già preso: «${cap(name)}».` });
               setBacks((n) => n + 1);
             }}
@@ -199,6 +221,7 @@ function Choice({
   const nameId = useId();
   const key = useRef(newIdempotencyKey());
   const add = useMutation({
+    networkMode: "always",
     mutationFn: (name: string) =>
       api<ShoppingList>(`${path}/items`, {
         method: "POST",
@@ -209,10 +232,11 @@ function Choice({
   });
 
   if (toBuy.length > 0) {
+    const question = toBuy.length === 1 ? "Spunto questa riga?" : "Quale riga spunto?";
     return (
-      <div className={styles.scanFound} role="group" aria-label="Quale riga spunto?">
+      <div className={styles.scanFound} role="group" aria-label={question}>
         <p>
-          <strong>Quale riga spunto?</strong>
+          <strong>{question}</strong>
         </p>
         <div className="fill-rows">
           {toBuy.map((i) => {
@@ -281,11 +305,12 @@ function Choice({
 
 /**
  * The name it would have in the list. Where others read it, never the food or the words you gave the
- * code yourself; and Open Food Facts' words stay beside their credit, which a row does not carry.
+ * code yourself, nor a food picked on the card, which may be your old choice; and Open Food Facts' words stay beside their credit, which a row does not carry.
  */
 function proposedName({ scan: { lookup }, food }: Found, shared: boolean): string {
-  const yourChoice = lookup?.food.proposal?.reason === "your_choice" && lookup.food.proposal.ingredientId === food?.id;
-  if (food && !(shared && yourChoice)) return cap(food.name);
+  const proposal = lookup?.food.proposal;
+  const notYours = !!proposal && proposal.ingredientId === food?.id && proposal.reason !== "your_choice";
+  if (food && (!shared || notYours)) return cap(food.name);
   const product = lookup?.product;
   if (!product || product.source === "open_food_facts" || (shared && product.source === "yours")) return "";
   return cap(product.name);

@@ -58,7 +58,7 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
       let again = false;
       const refused = (why: Refusal) => {
         const was = placeOf(qc.getQueryData<ShoppingList>(queryKeys.list(listId)), itemId) ?? touched.current.get(itemId) ?? null;
-        const notice: TickNotice = { itemId, wanted: entry.checked, was, ...why };
+        const notice: TickNotice = { itemId, wanted: entry.checked, ...(entry.gtin ? { gtin: entry.gtin } : {}), was, ...why };
         update((q) => dropCheck(q, itemId));
         setNotices((all) => withNotice(all, notice));
         void qc.invalidateQueries({ queryKey: queryKeys.list(listId) }).then(() => setNotices((all) => withRead(all, notice)));
@@ -66,7 +66,7 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
       try {
         const item = await api<ShoppingItem>(`/shopping-lists/${listId}/items/${itemId}/check`, { method: "PUT", body: checkBody(entry) });
         putItem(item);
-        update((q) => settleCheck(q, itemId, entry.checked, item.checkVersion));
+        update((q) => settleCheck(q, itemId, entry.checked, item.checkVersion, entry.gtin));
       } catch (err) {
         const amount = amountConflict(err, entry.seen);
         if (amount && queueRef.current[itemId] !== entry) {
@@ -102,7 +102,7 @@ export function useChecks(list: ShoppingList | undefined, principalId: string | 
   };
 
   /** «Rimetti la mia»: the person saw the other tick and still wants theirs. Online, the last tick wins. */
-  const reapply = (item: ShoppingItem, notice: TickNotice) => check(item, notice.wanted);
+  const reapply = (item: ShoppingItem, notice: TickNotice) => check(item, notice.wanted, notice.gtin);
   const dismiss = (itemId: string) => setNotices((all) => withoutNotice(all, itemId));
 
   // Back online, after a retry delay, or after a change: send what is still waiting.

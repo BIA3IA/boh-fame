@@ -7094,5 +7094,7 @@ messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propong
 - **Scegliere una riga a mano non insegna l'alimento** di un codice sconosciuto: quello si fa dalla dispensa, dove si
   conferma davvero.
 - **«Aggiungi gli acquisti alla dispensa» non legge ancora il codice**: è salvato per quando servirà.
-- **Senza rete** si dice di spuntare a mano: il codice va cercato sul server.
+- **Senza rete** si dice subito di spuntare a mano: il codice va cercato sul server, e una risposta tardiva non spunta nulla.
+- **Se l'etichetta contraddice l'alimento, o non si legge tutta**, la riga non si spunta da sola: prima si vede l'avviso,
+  poi si tocca la riga.
 - `scan-matches` non ha un limite suo: ogni scansione passa prima dalla ricerca, che ne ha uno (30 al minuto).

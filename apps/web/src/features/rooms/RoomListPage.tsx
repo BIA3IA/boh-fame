@@ -333,7 +333,7 @@ export function RoomListPage() {
         </div>
       </section>
 
-      <div className={`${ls.toolbar} fill-rows`} style={{ "--side-by-side": "21rem" } as CSSProperties}>
+      <div className={`${ls.toolbar} fill-rows`} style={{ "--side-by-side": canScan ? "28rem" : "21rem" } as CSSProperties}>
         {canScan ? (
           <Button variant="secondary" aria-expanded={scanning} aria-controls={scanning ? "scan-list" : undefined} onClick={() => setScanning((v) => !v)}>
             <Icon as={ScanBarcode} /> Spunta con il codice

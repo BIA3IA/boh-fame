@@ -865,7 +865,12 @@ export async function applyCheck(
       const [still] = await tx.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), guard));
       if (!still) throw notFound();
     }
-    if (current.checked === body.checked) return current;
+    if (current.checked === body.checked) {
+      if (!body.checked || !purchasedGtin || current.purchasedGtin === purchasedGtin) return current;
+      // Taken back and ticked again with another code before the first answer: only the code is new.
+      const [row] = await tx.update(s.shoppingItems).set({ purchasedGtin }).where(and(eq(s.shoppingItems.id, itemId), guard)).returning();
+      return row ?? current;
+    }
     const content = current.content as ProposedItem | null;
     const bought = body.checked && content && isAtHome({ ...current, content }) ? answerPantry(content, "buy") : null;
     const now = seenOf({ content, quantityText: current.quantityText });

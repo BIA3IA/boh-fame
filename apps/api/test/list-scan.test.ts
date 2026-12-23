@@ -165,6 +165,10 @@ describe("the code of what was taken", () => {
     // A retry, or a tick on what is ticked, changes nothing.
     await check(list, item, { checked: true });
     expect(await codeOf(item)).toBe(code);
+    // Taken back and ticked with another code before the first answer: the last code counts.
+    const other = testGtin(++n);
+    expect((await check(list, item, { checked: true, gtin: other })).json).toMatchObject({ checked: true, checkVersion: 1 });
+    expect(await codeOf(item)).toBe(other);
     await check(list, item, { checked: false });
     expect(await codeOf(item)).toBeNull();
     // By hand, no code.

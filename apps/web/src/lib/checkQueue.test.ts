@@ -54,6 +54,14 @@ describe("offline tick queue (docs/algoritmi/condivisione.md §10.3, A.6)", () =
     expect(settleCheck(q, "33333333-3333-4333-8333-333333333333", true, 1)).toBe(q);
   });
 
+  it("ticked again with another code while the first tick travelled: the new code is still to send", () => {
+    const q = queueCheck(EMPTY_QUEUE, ROW, true, 3, false, undefined, "A");
+    expect(settleCheck(q, ROW, true, 4, "A")).toEqual({});
+    const again = queueCheck(queueCheck(q, ROW, false, 3, false), ROW, true, 3, false, undefined, "B");
+    expect(settleCheck(again, ROW, true, 4, "A")[ROW]).toEqual({ checked: true, base: 4, offline: false, gtin: "B" });
+    expect(settleCheck(again, ROW, true, 4, "B")).toEqual({});
+  });
+
   it("survives a reload of the tab, per person and list, and ignores anything malformed", () => {
     const key = queueKey("p1", "l1");
     const q = queueCheck(EMPTY_QUEUE, ROW, true, 5, true);
