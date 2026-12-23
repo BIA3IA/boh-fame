@@ -6990,7 +6990,7 @@ scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può
 - **Un pasto già in un'altra lista tiene da parte lo stesso.** Finché non è cucinato, il cibo che c'è è il suo; la parte da
   comprare la compra l'altra lista.
 - **Nella riga, una frase**: «400 g in dispensa già per mercoledì 23 a cena», o «per 2 pasti prima della spesa». I nomi stanno in
-  «Ricette e dosi», sotto «Tenuto da parte per i pasti prima della spesa»: tolta la spunta a un pasto, la sua parte torna alla
+  «Ricette, negozio e dispensa», sotto «Tenuto da parte per i pasti prima della spesa»: tolta la spunta a un pasto, la sua parte torna alla
   lista, passando dall'anteprima di sempre. La scelta resta nella lista (`shopping_lists.released_meal_ids`).
 - **Quello che hai comprato con la lista resta della lista**, anche messo in dispensa: i pasti di prima non lo prendono. Prendono
   quello buono e non il cibo vecchio da controllare: la domanda la fa la lista.

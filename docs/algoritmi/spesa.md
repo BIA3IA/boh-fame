@@ -270,7 +270,7 @@ Per questo, quando una lista nasce dal calendario, i pasti **non ancora cucinati
 calendario, da **oggi** fino al giorno prima della lista, che usano la stessa dispensa, prenotano
 la loro parte. La lista lo mostra: «Spaghetti: 400 g in dispensa già per mercoledì 23 a cena». Un pasto della settimana scorsa mai segnato «Ho cucinato» non prenota niente: la
 pagina del calendario lo segnala a parte («Lunedì scorso: l'hai cucinato?»).
-Puoi togliere la prenotazione, pasto per pasto, in «Ricette e dosi». Fuori dal calendario resta la regola della spec: due
+Puoi togliere la prenotazione, pasto per pasto, in «Ricette, negozio e dispensa». Fuori dal calendario resta la regola della spec: due
 liste aperte possono contare sulle stesse scorte, e la lista lo dice (spec §10.4). È uno
 scostamento dalla spec, che in R1 non prenota mai: lo registriamo in `docs/decisions.md`.
 

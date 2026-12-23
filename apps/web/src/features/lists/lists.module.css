@@ -705,6 +705,11 @@ a.selectionTitle {
   gap: var(--space-3);
 }
 
+/* The box under the last field's hint needs air above it. */
+.places + fieldset {
+  margin-top: var(--space-4);
+}
+
 .stores {
   margin: 0;
   padding: 0;
