@@ -570,16 +570,6 @@ a.storeName:hover {
 }
 
 .sources {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
   padding-top: var(--space-5);
   border-top: 1px solid var(--border-soft);
-}
-
-.sources > p {
-  flex: 1 1 18rem;
-  margin: 0;
 }

@@ -17,7 +17,7 @@ export const metaRoutes = new Hono<AppEnv>()
     };
     return c.json(body);
   })
-  /** Public source registry: provenance and limits are part of the product (route /fonti). */
+  /** Public source registry: provenance and limits. The site has no page for it; the import form reads it. */
   .get("/sources", async (c) => {
     const { db, config } = c.get("deps");
     const sources = await db.select().from(s.recipeSources).orderBy(asc(s.recipeSources.key));

@@ -26,10 +26,3 @@
   border-radius: 50%;
   background: currentColor;
 }
-
-.banner a {
-  color: var(--primary); /* --link is too dark on this ground */
-  white-space: nowrap;
-  /* A taller target, up to the banner's own edges. */
-  padding-block: 7px;
-}

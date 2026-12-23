@@ -273,12 +273,7 @@ export function StoresPage() {
           ) : null}
         </div>
 
-        <div className={styles.sources}>
-          <p className={f.hint}>I prezzi vengono da cataloghi ancora da verificare, oppure li inserisci tu. Nessuno si aggiorna da solo.</p>
-          <ButtonLink variant="secondary" className="fill-narrow" to="/fonti">
-            Da dove vengono i dati
-          </ButtonLink>
-        </div>
+        <p className={`${f.hint} ${styles.sources}`}>I prezzi vengono da cataloghi ancora da verificare, oppure li inserisci tu. Nessuno si aggiorna da solo.</p>
       </div>
     </>
   );

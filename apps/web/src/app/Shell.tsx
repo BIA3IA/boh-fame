@@ -60,8 +60,6 @@ export function Shell() {
           <span>Il difficile non è cucinare. È decidere cosa.</span>
         </p>
         <p className={styles.footerLinks}>
-          <Link to="/fonti">Fonti</Link>
-          <span aria-hidden="true">·</span>
           <Link to="/privacy">Privacy</Link>
         </p>
       </footer>

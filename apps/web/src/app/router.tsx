@@ -22,7 +22,6 @@ const RecipeDetailPage = page(() => import("../features/recipes/RecipeDetailPage
 const NewRecipePage = page(() => import("../features/recipes/RecipeFormPage.tsx"), "NewRecipePage");
 const EditRecipePage = page(() => import("../features/recipes/RecipeFormPage.tsx"), "EditRecipePage");
 const SettingsPage = page(() => import("../features/settings/SettingsPage.tsx"), "SettingsPage");
-const SourcesPage = page(() => import("../features/sources/SourcesPage.tsx"), "SourcesPage");
 const DecidePage = page(() => import("../features/decide/DecidePage.tsx"), "DecidePage");
 const ListsPage = page(() => import("../features/lists/ListsPage.tsx"), "ListsPage");
 const GuidedListPage = page(() => import("../features/lists/GuidedListPage.tsx"), "GuidedListPage");
@@ -89,7 +88,6 @@ export const routes = [
           { path: "cucina/:recipeId", element: lazyPage(<CookPage />) },
           { path: "impostazioni", element: lazyPage(<SettingsPage />) },
           { path: "operatore/catalogo", element: lazyPage(<OperatorCatalogPage />) },
-          { path: "fonti", element: lazyPage(<SourcesPage />) },
           { path: "privacy", element: lazyPage(<PrivacyPage />) },
           { path: "*", element: <NotFoundPage /> },
         ],
