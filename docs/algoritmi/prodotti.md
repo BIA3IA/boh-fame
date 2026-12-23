@@ -107,6 +107,28 @@ Con `brand` a `null` e `no_brand` falso la marca manca: vale anche per tutti i p
 - **Liquori e vini liquorosi** da 200 ml in su: sotto sono aromi per dolci.
 - **Bevande e brodo a peso** non sono mai sicuri: sono latte in polvere, dadi, dolci al rum.
 
+### 2.3 Lo scaffale: la categoria del negozio
+
+Un catalogo d'insegna dice anche **dove** sta il prodotto («Dispensa > Legumi in scatola»). Chi carica può mandarlo
+in `category`, e allora decide lo scaffale (`product-shelves.ts`): ognuno ha l'elenco chiuso degli alimenti che può
+essere. Così «Fagioli borlotti 400 g» sono cotti in scatola e secchi fra i legumi secchi, e una mozzarella di un
+caseificio che non conosciamo si abbina, perché gli scaffali vegetali e «senza» sono altri e non danno niente.
+
+- Un nome fuori dall'elenco dello scaffale non si abbina: sullo scaffale dei biscotti non c'è burro.
+- La marca non conta (§2.1 vale solo senza scaffale), tranne poche che vendono solo sostituti con lo stesso nome
+  (`STAND_IN_BRANDS`): quelle non si abbinano mai.
+- Su alcuni scaffali le parole che restano sono luoghi, tagli o linee del produttore («open»: frutta e verdura,
+  legumi, pasta secca, olio, formaggi, salumi…) e non creano dubbi. Sugli altri (farina, latte, carne, pane,
+  biscotti…) una parola sconosciuta è ancora un dubbio.
+- Le parole che cambiano la cosa (`CHANGES_FOOD`: «ripieno», «lessato», «gratinato») e quelle proprie di uno
+  scaffale (`not`) fermano sempre l'abbinamento.
+- Una categoria che non è in elenco è come nessuna: decide il nome, con le regole di prima.
+
+La categoria resta in `products.attributes.category`, così la rilettura notturna decide come il carico. Non si mostra.
+
+**Aggiungere uno scaffale**: guardare tutti i prodotti che ci stanno, non solo quelli giusti; poi si alza
+`PRODUCT_MATCHER_VERSION`.
+
 ## 3. Chi decide, e dove è scritto
 
 L'abbinamento è la riga pubblica di `product_matches`, come prima. Chi l'ha fatto sta in
@@ -206,5 +228,10 @@ pretende **zero abbinamenti sbagliati** e scrive il recupero.
 - **Limite noto**: ci fidiamo di `brand: null`. «Mozzarella 125 g» vegetale mandata dicendo che il negozio non
   mostra marche si abbina alla mozzarella. Lo stesso vale per il cibo per animali. Chi carica deve mandare la marca
   vera e solo alimenti per persone (`docs/ingest.md`).
+- Regole 5, con la categoria (guardate il 23/12/2026 su due cataloghi veri letti in locale): su 10015 prodotti di
+  Esselunga gli abbinati passano da 357 a 1892, su 2770 di Eurospin da 303 a 653. I nuovi sono stati letti a occhio e
+  gli sbagliati trovati sono diventati regole; una seconda persona non li ha controllati. Lidl manda una categoria
+  sola per tutti gli alimentari, quindi lo scaffale non aiuta: 11 abbinati su 140, il resto va in revisione.
+  I casi di prova sono in `product-shelves.test.ts`, con prodotti inventati.
 
 Cambiando una regola o una marca si alza `PRODUCT_MATCHER_VERSION`.

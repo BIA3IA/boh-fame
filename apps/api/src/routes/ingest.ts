@@ -248,10 +248,12 @@ export function ingestRoutes(log: Logger) {
               usableUnit: usable.unit,
               multipackCount: p.multipackCount,
               variableWeight: p.variableWeight,
+              // Beside the match mark, which stays: a product that exists already keeps the rest.
+              attributes: sql`${s.products.attributes} || ${JSON.stringify({ category: p.category })}::jsonb`,
             };
             const [product] = await tx
               .insert(s.products)
-              .values({ ...values, providerId: provider.id, externalId: p.externalId, scope: "public", ownerPrincipalId: null })
+              .values({ ...values, attributes: { category: p.category }, providerId: provider.id, externalId: p.externalId, scope: "public", ownerPrincipalId: null })
               .onConflictDoUpdate({
                 target: [s.products.providerId, s.products.externalId],
                 targetWhere: sql`${s.products.externalId} is not null`,
@@ -271,6 +273,7 @@ export function ingestRoutes(log: Logger) {
               unit: p.packageQuantity.unit,
               multipack: p.multipackCount,
               variableWeight: p.variableWeight,
+              category: p.category,
             });
             productIndex.push({ index, externalId: p.externalId, productId, ingredientKey: p.ingredientKey, match });
 

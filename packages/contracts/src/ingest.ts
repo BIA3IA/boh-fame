@@ -116,6 +116,11 @@ export const IngestProduct = z
       .max(80)
       .nullish()
       .transform((v) => (v === "" ? undefined : v)),
+    /**
+     * The shelf the shop keeps it on, in its own words ("Dispensa > Pasta di semola"). It says what the
+     * name leaves out, so more names are sure (docs/algoritmi/prodotti.md §2.3). Never shown.
+     */
+    category: optionalText(200),
     /** Net quantity of the package as sold (500 g, 1 l, 6 piece). */
     packageQuantity: Quantity,
     /** What can be used when it differs (drained weight of a jar). */
