@@ -70,7 +70,7 @@ describe("«Fai la spesa» (§8.1)", () => {
       ["Amatriciana", { id: w.wed.id, date: WED, slot: "dinner", cooked: false }, "4"],
       ["Frittata di cipolle", { id: w.fri.id, date: FRI, slot: "lunch", cooked: false }, "2"],
     ]);
-    expect(list.calendar).toEqual({ id: w.cal.id, days: [MON, "2026-12-22", WED, THU, FRI, SAT], changes: [] });
+    expect(list.calendar).toEqual({ id: w.cal.id, days: [MON, "2026-12-22", WED, THU, FRI, SAT], changes: [], reserved: [] });
 
     // The calendar says where each meal is.
     const days = (await w.c.req("GET", `/calendars/${w.cal.id}/days?from=${MON}&to=${SAT}`)).json as CalendarDays;
