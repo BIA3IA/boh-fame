@@ -707,7 +707,7 @@ fa una persona, e lo annota in `docs/sources.md` con data e prodotti.
 | **demo** | accesa, solo con `DEMO_MODE=true` | Due negozi inventati, per provare. Sempre etichettata «demo» |
 | **I prezzi tuoi** (`manual`) | accesa | Il prezzo di un prodotto in un negozio, privato. Fresco 7 giorni |
 | **Open Prices** | in valutazione | Niente finché non passa il controllo (in Langa oggi zero negozi) |
-| **Esselunga** online | in valutazione, adapter spento (PR #48, #162) | Niente finché è spenta. Poi prezzi indicativi, solo a chi ha un account, senza confronto a mano: la proprietaria ci ha rinunciato il 23/12/2026 (decisione 4) |
+| **Esselunga** online | accesa dal 23/12/2026, legge solo con `PROVIDER_REFRESH_ENABLED=true` | Prezzi indicativi, solo a chi ha un account, senza confronto a mano: la proprietaria ci ha rinunciato il 23/12/2026 (decisione 4) |
 | **Aldi** | non fatta: alla proprietaria non interessa (23/12/2026) | — |
 | **Lidl** | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 3 alimenti |
 | **Eurospin**, offerte | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 2 alimenti |

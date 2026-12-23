@@ -1,7 +1,7 @@
 {
   "provider": "esselunga",
   "reviewedAt": "2026-12-23",
-  "about": "Prodotti di Esselunga Spesa Online controllati uno per uno il 23/12/2026 sulla scheda del sito o, per i due risi, nella ricerca (docs/sources.md#esselunga): alimento giusto, confezione a peso fisso, quantità uguale a quella del sito, prezzo al chilo coerente. Il controllo l'ha fatto l'agente; la proprietaria ha rinunciato al confronto a mano della spec §11.8, quindi nessuno ha confrontato i prezzi con un negozio (docs/decisions.md). 'approved' conta solo quando la fonte è accesa, e oggi è spenta. 'externalCode' è il codice prodotto di Esselunga (quello con cui l'adapter legge il prezzo), 'gtin' il barcode che il sito dà nella scheda prodotto. A ogni lettura la confezione del sito deve essere ancora quella di 'usable' e il barcode quello di 'gtin': se cambiano, il prezzo si salta e quelli vecchi non si usano più.",
+  "about": "Prodotti di Esselunga Spesa Online controllati uno per uno il 23/12/2026 sulla scheda del sito o, per i due risi, nella ricerca (docs/sources.md#esselunga): alimento giusto, confezione a peso fisso, quantità uguale a quella del sito, prezzo al chilo coerente. Il controllo l'ha fatto l'agente; la proprietaria ha rinunciato al confronto a mano della spec §11.8, quindi nessuno ha confrontato i prezzi con un negozio (docs/decisions.md). 'approved' conta solo quando la fonte è accesa. 'externalCode' è il codice prodotto di Esselunga (quello con cui l'adapter legge il prezzo), 'gtin' il barcode che il sito dà nella scheda prodotto. A ogni lettura la confezione del sito deve essere ancora quella di 'usable' e il barcode quello di 'gtin': se cambiano, il prezzo si salta e quelli vecchi non si usano più.",
   "mappings": [
     {
       "gtin": "8001420010732",
