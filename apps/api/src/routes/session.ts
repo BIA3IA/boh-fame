@@ -22,7 +22,7 @@ import { z } from "zod";
 import { AppError, versionConflict } from "../http/errors.ts";
 import type { AppEnv, Deps, SessionPrincipal } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
-import { clearSessionCookie, createGuestSession, requireSession } from "../security/session.ts";
+import { clearSessionCookie, createGuestSession, hasAccount, requireSession } from "../security/session.ts";
 import { inTransaction } from "../transaction.ts";
 
 async function loadPreferences(deps: Deps, principalId: string): Promise<Preferences> {
@@ -42,6 +42,7 @@ async function me(deps: Deps, session: SessionPrincipal): Promise<Me> {
     expiresAt: session.expiresAt.toISOString(),
     account: account && provider.success ? { provider: provider.data, email: account.email } : null,
     preferences: await loadPreferences(deps, session.principalId),
+    personalVoice: hasAccount(session) && deps.config.VOICE_TOKEN !== undefined,
   };
 }
 

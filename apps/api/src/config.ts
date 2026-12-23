@@ -143,6 +143,12 @@ const EnvSchema = z.object({
    * «Caricamento di negozi e prezzi»). Unset: they do not exist (404). Never logged, never VITE_*.
    */
   INGEST_TOKEN: z.string().min(32, "INGEST_TOKEN: almeno 32 caratteri").optional(),
+  /**
+   * Bearer token of whoever generates the audio of the steps, `/api/v1/voice/*` (docs/algoritmi/
+   * voce-cucina.md). Another one than INGEST_TOKEN. Unset: no personal voice anywhere, every path of
+   * it answers 404 and the device reads. Never logged, never VITE_*.
+   */
+  VOICE_TOKEN: z.string().min(32, "VOICE_TOKEN: almeno 32 caratteri").optional(),
   /** Built web app to serve from the same origin (production). */
   WEB_DIST_DIR: z.string().optional(),
 });
@@ -179,6 +185,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   }
   if (cfg.TRANSCRIBE_ENABLED && (!cfg.TRANSCRIBER_URL || !cfg.TRANSCRIBER_TOKEN)) {
     throw new Error("Con TRANSCRIBE_ENABLED=true servono TRANSCRIBER_URL e TRANSCRIBER_TOKEN");
+  }
+  if (cfg.VOICE_TOKEN && cfg.VOICE_TOKEN === cfg.INGEST_TOKEN) {
+    throw new Error("VOICE_TOKEN deve essere diversa da INGEST_TOKEN");
   }
   const oidcSet = [cfg.OIDC_ISSUER, cfg.OIDC_CLIENT_ID, cfg.OIDC_CLIENT_SECRET].filter(Boolean).length;
   if (oidcSet !== 0 && oidcSet !== 3) {

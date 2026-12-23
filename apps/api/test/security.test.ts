@@ -128,6 +128,8 @@ describe("CSRF and input validation (AC-49)", () => {
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
     expect(csp).not.toMatch(/'unsafe-eval'|'unsafe-inline'/);
     expect(csp).toContain("connect-src 'self'");
+    // The recorded steps play from memory (voce-cucina.md): nothing from other sites.
+    expect(csp).toContain("media-src 'self' blob:");
     expect(res.headers.get("permissions-policy")).toBe("camera=(self)");
   });
 
