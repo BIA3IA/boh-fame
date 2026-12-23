@@ -415,6 +415,8 @@ function ListDetailPageContent() {
 
           <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
 
+          <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
+
           <NotInShopping list={l} />
 
         </div>

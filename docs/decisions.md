@@ -6383,6 +6383,7 @@ cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da 
 **Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
 dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
 
+
 ## La lista guidata (22/12/2026, issue #34)
 
 La proprietaria ha chiesto una creazione guidata della lista: una lista fatta da sola con quello che
