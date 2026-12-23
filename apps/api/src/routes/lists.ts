@@ -10,6 +10,7 @@ import {
   RecalculationRequest,
   ShoppingListCreate,
   ShoppingListPatch,
+  UpdateListPrices,
   type ListPurchasesResult,
   type ShoppingList,
 } from "@boh/contracts";
@@ -47,6 +48,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { listPrices, updateListPrices } from "../lists/prices.ts";
 import { compareListStores } from "../lists/stores.ts";
 import { chooseProduct, forgetChoices, itemProducts } from "../lists/products.ts";
 import { addPurchases } from "../lists/purchases.ts";
@@ -432,6 +434,25 @@ export const listRoutes = new Hono<AppEnv>()
     const list = await requireList(db, session.principalId, id);
     c.header("Cache-Control", "private, no-store");
     return c.json(await compareListStores(db, config, session.principalId, list, nowOf(c)));
+  })
+  /** «I prezzi sono cambiati» (docs/algoritmi/spesa.md A.9): what would change, and nothing is written. */
+  .get("/shopping-lists/:id/prices", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db, config } = c.get("deps");
+    const list = await requireList(db, session.principalId, id);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await listPrices(db, config, session.principalId, list, nowOf(c)));
+  })
+  .post("/shopping-lists/:id/prices", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const body = await jsonBody(c, UpdateListPrices);
+    const { db, config } = c.get("deps");
+    await updateListPrices(db, config, session.principalId, id, body.expectedVersion, nowOf(c));
+    const list = await loadList(db, config, session.principalId, id, nowOf(c));
+    if (!list) throw notFound();
+    return c.json(list);
   })
   /** Server preview of a change of recipes, portions, pantry or store (spec §15.3). */
   .post("/shopping-lists/:id/recalculate", async (c) => {

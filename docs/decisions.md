@@ -6842,7 +6842,7 @@ si può cambiare:**
 - **Vale nei costi, nelle proposte e nelle liste**, anche in quelle di casa: lì conta la carta di chi crea o ricalcola la lista.
   Prima le proposte non la guardavano mai. Nei gruppi no: lo direbbe agli altri.
 - **Una lista già fatta non cambia da sola** quando si segna una carta: i prezzi nuovi arrivano la prossima volta che si
-  ricalcola. Oggi succede cambiando ricette, dosi, negozio o dispensa, o i pasti; aggiornare i soli prezzi è il passo 7 (S13).
+  ricalcola. Succede cambiando ricette, dosi, negozio o dispensa, o i pasti, e con «Aggiorna i prezzi» («La spesa: i prezzi che cambiano»).
 - **L'interruttore di prima**, uno solo nel browser, resta per chi non ha un account. Per chi ce l'ha non conta più, nemmeno nelle
   liste che lo ricordano: la carta va segnata una volta per catena. A.5 lo teneva come riserva per un rilascio, ma avrebbe
   mostrato la casella accesa con le proposte a prezzo pieno, e in casa avrebbe dato la carta di uno a tutti.
@@ -6906,3 +6906,22 @@ si può cambiare:**
 
 **Ritorno alla versione precedente.** La migrazione 0046 aggiunge due colonne vuote e una tabella, che la versione di prima ignora;
 ai negozi già scelti mette la posizione, se è ancora tra le ricerche tenute da parte.
+
+## La spesa: i prezzi che cambiano (23/12/2026)
+
+Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della proprietaria, 23/12/2026, si può cambiare.
+
+- **La lista non cambia prezzi da sola**: se quelli di adesso sono diversi, un avviso dice di quanto e su quali righe, e
+  cambiano solo con «Aggiorna i prezzi». Vale anche dopo aver segnato una carta fedeltà.
+- **Aggiorna solo i prezzi.** Nessuna riga nuova, tolta o con un'altra quantità, così si può premere in mezzo alla spesa. Una riga
+  di cui è cambiato anche il fabbisogno (dispensa, pasti) resta com'è, con quelle che stanno nella stessa confezione.
+- **Il prodotto può cambiare**, se adesso ne conviene un altro: l'avviso lo dice con il nome, anche a parità di prezzo.
+- **Le righe spuntate tengono il prezzo** a cui sono state prese, e non entrano nella differenza.
+- **Se di una riga non c'era o non c'è più il prezzo**, l'avviso non dice una differenza in tutto: un prezzo che manca non è zero.
+- **In una lista di casa l'avviso lo vede solo chi ha fatto l'ultimo conto.** Carte e prezzi scritti a mano sono di ciascuno:
+  altrimenti due persone si cambierebbero i prezzi a vicenda.
+- **I 15 minuti li conta la pagina**, non il server (A.9 diceva `recheckAfter`): così una carta appena segnata si vede subito.
+- **Le righe stanno in una tendina chiusa**, con la differenza e il pulsante sempre a vista: l'avviso arriva quando la lista è già
+  sotto il dito, e deve spostarla il meno possibile.
+- Con l'avviso del calendario aperto questo non compare: aggiornare dal calendario porta già i prezzi nuovi.
+- **Rimandati**: «La dispensa è cambiata», e l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).

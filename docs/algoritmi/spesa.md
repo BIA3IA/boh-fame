@@ -736,7 +736,8 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
 5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7). **Fatto**
    (`decisions.md`, «La spesa: il confronto tra negozi» e «La spesa: due negozi»).
 6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11).
-7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13).
+7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13). **Fatto per i prezzi** (`decisions.md`,
+   «La spesa: i prezzi che cambiano»); resta da fare l'avviso quando cambia la dispensa.
 8. **Fonti di sole offerte**, quando arriva Penny o Lidl (S9).
 
 ## 12. Fuori da questo documento
@@ -973,7 +974,9 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
   non spuntate; le operazioni di struttura (`add`, `remove`, `not_needed`) solo con [Ricalcola].
 - Ricalcolo all'apertura: se `now > recheckAfter` del preventivo della lista (15 minuti, o prima
   se scade un'offerta), si calcola in background un preventivo nuovo; se `missingPurchase.totalCents` o la copertura cambiano, la
-  pagina mostra l'avviso con la differenza.
+  pagina mostra l'avviso con la differenza. Fatto senza `recheckAfter`: il server ricalcola quando la
+  pagina lo chiede, e la pagina non lo richiede prima di 15 minuti (`decisions.md`, «La spesa: i prezzi
+  che cambiano»).
 
 ### A.10 Cose da correggere nel codice di oggi
 

@@ -701,7 +701,7 @@ export async function foodsNow(db: Db, items: readonly ItemRow[], proposal: Pick
  * no preview («Fai la spesa» on an open list), so the rows of meals already past stay instead of
  * being taken away without a word.
  */
-export async function planFor(db: Db, listId: string, items: readonly ItemRow[], proposal: Proposal, { unseen = false } = {}) {
+export async function planFor(db: Db, listId: string, items: readonly ItemRow[], proposal: Pick<Proposal, "items" | "foodsAt" | "requirementIds" | "coveredByPantry" | "withPast" | "selections" | "pantryId">, { unseen = false } = {}) {
   const entries = await pantryEntries(db, listId, items, proposal.pantryId);
   const frozen = await frozenItems(db, items, proposal.selections);
   return planRecalculation(
