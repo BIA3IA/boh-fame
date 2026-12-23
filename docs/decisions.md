@@ -2003,6 +2003,9 @@ negozi intendo»: vale per tutte le catene, non solo Esselunga.
   dove il sito mostra i prezzi solo a chi è registrato, non li abbiamo nemmeno chiesti); chi fa
   il campione di 20 prodotti e contro cosa; quali catene dopo Esselunga (proposta: Aldi, poi
   Penny e Lidl).
+- **Aggiornamento del 23/12/2026**: la proprietaria ha scelto di nuovo i siti; Aldi non le interessa,
+  Lidl ed Eurospin coprono troppo poco. Vedi «I prezzi letti dai siti delle catene solo a chi ha un
+  account».
 - **Schema**: `provider_product_mappings.external_code` (migrazione `0009`, solo una colonna
   nuova che può restare vuota: la versione precedente funziona ancora con il database
   migrato). Serve perché Esselunga si legge per codice suo, non per barcode.
@@ -5966,6 +5969,51 @@ fonte nella pagina Fonti, e lo dice `docs/sources.md#ingest`, dove restano scrit
 - **Le altre fonti in valutazione restano spente** (Open Prices, Esselunga).
 - **La freschezza non cambia**: dopo 7 giorni un prezzo si vede ancora ma non prova un budget.
 
+## I prezzi letti dai siti delle catene solo a chi ha un account (23/12/2026, issue #28)
+
+Il 22/12/2026 la proprietaria, richiesta di nuovo su come avere i prezzi, ha scelto «dai siti» e non gli scontrini.
+Riapre le catene, che lo stesso giorno erano state messe da parte a favore dei caricamenti. Quello che ha accettato
+e quello che resta vietato sono in «Prezzi delle catene dalle API dei loro siti (18/12/2026)» e valgono ancora. I
+prezzi caricati (`ingest`) restano come sono.
+
+Il 23/12/2026: «esselunga, eurospin, carrefour, md, lidl, coop… un po' di negozi che trovi, prova tu, tanto li
+prendiamo solo per uso personale»; e poi «aldi non mi interessa in realtà».
+
+**Uso personale vuol dire: solo a chi ha un account.** Una fonte con `accountOnly: true` nel registro
+(`packages/db/src/seed/registry.ts`) si vede solo con un account. Lo controlla l'API, in un punto solo
+(`apps/api/src/pricing/visibility.ts`), per negozi, prodotti, prezzi, stime, ricerca e liste. Per chi non ha un
+account il negozio non c'è: 404 se lo chiede, nessun costo «0». La pagina Fonti, pubblica, nomina la fonte ma non i
+suoi prezzi. *Deciso su delega della proprietaria, 23/12/2026, si può cambiare.*
+
+- **La prima fonte con `accountOnly` è Esselunga**, ancora spenta: chi accende la prossima catena lo mette nel registro. Per `ingest`,
+  `open-prices`, i prezzi propri e la demo non cambia niente.
+- **In una stanza quei negozi non si usano mai**, nemmeno se chi ospita ha un account: nella stanza si entra senza, e
+  i costi li vedono tutti. Le impostazioni non li elencano e l'API li rifiuta (422). *Deciso su delega della
+  proprietaria, 23/12/2026, si può cambiare.*
+- **`accountOnly` si mette prima di accendere una fonte, mai su una già in uso.** Messo dopo, una stanza che usava un suo
+  negozio lo perde: niente nome né costi, e i giri nuovi partono senza. Ma un giro già cominciato con quel negozio non
+  si può più chiudere (404 alla scelta), e la lista già fatta di una stanza può avere ancora le cifre salvate allora. Non
+  lo gestiamo, perché seguendo la regola non capita.
+- **Una stima già fatta resta di chi l'ha chiesta**, come prima: contiene i prezzi di quel momento.
+
+**Lidl e le offerte Eurospin: misurate, non fatte.** La regola era: sotto 15 alimenti con un prezzo, niente adapter.
+Sui 461 alimenti del catalogo, con il riconoscimento dei nomi di oggi, Lidl ne dà 3 ed Eurospin 2; trattando come note le marche delle catene, 5 e 8. I
+numeri sono in `docs/sources.md`. Nessuna fonte nuova è accesa e nessuna variabile di produzione cambia.
+
+**Il negozio già scelto in «Costo».** Se un solo negozio ha dei prezzi e la persona non ne ha mai scelto uno, «Costo» usa
+quello, lo dice sotto il campo e lascia cambiare. Vale lo stesso negozio nei filtri, nelle stime sulle schede e nelle
+liste nuove. Con due o più non indovina, e nemmeno con 50 negozi o più, perché l'elenco si ferma a 50. Se il negozio scelto
+sparisce si resta senza: non si passa a un altro da soli. Chi sceglie «nessuno» in «Costo» o nei
+filtri di «Boh, scegli tu» resta senza. La scelta automatica non si salva: quando arriva un secondo negozio con dei
+prezzi sparisce da sola. *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
+
+- **Manca un pezzo**: «Non usare un negozio», nella pagina dei negozi, cancella la scelta invece di salvare «nessuno», quindi
+  dopo «Costo» può riproporre l'unico negozio. Quella pagina la sta rifacendo un altro lavoro: basta salvare `""` al
+  posto di `null`.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Ma la versione di prima non conosce `accountOnly`: se una fonte
+così è accesa, prima di tornare indietro va spenta (`pnpm ops provider-status <chiave> disabled`).
+
 ## Si importa da qualsiasi sito (22/12/2026)
 
 La proprietaria ha chiesto di importare da qualsiasi sito, non solo da quelli del registro, e ha deciso che quelle
@@ -6010,6 +6058,8 @@ Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
 - **Ceci, cannellini e mozzarella valgono per il peso sgocciolato**; i pelati per il peso con il succo.
 - **Una confezione che non si riesce a leggere si salta** come una cambiata: meglio nessun prezzo che uno sbagliato.
 - **Accanto a ogni prezzo c'è solo il nome della fonte**; la spiegazione intera è nella pagina Fonti.
+- **Negozio e prezzi li vede solo chi ha un account** (`accountOnly`), come per ogni catena letta dal suo sito; in
+  una stanza non si usano mai.
 - **Un prodotto cambiato o sparito perde subito anche il prezzo vecchio**, invece di tenerlo finché invecchia. Il
   prezzo non si cancella: resta segnato come ritirato, e torna valido se il prodotto torna quello approvato.
 - **Un codice a barre diverso vale come un altro prodotto**, ma solo tra due EAN veri: i codici interni di
@@ -6432,6 +6482,76 @@ altro valore raggiunge tutto:
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
 
+## Codice a barre, passi 2–4: dal codice al prodotto e all'alimento (22/12/2026, issue #42)
+
+I passi 2, 3 e 4 di `docs/algoritmi/codice-a-barre.md` §H: tabelle (migrazione 0040), `POST /barcode-lookups`,
+`PUT /barcode-foods` e la lettura da Open Food Facts, **spenta**. Solo API: nessuna pagina la usa ancora.
+Quello che segue è **deciso su delega della proprietaria, 22/12/2026, si può cambiare**.
+
+**Diverso dal progetto.**
+
+- **`PUT /barcode-foods` ha il codice nel corpo**, non nell'indirizzo: gli indirizzi finiscono nel log delle
+  richieste accanto alla sessione, i corpi no.
+- **`kind` è vuoto per un numero sbagliato**: non è di nessun tipo.
+- **`allergensAttribution`** in più: gli allergeni possono essere di Open Food Facts anche quando il prodotto è di una
+  catena, e vanno attribuiti a chi li ha scritti.
+- **Il giorno, non l'ora**, in `off_products.checked_at` e nell'ultima lettura riuscita che `GET /sources` mostra a
+  tutti: con l'ora direbbero quando qualcuno ha scansionato.
+- **Dieci richieste negli ultimi 60 secondi**, invece del secchiello di gettoni, che ne lascerebbe partire quasi venti
+  in un minuto. In fila stanno in quattro; chi arriva dopo riceve subito `source_unavailable`.
+- **Il nome propone già l'alimento** (§4, passo 4): l'abbinatore dei prodotti ora c'è (`docs/algoritmi/prodotti.md`). Il
+  passo 3 (categorie) è scritto ma la sua tabella è vuota fino al passo 7 dei lavori.
+- **Un «product_type» diverso** (un detersivo) vale come «non ce l'hanno». Una risposta con un altro codice è un
+  errore, mai mostrata.
+
+**Scelte dove il progetto taceva.**
+
+- Un abbinamento pubblico, anche rivisto, si **conferma** sempre la prima volta: solo la tua scelta su quel codice no.
+  Un prodotto tuo già abbinato a un alimento lo propone come «scelta tua», ma la conferma serve lo stesso.
+- Se prodotti diversi con lo stesso codice portano a **alimenti diversi**, non si propone nessuno dei due, nemmeno se il nome ne indica
+  uno: sono i primi candidati.
+- Se una persona ha detto **«Nessuno di questi»** per un prodotto con quel codice, categoria e nome non propongono più
+  niente, nemmeno tra i candidati. Contano ancora le scelte fatte da persone.
+- L'**avviso allergeni** ferma anche una scelta vecchia tua, fatta prima di conoscere l'etichetta. L'alimento fermato
+  resta il primo tra i candidati, perché si può usare per una volta. Le **tracce** non fermano niente. Un alimento con gli
+  allergeni non ancora rivisti non si può confrontare: niente avviso, ma l'etichetta si vede.
+- Un candidato **tolto per gli allergeni** si dice: l'avviso nomina il primo.
+- Una voce di allergeni **che non sappiamo leggere** segna l'etichetta come incompleta: avviso sempre, conferma ogni
+  volta. La scelta però si ricorda, perché niente la contraddice. Le parole italiane trovate in un'altra lingua contano,
+  ma l'etichetta resta incompleta.
+- Una pagina di Open Food Facts **senza nome** vale «non trovato», ma i suoi allergeni si tengono e fermano gli alimenti
+  sbagliati. Una risposta senza nome, o «non ce l'hanno», aggiunge a quelli già noti e non ne toglie; una pagina intera li
+  sostituisce.
+- Con Open Food Facts **spento**, della copia già salvata restano validi solo gli allergeni, con la loro fonte: servono
+  per avvisi e rifiuti. Nome, categorie e quantità non si usano, e non parte nessuna richiesta.
+- Una riga tua **senza nome** ricorda solo l'alimento: il prodotto si cerca come sempre.
+- Il **codice stampato dal negozio** (inizia con 2) vale per la catena del negozio scelto. Senza una catena la scelta
+  non si può ricordare e la richiesta è rifiutata, con il perché.
+- I **prezzi solo in offerta** non si mostrano, come nella ricerca dei prodotti.
+- Un alimento altrui o inesistente risponde 404; un id **scritto male nel corpo** risponde 422, come in tutte le altre
+  richieste del sito.
+- I codici ricordati sono in «Scarica i tuoi dati» e spariscono con l'account.
+- Nei file delle associazioni delle catene un **codice con l'ultima cifra sbagliata** ferma il seed.
+
+**La coda dell'operatrice**: `GET /operator/catalog/barcode-proposals` elenca i codici che due persone o più hanno
+collegato allo stesso alimento pubblico, con il numero di persone e mai chi né i nomi scritti. Accanto ci sono il
+collegamento pubblico di oggi, che approvando si sostituisce, e quante persone hanno scelto altro («non è un alimento»
+compreso; gli alimenti privati si contano senza nominarli). `…/approve` lo propone a tutti. Approvare due volte è come una.
+
+**Non fatto, apposta.**
+
+- Pagina dell'operatrice per questa coda, e «Scarta» una proposta.
+- Pulizia delle copie vecchie in `off_products`: non hanno dati di persone, e una copia vecchia serve quando loro non
+  rispondono.
+- Il server di prova di Open Food Facts chiede un accesso (pubblico, scritto nella loro documentazione) che non
+  mandiamo: nessuno lo usa ancora, i test hanno risposte scritte a mano.
+- La pausa dopo gli errori è in memoria: un riavvio la dimentica. L'app è un solo processo.
+- Un tetto ai codici che una persona può ricordare: le scritture hanno già il limite al minuto.
+- `product_matches` non cambia mai da qui: scegliere un alimento per un codice non cambia nessun preventivo.
+
+**Ritorno alla versione precedente.** La migrazione 0040 aggiunge soltanto: tre tabelle, un indice e colonne che possono
+restare vuote. La versione di prima ci gira sopra senza vederle.
+
 ## Frigo, passo 7: i collegamenti (22/12/2026, issue #41)
 
 Il §8 di `docs/algoritmi/frigo.md`: la dispensa parla ai consigli e alla lista della spesa. Le scelte qui sotto sono
@@ -6487,6 +6607,35 @@ cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da 
 
 **Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
 dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
+
+## La lista guidata (22/12/2026, issue #34)
+
+La proprietaria ha chiesto una creazione guidata della lista: una lista fatta da sola con quello che
+manca, da cambiare dopo. E ha detto che la pagina della lista oggi confonde. Ci ha lasciato le scelte.
+Il disegno è in `docs/algoritmi/spesa.md` §3.6.
+
+- **Un'azione sola in «Boh, lista»: «Fai una lista».** Apre una pagina sola (`/liste/nuova`), non dei
+  passi: di chi è, da dove prende le cose, cosa entrerà, «Crea la lista». Niente si scrive prima del tocco.
+- **Le fonti si vedono solo se hanno qualcosa.**
+  - Le ricette del calendario da oggi a domenica (di domenica fino alla domenica dopo): già scelte. Senza
+    ricette resta una riga chiusa per cambiare i giorni.
+  - «Da ricomprare» della dispensa: tutte già scelte. Sono solo fatti; le stime restano spente.
+  - Le righe scritte a mano: ci sono sempre, così chi non ha calendario né dispensa fa una lista subito.
+  - Una ricetta si aggiunge dopo, come oggi.
+- **Dispensa e negozio** sono quelli in uso; per una lista di casa una dispensa della casa; quando
+  entrano le ricette del calendario quella del calendario, e lo stesso quando non ce n'è una in uso.
+  Si cambiano in una riga chiusa.
+- **Ricetta e «Da ricomprare» dello stesso alimento restano due righe**, come già in «In lista» e «Fai la
+  spesa»: unirle farebbe perdere un bisogno (togliendo la ricetta sparirebbe la scorta). Una riga
+  scritta a mano uguale a un'altra (maiuscole e spazi a parte) non entra due volte.
+- **Una lista può restare senza ricette.** Prima «Togli» sull'ultima ricetta era spento; ora una lista
+  può avere solo righe a mano e da ricomprare, quindi l'ultima ricetta si toglie e le altre righe restano.
+- **La pagina della lista mette prima quello che si compra**, per reparto. Tutto il resto sta in righe
+  chiuse: già in dispensa, già comprato, aggiungi a mano, ricette, negozio e dispensa, gestisci (copia, stampa, rinomina…).
+- **Niente migrazione.** Un nuovo endpoint, `POST /shopping-lists/guided`, con la chiave di idempotenza
+  e gli stessi lucchetti di «Fai la spesa» (casa, calendario).
+
+*Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
 
 ## «Leggi i passi» in modalità cucina (23/12/2026)
 

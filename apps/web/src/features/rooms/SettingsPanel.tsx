@@ -84,7 +84,8 @@ export function SettingsPanel({ room }: { room: RoomView }) {
     });
   };
 
-  const storeItems = stores.data?.items ?? [];
+  // Someone may enter without an account: the server refuses the stores only accounts can see.
+  const storeItems = (stores.data?.items ?? []).filter((c) => !c.accountOnly);
   const summary = [
     `${s.people} a tavola${s.peopleFixed ? "" : " (chi è nella stanza)"}`,
     s.maxTotalMinutes ? `max ${s.maxTotalMinutes} min` : null,

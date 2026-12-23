@@ -261,9 +261,9 @@ export async function loadPantryLots(
 /**
  * Products and latest visible prices for some ingredients in one context. `ingredientIds` are
  * the ingredients lines read as: a match left on an ingredient merged into one of them counts
- * for it (alimenti.md §3.6).
+ * for it (alimenti.md §3.6). `shared`: for a room, where not everybody has an account (`visibility.ts`).
  */
-export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[]) {
+export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[], shared = false) {
   if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
   const demoContext = ctx.ctx.dataMode === "demo";
   const rows = await db
@@ -275,7 +275,7 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
         ingredientOrMergedInto(s.productMatches.ingredientId, ingredientIds),
         eq(s.productMatches.status, "approved"),
         matchVisible(principalId),
-        productVisible(principalId, demoContext),
+        productVisible(principalId, demoContext, shared),
       ),
     )
     .orderBy(asc(s.products.id));
@@ -314,7 +314,7 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   const inactiveProviders = new Set(providers.filter((p) => !providerReadable(p.status)).map((p) => p.id));
   // A store of a source that is not active is never priced (spesa.md §10), even when the caller already holds it.
   if (ctx.ctx.providerId && inactiveProviders.has(ctx.ctx.providerId)) return { products, observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
-  const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId);
+  const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId, "full", shared);
   const keys = new Map(providers.map((p) => [p.id, p.key]));
   const observations: EngineObservation[] = [];
   const attributions = new Map<string, PriceAttribution>();
@@ -435,14 +435,14 @@ export interface Evaluation {
  * private data (recipes, pantry, store, prices) may be read: null for guests.
  */
 export async function evaluateRecipes(db: Db, config: Config, principalId: string | null, body: EvaluationRequest, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
-  const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId) : null;
+  const ctx = body.salesContextId ? await loadVisibleContext(db, config, body.salesContextId, principalId, !!room) : null;
   if (body.salesContextId && !ctx) throw notFound();
   const recipes = await loadQuoteRecipes(db, principalId, body.recipes, room?.allowedVersionIds ?? body.allowedVersionIds);
   if (!room && body.pantryId && !principalId) throw notFound();
   const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion, now) : null;
   const pastLotIds = (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>();
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
-  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
+  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds, !!room) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
   const written: EngineInput = {
     now: now.toISOString(),
     recipes: recipes.map((r) => r.engine),

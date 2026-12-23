@@ -68,6 +68,7 @@ import {
   settingsOf,
   dinersOf,
   sharedItems,
+  usableSettings,
   type RoomRow,
 } from "../rooms/service.ts";
 import { loadRoomView, storeNameOf, type CandidateSummary, type RoundSnapshot, type WheelEntry } from "../rooms/view.ts";
@@ -106,7 +107,14 @@ async function validateConstraints(db: Database, constraints: RoomConstraints, f
 async function validateSettings(c: C, settings: RoomSettings) {
   const { db, config } = c.get("deps");
   // Rooms are open to guests, with public stores; a private store needs its owner's account.
-  if (settings.salesContextId && !(await loadContextForSession(db, config, settings.salesContextId, c.get("session")))) throw notFound();
+  if (settings.salesContextId) {
+    const store = await loadContextForSession(db, config, settings.salesContextId, c.get("session"));
+    if (!store) throw notFound();
+    if (store.accountOnly) {
+      const why = "I prezzi di questo negozio li vede solo chi ha un account, e in una stanza si entra anche senza. Scegli un altro negozio.";
+      throw new AppError(422, "VALIDATION_FAILED", why, { fieldErrors: { "settings.salesContextId": [why] } });
+    }
+  }
   await validateConstraints(db, settings.representedGuestConstraints, "settings.representedGuestConstraints", requireSession(c).principalId);
 }
 
@@ -634,7 +642,7 @@ export const roomRoutes = new Hono<AppEnv>()
     assertHost(member);
     const settings = settingsOf(room);
     const host = room.hostPrincipalId;
-    const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, host) : null;
+    const ctx = settings.salesContextId ? await loadVisibleContext(db, config, settings.salesContextId, host, true) : null;
     // `planRoomSuggestions` keeps only the ready ones, the host's own drafts included
     // (docs/algoritmi/consigli.md §4, filter 2). The host can still pick one by hand for a round:
     // that is a choice, not a proposal.
@@ -665,7 +673,7 @@ export const roomRoutes = new Hono<AppEnv>()
       loadTags(db, versionIds),
       seasonalProduce(db, versionIds, host),
       tableOf(db, members, now),
-      evaluateBatch(db, config, rows, { principalId: host, pantryId: null, lots, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now }),
+      evaluateBatch(db, config, rows, { principalId: host, pantryId: null, lots, shared: true, ctx, people: dinersOf(settings, members.length), budget: toBudget(settings.budget), now }),
     ]);
     const { constraints: union, names } = await readConstraints(db, aggregateConstraints(members, settings), host);
     // «Rigido: non proporre niente che lo superi»: a recipe known to cost more is out (§4, filter 6);
@@ -737,7 +745,7 @@ export const roomRoutes = new Hono<AppEnv>()
     assertWritable(room, now);
     assertMode(room, "vote");
     if (room.version !== body.expectedVersion) throw versionConflict(room.version);
-    const settings = settingsOf(room);
+    const settings = await usableSettings(db, config, room);
     const host = room.hostPrincipalId;
 
     // Each recipe must be visible to the host or shared into this room by an active member.

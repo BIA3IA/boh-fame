@@ -96,7 +96,8 @@ Una lista nasce da:
 
 - **una ricetta** («Aggiungi alla lista», come oggi);
 - **un giorno** o **più giorni del calendario** (#29): «Fai la spesa da lunedì a venerdì»;
-- **una scelta di gruppo** (stanza), come oggi.
+- **una scelta di gruppo** (stanza), come oggi;
+- **«Fai una lista»** in «Boh, lista», che mette insieme calendario, «Da ricomprare» e righe scritte a mano (§3.6).
 
 Ogni pasto porta la sua ricetta, le sue persone e le sue scelte (alternative, opzionali). Le voci
 libere («pizza fuori», «avanzi») non entrano nella spesa: la lista le elenca in fondo, «Non nella
@@ -158,6 +159,62 @@ Ricette e prezzi di questo esempio sono **inventati per spiegare**. Valgono anch
 | sale fino | — | — | q.b. | **q.b.** |
 
 «Pizza fuori» compare in fondo alla lista, fuori dalla spesa.
+
+### 3.6 Fare una lista da zero: la lista guidata (#34)
+
+**Oggi.** Una lista nasce in tre posti diversi: «In lista» sulla pagina di una ricetta, «Fai la
+spesa» nel calendario, una stanza. «Boh, lista» non ha un bottone per farne una: da vuota manda a
+cercare una ricetta, da piena elenca le liste. Chi vuole solo «la spesa di questa settimana, più il
+latte finito» deve sapere dove andare. Poi, dentro la lista, prima di quello che si compra vengono
+totali, sei bottoni e il pannello delle ricette: la lista vera arriva dopo.
+
+**Il nuovo giro.** «Boh, lista» ha un'azione sola, **«Fai una lista»**, anche quando non ce n'è
+nessuna. Apre una pagina sola, `/liste/nuova`, senza passi:
+
+1. **Di chi è** (solo per chi ha una casa): «Mia» o «Casa Milano», come la lista che stai guardando.
+2. **Da dove prende le cose**: un riquadro per fonte, e solo per le fonti che hanno qualcosa.
+3. **Nella lista**: l'elenco di quello che entrerà, che cambia mentre scegli.
+4. **«Crea la lista»**: un tocco, e si apre la lista. Prima di quel tocco non si scrive niente.
+
+**Le fonti.**
+
+| Fonte | Già scelta? | Se è vuota |
+|---|---|---|
+| **Le ricette del calendario**, da oggi a domenica (calendario.md §8); di domenica, il giorno della spesa grande, fino alla domenica dopo. Il calendario è quello di chi avrà la lista. I giorni si cambiano in una riga chiusa, e lasciati stare seguono il giorno di oggi | Sì | Resta solo la riga chiusa «Ricette dal calendario», per scegliere altri giorni. Un pasto già (o forse già) in un'altra lista aperta resta fuori, e lo si dice: per comprarlo lo stesso c'è «Fai la spesa» nel calendario |
+| **Da ricomprare** della dispensa della lista (frigo.md §8.2): solo fatti, finito, buttato, sotto la soglia di «Da tenere sempre». Le stime restano spente | Sì, una casella per riga | Il riquadro non c'è |
+| **Altro da comprare**: righe scritte da te, una per riga | (Vuoto) | C'è sempre: senza calendario e senza dispensa è tutta la pagina, e una lista si fa in dieci secondi |
+| **Una ricetta** | No | Non sta qui: si aggiunge dopo, dalla ricetta con «In lista» o da «Ricette, negozio e dispensa» nella lista |
+
+**Dispensa e negozio.** Quelli che usi già (`useResolvedPlaces`). Per una lista di casa la
+dispensa è una di quella casa (condivisione.md §7.4). Se entrano le ricette del calendario, la
+dispensa è quella del calendario, come in «Fai la spesa»; se era di una casa lasciata, nessuna, e lo
+si dice. Senza le sue ricette e senza una dispensa in uso, è ancora quella del calendario, così
+«Da ricomprare» non sparisce. Si vedono in una riga chiusa e lì si cambiano. Senza negozio, la
+lista ha le quantità ma non i prezzi, come oggi.
+
+**Prima di creare.** «Crea la lista» resta spento finché quello che si vede non è la risposta di
+adesso: i pasti dei giorni appena cambiati, «Da ricomprare» della dispensa scelta. Se una delle due
+non arriva, lo si dice con «Riprova»: una lista senza i suoi pasti non parte in silenzio.
+
+**Mia o di casa.** La lista è di chi si sceglie in cima. Il calendario è quello dello stesso padrone
+(il mio per una lista mia, quello della casa per una lista di casa). Anche la dispensa è sua, quindi
+cambiando padrone le fonti si rileggono. Le righe scritte e il negozio restano.
+
+**Le righe restano tue.** La lista guidata è una lista come le altre:
+
+- le ricette del calendario sono le sue ricette;
+- «Da ricomprare» e le righe scritte da te sono righe che il ricalcolo non tocca (§8);
+- le spunte non si perdono;
+- si può togliere anche l'ultima ricetta: le righe a mano e da ricomprare restano.
+
+**Una cosa da due fonti.**
+
+- se una ricetta usa un alimento anche da ricomprare, restano tutte e due le righe, come in «In
+  lista» e «Fai la spesa»: sono due bisogni (la ricetta di questa settimana, la scorta che è finita).
+  Unirle ne farebbe perdere uno: togliendo la ricetta sparirebbe la scorta, e la quantità sarebbe
+  solo una delle due;
+- una riga scritta da te con lo stesso nome di un'altra riga (maiuscole e spazi a parte) non entra
+  due volte. Lo stesso per due righe uguali scritte da te.
 
 ## 4. Meno la dispensa
 
@@ -646,11 +703,16 @@ fa una persona, e lo annota in `docs/sources.md` con data e prodotti.
 | **demo** | accesa, solo con `DEMO_MODE=true` | Due negozi inventati, per provare. Sempre etichettata «demo» |
 | **I prezzi tuoi** (`manual`) | accesa | Il prezzo di un prodotto in un negozio, privato. Fresco 7 giorni |
 | **Open Prices** | in valutazione | Niente finché non passa il controllo (in Langa oggi zero negozi) |
-| **Esselunga** online | in valutazione, adapter spento (PR #48, #162) | Niente finché è spenta. Poi prezzi indicativi, senza confronto a mano: la proprietaria ci ha rinunciato il 23/12/2026 (decisione 4) |
-| **Aldi** | non più candidata dal 23/12/2026, nessun adapter | Niente: alla proprietaria non interessa |
-| **Penny, Lidl** | dopo Aldi; Penny solo offerte, Lidl soprattutto offerte | Offerte sopra un prezzo pieno (§6.6); i prezzi normali della vetrina Lidl come prezzi pieni |
-| **Eurospin** | solo offerte, non in programma | Come sopra |
+| **Esselunga** online | in valutazione, adapter spento (PR #48, #162) | Niente finché è spenta. Poi prezzi indicativi, solo a chi ha un account, senza confronto a mano: la proprietaria ci ha rinunciato il 23/12/2026 (decisione 4) |
+| **Aldi** | non fatta: alla proprietaria non interessa (23/12/2026) | — |
+| **Lidl** | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 3 alimenti |
+| **Eurospin**, offerte | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 2 alimenti |
+| **Penny** | non in programma, solo offerte | Offerte sopra un prezzo pieno (§6.6) |
 | Coop, Conad, Carrefour, Pam | non fattibili oggi (PR #48) | — |
+
+Una fonte letta dal sito di una catena ha `accountOnly` nel registro: negozi e prezzi li vede solo chi
+ha un account, e in una stanza non si usano mai (`decisions.md`, «I prezzi letti dai siti delle catene
+solo a chi ha un account»).
 
 Una fonte in valutazione **non compare mai** nel sito. Quando una fonte si accende, chi lo fa
 scrive data, campione e motivo in `docs/sources.md`.
@@ -695,12 +757,12 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
    quell'alimento; se il prodotto non c'è, la stessa marca in un altro formato, poi di nuovo il più
    economico (§5.2). Lo stesso vale per «preferisco bio».
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
-3. **Le catene dopo Esselunga.** *Superata in parte il 23/12/2026: Aldi non è più candidata (`docs/decisions.md`,
-   «Esselunga senza confronto a mano»). La regola sulle offerte resta.* Prima **Aldi**, poi **Penny** e **Lidl**. Le fonti di sole offerte
+3. **Le catene dopo Esselunga.** Prima **Aldi**, poi **Penny** e **Lidl**. Le fonti di sole offerte
    (Penny, Lidl, Eurospin) si usano solo come offerte **sopra un prezzo pieno** di un'altra fonte,
    mai come unico prezzo; i pochi prezzi normali della vetrina Lidl valgono come prezzi pieni
    (§6.6).
-   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.* Il 23/12/2026 la proprietaria
+   ha tolto Aldi, e Lidl è stata misurata e non fatta (§10). La regola sulle offerte resta.
 4. **Esselunga.** *Superata il 23/12/2026: la proprietaria ha rinunciato al confronto («non la confronto, mi fido
    di te»). È una rinuncia, il confronto non è stato fatto (`docs/decisions.md`, «Esselunga senza confronto a
    mano»). Il testo qui sotto resta come storia.* Usiamo l'API del sito, come la proprietaria aveva già deciso («per me possiamo
@@ -733,6 +795,12 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
    della stessa catena è indicativo: si vede, ma non prova il budget e non entra nella proposta dei
    due negozi (§6.1). I negozi online stanno in un riquadro a parte.
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+
+10. **La lista guidata.** Una pagina sola, non dei passi. Fonti già scelte: le ricette del
+   calendario da oggi a domenica e tutto «Da ricomprare»; le righe scritte a mano sempre possibili.
+   Una ricetta si aggiunge dopo. Ricetta e «Da ricomprare» dello stesso alimento restano due righe. Una
+   lista può restare senza ricette (§3.6).
+   *Deciso su delega della proprietaria, 22/12/2026, si può cambiare.*
 
 ## Appendice: per chi scrive il codice
 

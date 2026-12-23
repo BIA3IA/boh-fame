@@ -409,7 +409,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     ? null
     : list.houseId
       ? ((await loadContexts(db, eq(s.salesContexts.id, list.salesContextId), 1))[0] ?? null)
-      : await loadVisibleContext(db, config, list.salesContextId, principalId);
+      : await loadVisibleContext(db, config, list.salesContextId, principalId, list.roomId !== null);
   const storeUsable = !!ctx && (!list.houseId || !!(reader && (await loadVisibleContext(db, config, list.salesContextId!, reader.principalId))));
   // A quote belongs to whoever computed it: in a house list only they can open it.
   const quoteId = list.houseId ? (reader ? await ownQuoteId(db, reader.principalId, list.sourceQuoteId) : null) : list.sourceQuoteId;

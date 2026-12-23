@@ -125,6 +125,14 @@ export interface PriceProviderSeed {
     freshnessMaxAgeHours: number;
     /** Its prices are not known to be those of the user's store: they estimate a cost, never prove a budget. */
     indicative?: boolean;
+    /**
+     * Stores, products and prices only for people with an account, and never in a room: to set on
+     * every source we read from a chain's own site (docs/decisions.md, «I prezzi letti dai siti
+     * delle catene solo a chi ha un account»). The API enforces it (`pricing/visibility.ts`).
+     * Set it before the source is enabled, never on one already in use: a round
+     * already started with one of its stores could not be closed any more (404 at the choice).
+     */
+    accountOnly?: true;
     refresh?: ProviderRefreshPolicy;
   };
   notes: string;
@@ -255,5 +263,19 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     // A one-off load is not refreshed every day: like a price checked by hand, it proves a budget for a week.
     policy: { freshnessMaxAgeHours: 24 * 7 },
     notes: "Negozi e prezzi caricati in blocco da un catalogo esterno. Non li abbiamo ancora confrontati con i negozi: alla cassa il prezzo può essere diverso.",
+  },
+  {
+    key: "open-food-facts",
+    name: "Open Food Facts (prodotti)",
+    adapter: "open-food-facts",
+    // Products by barcode, one at a time, when a person scans one (docs/sources.md#open-food-facts).
+    // Not enabled: the check on 20 real codes, by the owner, is missing. No `refresh`: nothing here is
+    // ever scheduled, and it never gives a price. OFF_LOOKUP_ENABLED must be on too.
+    status: "evaluating",
+    isDemo: false,
+    capabilities: ["products"],
+    // About prices, which it has none of; how long a product is kept is in apps/api/src/providers/open-food-facts.ts.
+    policy: { freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS },
+    notes: "Nome, marca, quantità e allergeni di un prodotto dal suo codice a barre, scritti dalla comunità (licenza ODbL). Non dà prezzi. Collegata ma spenta: manca la prova su prodotti veri.",
   },
 ];

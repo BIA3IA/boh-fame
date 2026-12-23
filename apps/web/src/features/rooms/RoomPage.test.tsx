@@ -91,6 +91,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("room: the store", { timeout: 20_000 }, () => {
+  it("the host is not offered a store only accounts may see", async () => {
+    const user = userEvent.setup();
+    const store = (n: number, storeName: string, extra: object = {}) => ({
+      id: `66666666-6666-4666-8666-66666666666${n}`, providerId: null, storeId: null, retailerName: null, storeName, address: null, city: null, postalCode: null, area: null,
+      channel: "physical", fulfillment: "in_store", currency: "EUR", scope: "public", dataMode: "provider", osmId: null, ...extra,
+    });
+    renderRoom({
+      [`GET /rooms/${ROOM}`]: () => json({ ...room, me: { ...room.me, role: "host" } }),
+      "GET /sales-contexts": () => json({ items: [store(1, "Bottega Aperta"), store(2, "Catena Riservata", { accountOnly: true })] }),
+    });
+    await user.click(await screen.findByText("Impostazioni", {}, LAZY));
+    await user.click(await screen.findByRole("button", { name: /Dove fate la spesa/ }));
+    expect(await screen.findByRole("option", { name: /Bottega Aperta/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Catena Riservata/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("room: voting", { timeout: 20_000 }, () => {
   it("the radios stay usable while a vote is saved, and the last choice wins", async () => {
     const user = userEvent.setup();

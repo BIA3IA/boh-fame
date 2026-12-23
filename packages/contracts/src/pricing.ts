@@ -19,6 +19,9 @@ export const ContextCoverage = z.object({
 export type ContextCoverage = z.infer<typeof ContextCoverage>;
 
 /** A price belongs to a sales context, not just a chain (spec §11.1). */
+/** The most stores one answer of `GET /sales-contexts` lists. */
+export const SALES_CONTEXTS_MAX = 50;
+
 export const SalesContext = z.object({
   id: Id,
   providerId: Id.nullable(),
@@ -40,6 +43,8 @@ export const SalesContext = z.object({
    * Its prices are still the caller's own: no chain source is active yet.
    */
   osmId: z.string().nullable(),
+  /** Prices read from the chain's site: only people with an account see this store, and no room can use it. */
+  accountOnly: z.literal(true).optional(),
   coverage: ContextCoverage.optional(),
 });
 export type SalesContext = z.infer<typeof SalesContext>;
@@ -89,17 +94,21 @@ export const Promotion = z.object({
 });
 export type Promotion = z.infer<typeof Promotion>;
 
-/**
- * Who to credit for a price from a real provider (spec §11.4 provenance). Open
- * Prices data is ODbL: wherever such a price is shown, its source and date are too.
- */
-export const PriceAttribution = z.object({
+/** Who to credit for data that comes from someone else: wherever it is shown, this is too. */
+export const SourceAttribution = z.object({
   providerKey: z.string(),
   label: z.string(),
   licence: z.string().nullable(),
   url: z.string().nullable(),
 });
-export type PriceAttribution = z.infer<typeof PriceAttribution>;
+export type SourceAttribution = z.infer<typeof SourceAttribution>;
+
+/**
+ * Who to credit for a price from a real provider (spec §11.4 provenance). Open
+ * Prices data is ODbL: wherever such a price is shown, its source and date are too.
+ */
+export const PriceAttribution = SourceAttribution;
+export type PriceAttribution = SourceAttribution;
 
 /** Attribution of each real provider, by registry key. Manual and demo prices have none. */
 export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {

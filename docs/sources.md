@@ -337,12 +337,12 @@ era tra le candidate: non è stata guardata.
 | Catena | Dati leggibili senza login | Prezzi di quale contesto | EAN | Ostacoli | Rischio legale | Rischio operativo | Esito |
 |---|---|---|---|---|---|---|---|
 | **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Adapter fatto, spento**: confronto a mano tolto dalla proprietaria (23/12/2026), si accende con una modifica a parte |
-| **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Fuori dalle candidate**: la proprietaria non è interessata, 23/12/2026 |
+| **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Non fatta**: alla proprietaria non interessa (23/12/2026) |
 | **Penny** | Sì, API JSON pulita, prezzo PENNYCard e validità | Nazionale (nessun parametro negozio) | No | Solo i prodotti del volantino | Medio: divieto di riprodurre senza autorizzazione scritta, salvo uso personale | Basso | Fattibile, solo offerte |
-| **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | Fattibile con limiti |
+| **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | **Misurata il 23/12/2026, non fatta**: 3 alimenti con prezzo |
 | **Coop (EasyCoop)** | Sì, GraphQL con prezzi; area scelta con l'intestazione `Store` | Per sito/dark store online | Sì (JSON-LD) | Copre solo Emilia-Romagna e Veneto | Basso | Basso-medio | Fattibile, ma fuori dalle zone della proprietaria |
 | **Coop (coopshop.it, Lombardia)** | Catalogo ed EAN sì, prezzi no | Per cooperativa e magazzino (dedotto) | Sì | Prezzi solo con negozio di sessione, non impostabile da anonimi; condizioni non leggibili (errore 500) | Medio | Medio | Non fattibile oggi |
-| **Eurospin** | Sì, JSON del catalogo | Negozio nazionale `100023` per gli anonimi | No | Prezzi solo dei prodotti in offerta; gli altri richiedono login | Medio: divieto di copiare salvo uso personale | Medio | Solo offerte |
+| **Eurospin** | Sì, JSON del catalogo | Negozio nazionale `100023` per gli anonimi | No | Prezzi solo dei prodotti in offerta; gli altri richiedono login | Medio: divieto di copiare salvo uso personale | Medio | Solo offerte. **Misurata il 23/12/2026, non fatta**: 2 alimenti con prezzo |
 | **Conad** | Volantini per negozio (metadati JSON, articoli in PDF) | Per negozio (`anacanId`) | Sì (scheda, senza prezzo) | Prezzi della spesa online dietro reCAPTCHA; volantini in PDF/ShopFully | Basso-medio: nessuna clausola trovata | Medio-alto | Non fattibile per la spesa; volantini solo con parsing PDF |
 | **Carrefour** | Non verificato | Non verificato | Non verificato | Cloudflare blocca anche `robots.txt` (403, `cf-mitigated: challenge`) | Medio (condizioni non leggibili) | Alto | **Non fattibile** |
 | **Pam** | Contenuti sì, prezzi no | Volantini per negozio (immagini) | Non verificato | Pam a casa risponde 403 (Azure Front Door) già a `robots.txt`; prezzi solo a utenti registrati | Basso | Alto | **Non fattibile** |
@@ -353,12 +353,18 @@ era tra le candidate: non è stata guardata.
 | **Tigros** (23/12/2026) | Non verificato | Non verificato | Non verificato | `robots.txt` esclude `/ebsn/`, da dove arrivano i dati | Medio: `robots.txt` lo esclude | Alto | **Non fattibile** |
 | **Bennet** (23/12/2026) | Non verificato | Non verificato | Non verificato | `robots.txt` ammette letture solo dalle 04:00 alle 08:45 UTC, una ogni 10 s | Non valutato | Medio | **Non valutata** oltre `robots.txt` |
 
+**Aggiornamento del 23/12/2026.** La proprietaria ha scelto di prendere i prezzi dai siti
+(`docs/decisions.md`, «I prezzi letti dai siti delle catene solo a chi ha un account»), ma Aldi non
+le interessa. Abbiamo misurato Lidl e le offerte Eurospin prima di scrivere gli adapter: danno un
+prezzo a troppo pochi alimenti, e gli adapter non ci sono. I numeri sono sotto, nelle due sezioni.
+La raccomandazione qui sotto sostituisce quella del 18/12/2026.
+
 **Raccomandazione (aggiornata il 23/12/2026).** Ordine:
 1. **Esselunga**: l'unica con l'assortimento intero leggibile. I suoi prezzi anonimi sono di un negozio che
    non sappiamo quale sia: vanno bene come «prezzi indicativi», non come prezzi del negozio vicino.
-2. **Lidl** ed **Eurospin**, per le offerte: scelte dalla proprietaria, lavoro a parte.
-3. **Penny**, per le offerte della settimana.
-4. **Unes/U2**, solo se la proprietaria accetta che il programma scelga una zona sul sito, come fa un
+2. **Penny**, per le offerte della settimana: non misurata, potrebbe coprire pochi alimenti come Lidl ed
+   Eurospin.
+3. **Unes/U2**, solo se la proprietaria accetta che il programma scelga una zona sul sito, come fa un
    visitatore senza account. Non l'abbiamo provato.
 
 EasyCoop solo se serve l'Emilia-Romagna o il Veneto. MD, In's, Il Gigante, Tigros, Conad, Coop
@@ -366,8 +372,8 @@ Lombardia, Carrefour e Pam no, finché non cambiano accesso. **Aldi** è fuori: 
 interessata, 23/12/2026.
 
 **Cosa ha deciso la proprietaria (23/12/2026).** Esselunga si usa come «prezzi indicativi», senza il
-confronto a mano («non la confronto, mi fido di te»); dopo Esselunga vengono Lidl ed Eurospin, quindi
-anche fonti di sole offerte; Aldi no. Resta da decidere solo se provare Unes/U2 scegliendo una zona.
+confronto a mano («non la confronto, mi fido di te»); Aldi no. Lidl ed Eurospin le aveva chieste, ma
+misurate danno troppo pochi prezzi. Resta da decidere solo se provare Unes/U2 scegliendo una zona.
 
 #### Conad (spesaonline.conad.it, www.conad.it)
 
@@ -440,6 +446,19 @@ anche fonti di sole offerte; Aldi no. Resta da decidere solo se provare Unes/U2 
 - **Condizioni**: nessuna clausola su accesso automatico o riuso nelle pagine lette
   (`/c/informazioni-legali/s10018358`, `/c/informazioni-legali/s10019370`, termini Lidl Plus).
 - **Protezioni**: WAF Myra (`server: myracloud`), nessuna sfida.
+- **Misura del 23/12/2026** (5 richieste, tutte 200, nessuna sfida; `robots.txt` riletto e uguale,
+  condizioni non rilette):
+  - `GET /q/api/search?category=Cibo+e+bevande&assortment=IT&locale=it_IT&version=v2.0.0&fetchsize=60&offset=N`
+    dà tutto il cibo in 3 richieste: **155 articoli, 130 con un prezzo**. Un solo `regionPriceId`:
+    il prezzo è nazionale, non di un negozio. Gli articoli Lidl Plus non avevano un prezzo pubblico.
+  - Con il riconoscimento dei nomi che usiamo già, **3 alimenti del nostro catalogo** hanno un prezzo
+    e una confezione leggibile (carota, clementina, cosce di pollo); 7 con quelli al chilo, al pezzo o
+    senza confezione scritta. Trattando come note le marche di Lidl diventano 5 e 9. Letti a mano uno
+    per uno, al massimo circa 17.
+  - 86 articoli non c'entrano con le ricette (piante, cibo per animali, snack); 30 hanno parole in più
+    che cambiano il prodotto («Salmone affumicato», «Cipolle caramellate»).
+  - **Esito: sotto la soglia di 15 alimenti, adapter non fatto.** Il confronto della §11.8 non è stato
+    fatto, perché non c'è niente da accendere.
 
 #### Eurospin (www.eurospin.com/it-it)
 
@@ -459,6 +478,20 @@ anche fonti di sole offerte; Aldi no. Resta da decidere solo se provare Unes/U2 
   scritto della scrivente società; per utilizzo personale è tuttavia consentito immagazzinarli
   nel proprio computer o di stamparne estratti.»
 - Nessun EAN nei dati; prezzo «Family» (carta) mostrato accanto al pieno.
+- **Misura del 23/12/2026** (4 richieste, tutte 200, nessuna sfida; `robots.txt` riletto e uguale,
+  condizioni non rilette):
+  - lo stesso JSON con `?by_typeOffer=offerta&page=N&size=100` dà tutte le offerte in 2 richieste:
+    **139 prodotti**, negozio nazionale `100023`, con `visiblePrice`, `visibleOriginalPrice` e
+    `promotionEndDate` (manca la data d'inizio). Nessun prezzo «Family» tra le offerte viste.
+  - **2 alimenti** con un prezzo sicuro (burro, farina di castagne). Trattando come note le marche di
+    Eurospin diventano **8**: anche besciamella, passata di pomodoro, prosciutto cotto, riso arborio,
+    riso carnaroli, spinaci. Il tonno resta fuori: il prezzo al chilo è sul peso sgocciolato e non torna
+    con la confezione. Letti a mano uno per uno, al massimo circa 25.
+  - 47 offerte hanno parole in più («di Gragnano», «di grano tenero», «in tubo»): riconoscerle vuol dire
+    allargare il vocabolario per tutte le fonti. Le offerte cambiano ogni settimana (quasi tutte
+    finivano il 24/12/2026): adattarlo ai nomi di questa settimana darebbe un numero troppo bello.
+  - **Esito: sotto la soglia di 15 alimenti, adapter non fatto.** Se un giorno il vocabolario si
+    allarga, questa è la catena da rimisurare per prima.
 
 #### Penny (www.penny.it)
 
@@ -477,6 +510,10 @@ anche fonti di sole offerte; Aldi no. Resta da decidere solo se provare Unes/U2 
 - Nessun EAN (`sku` «11-109389»). Nessuna sfida (Friendly Captcha solo sui moduli).
 
 #### Aldi (www.aldi.it)
+
+**23/12/2026: non fatta.** La proprietaria: «aldi non mi interessa in realtà». Il 22 e 23/12/2026
+`www.aldi.it` rispondeva 403 al nostro User-Agent, anche per `robots.txt`. Quello che segue è la
+valutazione del 18/12/2026.
 
 - **Accesso**: API commerce pubblica senza autenticazione,
   `https://asl.api.aldi.it/commerce/v3/product-search?currency=EUR&serviceType=walk-in&categoryKey=…&servicePoint=H371`
@@ -701,6 +738,8 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
   invecchia come gli altri.
 - **Se nessun prodotto si trova, o di nessuno si legge la confezione**, il problema è nostro o del sito, non dei
   prodotti: la fonte diventa `degraded` e nessun prezzo viene ritirato.
+- **Solo a chi ha un account** (`policy.accountOnly`): ospiti e stanze non vedono né il negozio né i prezzi
+  (`docs/decisions.md`, «I prezzi letti dai siti delle catene solo a chi ha un account»).
 - **Prezzi indicativi** (`policy.indicative`): ogni costo fatto con questi prezzi è una stima. Non prova mai che si
   sta nel budget, qualunque sia la cifra.
 - Errori: 403/401 o redirect → fonte `degraded` e stop; 429 → `Retry-After`; 5xx e rete →
@@ -756,6 +795,36 @@ lo stato `evaluating`. Un test lo controlla. Per spegnere Esselunga: `ops.js pro
   pubblico. Le regole sono provate solo su nomi scritti a mano: resta da guardare
   a mano un campione di quelli fatti in automatico (`autoMatched`).
 - Da chiedere a chi carica: `docs/ingest.md`, «Cosa ci serve sapere da chi carica».
+
+## Prodotti
+
+### open-food-facts — Open Food Facts (prodotti)
+
+- Stato: **evaluating**, ricerca spenta (`OFF_LOOKUP_ENABLED=false`). Capacità: `products`. Nessun prezzo: è
+  un'altra cosa da Open Prices, che ha la sua voce sopra.
+- Evidenze (lette il 18/12/2026): API pubblica `world.openfoodfacts.org/api/v3/product/{code}`, lettura senza
+  account; limiti di 15 letture di prodotto e 10 ricerche al minuto per IP; User-Agent
+  `NomeApp/Versione (contatto)` richiesto; server di prova `world.openfoodfacts.net`; «1 API call = 1 real scan
+  by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
+- Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non chiediamo né usiamo). Ogni prodotto, e ogni
+  elenco di allergeni, porta la fonte con il link alla sua pagina; la fonte è anche in /fonti. I dati stanno in una
+  tabella loro (`off_products`), mai mescolati ai nostri prodotti. A fonte spenta la copia serve solo per gli allergeni. Lettura: «Produced Work»; la copia non si
+  ridistribuisce, e se si pubblicasse come database uscirebbe sotto ODbL (decisione su delega della proprietaria del
+  18/12/2026, `docs/decisions.md`).
+- Come leggiamo: solo quando una persona chiede un codice che nessun altro conosce, uno alla volta, al massimo 10 al
+  minuto per tutto il sito; mai in blocco, mai in anticipo, mai i codici stampati da un negozio, mai un secondo
+  tentativo. Una risposta vale 30 giorni, «non ce l'hanno» 7. Dopo `429`, `503` o due errori di fila ci fermiamo 10
+  minuti (di più se lo chiedono, fino a un'ora); `401` o `403` mettono la fonte in `degraded`.
+- Privacy: a loro arriva solo il codice, dal nostro server. Nei log c'è l'esito, mai il codice. La copia ha solo il
+  giorno in cui l'abbiamo letta, non l'ora, e non dice chi l'ha chiesta.
+- Per accenderla:
+  1. questa voce, con le evidenze: **fatto**;
+  2. adapter con test verdi, User-Agent `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`: **fatto**
+     (22/12/2026), solo con risposte scritte a mano: nessuna richiesta vera è ancora partita da questo codice;
+  3. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da lei: gli agenti
+     non vedono codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con l'alimento
+     proposto giusto: **da fare**, quando c'è la scheda del prodotto (resto del passo 5);
+  4. i due interruttori di `docs/deploy.md`.
 
 ## Luoghi
 
@@ -865,7 +934,7 @@ Il catalogo degli alimenti del seed (`packages/db/seed-data/ingredients.json`) e
 alimenti: tutto sta nei file del repository. Decisione 1 di `docs/algoritmi/alimenti.md` (§3.3);
 il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
 
-- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (150 dal 23/12/2026) scritti da noi, a mano,
+- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (481 e 175 dal 23/12/2026) scritti da noi, a mano,
   come conoscenza comune della cucina italiana di casa: nomi, plurali, sinonimi, nomi regionali,
   varietà, reparti, stagioni, allergeni, pesi medi e stime («stima editoriale», «peso medio
   indicativo», «formato tipico», con il numero nella provenienza di ogni conversione). **Nessun

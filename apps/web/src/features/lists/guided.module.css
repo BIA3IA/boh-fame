@@ -1,0 +1,70 @@
+.owner {
+  margin-bottom: var(--space-4);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+  justify-items: start;
+}
+
+.form > * {
+  justify-self: stretch;
+}
+
+.form > button {
+  justify-self: start;
+}
+
+.source,
+.preview {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sourceTitle {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.free {
+  resize: vertical;
+  min-height: 6.5rem;
+}
+
+.dates,
+.places {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.preview {
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.previewList {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.back {
+  margin-top: var(--space-5);
+}

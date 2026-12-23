@@ -41,6 +41,7 @@ function subscribe(onChange: () => void): () => void {
 
 /**
  * `owner.<principalId>`: «Mie» or a house in Liste and Calendario, remembered per person (condivisione.md §3.3).
+ * `salesContextId`: the store in use; "" when the person picked none, null when they never chose.
  * `pantryId`: the pantry proposals, costs and new lists start from. `lastPantryId`: only the one
  * looked at last, which «Boh, dispensa» opens again: looking at a pantry never changes the other.
  * `cookVoice`: «Leggi i passi» in cook mode, "1" when on.

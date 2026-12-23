@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseBarcode } from "@boh/domain";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../client.ts";
@@ -8,6 +9,11 @@ import * as s from "../schema.ts";
 import { SEED_DATA_DIR } from "./catalog.ts";
 
 const Unit = z.enum(["mg", "g", "kg", "ml", "cl", "l", "piece"]);
+
+const isCanonicalGtin = (code: string) => {
+  const parsed = parseBarcode(code);
+  return parsed.ok && parsed.gtin === code;
+};
 
 /**
  * Reviewed product code → ingredient associations for a price provider
@@ -21,7 +27,8 @@ export const ProviderMappingFile = z.object({
   reviewedAt: z.iso.date(),
   mappings: z.array(
     z.object({
-      gtin: z.string().regex(/^[0-9]{8,14}$/),
+      /** In its single form, with the right last digit: a typing mistake would be somebody else's product. */
+      gtin: z.string().refine(isCanonicalGtin, "Codice a barre sbagliato, o non nella sua forma unica"),
       /** The provider's own product code, for providers that fetch by it (Esselunga). */
       externalCode: z.string().regex(/^[0-9A-Za-z_-]{1,32}$/).optional(),
       ingredient: z.string(),

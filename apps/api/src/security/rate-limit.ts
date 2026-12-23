@@ -44,6 +44,8 @@ export const LIMITS = {
   planFillSave: { name: "plan-fill-save", limit: 30, windowMs: 10 * 60_000 },
   /** Personal AI keys tried, wrong ones too (docs/algoritmi/chiavi-ai.md §3): 10 an hour. */
   aiKeySaves: { name: "ai-key-saves", limit: 10, windowMs: 60 * 60_000 },
+  /** Barcodes looked up, per person: 30 a minute (docs/algoritmi/codice-a-barre.md §9). */
+  barcodeLookups: { name: "barcode-lookups", limit: 30, windowMs: 60_000 },
 } as const satisfies Record<string, LimitRule>;
 
 export class RateLimiter {

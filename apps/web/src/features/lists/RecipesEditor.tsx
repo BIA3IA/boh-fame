@@ -172,8 +172,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Recalculation | null>(null);
   const current = draft ?? base;
-  // A calendar list may stay with no recipes: its meals can come back (calendario.md §8.3).
-  const last = current.selections.length <= 1 && !list.calendar;
+  // A list may stay with no recipes: its rows written by hand and «Da ricomprare» stay (spesa.md §3.6).
   const dirty = draft !== null && !sameDraft(draft, base);
 
   const recalc = useMutation({
@@ -219,10 +218,8 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
   const stale = apply.error instanceof ApiError && (apply.error.status === 409 || apply.error.status === 410);
 
   return (
-    <section className={styles.recipes} aria-labelledby="recipes-title">
-      <h2 id="recipes-title" className={styles.sectionTitle}>
-        Ricette e dosi
-      </h2>
+    <section className={styles.recipes} aria-label="Ricette, negozio e dispensa">
+      {current.selections.length === 0 ? <p className={f.hint}>Nessuna ricetta. Per aggiungerne una, aprila e premi «In lista».</p> : null}
       <ul className={styles.selections}>
         {current.selections.map((s) => {
           const value = Number(s.input.targetYield?.value ?? s.originalYield ?? "1");
@@ -240,8 +237,6 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                 )}
                 <Button
                   variant="secondary"
-                  disabled={last}
-                  title={last ? "Una lista ha almeno una ricetta: per togliere tutto elimina la lista" : undefined}
                   onClick={() => edit((d) => ({ ...d, selections: d.selections.filter((x) => x.key !== s.key) }))}
                 >
                   Togli<span className="visually-hidden"> {s.title}{s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}</span>
