@@ -59,7 +59,7 @@ export const SearchReason = z.object({
    * `taste`: a personal Sorprendimi's reason (liked, favourite, different from yesterday);
    * `meal`: the meal pushed it («Veloce per un pranzo in settimana», docs/algoritmi/consigli.md §8).
    */
-  kind: z.enum(["taste", "meal", "pantry", "extras", "to_confirm", "time", "difficulty", "budget", "cost", "recent", "yield"]),
+  kind: z.enum(["taste", "meal", "expiry", "pantry", "extras", "to_confirm", "time", "difficulty", "budget", "cost", "recent", "yield"]),
   text: z.string(),
   tone: z.enum(["good", "neutral", "warning"]),
 });

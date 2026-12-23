@@ -1,6 +1,8 @@
-import { schema as s, type Database } from "@boh/db";
-import { tasteProfile, type CookedEntry, type TasteProfile } from "@boh/domain";
-import { and, asc, eq, gte, inArray, isNotNull, or } from "drizzle-orm";
+import { effectiveIngredients, schema as s, type Database } from "@boh/db";
+import { addDays, EXPIRY_WEIGHTS, expiryIndex, tasteProfile, type CookedEntry, type ExpiryIndex, type PantryExpiry, type TasteProfile } from "@boh/domain";
+import { and, asc, between, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { pantryVisible } from "../houses/access.ts";
+import { notFound } from "../http/errors.ts";
 
 /** How far back a personal Sorprendimi looks at what was cooked and how it went. */
 const TASTE_DAYS = 60;
@@ -104,4 +106,83 @@ export async function loadTable(db: Database, principalIds: readonly string[], n
       { tried: tried.get(id) ?? [] },
     ),
   );
+}
+
+/**
+ * What of a pantry is to be used soon (docs/algoritmi/consigli.md §5.5): its lots with a written
+ * date within [from, to + 3], not finished, plus the required ingredients of the candidate recipes
+ * when there is at least one. The caller has already checked that `principalId` can read the pantry.
+ */
+export async function loadExpiring(
+  db: Database,
+  principalId: string,
+  pantryId: string | null,
+  from: string,
+  to: string,
+  versionIds: string[],
+): Promise<{ expiring: PantryExpiry[]; requiredByVersion: Map<string, string[]> }> {
+  const requiredByVersion = new Map<string, string[]>();
+  if (!pantryId || versionIds.length === 0) return { expiring: [], requiredByVersion };
+
+  const eff = effectiveIngredients(principalId);
+  const lots = await db
+    .select({ ingredientId: eff.id, name: eff.canonicalName, expiresOn: s.pantryLots.expiresOn })
+    .from(s.pantryLots)
+    .innerJoin(eff, eq(eff.sourceId, s.pantryLots.ingredientId))
+    .where(
+      and(
+        eq(s.pantryLots.pantryId, pantryId),
+        ne(s.pantryLots.quantityState, "absent"),
+        isNotNull(s.pantryLots.expiresOn),
+        between(s.pantryLots.expiresOn, from, addDays(to, EXPIRY_WEIGHTS.withinDays)),
+      ),
+    );
+  if (lots.length === 0) return { expiring: [], requiredByVersion };
+
+  // Include accepted parent family ids so e.g. expiring «latte intero» matches a recipe using «latte».
+  const lotIds = [...new Set(lots.map((l) => l.ingredientId))];
+  const parents = await db
+    .select({ id: s.ingredients.id, parentId: s.ingredients.parentId, accepted: s.ingredients.acceptedByParent })
+    .from(s.ingredients)
+    .where(and(inArray(s.ingredients.id, lotIds), isNotNull(s.ingredients.parentId)));
+  const parentOf = new Map<string, string>();
+  for (const p of parents) if (p.accepted && p.parentId) parentOf.set(p.id, p.parentId);
+
+  const expiring: PantryExpiry[] = [];
+  for (const l of lots) {
+    if (!l.expiresOn) continue;
+    expiring.push({ ingredientId: l.ingredientId, name: l.name, expiresOn: l.expiresOn });
+    const parentId = parentOf.get(l.ingredientId);
+    if (parentId) expiring.push({ ingredientId: parentId, lotIngredientId: l.ingredientId, name: l.name, expiresOn: l.expiresOn });
+  }
+
+  const lines = await db
+    .select({ versionId: s.recipeIngredients.recipeVersionId, ingredientId: eff.id })
+    .from(s.recipeIngredients)
+    .innerJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
+    .where(
+      and(
+        inArray(s.recipeIngredients.recipeVersionId, versionIds),
+        eq(s.recipeIngredients.optional, false),
+        isNull(s.recipeIngredients.alternativeGroup),
+      ),
+    );
+  for (const line of lines) {
+    const list = requiredByVersion.get(line.versionId) ?? [];
+    list.push(line.ingredientId);
+    requiredByVersion.set(line.versionId, list);
+  }
+  return { expiring, requiredByVersion };
+}
+
+/** `loadExpiring` for one day and as the engine reads it: undefined when nothing is to be used soon. */
+export async function loadSoon(db: Database, principalId: string, pantryId: string, day: string, versionIds: string[]): Promise<{ soon: ExpiryIndex | undefined; requiredByVersion: Map<string, string[]> }> {
+  const { expiring, requiredByVersion } = await loadExpiring(db, principalId, pantryId, day, day, versionIds);
+  return { soon: expiring.length ? expiryIndex(expiring, day) : undefined, requiredByVersion };
+}
+
+/** The pantry someone asks the ideas with: 404 for one they can't read. */
+export async function requireIdeasPantry(db: Database, principalId: string, pantryId: string): Promise<void> {
+  const [row] = await db.select({ id: s.pantries.id }).from(s.pantries).where(and(eq(s.pantries.id, pantryId), pantryVisible(principalId)));
+  if (!row) throw notFound();
 }

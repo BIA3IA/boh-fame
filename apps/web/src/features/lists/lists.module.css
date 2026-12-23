@@ -347,6 +347,35 @@
   color: var(--warning);
 }
 
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.atHome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.atHomeText {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  /* Side by side and of the same width, as wide as the text above them. */
+  .answers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
+
 .itemSide {
   display: flex;
   flex-wrap: wrap;
@@ -610,6 +639,8 @@ a.selectionTitle {
   .toolbar,
   .manage,
   .more,
+  .answers,
+  .atHome button,
   .addForm,
   .sideCol {
     display: none !important;

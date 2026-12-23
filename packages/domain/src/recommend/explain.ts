@@ -1,4 +1,5 @@
 import type { SearchReason } from "@boh/contracts";
+import { bestExpiry, expiryPhrase, type ExpiryIndex, type UsesIngredients } from "./expiry.ts";
 import { mealFactor, type MealCandidate, type MealContext } from "./factors.ts";
 import { justCooked, SURPRISE_WEIGHTS, type TasteProfile } from "./taste.ts";
 
@@ -43,9 +44,12 @@ export function tasteStrength(c: { id: string }, p: TasteProfile): number {
  * Sorprendimi's and the wheel's one reason (§8): the factor that pushed the recipe the most,
  * taste (liked, favourite) or meal («Veloce per un pranzo in settimana», «Per colazione»…); on a
  * tie the taste, which comes first in the table. Variety speaks only when neither does. Nothing
- * praises a recipe just cooked: the queue holds it back.
+ * praises a recipe just cooked: the queue holds it back. Food of the pantry to use soon always
+ * speaks first: it is a fact, not praise.
  */
-export function surpriseReason(c: { id: string; category: string | null } & MealCandidate, p: TasteProfile | null, meal: MealContext): SearchReason | null {
+export function surpriseReason(c: { id: string; category: string | null } & MealCandidate & UsesIngredients, p: TasteProfile | null, meal: MealContext, soon?: ExpiryIndex): SearchReason | null {
+  const expiry = bestExpiry(c, soon);
+  if (expiry) return { kind: "expiry", text: expiryPhrase(expiry, meal.day), tone: "good" };
   const personal = p ? tasteReason(c, p) : null;
   if (p && justCooked(p, c.id)) return personal;
   const strength = personal && p ? tasteStrength(c, p) : 1;

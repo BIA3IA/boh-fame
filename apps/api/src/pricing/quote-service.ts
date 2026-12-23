@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
-import { attributionFor, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
+import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   computeQuote,
+  doubtOldFood,
   ENGINE_VERSION,
+  isPastUsualLife,
   parseDecimalString,
   scaleFactor,
   toDecimalString,
+  zonedDate,
   type EngineConversion,
   type EngineInput,
   type EngineLine,
@@ -223,7 +226,8 @@ export async function loadPantryLots(
   principalId: string,
   pantryId: string,
   expectedVersion: number | null = null,
-): Promise<{ pantry: PantryRef; lots: EngineLot[] }> {
+  now: Date = new Date(),
+): Promise<{ pantry: PantryRef; lots: EngineLot[]; pastLotIds: Set<string> }> {
   const [p] = await db
     .select()
     .from(s.pantries)
@@ -234,8 +238,15 @@ export async function loadPantryLots(
   // Lots count as the ingredient they read as; one of another member's private ingredients is
   // ignored (alimenti.md §3.4, §3.6).
   const eff = await loadEffectiveIngredients(db, rows.map((l) => l.ingredientId), principalId);
+  const today = zonedDate(now);
+  const past = rows.filter((l) => {
+    const food = eff.get(l.ingredientId);
+    const shelfLife = ShelfLife.safeParse(food?.shelfLife);
+    return !!food && shelfLife.success && isPastUsualLife({ ...l, touchedOn: zonedDate(l.updatedAt) }, { shelfLife: shelfLife.data, department: food.department }, today);
+  });
   return {
     pantry: { id: p.id, name: p.name, version: p.version },
+    pastLotIds: new Set(past.map((l) => l.id)),
     lots: rows.filter((l) => eff.has(l.ingredientId)).map((l) => ({
       lotId: l.id,
       ingredientId: eff.get(l.ingredientId)!.id,
@@ -385,6 +396,12 @@ export interface EvaluationRequest {
    * keeps its rows instead of answering 404 (docs/algoritmi/condivisione.md §6.2).
    */
   allowedVersionIds?: ReadonlySet<string> | undefined;
+  /**
+   * For a shopping list: food with no date and past its usual life is there, but nobody knows
+   * whether it is still good. Where it would be enough, it covers nothing until someone says so
+   * (frigo.md §8.2).
+   */
+  doubtOldFood?: boolean;
 }
 
 /**
@@ -404,6 +421,8 @@ export interface Evaluation {
   result: EngineResult;
   /** Licence credit per observation id, for prices from a real provider (ODbL). */
   attributions: Map<string, PriceAttribution>;
+  /** With `doubtOldFood`: the lots past their usual life. */
+  pastLotIds: ReadonlySet<string>;
 }
 
 /**
@@ -417,10 +436,11 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
   if (body.salesContextId && !ctx) throw notFound();
   const recipes = await loadQuoteRecipes(db, principalId, body.recipes, room?.allowedVersionIds ?? body.allowedVersionIds);
   if (!room && body.pantryId && !principalId) throw notFound();
-  const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion) : null;
+  const pantryData = room || !principalId ? null : body.pantryId ? await loadPantryLots(db, principalId, body.pantryId, body.expectedPantryVersion, now) : null;
+  const pastLotIds = (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>();
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
   const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds, !!room) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
-  const engineInput: EngineInput = {
+  const written: EngineInput = {
     now: now.toISOString(),
     recipes: recipes.map((r) => r.engine),
     lots: room ? room.lots : (pantryData?.lots ?? null),
@@ -436,7 +456,8 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     evaluationMode: ctx?.ctx.dataMode ?? "manual",
     recheckMinutes: config.QUOTE_RECHECK_MINUTES,
   };
-  return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions };
+  const engineInput = doubtOldFood(written, pastLotIds);
+  return { recipes, pantry: pantryData?.pantry ?? null, ctx, engineInput, result: computeQuote(engineInput), attributions: market.attributions, pastLotIds };
 }
 
 /** Purchase lines with the licence credit of every price from a real provider (ODbL). */

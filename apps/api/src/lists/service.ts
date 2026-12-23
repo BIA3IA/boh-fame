@@ -1,7 +1,7 @@
-import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { buildListItems, departmentOf, foodsBoughtFor, foodsOfRequirement, lineOfRequirement, listTotals, NO_MERGES, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, withPantryChecks, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -111,7 +111,7 @@ export async function computeProposal(
 /** The need alone, for a comparison: same engine, same store and pantry, no quote kept. */
 export async function computeNeed(db: Database, config: Config, principalId: string, inputs: ListInputs, now: Date): Promise<Need> {
   const { items, coveredByPantry } = await rowsOf(db, await evaluateRecipes(db, config, principalId, requestOf(inputs), now));
-  return { items: items.map(({ key, requirementIds, required, missing, hasUnknownPart }) => ({ key, requirementIds, required, missing, hasUnknownPart })), covered: coveredByPantry };
+  return { items: items.map(({ key, requirementIds, required, missing, hasUnknownPart, pantryCheck }) => ({ key, requirementIds, required, missing, hasUnknownPart, pantryCheck })), covered: coveredByPantry };
 }
 
 const requestOf = (inputs: ListInputs) => ({
@@ -125,6 +125,7 @@ const requestOf = (inputs: ListInputs) => ({
   budget: null,
   people: null,
   allowedVersionIds: inputs.allowedVersionIds,
+  doubtOldFood: true,
 });
 
 /** An engine run as list rows. */
@@ -140,10 +141,21 @@ async function rowsOf(db: Database, evaluation: Evaluation) {
         .where(inArray(s.ingredients.id, ingredientIds))
     : [];
   const ingredientOf = new Map(rows.map((r) => [r.id, r]));
-  return buildListItems(
-    { requirements: evaluation.result.requirements, purchaseLines: attributedPurchaseLines(evaluation), missingUnresolved: evaluation.result.costs.missingPurchase.unresolved },
-    { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore: evaluation.ctx !== null },
-  );
+  const hasStore = evaluation.ctx !== null;
+  const build = (ev: Pick<Evaluation, "result" | "attributions">) =>
+    buildListItems(
+      { requirements: ev.result.requirements, purchaseLines: attributedPurchaseLines(ev), missingUnresolved: ev.result.costs.missingPurchase.unresolved },
+      { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
+    );
+  const built = build(evaluation);
+  const doubts = pantryDoubts(evaluation.result.requirements);
+  if (doubts.length === 0) return built;
+  // The same run as if none of it were at home: what «Da comprare» would put in the list.
+  const asked = asIfBought(doubts);
+  const others = evaluation.engineInput.confirmations.filter((x) => !asked.some((a) => a.requirementId === x.requirementId));
+  const result = computeQuote({ ...evaluation.engineInput, confirmations: [...others, ...asked] });
+  const bought = { items: build({ result, attributions: evaluation.attributions }).items, requirements: result.requirements };
+  return { ...built, items: withPantryChecks(built.items, doubts, bought, { pastLotIds: evaluation.pastLotIds, hasStore }) };
 }
 
 type ItemRow = typeof s.shoppingItems.$inferSelect;
@@ -199,9 +211,17 @@ export function toItem(r: ItemRow, names: HouseNames | null = null, entries: Pan
   };
 }
 
+/** A row as the list shows it (`settlePackages`): only one in the package of another row needs the others. */
+export async function settledRow(db: Db, row: ItemRow): Promise<ItemRow> {
+  if ((row.content as ProposedItem | null)?.uncertainty !== "in_other_package") return row;
+  const all = await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, row.listId)).orderBy(...itemOrder);
+  const settled = settlePackages(all.map((r) => ({ id: r.id, state: r.state, content: r.content as ProposedItem | null }))).find((r) => r.id === row.id);
+  return settled ? { ...row, content: settled.content } : row;
+}
+
 /** One row as the page of `principalId` shows it after a change of that row alone. */
 export async function shownItem(db: Db, principalId: string, list: Pick<ListRow, "id" | "pantryId">, row: ItemRow, names: HouseNames | null): Promise<ShoppingItem> {
-  return toItem(row, names, row.topUp ? await pantryEntries(db, list.id, [row], list.pantryId) : null, (await pantryFoods(db, [row], principalId)).get(row.id));
+  return toItem(await settledRow(db, row), names, row.topUp ? await pantryEntries(db, list.id, [row], list.pantryId) : null, (await pantryFoods(db, [row], principalId)).get(row.id));
 }
 
 /** Values to insert for a recipe row computed by the server. */
@@ -397,7 +417,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
   const names = list.houseId ? await houseNames(db, list.houseId) : null;
   const entries = items.some((i) => i.topUp) ? await pantryEntries(db, id, items, list.pantryId) : null;
   const foods = await pantryFoods(db, items, reader?.principalId ?? null);
-  const shopping = items.map((i) => toItem(i, names, entries, foods.get(i.id)));
+  const shopping = settlePackages(items.map((i) => toItem(i, names, entries, foods.get(i.id))));
   const split = await peopleSplit(db, stored.rows);
   const sels: ListSelection[] = stored.rows.map((r) => ({
     recipeId: r.recipeId,
@@ -725,7 +745,7 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
           content: op.item,
           name: op.item.name.slice(0, 300),
           department: op.item.department,
-          state: "needed",
+          state: stateOfItem(op.item),
           topUp: null,
           ...LOOKED_AT,
           version: sql`${s.shoppingItems.version} + 1`,
@@ -772,6 +792,23 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
 }
 
 /**
+ * What «C'è» or «Da comprare» writes on a row (spesa.md §4.3); nothing when it is already the answer.
+ * The pantry stays as it is: nobody said how much there is. A ticked row was bought, so there is
+ * nothing left to ask.
+ */
+export function pantryAnswerPatch(item: ItemRow, answer: PantryAnswer): { content?: ProposedItem; state?: ItemRow["state"] } {
+  const content = item.content as ProposedItem | null;
+  if (item.origin !== "recipe" || !content?.pantryCheck) throw new AppError(422, "VALIDATION_FAILED", "Su questa riga non c'è niente da controllare in dispensa.");
+  if (content.pantryCheck.answer === answer) return {};
+  if (item.checked || item.addedToPantryEventId) throw new AppError(422, "VALIDATION_FAILED", "Questa riga è già stata presa: la risposta non si può più cambiare.");
+  const next = answerPantry(content, answer);
+  return { content: next, state: stateOfItem(next) };
+}
+
+/** With an answer: the row is still not ticked. A tick never moves `version`. */
+export const stillUnticked = (body: { pantryAnswer?: PantryAnswer | undefined }): SQL | undefined => (body.pantryAnswer ? eq(s.shoppingItems.checked, false) : undefined);
+
+/**
  * Inside a conditional UPDATE of a row: its list is still one the caller sees
  * (§8.7). Someone removed from the house between the access check and the
  * write gets 404, and the write does not land under their name.
@@ -788,6 +825,9 @@ export const itemStillVisible = (principalId: string): SQL =>
  * A tick is for the amount the page showed (`seen`): the row is locked, so a
  * recalculation comes either before it, and here the amount is another one
  * (409 VERSION_CONFLICT), or after, and finds the row bought.
+ * A tick on a row somebody meanwhile said is at home means it was bought: the answer becomes «Da
+ * comprare», or the row would be in the cart and not to buy at once. That changes the row itself,
+ * so here `version` moves too.
  */
 export async function applyCheck(
   db: Db,
@@ -811,8 +851,13 @@ export async function applyCheck(
       if (!still) throw notFound();
     }
     if (current.checked === body.checked) return current;
-    const now = seenOf({ content: current.content as ProposedItem | null, quantityText: current.quantityText });
-    if (body.checked && body.seen && !sameToBuy(body.seen, now)) {
+    const content = current.content as ProposedItem | null;
+    const bought = body.checked && content && isAtHome({ ...current, content }) ? answerPantry(content, "buy") : null;
+    const now = seenOf({ content, quantityText: current.quantityText });
+    const { seen } = body;
+    // Ticked where it was still to decide, or already «Da comprare».
+    const same = (c: ProposedItem | null) => !seen || sameToBuy(seen, seenOf({ content: c, quantityText: current.quantityText }));
+    if (body.checked && !same(content) && !(bought && same(bought))) {
       const details: ItemSeenConflict = { now };
       throw new AppError(409, "VERSION_CONFLICT", `Intanto la quantità di «${current.name}» è cambiata: questa spunta non è stata salvata. Guarda quanto ne serve adesso e spunta di nuovo.`, {
         currentVersion: current.version,
@@ -834,6 +879,7 @@ export async function applyCheck(
         checkedAt: body.checked ? sql`now()` : null,
         checkedByPrincipalId: principalId,
         checkVersion: sql`${s.shoppingItems.checkVersion} + 1`,
+        ...(bought ? { content: bought, state: stateOfItem(bought), version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` } : {}),
       })
       .where(and(eq(s.shoppingItems.id, itemId), guard))
       .returning();

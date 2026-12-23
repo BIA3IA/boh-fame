@@ -397,7 +397,7 @@ describe("pantry expiries relative to meal day (§4.2)", () => {
       monPicks.push(...res.items);
     }
     const monHit = monPicks.find((p) => p.recipe.id === spinachRecipe.id);
-    expect(monHit?.reason).toEqual({ kind: "expiry", text: "Usa spinaci, in scadenza domani" });
+    expect(monHit?.reason).toEqual({ kind: "expiry", text: "Usa spinaci, da finire entro domani" });
 
     // On Thursday (2026-12-24), spinach already expired on Tuesday -> no expiry reason.
     const thuPicks = [];

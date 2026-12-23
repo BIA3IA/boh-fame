@@ -6330,6 +6330,62 @@ altro valore raggiunge tutto:
 
 **Ritorno alla versione precedente.** Nessuna migrazione e nessun cambio nell'app.
 
+## Frigo, passo 7: i collegamenti (22/12/2026, issue #41)
+
+Il §8 di `docs/algoritmi/frigo.md`: la dispensa parla ai consigli e alla lista della spesa. Le scelte qui sotto sono
+**decise su delega della proprietaria, 22/12/2026, si può cambiare**. Nessuna migrazione.
+
+**«Da usare presto» nei consigli.** C'era già solo nel calendario («Proposte per questo posto» e «Riempi i giorni vuoti»).
+Ora lo stesso fattore e la stessa frase (`packages/domain/src/recommend/expiry.ts`) valgono anche in home, Sorprendimi e ruota.
+
+- **Quale dispensa**: in Sorprendimi quella scelta nella ricerca; in home e sulla ruota quella in uso o, se è una sola,
+  quella; se una dispensa non si è potuta leggere non è detto che sia una sola, e non se ne usa nessuna. Più dispense non si
+  sommano: «usa gli spinaci» che stanno in un'altra casa non serve.
+- **Non si aspetta la dispensa per più di un secondo circa**: poi la home chiede le idee senza, e non le cambia più finché la
+  pagina è aperta. Sulla ruota il secondo parte quando si preme.
+- **Nelle stanze no**: chi c'è vedrebbe cosa scade a casa di un altro.
+- **La frase** è «Usa spinaci, da finire entro domani», senza articolo: il catalogo non sa quale mettere.
+- **Conta solo una data scritta o confermata**, da oggi a tre giorni. Una cosa scaduta non spinge niente.
+- **È un peso, non un filtro**: allergie e diete tolgono la ricetta prima, «Non rifarei» vale zero e zero resta.
+- **Sulla ruota** il motivo vale solo per il giorno in cui l'idea è uscita: la ruota resta salvata, «entro domani» no.
+- **Non ancora**: quanto del lotto usa la ricetta, la quota di ingredienti che hai già e il costo (`consigli.md` §5.5).
+- La dispensa si rilegge al massimo ogni 30 secondi: un lotto appena finito può spingere ancora per quel poco.
+
+**La riga «da controllare».** Prima diceva solo «non sappiamo se quello in dispensa basta» e restava lì. Ora chiede, e risponde un tocco:
+**«C'è»** la sposta in «Ci sono già», **«Da comprare»** la mette in lista con quantità e prezzo.
+
+- **Quando si chiede**: la dispensa ha l'alimento ma non si sa quanto; la ricetta non dice quanto («q.b.») e in dispensa
+  qualcosa c'è; oppure il lotto non ha data ed è lì da più della durata più lunga che il catalogo dà per quel posto.
+- **Quello che manca di sicuro non si chiede**: un lotto vecchio fa la domanda solo se, con la quantità scritta, il
+  bisogno sarebbe coperto. Con 100 ml di latte vecchio e 500 da usare, si comprano 400 ml come prima.
+- **L'età** si conta da «aperto il» o, se non c'è, dall'ultima volta che il lotto è stato toccato: una spesa riempie lo stesso lotto,
+  e contare dalla creazione direbbe vecchio il latte di ieri. Serve solo a fare la domanda: una data confermata vince
+  sempre, e una durata del catalogo non dice mai che una cosa è scaduta.
+- **Finché nessuno risponde** la riga non ha prezzo e il totale lo dice a parte: «1 riga da controllare e 2 senza prezzo».
+- **La risposta sta sulla riga** (dentro `content`), non tra le conferme della lista: lì un tocco ricalcolerebbe anche le altre
+  righe, e quella con «C'è» sparirebbe senza poter cambiare idea.
+- **La dispensa non cambia**: nessuno ha detto quanto ce n'è. «Ne ho ___» non c'è: la quantità si corregge lì.
+- **Si cambia idea** da «Ci sono già» o con «C'è già» nelle modifiche della riga, finché non è nel carrello. Due persone insieme: vince
+  la prima, l'altra vede la riga aggiornata.
+- **Quando la lista si aggiorna**, «Da comprare» resta finché c'è il dubbio; «C'è» resta finché non serve di più, poi si richiede.
+- **Una spunta vuol dire comprata**: se qualcuno spunta una riga che un altro aveva già messo in «Ci sono già» (il telefono
+  era senza rete), la risposta diventa «Da comprare» e la riga torna normale, nel carrello.
+- **Una confezione per due righe** (uova e tuorli) sta su una sola: quella che si compra comunque o, se sono tutte in dubbio,
+  la prima. L'altra dice «già nella confezione di un'altra riga» e non conta come prezzo mancante. Se una confezione non basta
+  più, la riga in dubbio ha solo quelle in più; se quella con la confezione diventa «C'è», la confezione passa all'altra.
+  Se insieme servirebbe un prodotto diverso da quello già in lista, il prezzo resta mancante.
+- **Nelle stanze** risponde chiunque ne faccia parte, e si chiede solo per le quantità sconosciute: l'età di quello che ognuno
+  porta non si dice agli altri.
+- Il preventivo e la ricerca non cambiano. Le liste già fatte chiedono dal prossimo aggiornamento.
+
+**Il passo 6, la domanda del giorno, non si costruisce.** Serviva a imparare il ritmo con cui le cose finiscono, ma nella
+simulazione le stime mancano gli obiettivi del §9.2 (PR #155) e restano spente: chiederemmo qualcosa ogni giorno senza che si veda a cosa
+serve. L'unico caso utile da solo, una cosa con quantità sconosciuta e più vecchia del solito, si chiede nella lista, quando la risposta
+cambia la spesa. Se un giorno le stime si accendono, il §7.2 resta il punto da cui ripartire.
+
+**Ritorno indietro.** La versione di prima ignora la domanda sulla riga: quelle senza risposta tornano «non sappiamo se quello in
+dispensa basta», quelle con «C'è» stanno sotto «Già acquistato, non più necessario». Aggiornando la lista lì, le risposte si perdono.
+
 ## I prezzi letti dai siti delle catene solo a chi ha un account (23/12/2026, issue #28)
 
 Il 22/12/2026 la proprietaria, richiesta di nuovo su come avere i prezzi, ha scelto «dai siti» e non gli scontrini.
