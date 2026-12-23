@@ -63,11 +63,12 @@ export async function updateListPrices(db: Database, config: Config, principalId
   await inTransaction(db, async (tx) => {
     const list = await requireList(tx, principalId, id, true);
     if (list.version !== expectedVersion) throw versionConflict(list.version);
-    const { ops } = await pricesOf(tx, id, await lockItems(tx, id), computed.proposal);
+    const { ops, complete } = await pricesOf(tx, id, await lockItems(tx, id), computed.proposal);
     await applyPlan(tx, id, ops);
     await tx
       .update(s.shoppingLists)
-      .set({ sourceQuoteId: quote.quoteId, computedAt: now, version: list.version + 1, updatedAt: now })
+      // With rows left for «Ricalcola» the list is not all of today.
+      .set({ sourceQuoteId: quote.quoteId, ...(complete ? { computedAt: now } : {}), version: list.version + 1, updatedAt: now })
       .where(eq(s.shoppingLists.id, id));
   });
 }

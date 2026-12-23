@@ -262,7 +262,7 @@ function ListDetailPageContent() {
         </p>
       ) : null}
       <CalendarChanged list={l} />
-      <PricesChanged key={l.id} list={l} isChecked={isChecked} />
+      <PricesChanged key={l.id} list={l} isChecked={isChecked} saving={pendingCount > 0} />
 
       <section className={styles.totals} aria-label="Riepilogo">
         <div>

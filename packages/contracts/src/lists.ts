@@ -534,6 +534,8 @@ export const ListPriceChange = z.object({
   afterCents: z.int().nonnegative().nullable(),
   /** One of the two is «circa». */
   indicative: z.literal(true).optional(),
+  /** The one to buy now, when it is another. The price can be the same. */
+  product: z.string().optional(),
 });
 export type ListPriceChange = z.infer<typeof ListPriceChange>;
 

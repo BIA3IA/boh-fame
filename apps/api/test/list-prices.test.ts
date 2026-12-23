@@ -82,9 +82,9 @@ describe("the prices of a list, looked at again (S13)", () => {
     const other = await ctx.operator();
     expect((await other.req("GET", `/shopping-lists/${list.id}/prices`)).status).toBe(404);
     // The same list in a house, computed last by somebody else.
-    const house = await a.req("POST", "/houses", { name: "Casa dei prezzi" });
+    const house = await a.req("POST", "/houses", { name: "Casa dei prezzi", displayName: "Prova" });
     expect(house.status, JSON.stringify(house.json)).toBe(201);
-    await ctx.db.update(s.shoppingLists).set({ houseId: (house.json as { id: string }).id }).where(eq(s.shoppingLists.id, list.id));
+    await ctx.db.update(s.shoppingLists).set({ houseId: (house.json as { id: string }).id, ownerPrincipalId: null }).where(eq(s.shoppingLists.id, list.id));
     expect((await prices(a, list.id)).changes).toHaveLength(1);
     await ctx.db.update(s.shoppingLists).set({ sourceQuoteId: null }).where(eq(s.shoppingLists.id, list.id));
     expect((await prices(a, list.id)).changes).toEqual([]);

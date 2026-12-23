@@ -6914,7 +6914,8 @@ Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della pro
 - **La lista non cambia prezzi da sola**: se quelli di adesso sono diversi, un avviso dice di quanto e su quali righe, e
   cambiano solo con «Aggiorna i prezzi». Vale anche dopo aver segnato una carta fedeltà.
 - **Aggiorna solo i prezzi.** Nessuna riga nuova, tolta o con un'altra quantità, così si può premere in mezzo alla spesa. Una riga
-  di cui è cambiato anche il fabbisogno (dispensa, pasti) resta com'è: per quella c'è «Ricalcola».
+  di cui è cambiato anche il fabbisogno (dispensa, pasti) resta com'è, con quelle che stanno nella stessa confezione.
+- **Il prodotto può cambiare**, se adesso ne conviene un altro: l'avviso lo dice con il nome, anche a parità di prezzo.
 - **Le righe spuntate tengono il prezzo** a cui sono state prese, e non entrano nella differenza.
 - **Se di una riga non c'era o non c'è più il prezzo**, l'avviso non dice una differenza in tutto: un prezzo che manca non è zero.
 - **In una lista di casa l'avviso lo vede solo chi ha fatto l'ultimo conto.** Carte e prezzi scritti a mano sono di ciascuno:

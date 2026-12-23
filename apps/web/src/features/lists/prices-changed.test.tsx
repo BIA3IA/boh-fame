@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderUi, stubApi } from "../../test-utils.tsx";
-import { PricesChanged, pricesTitle } from "./PricesChanged.tsx";
+import { priceLine, PricesChanged, pricesTitle } from "./PricesChanged.tsx";
 
 const LIST = "33333333-3333-4333-8333-333333333333";
 const change = (n: number, beforeCents: number | null, afterCents: number | null): ListPriceChange => ({ itemId: `i${n}`, name: `cosa ${n}`, beforeCents, afterCents });
@@ -26,7 +26,7 @@ function show(changes: ListPriceChange[], l = list(changes.length), status = 200
       return status === 200 ? json({ ...l, version: 5 }) : json({ error: { code: "VERSION_CONFLICT", message: "È cambiata nel frattempo." } }, status);
     },
   });
-  renderUi(<PricesChanged list={l} isChecked={(i) => i.checked} />);
+  renderUi(<PricesChanged list={l} isChecked={(i) => i.checked} saving={false} />);
   return calls;
 }
 afterEach(() => vi.unstubAllGlobals());
@@ -37,6 +37,11 @@ describe("«I prezzi sono cambiati» (spesa.md §8)", () => {
     expect(pricesTitle([{ ...change(1, 87, 109), indicative: true }])).toMatch(/: circa \+0,22\s€$/);
     expect(pricesTitle([change(1, 87, null), change(2, 300, 250)])).toBe("I prezzi sono cambiati");
     expect(pricesTitle([change(1, 100, 90), change(2, 90, 100)])).toBe("I prezzi sono cambiati, ma il totale è lo stesso");
+  });
+
+  it("another product is said, also at the same price", () => {
+    expect(priceLine({ ...change(1, 87, 109), product: "Spaghetti Prova, 1 kg" })).toMatch(/^Cosa 1: da 0,87\s€ a 1,09\s€, con un altro prodotto: Spaghetti Prova, 1 kg$/);
+    expect(priceLine({ ...change(1, 87, 87), product: "Spaghetti Prova, 1 kg" })).toBe("Cosa 1, stesso prezzo con un altro prodotto: Spaghetti Prova, 1 kg");
   });
 
   it("the biggest changes first, without the ticked rows; the button sends the version seen", async () => {
