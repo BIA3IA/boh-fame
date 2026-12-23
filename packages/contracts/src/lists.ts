@@ -576,6 +576,10 @@ export type ListPrices = z.infer<typeof ListPrices>;
 export const UpdateListPrices = z.object({ expectedVersion: z.int().nonnegative() });
 export type UpdateListPrices = z.infer<typeof UpdateListPrices>;
 
+/** «La dispensa è cambiata» (docs/algoritmi/spesa.md §8): how many rows would ask for something else. Read only. */
+export const ListPantryChange = z.object({ version: z.int().nonnegative(), rows: z.int().nonnegative() });
+export type ListPantryChange = z.infer<typeof ListPantryChange>;
+
 /** Immutable server preview (spec §15.3). Only its id is accepted when applying. */
 export const Recalculation = z.object({
   recalculationId: Id,

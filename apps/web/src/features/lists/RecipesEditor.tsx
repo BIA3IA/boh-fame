@@ -60,6 +60,15 @@ export const fromList = (list: ShoppingList, today: string): Draft => ({
 /** What the server gets: each recipe with the meal it is for, null when added by hand. */
 export const recipesOf = (d: Pick<Draft, "selections">) => d.selections.map((s) => ({ ...s.input, mealId: s.meal?.id ?? null }));
 
+/** The body of a request for a preview. */
+export const recalculationOf = (d: Draft, loyaltyEligibility: boolean) => ({
+  recipes: recipesOf(d),
+  pantryId: d.pantryId,
+  salesContextId: d.salesContextId,
+  shoppingDate: d.salesContextId ? d.shoppingDate : null,
+  loyaltyEligibility,
+});
+
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify([recipesOf(a), a.salesContextId, a.pantryId, a.shoppingDate]) === JSON.stringify([recipesOf(b), b.salesContextId, b.pantryId, b.shoppingDate]);
 
 /** «Giovedì 24, a cena» */
@@ -198,7 +207,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
     mutationFn: (d: Draft) =>
       api<Recalculation>(`/shopping-lists/${list.id}/recalculate`, {
         method: "POST",
-        body: { recipes: recipesOf(d), pantryId: d.pantryId, salesContextId: d.salesContextId, shoppingDate: d.salesContextId ? d.shoppingDate : null, loyaltyEligibility: places.loyalty },
+        body: recalculationOf(d, places.loyalty),
       }),
     onSuccess: setPreview,
   });

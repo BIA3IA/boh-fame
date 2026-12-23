@@ -22,7 +22,7 @@ import { observedLabel } from "../pricing/format.ts";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
-import { PricesChanged } from "./PricesChanged.tsx";
+import { ListChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
@@ -264,7 +264,7 @@ function ListDetailPageContent() {
         </p>
       ) : null}
       <CalendarChanged list={l} />
-      <PricesChanged key={l.id} list={l} isChecked={isChecked} saving={pendingCount > 0} />
+      <ListChanged key={l.id} list={l} isChecked={isChecked} saving={pendingCount > 0} />
 
       <section className={styles.totals} aria-label="Riepilogo">
         <div>

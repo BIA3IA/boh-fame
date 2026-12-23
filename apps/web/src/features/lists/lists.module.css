@@ -931,6 +931,21 @@ a.selectionTitle {
   background: var(--surface);
 }
 
+/* «La dispensa è cambiata»: the button beside the words, under them and as wide on a phone. */
+.pantryNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .pantryNotice > button {
+    flex: 1 1 100%;
+  }
+}
+
 /* «I prezzi sono cambiati» (spesa.md §8): as low as it can be, because it comes when the rows are already there. */
 .pricesNotice {
   display: flex;

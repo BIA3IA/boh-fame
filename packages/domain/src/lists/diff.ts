@@ -538,6 +538,38 @@ export function onlyPrices(written: readonly ExistingItem[], { ops }: Pick<Recal
   return { ops: [...next].map(([itemId, item]) => ({ op: "update", itemId, item })), changes, complete: left.size === 0 };
 }
 
+/**
+ * Of a recalculation with the same recipes, how many rows ask for something else: they come or go,
+ * another amount, another question, more or less to top up. Prices and products don't count, nor
+ * does what the preview would not show.
+ */
+export function needsMoved(written: readonly ExistingItem[], { ops, changes }: Pick<RecalculationPlan, "ops" | "changes">): number {
+  const shown = new Set(changes.flatMap((c) => (c.itemId && c.kind !== "unchanged_checked" ? [c.itemId] : [])));
+  const rows = new Map(written.map((r) => [r.id, r]));
+  const seen = (content: ProposedItem) => seenOf({ content, quantityText: null });
+  const moved = new Set<string>();
+  let added = 0;
+  for (const op of ops) {
+    if (op.op === "add") {
+      added++;
+      continue;
+    }
+    const row = rows.get(op.itemId);
+    const before = row?.content;
+    if (!before || !shown.has(op.itemId)) continue;
+    const same =
+      op.op === "update"
+        ? row.state === stateOfItem(op.item) && sameToBuy(seen(before), seen(op.item)) && before.pantryCheck?.reason === op.item.pantryCheck?.reason && before.pantryCheck?.answer === op.item.pantryCheck?.answer
+        : op.op === "keep_checked"
+          ? row.state === "needed" && sameQuantity(row.topUp, op.topUp) && !!row.toCheck === !!op.check?.open
+          : op.op === "to_check"
+            ? !!row.toCheck || !op.check?.open
+            : op.op === "settle" && !row.topUp && !row.toCheck;
+    if (!same) moved.add(op.itemId);
+  }
+  return moved.size + added;
+}
+
 /** The row, and the one whose package it is in. */
 const packageKeys = (i: ProposedItem): string[] => [i.key, ...(i.pantryCheck?.ifBought.inPackageOf ? [i.pantryCheck.ifBought.inPackageOf] : [])];
 

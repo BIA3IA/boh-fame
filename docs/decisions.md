@@ -6955,7 +6955,28 @@ Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della pro
 - **Le righe stanno in una tendina chiusa**, con la differenza e il pulsante sempre a vista: l'avviso arriva quando la lista è già
   sotto il dito, e deve spostarla il meno possibile.
 - Con l'avviso del calendario aperto questo non compare: aggiornare dal calendario porta già i prezzi nuovi.
-- **Rimandati**: «La dispensa è cambiata», e l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).
+- **Rimandato**: l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).
+
+## La spesa: la dispensa che cambia (23/12/2026)
+
+`algoritmi/spesa.md` §8, issue #40. Aprendo una lista, `GET /shopping-lists/:id/pantry-change` rifà il conto con la dispensa di
+adesso, senza scrivere niente. Se qualche riga non torna più, un avviso dice quante, e «Vedi cosa cambia» apre l'anteprima di
+sempre. Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
+
+- **Conta le righe, non la versione della dispensa.** La versione cambia anche per un nome nuovo o per un alimento che nella lista
+  non c'entra: un avviso così, ogni volta, non lo leggerebbe più nessuno.
+- **Una riga non torna** se arriva, se ne va, chiede un'altra quantità, fa un'altra domanda, o se di una già comprata manca altro.
+  Prezzi e prodotti diversi non contano: hanno il loro avviso, che arriva solo quando questo non c'è.
+- **Niente si applica da solo**: le righe che appaiono o spariscono si vedono prima, anche in mezzo alla spesa.
+- **Non dice niente** nelle liste di gruppo, senza dispensa o archiviate; con l'avviso del calendario aperto (aggiornare da lì
+  conta già la dispensa); quando è già tutto spuntato; se non resta niente da cucinare; se il negozio della lista
+  non lo puoi usare tu.
+- **Ricette aggiunte a mano, poi cucinate**: nemmeno. La lista non sa che quel «Ho cucinato» era per lei, e chiederebbe di
+  ricomprare quello che si è appena mangiato. Con i pasti del calendario lo sa.
+- **Le righe nate insieme sono in ordine di nome** dentro il reparto. Prima l'ordine era casuale, diverso in ogni lista.
+- **«Solo offerte» (S9) non è più un passo a parte**: vale la regola nuova di `spesa.md` §6.6, un'offerta è il prezzo finché
+  dura.
+- **Restano da fare** le prenotazioni del calendario (`spesa.md` §4.4, S12).
 
 ## La barra in alto divisa per quello che vuoi fare (23/12/2026)
 
