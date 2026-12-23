@@ -249,4 +249,18 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     policy: { freshnessMaxAgeHours: 24 * 7 },
     notes: "Negozi e prezzi caricati in blocco da un catalogo esterno. Non li abbiamo ancora confrontati con i negozi: alla cassa il prezzo può essere diverso.",
   },
+  {
+    key: "open-food-facts",
+    name: "Open Food Facts (prodotti)",
+    adapter: "open-food-facts",
+    // Products by barcode, one at a time, when a person scans one (docs/sources.md#open-food-facts).
+    // Not enabled: the check on 20 real codes, by the owner, is missing. No `refresh`: nothing here is
+    // ever scheduled, and it never gives a price. OFF_LOOKUP_ENABLED must be on too.
+    status: "evaluating",
+    isDemo: false,
+    capabilities: ["products"],
+    // About prices, which it has none of; how long a product is kept is in apps/api/src/providers/open-food-facts.ts.
+    policy: { freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS },
+    notes: "Nome, marca, quantità e allergeni di un prodotto dal suo codice a barre, scritti dalla comunità (licenza ODbL). Non dà prezzi. Collegata ma spenta: manca la prova su prodotti veri.",
+  },
 ];

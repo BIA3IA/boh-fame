@@ -89,6 +89,8 @@ export interface FetchLimits {
   accept?: string;
   /** Content types accepted instead of HTML and JSON. */
   contentTypes?: readonly string[];
+  /** Refusals whose body is read like an answer, with the same checks: an API may say why there (a 404 «product_not_found»). */
+  readBodyOf?: readonly number[];
   /** Socket inactivity limit; default 5 s. A slow API may need longer (still bounded by timeoutMs). */
   idleTimeoutMs?: number;
   /**
@@ -103,7 +105,7 @@ export interface SafeFetchResult {
   /** Final URL after redirects. */
   url: URL;
   contentType: string | null;
-  /** Decoded text; empty for non-2xx answers (their body is never read). */
+  /** Decoded text; empty for non-2xx answers, whose body is read only when `readBodyOf` names them. */
   body: string;
   retryAfterSeconds: number | null;
   /** Absolute redirect target, only when followRedirects is false and the answer is a redirect. */
@@ -318,7 +320,7 @@ export class SafeFetcher {
         const retryAfter = Number.parseInt(res.headers["retry-after"] ?? "", 10);
         const retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter : null;
         const contentType = res.headers["content-type"] ?? null;
-        if (res.status < 200 || res.status >= 300) {
+        if ((res.status < 200 || res.status >= 300) && !limits.readBodyOf?.includes(res.status)) {
           res.dispose();
           return { status: res.status, url, contentType, body: "", retryAfterSeconds };
         }

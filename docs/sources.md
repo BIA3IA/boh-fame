@@ -630,6 +630,36 @@ con data e prodotti annotati qui.
   a mano un campione di quelli fatti in automatico (`autoMatched`).
 - Da chiedere a chi carica: `docs/ingest.md`, «Cosa ci serve sapere da chi carica».
 
+## Prodotti
+
+### open-food-facts — Open Food Facts (prodotti)
+
+- Stato: **evaluating**, ricerca spenta (`OFF_LOOKUP_ENABLED=false`). Capacità: `products`. Nessun prezzo: è
+  un'altra cosa da Open Prices, che ha la sua voce sopra.
+- Evidenze (lette il 18/12/2026): API pubblica `world.openfoodfacts.org/api/v3/product/{code}`, lettura senza
+  account; limiti di 15 letture di prodotto e 10 ricerche al minuto per IP; User-Agent
+  `NomeApp/Versione (contatto)` richiesto; server di prova `world.openfoodfacts.net`; «1 API call = 1 real scan
+  by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
+- Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non chiediamo né usiamo). Ogni prodotto, e ogni
+  elenco di allergeni, porta la fonte con il link alla sua pagina; la fonte è anche in /fonti. I dati stanno in una
+  tabella loro (`off_products`), mai mescolati ai nostri prodotti. A fonte spenta la copia serve solo per gli allergeni. Lettura: «Produced Work»; la copia non si
+  ridistribuisce, e se si pubblicasse come database uscirebbe sotto ODbL (decisione su delega della proprietaria del
+  18/12/2026, `docs/decisions.md`).
+- Come leggiamo: solo quando una persona chiede un codice che nessun altro conosce, uno alla volta, al massimo 10 al
+  minuto per tutto il sito; mai in blocco, mai in anticipo, mai i codici stampati da un negozio, mai un secondo
+  tentativo. Una risposta vale 30 giorni, «non ce l'hanno» 7. Dopo `429`, `503` o due errori di fila ci fermiamo 10
+  minuti (di più se lo chiedono, fino a un'ora); `401` o `403` mettono la fonte in `degraded`.
+- Privacy: a loro arriva solo il codice, dal nostro server. Nei log c'è l'esito, mai il codice. La copia ha solo il
+  giorno in cui l'abbiamo letta, non l'ora, e non dice chi l'ha chiesta.
+- Per accenderla:
+  1. questa voce, con le evidenze: **fatto**;
+  2. adapter con test verdi, User-Agent `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`: **fatto**
+     (22/12/2026), solo con risposte scritte a mano: nessuna richiesta vera è ancora partita da questo codice;
+  3. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da lei: gli agenti
+     non vedono codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con l'alimento
+     proposto giusto: **da fare**, quando c'è la scheda del prodotto (resto del passo 5);
+  4. i due interruttori di `docs/deploy.md`.
+
 ## Luoghi
 
 ### openstreetmap — Negozi vicini (Overpass e Nominatim)

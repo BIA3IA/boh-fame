@@ -74,6 +74,13 @@ const EnvSchema = z.object({
    * status "enabled" in the database (the operator's kill switch).
    */
   PROVIDER_REFRESH_ENABLED: bool.default(false),
+  /**
+   * Open Food Facts, for a barcode we don't know (docs/sources.md, «open-food-facts»). Off by
+   * default; it also needs its row in the registry to be "enabled". Their test
+   * server (world.openfoodfacts.net) wants a login, that we don't send.
+   */
+  OFF_LOOKUP_ENABLED: bool.default(false),
+  OFF_BASE_URL: z.url({ protocol: /^https$/ }).default("https://world.openfoodfacts.org"),
   /** Daily retention cleanup (spec §23.7) in the in-process worker. */
   RETENTION_ENABLED: bool.default(true),
   /**

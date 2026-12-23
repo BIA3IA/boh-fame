@@ -4,7 +4,7 @@ import { type Context, Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { AppError, errorBody } from "./http/errors.ts";
 import type { AppEnv, Deps } from "./http/env.ts";
-import { createLogger, errorFields } from "./log.ts";
+import { createLogger, errorFields, type Logger } from "./log.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { bookmarkRoutes } from "./routes/bookmarks.ts";
 import { metaRoutes } from "./routes/catalog-meta.ts";
@@ -37,6 +37,8 @@ import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/session.ts";
 import { upstreamTransport } from "./import/runtime.ts";
 import { SafeFetcher } from "./import/safe-fetch.ts";
+import { OFF_USER_AGENT, OpenFoodFacts } from "./providers/open-food-facts.ts";
+import { barcodeRoutes } from "./routes/barcodes.ts";
 import { OsmClient, placesUserAgent } from "./places/osm.ts";
 import { PlacesService } from "./places/service.ts";
 import { requireSameOrigin } from "./security/origin.ts";
@@ -122,6 +124,7 @@ export function createApp(input: Deps) {
   api.route("/", metaRoutes);
   api.route("/", priceRoutes);
   api.route("/", placeRoutes(createPlaces(deps)));
+  api.route("/", barcodeRoutes(createOpenFoodFacts(deps, log)));
   api.route("/", quoteRoutes);
   api.route("/", searchRoutes);
   api.route("/", recommendationRoutes);
@@ -171,6 +174,18 @@ function createPlaces(deps: Deps): PlacesService | null {
   });
   const client = new OsmClient({ fetcher, overpassUrls: config.OSM_OVERPASS_URLS, nominatimUrl: config.OSM_NOMINATIM_URL, sleep: deps.places?.sleep });
   return new PlacesService({ db: deps.db, client, now: deps.now, budget: deps.places?.budget });
+}
+
+function createOpenFoodFacts(deps: Deps, log: Logger): OpenFoodFacts {
+  const { config } = deps;
+  return new OpenFoodFacts({
+    db: deps.db,
+    fetcher: new SafeFetcher({ userAgent: OFF_USER_AGENT, resolver: deps.openFoodFacts?.resolver, transport: deps.openFoodFacts?.transport }),
+    enabled: config.OFF_LOOKUP_ENABLED,
+    baseUrl: config.OFF_BASE_URL,
+    now: deps.now,
+    log,
+  });
 }
 
 export type App = ReturnType<typeof createApp>;
