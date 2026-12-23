@@ -526,6 +526,24 @@ export const RecalculationChange = z.object({
 });
 export type RecalculationChange = z.infer<typeof RecalculationChange>;
 
+/** A row still to buy whose price moved since the list was computed (docs/algoritmi/spesa.md A.9). Null: it had, or has, none. */
+export const ListPriceChange = z.object({
+  itemId: Id,
+  name: z.string(),
+  beforeCents: z.int().nonnegative().nullable(),
+  afterCents: z.int().nonnegative().nullable(),
+  /** One of the two is «circa». */
+  indicative: z.literal(true).optional(),
+});
+export type ListPriceChange = z.infer<typeof ListPriceChange>;
+
+/** Read only: the list keeps its prices until «Aggiorna i prezzi». */
+export const ListPrices = z.object({ version: z.int().nonnegative(), changes: z.array(ListPriceChange) });
+export type ListPrices = z.infer<typeof ListPrices>;
+
+export const UpdateListPrices = z.object({ expectedVersion: z.int().nonnegative() });
+export type UpdateListPrices = z.infer<typeof UpdateListPrices>;
+
 /** Immutable server preview (spec §15.3). Only its id is accepted when applying. */
 export const Recalculation = z.object({
   recalculationId: Id,

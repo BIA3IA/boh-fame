@@ -33,8 +33,8 @@ function ChainCard({ store, retailerId }: { store: SalesContext; retailerId: str
     mutationFn: (has: boolean) => api<LoyaltyCards>(`/sales-contexts/${encodeURIComponent(store.id)}/loyalty-card`, { method: "PUT", body: { has } }),
     onSuccess: (now) => {
       qc.setQueryData(queryKeys.loyaltyCards, now);
-      // Every cost computed on the server reads the card.
-      for (const queryKey of [queryKeys.quotes, queryKeys.recipes, queryKeys.search, queryKeys.estimates]) void qc.invalidateQueries({ queryKey });
+      // Every cost computed on the server reads the card; an open list looks at its prices again.
+      for (const queryKey of [queryKeys.lists, queryKeys.quotes, queryKeys.recipes, queryKeys.search, queryKeys.estimates]) void qc.invalidateQueries({ queryKey });
     },
   });
   if (cards.isError && !cards.data) return <ErrorState error={cards.error} onRetry={() => void cards.refetch()} />;

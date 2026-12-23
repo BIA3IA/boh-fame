@@ -83,7 +83,7 @@ const CHANGE_GROUPS: Array<{ kinds: RecalculationChange["kind"][]; title: string
   { kinds: ["remove"], title: "Da togliere" },
 ];
 
-function costText({ beforeCents, afterCents, indicative }: NonNullable<RecalculationChange["cost"]>): string {
+export function costText({ beforeCents, afterCents, indicative }: NonNullable<RecalculationChange["cost"]>): string {
   const about = indicative ? "circa " : "";
   if (afterCents === null) return "senza prezzo";
   return beforeCents === null ? `${about}${euro(afterCents)}, prima senza prezzo` : `da ${about}${euro(beforeCents)} a ${euro(afterCents)}`;

@@ -1,4 +1,4 @@
-import type { ItemProduct, ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
+import type { ItemProduct, ItemSeen, ItemState, ListPriceChange, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 import { answerPantry, stateOfItem } from "./pantry-check.ts";
@@ -106,6 +106,7 @@ function sameContent(a: ProposedItem, b: ProposedItem): boolean {
     a.product?.productId === b.product?.productId &&
     a.product?.packages === b.product?.packages &&
     a.product?.costCents === b.product?.costCents &&
+    a.product?.estimatedCostCents === b.product?.estimatedCostCents &&
     a.uncertainty === b.uncertainty &&
     a.recipes.map((r) => r.recipeId).join() === b.recipes.map((r) => r.recipeId).join()
   );
@@ -124,7 +125,8 @@ function sameCheck({ pantryCheck: a }: ProposedItem, { pantryCheck: b }: Propose
     x.inPackageOf === y.inPackageOf &&
     x.product?.productId === y.product?.productId &&
     x.product?.packages === y.product?.packages &&
-    x.product?.costCents === y.product?.costCents
+    x.product?.costCents === y.product?.costCents &&
+    x.product?.estimatedCostCents === y.product?.estimatedCostCents
   );
 }
 
@@ -482,3 +484,42 @@ const stays = (e: ExistingItem, after: Quantity | null): RecalculationChange =>
   e.topUp
     ? { kind: "top_up_done", itemId: e.id, name: e.content!.name, before: e.topUp, after: null }
     : { kind: "unchanged_checked", itemId: e.id, name: e.content!.name, before: amount(e.content), after };
+
+/**
+ * Of a recalculation with the same recipes, only what new prices change (docs/algoritmi/spesa.md
+ * A.9): the product of rows still to buy, for the same need. No row comes, goes or asks for another
+ * amount, so it can be done in the middle of the shopping. A row whose need moved too (the pantry
+ * did, or a meal went by) is left whole for «Ricalcola»: its new product is for another amount.
+ */
+export function onlyPrices(written: readonly ExistingItem[], { ops }: Pick<RecalculationPlan, "ops">): { ops: RecalculationOp[]; changes: ListPriceChange[] } {
+  const rows = new Map(written.map((r) => [r.id, r]));
+  const out: { ops: RecalculationOp[]; changes: ListPriceChange[] } = { ops: [], changes: [] };
+  for (const op of ops) {
+    if (op.op !== "update") continue;
+    const row = rows.get(op.itemId);
+    const before = row?.content;
+    if (!before || row.state !== stateOfItem(op.item) || !sameNeed(before, op.item)) continue;
+    const { product, uncertainty, pantryCheck } = op.item;
+    const item: ProposedItem = { ...before, product, uncertainty, ...(pantryCheck ? { pantryCheck } : {}) };
+    out.ops.push({ op: "update", itemId: op.itemId, item });
+    const { cost } = costChange(before, item);
+    if (cost) out.changes.push({ itemId: op.itemId, name: item.name, ...cost });
+  }
+  return out;
+}
+
+/** The same thing to buy, asked the same way, in a package of its own or of the same row as before. */
+function sameNeed(a: ProposedItem, b: ProposedItem): boolean {
+  const seen = (content: ProposedItem) => seenOf({ content, quantityText: null });
+  const [x, y] = [a.pantryCheck, b.pantryCheck];
+  return (
+    a.requirementIds.length === b.requirementIds.length &&
+    includesAll(a.requirementIds, b.requirementIds) &&
+    sameToBuy(seen(a), seen(b)) &&
+    (a.uncertainty === "in_other_package") === (b.uncertainty === "in_other_package") &&
+    x?.reason === y?.reason &&
+    x?.answer === y?.answer &&
+    x?.ifBought.inPackageOf === y?.ifBought.inPackageOf &&
+    sameQuantity(x?.ifBought.missing ?? null, y?.ifBought.missing ?? null)
+  );
+}

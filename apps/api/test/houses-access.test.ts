@@ -266,6 +266,9 @@ const CASES: Case[] = [
   { method: "PUT", route: "/shopping-lists/:id/items/:itemId/check", path: (w) => `${L(w)}/items/${w.itemId}/check`, body: () => ({ checked: true }), admin: 200, member: 200 },
   // Read only: whoever sees the list compares it.
   { method: "GET", route: "/shopping-lists/:id/stores", path: (w) => `${L(w)}/stores`, admin: 200, member: 200 },
+  { method: "GET", route: "/shopping-lists/:id/prices", path: (w) => `${L(w)}/prices`, admin: 200, member: 200 },
+  // This list has no store: only who can see it is told so.
+  { method: "POST", route: "/shopping-lists/:id/prices", path: (w) => `${L(w)}/prices`, body: (w) => ({ expectedVersion: w.list.version }), admin: 422, member: 422 },
   // «Tovaglioli» was typed by hand: it has no product to choose, and only who can see it is told so.
   { method: "GET", route: "/shopping-lists/:id/items/:itemId/products", path: (w) => `${L(w)}/items/${w.itemId}/products`, admin: 422, member: 422 },
   { method: "PUT", route: "/shopping-lists/:id/items/:itemId/product", path: (w) => `${L(w)}/items/${w.itemId}/product`, body: () => ({ productId: crypto.randomUUID() }), admin: 422, member: 422 },
