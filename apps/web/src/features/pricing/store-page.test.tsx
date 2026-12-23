@@ -244,7 +244,7 @@ it("the list of stores shows five, then five more, and does not repeat the one i
   await userEvent.click(screen.getByRole("button", { name: "Mostra altri negozi" }));
   expect(within(list).getAllByRole("listitem")).toHaveLength(10);
   expect(within(list).getAllByRole("listitem")[5]).toHaveFocus();
-  expect(screen.getByText(/Nessuno si aggiorna da solo/)).toBeInTheDocument();
+  expect(screen.getByText(/una volta alla settimana/)).toBeInTheDocument();
 });
 
 it("the nearby shops are five at a time, and another search starts again from five", async () => {
@@ -259,6 +259,7 @@ it("the nearby shops are five at a time, and another search starts again from fi
     postalCode: null,
     distanceMeters: 100 * (i + 1),
     contextId: null,
+    hasPrices: true,
   }));
   open(
     {

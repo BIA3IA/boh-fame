@@ -397,19 +397,18 @@ Un negozio vero (da #27: catena, indirizzo, posizione) può avere prezzi da più
 
 1. **del negozio stesso**: quelli che hai scritto tu lì, o una fonte che dà i prezzi di quel punto
    vendita (Open Prices per negozio, Aldi per punto vendita);
-2. **della catena**, uguali per più negozi: Esselunga online, le offerte nazionali di Penny.
+2. **della catena**, uguali per tutti i suoi negozi: il listino della catena (`decisions.md`, «Un listino per catena»).
 
-Per ogni prodotto si sceglie **un prezzo solo**, così:
+Per ogni prodotto si sceglie **un prezzo solo**: il più recente, del negozio o della catena. Nello stesso giorno vince
+quello che hai scritto tu. Se è vecchio, è segnato come vecchio.
 
-1. un prezzo **fresco del negozio**;
-2. un prezzo **fresco della catena**;
-3. se non c'è niente di fresco, il più recente, del negozio o della catena, segnato come vecchio.
-
-La riga dice sempre da dove viene il prezzo («Inserito da te, 14/12», «Esselunga online,
-oggi»). Così un negozio con i tuoi prezzi e quelli della sua catena è **un negozio solo** nel
+La riga dice sempre da dove viene il prezzo («Inserito da te, 14/12», «sito o volantino della catena»). Così un negozio con i tuoi prezzi e quelli della sua catena è **un negozio solo** nel
 confronto, non due.
 
-Un prezzo del sito online usato per un negozio fisico (Esselunga) è **indicativo**: in negozio può
+Il listino di una catena **vale in ogni suo negozio** ed è un prezzo come gli altri: prova il budget ed entra nella
+proposta dei due negozi (decisione della proprietaria del 23/12/2026, al posto della 9).
+
+Un prezzo della fonte «Esselunga Spesa Online», che è un negozio a sé, resta **indicativo**: in negozio può
 essere diverso (le condizioni di Esselunga dicono che la vendita online ha prezzi suoi). Vale come
 stima, non prova il budget e non entra nella proposta dei due negozi (decisione 9). Dal 23/12/2026 lo dice la
 fonte stessa (`policy.indicative`): ogni costo fatto con i suoi prezzi è stimato, e il budget resta «non si sa».
@@ -447,7 +446,7 @@ nessuna riga ha un prezzo non c'è una cifra: mai «0,00 €». Il budget guarda
 ### 6.4 Freschezza
 
 Ogni fonte dice per quanto un prezzo è fresco (`docs/sources.md`): i prezzi tuoi 7 giorni, le
-fonti automatiche 24 ore, la demo un anno. Un prezzo più vecchio:
+fonti automatiche 24 ore, i listini delle catene 9 giorni (si leggono ogni settimana), la demo un anno. Un prezzo più vecchio:
 
 - **si vede**, con la sua data: «3,60 €, del 2/12»;
 - **non prova il budget**: con un prezzo vecchio il budget non dice mai «entro». Al massimo
@@ -463,7 +462,7 @@ Come nel motore di oggi e nell'adapter Esselunga (PR #48):
 | Sconto per tutti, con date note | Sì, se è valida **il giorno della spesa** |
 | Prezzo con la carta (Fìdaty, PENNYCard, Lidl Plus…) | Solo se hai detto di avere **quella** carta |
 | «Quantità limitata», «max 1 pezzo» | No: si mostra, non si applica |
-| Senza date, o con un codice che non conosciamo | No: si mostra, non si applica |
+| Senza date, o con un codice che non conosciamo | No: si mostra, non si applica. Nei listini delle catene invece vale fino alla lettura dopo |
 | 3×2, coupon, soglie di spesa | No, finché non c'è una regola provata (spec §12.6) |
 | Scaduta | No: torna il prezzo pieno |
 
@@ -479,6 +478,11 @@ Due cose nuove:
 Le offerte non si sommano tra loro: vale il prezzo più basso che si può applicare.
 
 ### 6.6 Le fonti di sole offerte
+
+**Cambiato il 23/12/2026** (`decisions.md`, «Un listino per catena»): nei listini delle catene un'offerta senza prezzo
+pieno **è il prezzo, finché dura**. Entra nel totale e nella copertura, e la riga dice «In offerta a 1,99 € fino al 31
+dicembre». Dal giorno dopo vale l'ultimo prezzo pieno, se c'è, altrimenti il prodotto è di nuovo senza prezzo. Quello che segue è la regola di prima, che il codice non
+ha mai usato.
 
 Penny, Lidl ed Eurospin, per ora, danno quasi solo i prezzi in offerta della settimana (PR #48).
 Lidl mostra anche una piccola vetrina di prodotti a prezzo normale: quelli valgono come prezzi
@@ -708,9 +712,9 @@ fa una persona, e lo annota in `docs/sources.md` con data e prodotti.
 | **I prezzi tuoi** (`manual`) | accesa | Il prezzo di un prodotto in un negozio, privato. Fresco 7 giorni |
 | **Open Prices** | in valutazione | Niente finché non passa il controllo (in Langa oggi zero negozi) |
 | **Esselunga** online | accesa dal 23/12/2026, legge solo con `PROVIDER_REFRESH_ENABLED=true` | Prezzi indicativi, solo a chi ha un account, senza confronto a mano: la proprietaria ci ha rinunciato il 23/12/2026 (decisione 4) |
+| **Listini delle catene** (`chain-lists`) | accesa dal 23/12/2026 | Prezzi e offerte di una catena, validi in ogni suo negozio, solo a chi ha un account. Freschi 9 giorni |
 | **Aldi** | non fatta: alla proprietaria non interessa (23/12/2026) | — |
-| **Lidl** | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 3 alimenti |
-| **Eurospin**, offerte | misurata il 23/12/2026, non fatta | Avrebbe dato un prezzo a 2 alimenti |
+| **Lidl**, **Eurospin** letti da qui | misurate il 23/12/2026, non fatte | Arrivano con i listini delle catene |
 | **Penny** | non in programma, solo offerte | Offerte sopra un prezzo pieno (§6.6) |
 | Coop, Conad, Carrefour, Pam | non fattibili oggi (PR #48) | — |
 
@@ -769,7 +773,8 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
    mai come unico prezzo; i pochi prezzi normali della vetrina Lidl valgono come prezzi pieni
    (§6.6).
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.* Il 23/12/2026 la proprietaria
-   ha tolto Aldi, e Lidl è stata misurata e non fatta (§10). La regola sulle offerte resta.
+   ha tolto Aldi, e Lidl è stata misurata e non fatta (§10). La regola sulle offerte è superata
+   dai listini delle catene (§6.6).
 4. **Esselunga.** *Superata il 23/12/2026: la proprietaria ha rinunciato al confronto («non la confronto, mi fido
    di te»). È una rinuncia, il confronto non è stato fatto (`docs/decisions.md`, «Esselunga senza confronto a
    mano»). Il testo qui sotto resta come storia.* Usiamo l'API del sito, come la proprietaria aveva già deciso («per me possiamo
@@ -801,7 +806,8 @@ può cambiare: basta dirlo, e il documento si aggiorna prima del codice.
 9. **Prezzi online in un negozio fisico.** Un prezzo del sito online usato per un negozio fisico
    della stessa catena è indicativo: si vede, ma non prova il budget e non entra nella proposta dei
    due negozi (§6.1). I negozi online stanno in un riquadro a parte.
-   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+   *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.* Il 23/12/2026 la proprietaria
+   ha deciso che il listino di una catena vale in ogni suo negozio, come un prezzo certo (§6.1).
 
 10. **La lista guidata.** Una pagina sola, non dei passi. Fonti già scelte: le ricette del
    calendario da oggi a domenica e tutto «Da ricomprare»; le righe scritte a mano sempre possibili.
@@ -874,12 +880,12 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
   catena di quel negozio. `shopping_lists.loyalty_eligibility` e il
   preferito del browser `loyalty` non contano più per chi ha un account.
 - **Catena del contesto**: `sales_contexts` oggi ha `store_id` o `area`. I contesti di catena
-  (Esselunga online, Penny nazionale) non hanno un negozio: colonna nuova, nullable,
-  `sales_contexts.retailer_id`.
+  non hanno un negozio: colonna nullable `sales_contexts.retailer_id` (**fatta**: uno solo per catena).
 - **Giorno della spesa** (**fatto**, `decisions.md`, «La spesa: il giorno della spesa»): `EngineInput.shoppingAt` (default `now`). `applyPromotion` usa
   `shoppingAt` per le date dell'offerta; `isFresh` resta su `now` (l'età di un prezzo si misura
   da oggi). `recheckAfter` tiene conto delle offerte che finiscono prima di `shoppingAt`.
-- **Sole offerte**: ogni osservazione dice se è un prezzo pieno o solo un'offerta, nella sua
+- **Sole offerte** (**fatto**, in modo diverso: un `offer_only` di un listino di catena vale come prezzo finché l'offerta
+  dura, `pricePayable`; niente `offerHints`). Il progetto era: ogni osservazione dice se è un prezzo pieno o solo un'offerta, nella sua
   `provenance` (jsonb) come `priceRole: "full" | "offer_only" | "withdrawn"`, scritto dall'adapter; `withdrawn`
   (23/12/2026) lo scrive l'aggiornamento, quando il prodotto non è più quello approvato. Penny ed
   Eurospin scrivono sempre `offer_only`; Lidl scrive `full` per i prodotti in vetrina a prezzo
@@ -890,7 +896,7 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
   tipo: con queste fonti va filtrata. Il prodotto è lo stesso se coincide la riga di `products` (codice della catena in
   `provider_product_mappings.external_code`, PR #48): un prezzo pieno scritto a mano per un
   prodotto Penny si attacca a quella riga, scelta dalla lista delle offerte.
-- **Prezzi di catena in un negozio fisico** (decisione 9): quando un negozio usa un contesto di
+- **Prezzi di catena in un negozio fisico** (decisione 9, **superata** dai listini di catena, che non sono indicativi): quando un negozio usa un contesto di
   catena con canale `online`, le celle di quel contesto sono `indicative` (come il peso
   variabile): entrano in `estimatedTotalCents`, non in `totalCents`.
 
@@ -910,7 +916,8 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
 
 ### A.7 Confronto e due negozi
 
-- **Un negozio, più contesti.** Oggi `loadMarket` e `latestObservations` leggono un solo
+- **Un negozio, più contesti** (**fatto** per i listini di catena: `priceSources` in `apps/api/src/pricing/visibility.ts`).
+  Il progetto: oggi `loadMarket` e `latestObservations` leggono un solo
   `contextId`. Serve `loadStoreMarket(store)`: legge i contesti del negozio (`store_id`) e della sua
   catena (`retailer_id`) e per ogni prodotto sceglie **un'osservazione** con l'ordine del §6.1
   (fresca del negozio, fresca della catena, poi la più recente). Il motore resta com'è: riceve al

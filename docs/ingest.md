@@ -157,3 +157,52 @@ La risposta dice cosa è successo. **Ignorate i campi che non conoscete**: ne po
 
 Un blocco con una voce non valida (campo mancante, prezzo zero, quantità zero) è rifiutato tutto con
 `422` e `fieldErrors` che dicono quale voce: niente viene salvato.
+
+## Listino di una catena
+
+Prezzi e offerte che valgono in **ogni negozio** di una catena (`docs/decisions.md`, «Un listino per catena»). Stesso
+token, fonte `chain-lists`: li vede solo chi ha un account.
+
+| Metodo | Indirizzo | Cosa fa |
+| --- | --- | --- |
+| `POST` | `/api/v1/ingest/chains/prices` | Un blocco di prodotti di una lettura |
+| `POST` | `/api/v1/ingest/chains/finish` | La lettura è finita: toglie i prezzi che non ci sono più |
+
+```json
+{
+  "chain": "Eurospin",
+  "readId": "2026-12-21",
+  "readDay": "2026-12-21",
+  "products": [
+    {
+      "externalId": "farina-prova",
+      "name": "Farina 00",
+      "brand": "Marca Prova",
+      "category": "Dispensa > Farine",
+      "packageQuantity": { "value": "1", "unit": "kg" },
+      "priceCents": 129,
+      "offer": { "priceCents": 99, "card": false, "until": "2026-12-31" }
+    }
+  ]
+}
+```
+
+- `chain`: il nome come lo scrive Boh Fame («Esselunga», «iN's»). Una catena che non conosciamo è un errore 422.
+- `readId`: lo stesso per tutti i blocchi di una lettura, diverso da quello della lettura prima. `readDay`: il giorno
+  della lettura, mai nel futuro.
+- `externalId`: unico nella catena e stabile. Nome, marca, reparto e confezione come sopra; qui non c'è `ingredientKey`.
+- `priceCents`: il prezzo pieno, o `null` se si sa solo l'offerta. `offer`: il prezzo scontato, se serve la carta
+  (`card`) e l'ultimo giorno (`until`, o `null` se non si sa: allora vale 7 giorni dalla lettura).
+- `loose: true`: venduto sfuso. Il prezzo è quello di `packageQuantity` (di solito 1 kg), e il costo è di quanto se ne prende.
+
+La risposta conta i prodotti: `stored` (prezzi salvati, di cui `linked` abbinati e `doubtful` in attesa nella pagina
+operatore) e `ignored` (non somigliano a nessun alimento, o l'offerta è già finita).
+
+Alla fine si sommano gli `stored` di tutti i blocchi e si chiude:
+
+```json
+{ "chain": "Eurospin", "readId": "2026-12-21", "stored": 653 }
+```
+
+Se il numero non torna la risposta è `409` e non si toglie niente: una richiesta si è persa, e va rimandata la lettura.
+Mandare due volte lo stesso blocco non duplica niente, ma il suo `stored` va contato una volta sola.

@@ -90,6 +90,52 @@ export type IngestStoresResult = z.infer<typeof IngestStoresResult>;
 
 const positive = (q: { value: string } | null | undefined) => !q || Number(q.value) > 0;
 
+/** What a product is, wherever its price comes from. */
+const productFields = {
+  externalId: IngestExternalId,
+  /** EAN/GTIN barcode, when known. */
+  gtin: z
+    .string()
+    .trim()
+    .regex(/^\d{8,14}$/, "EAN di 8-14 cifre")
+    .nullish()
+    .transform((v) => v ?? null),
+  name: text(160),
+  /**
+   * The brand on the shelf. Three different things: a brand; `null`, the shop shows none; no key (or an
+   * empty text), the caller doesn't say, and then the name alone never links the product.
+   */
+  brand: z
+    .string()
+    .trim()
+    .max(80)
+    .nullish()
+    .transform((v) => (v === "" ? undefined : v)),
+  /**
+   * The shelf the shop keeps it on, in its own words ("Dispensa > Pasta di semola"). It says what the
+   * name leaves out, so more names are sure (docs/algoritmi/prodotti.md §2.3). Never shown.
+   */
+  category: optionalText(200),
+  /** Net quantity of the package as sold (500 g, 1 l, 6 piece). */
+  packageQuantity: Quantity,
+  /** What can be used when it differs (drained weight of a jar). */
+  usableQuantity: Quantity.nullish().transform((v) => v ?? null),
+  multipackCount: z.int().min(2).max(48).nullish().transform((v) => v ?? null),
+  /** Sold by weight (fruit, cheese at the counter): the quantity is an estimate. */
+  variableWeight: z.boolean().default(false),
+  /** Public page of the product at the source, if any. */
+  sourceUrl: z
+    .url({ protocol: /^https$/ })
+    .max(2048)
+    .nullish()
+    .transform((v) => v ?? null),
+};
+
+const wholePackage = (v: { packageQuantity: { value: string }; usableQuantity: { value: string } | null }, ctx: z.RefinementCtx) => {
+  if (!positive(v.packageQuantity)) ctx.addIssue({ code: "custom", path: ["packageQuantity"], message: "La confezione non può essere vuota" });
+  if (!positive(v.usableQuantity)) ctx.addIssue({ code: "custom", path: ["usableQuantity"], message: "La confezione non può essere vuota" });
+};
+
 /**
  * One product with its price at one store. The product is shared by every store
  * that sells it (same `externalId`); the price belongs to the store.
@@ -97,37 +143,7 @@ const positive = (q: { value: string } | null | undefined) => !q || Number(q.val
 export const IngestProduct = z
   .object({
     storeExternalId: IngestExternalId,
-    externalId: IngestExternalId,
-    /** EAN/GTIN barcode, when known. */
-    gtin: z
-      .string()
-      .trim()
-      .regex(/^\d{8,14}$/, "EAN di 8-14 cifre")
-      .nullish()
-      .transform((v) => v ?? null),
-    name: text(160),
-    /**
-     * The brand on the shelf. Three different things: a brand; `null`, the shop shows none; no key (or an
-     * empty text), the caller doesn't say, and then the name alone never links the product.
-     */
-    brand: z
-      .string()
-      .trim()
-      .max(80)
-      .nullish()
-      .transform((v) => (v === "" ? undefined : v)),
-    /**
-     * The shelf the shop keeps it on, in its own words ("Dispensa > Pasta di semola"). It says what the
-     * name leaves out, so more names are sure (docs/algoritmi/prodotti.md §2.3). Never shown.
-     */
-    category: optionalText(200),
-    /** Net quantity of the package as sold (500 g, 1 l, 6 piece). */
-    packageQuantity: Quantity,
-    /** What can be used when it differs (drained weight of a jar). */
-    usableQuantity: Quantity.nullish().transform((v) => v ?? null),
-    multipackCount: z.int().min(2).max(48).nullish().transform((v) => v ?? null),
-    /** Sold by weight (fruit, cheese at the counter): the quantity is an estimate. */
-    variableWeight: z.boolean().default(false),
+    ...productFields,
     /**
      * Catalogue ingredient this product is (a key from `GET /api/v1/ingest/ingredients`, e.g. "farina-00").
      * Optional: without it the server links the product by its name when the match is sure
@@ -144,22 +160,13 @@ export const IngestProduct = z
     /** When the price was seen: a date (YYYY-MM-DD) or an instant with offset. Never in the future. */
     observedAt: z.union([z.iso.date(), Timestamp]),
     availability: z.enum(["available", "unavailable", "unknown"]).default("unknown"),
-    /** Public page of the product at the source, if any. */
-    sourceUrl: z
-      .url({ protocol: /^https$/ })
-      .max(2048)
-      .nullish()
-      .transform((v) => v ?? null),
     /**
      * The caller's id of this price at this store, if it has one: a new price needs a new id.
      * Without it, store, product, time and price identify it.
      */
     priceId: IngestExternalId.nullish().transform((v) => v ?? null),
   })
-  .superRefine((v, ctx) => {
-    if (!positive(v.packageQuantity)) ctx.addIssue({ code: "custom", path: ["packageQuantity"], message: "La confezione non può essere vuota" });
-    if (!positive(v.usableQuantity)) ctx.addIssue({ code: "custom", path: ["usableQuantity"], message: "La confezione non può essere vuota" });
-  });
+  .superRefine(wholePackage);
 export type IngestProduct = z.input<typeof IngestProduct>;
 
 export const IngestProductsBody = z.object({
@@ -228,6 +235,79 @@ export const IngestProductsResult = z.object({
   ),
 });
 export type IngestProductsResult = z.infer<typeof IngestProductsResult>;
+
+const PriceCents = z.int().positive().max(1_000_000);
+
+/**
+ * One product of a chain's price list (docs/decisions.md, «Un listino per catena»): valid in every
+ * store of the chain. A full price, an offer, or both; a flyer has only the offer.
+ */
+export const IngestChainProduct = z
+  .object({
+    ...productFields,
+    /**
+     * Sold loose, by weight: the price is for `packageQuantity` (1 kg) and people buy what they need.
+     * Not `variableWeight`, a tray that weighs about that much and is bought whole.
+     */
+    loose: z.boolean().default(false),
+    /** Full shelf price. Null: only the offer is known, so without the offer there is no price. */
+    priceCents: PriceCents.nullable(),
+    offer: z
+      .object({
+        priceCents: PriceCents,
+        /** Only with the chain's loyalty card. */
+        card: z.boolean().default(false),
+        /** Last day of the offer. Null: the shop doesn't say, and it counts until the next weekly reading. */
+        until: z.iso.date().nullable(),
+      })
+      .nullish()
+      .transform((v) => v ?? null),
+  })
+  .superRefine((v, ctx) => {
+    wholePackage(v, ctx);
+    if (v.priceCents === null && v.offer === null) ctx.addIssue({ code: "custom", path: ["priceCents"], message: "Manca un prezzo o un'offerta" });
+    if (v.loose && v.packageQuantity.unit !== "g" && v.packageQuantity.unit !== "kg") ctx.addIssue({ code: "custom", path: ["packageQuantity"], message: "Lo sfuso si vende a peso" });
+  });
+export type IngestChainProduct = z.input<typeof IngestChainProduct>;
+
+/** One reading of a chain, whatever the number of requests it takes. */
+const IngestReadId = IngestExternalId;
+
+export const IngestChainPricesBody = z.object({
+  /** The chain's name as Boh Fame writes it («Esselunga», «iN's»). */
+  chain: text(80),
+  readId: IngestReadId,
+  /** The day the prices were read, in Italy. Never in the future. */
+  readDay: z.iso.date(),
+  products: z.array(IngestChainProduct).min(1).max(INGEST_MAX_BATCH).superRefine(uniqueBy((p) => p.externalId, "Prodotto")),
+});
+export type IngestChainPricesBody = z.input<typeof IngestChainPricesBody>;
+
+export const IngestChainPricesResult = z.object({
+  received: z.int().nonnegative(),
+  /** Prices now in the list, and of these how many wait for a person to say which food they are. */
+  stored: z.int().nonnegative(),
+  linked: z.int().nonnegative(),
+  doubtful: z.int().nonnegative(),
+  /** Not stored: nothing in the catalogue looks like them, or their only price is an offer already over. */
+  ignored: z.int().nonnegative(),
+});
+export type IngestChainPricesResult = z.infer<typeof IngestChainPricesResult>;
+
+export const IngestChainFinishBody = z.object({
+  chain: text(80),
+  readId: IngestReadId,
+  /** How many prices the answers of this reading said were `stored`: a different number means a request was lost. */
+  stored: z.int().positive(),
+});
+export type IngestChainFinishBody = z.input<typeof IngestChainFinishBody>;
+
+export const IngestChainFinishResult = z.object({
+  prices: z.int().nonnegative(),
+  /** Prices of earlier readings, no longer in the list. */
+  removed: z.int().nonnegative(),
+});
+export type IngestChainFinishResult = z.infer<typeof IngestChainFinishResult>;
 
 /** Catalogue ingredients a product can be matched to. */
 export const IngestIngredientList = z.object({

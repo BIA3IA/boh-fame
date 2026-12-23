@@ -66,6 +66,8 @@ export const NearbyStore = z.object({
   city: z.string().nullable(),
   postalCode: z.string().nullable(),
   distanceMeters: z.int().nonnegative(),
+  /** We have prices of this chain. Without them the shop is only shown: nothing to calculate there. */
+  hasPrices: z.boolean(),
   /** The caller's store for this shop, when they already chose it. */
   contextId: Id.nullable(),
 });

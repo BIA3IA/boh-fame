@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { writePreference } from "../../lib/preferences.ts";
 import { apiError, json as jsonResponse, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { distanceLabel } from "./labels.ts";
+import { distanceLabel, offerLabel } from "./labels.ts";
 import { matchingStores } from "./StoreFinder.tsx";
 
 const ACCOUNT_ME: Me = {
@@ -35,6 +35,7 @@ const RESULT: NearbyResult = {
       postalCode: "20121",
       distanceMeters: 101,
       contextId: null,
+      hasPrices: true,
     },
     {
       osmId: "node/9000000002",
@@ -47,6 +48,7 @@ const RESULT: NearbyResult = {
       postalCode: "20121",
       distanceMeters: 1468,
       contextId: null,
+      hasPrices: false,
     },
   ],
   truncated: false,
@@ -146,6 +148,20 @@ describe("matchingStores", () => {
   });
 });
 
+describe("offerLabel", () => {
+  const now = new Date("2026-12-22T10:00:00Z");
+  const promotion = { kind: "price_cut" as const, priceCents: 199, requiresLoyaltyCard: false, validFrom: null, validUntil: "2026-12-31T22:59:59.999Z", description: null, modeled: true };
+  const price = { amountCents: 249, currency: "EUR" as const };
+
+  it("says the price, the last day and the card, and nothing once it is over", () => {
+    expect(offerLabel({ price, promotion }, now)!.replace(/\s/g, " ")).toBe("In offerta a 1,99 € fino al 31 dicembre");
+    expect(offerLabel({ price: { ...price, amountCents: 199 }, promotion: { ...promotion, requiresLoyaltyCard: true }, offerOnly: true }, now)).toBe("In offerta fino al 31 dicembre, con carta");
+    expect(offerLabel({ price, promotion: { ...promotion, description: "Sconto 20%" } }, now)).toBe("Sconto 20%");
+    expect(offerLabel({ price, promotion }, new Date("2027-01-01T10:00:00Z"))).toBeNull();
+    expect(offerLabel({ price, promotion: null }, now)).toBeNull();
+  });
+});
+
 describe("Trova un negozio vicino", () => {
   it("is for accounts: a visitor sees the sign-in panel and no search", async () => {
     const geo = stubGeolocation({ code: 1 });
@@ -177,7 +193,10 @@ describe("Trova un negozio vicino", () => {
     expect(screen.getByText("2 negozi trovati")).toHaveAttribute("role", "status");
     expect(list.closest("[aria-live]")).toBeNull();
     expect(screen.getByRole("link", { name: "© OpenStreetMap contributors" })).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
-    expect(screen.getByText(/non sono automatici/)).toBeInTheDocument();
+    // A shop we have no prices for only exists: nothing to use, no price.
+    expect(rows[1]).toHaveTextContent("Nessun prezzo");
+    expect(within(rows[1]!).queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/non sono automatici/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Usa Esselunga, Via Finta 1 per le stime" }));
     // The search goes away, and the focus is on the store with what to do next.

@@ -1,13 +1,15 @@
 import { DEPARTMENT_ORDER, type Department, type StoreDepartments } from "@boh/contracts";
 import { effectiveIngredients, schema as s, type Database } from "@boh/db";
 import { and, type Column, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
-import { foodMatch, observationVisible, priceRoleIs, productVisible } from "./visibility.ts";
+import { foodMatch, observationVisible, pricePayable, pricesOf, productVisible } from "./visibility.ts";
 
 /** What the page of one store shows to one person. */
 export interface StoreView {
   contextId: string;
   demo: boolean;
   principalId: string | null;
+  /** An offer already over is not a price; missing: now. */
+  now?: Date;
 }
 
 const ORDER = sql.raw(`array[${DEPARTMENT_ORDER.map((d) => `'${d}'`).join(", ")}]`);
@@ -16,7 +18,7 @@ const ORDER = sql.raw(`array[${DEPARTMENT_ORDER.map((d) => `'${d}'`).join(", ")}
  * The foods priced in the store, one row per product. A product linked to foods of two departments is
  * in the first of the list's order, so nothing is counted twice; without a department it is in «altro».
  */
-function storeFoods(db: Database, { contextId, demo, principalId }: StoreView) {
+function storeFoods(db: Database, { contextId, demo, principalId, now = new Date() }: StoreView) {
   const eff = effectiveIngredients(principalId, "store_eff");
   const food = db
     .select({
@@ -31,7 +33,7 @@ function storeFoods(db: Database, { contextId, demo, principalId }: StoreView) {
   const priced = db
     .selectDistinct({ productId: s.priceObservations.productId })
     .from(s.priceObservations)
-    .where(and(eq(s.priceObservations.contextId, contextId), observationVisible(principalId), priceRoleIs("full")))
+    .where(and(pricesOf(contextId), observationVisible(principalId), pricePayable(now)))
     .as("priced");
   return { food, priced, visible: productVisible(principalId, demo) };
 }

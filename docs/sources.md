@@ -804,6 +804,35 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
   a mano un campione di quelli fatti in automatico (`autoMatched`).
 - Da chiedere a chi carica: `docs/ingest.md`, «Cosa ci serve sapere da chi carica».
 
+### chain-lists — Listini delle catene
+
+- Stato: **attiva** dal 23/12/2026, per decisione della proprietaria (`docs/decisions.md`, «Un listino per catena»).
+  Solo a chi ha un account (`policy.accountOnly`), per uso personale. Per nasconderla:
+  `ops provider-status chain-lists evaluating`.
+- **Da dove vengono**: un programma separato della proprietaria legge una volta a settimana le pagine pubbliche delle
+  catene, senza accesso, una richiesta alla volta, e si ferma se un sito rifiuta. Non aggira blocchi né CAPTCHA.
+  Boh Fame riceve il risultato (`docs/ingest.md`) e non chiama mai quei siti.
+
+| Catena | Da dove | Limiti |
+|---|---|---|
+| Esselunga | Spesa online, tutto l'alimentare | Il sito non dice di quale negozio sono i prezzi |
+| Eurospin | Negozio online, reparti alimentari | Non sappiamo se nei punti vendita sono gli stessi |
+| Lidl | Sito, prezzo nazionale | Circa 140 alimenti, molti solo per una settimana |
+| Italmark | CosìComodo, un negozio in provincia di Bergamo | Ogni negozio ha i suoi prezzi; la scadenza delle offerte non c'è |
+| MD | Volantino di un negozio, e un negozio di Milano su Glovo | Il volantino ha solo offerte; i prezzi su Glovo possono essere diversi dallo scaffale |
+| iN's | Volantino usato dalla maggior parte dei negozi | Solo offerte; il testo è letto dalle immagini |
+| Carrefour | Un negozio di Milano su Glovo | Possono essere diversi dallo scaffale |
+
+- **Questa tabella corregge il riepilogo del 18-23/12/2026** qui sopra: MD, iN's e Carrefour si leggono da un'altra
+  parte, ed Eurospin ha anche i prezzi pieni.
+- **Il controllo a mano della spec §11.8 non è fatto**: la proprietaria ha accettato che un prezzo valga per tutta la
+  catena sapendo questi limiti.
+- Condizioni d'uso: valgono le note di ogni catena qui sopra. Quelle di Glovo e CosìComodo non sono state lette per
+  questa fonte.
+- Freschezza: 9 giorni, una lettura a settimana più un margine.
+- Si tengono solo i prodotti che somigliano a un alimento del catalogo, e solo il prezzo di adesso. Niente foto e
+  niente storico.
+
 ## Prodotti
 
 ### open-food-facts — Open Food Facts (prodotti)

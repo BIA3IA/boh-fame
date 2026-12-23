@@ -273,7 +273,7 @@ export function StoresPage() {
           ) : null}
         </div>
 
-        <p className={`${f.hint} ${styles.sources}`}>I prezzi vengono da cataloghi ancora da verificare, oppure li inserisci tu. Nessuno si aggiorna da solo.</p>
+        <p className={`${f.hint} ${styles.sources}`}>I prezzi delle catene vengono dai loro siti e volantini, una volta alla settimana. Altri vengono da cataloghi caricati, altri ancora li inserisci tu.</p>
       </div>
     </>
   );

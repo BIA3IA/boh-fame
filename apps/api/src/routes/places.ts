@@ -35,7 +35,7 @@ export function placeRoutes(service: PlacesService | null) {
       const { contextId, created } = await service.choose(osmId, session.principalId);
       const { db, config } = c.get("deps");
       const row = (await loadVisibleContext(db, config, contextId, session.principalId))!;
-      const coverage = await contextCoverage(db, [contextId], session.principalId);
+      const coverage = await contextCoverage(db, [contextId], session.principalId, c.get("deps").now?.());
       c.header("Cache-Control", "private, no-store");
       return c.json(toSalesContext(row, coverage.get(contextId)) satisfies SalesContext, created ? 201 : 200);
     });

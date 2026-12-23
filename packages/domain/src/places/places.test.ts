@@ -63,6 +63,12 @@ describe("recognizeChain", () => {
     expect(recognizeChain({ name: "Coopera Tiva" })).toBeNull();
   });
 
+  it("knows iN's and Italmark, and «in S.» of an address is not iN's", () => {
+    for (const name of ["iN's", "INS", "IN'S Mercato", "In's Mercato S.p.A."]) expect(recognizeChain({ name })).toBe("iN's");
+    expect(recognizeChain({ brand: "Italmark", name: "Italmark" })).toBe("Italmark");
+    expect(recognizeChain({ name: "Alimentari in S. Rocco" })).toBeNull();
+  });
+
   it("uses the Wikidata item when it is one we checked", () => {
     expect(recognizeChain({ brandWikidata: "Q1059636", name: "La Esse" })).toBe("Esselunga");
     expect(recognizeChain({ brandWikidata: "Q999999999", name: "Lidl" })).toBe("Lidl");

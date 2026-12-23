@@ -146,8 +146,8 @@ Cosa funziona oggi (M0–M6):
 - **Negozi**: ricerca, negozio in uso ricordato nel browser, negozi tuoi privati, prezzi inseriti
   a mano (prodotto, confezione, prezzo, data, disponibilità) validi solo per quel negozio.
   **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
-  posizione o a un comune o CAP, entro 1, 2 o 5 km; quello scelto diventa un tuo negozio, con i
-  prezzi che inserisci tu. La posizione non si salva (`docs/decisions.md`, «Negozi vicini»).
+  posizione o a un comune o CAP, entro 1, 2 o 5 km; quello scelto diventa un tuo negozio, con il
+  listino della sua catena, se c'è, e i prezzi che inserisci tu. La posizione non si salva (`docs/decisions.md`, «Negozi vicini»).
 - **Costo delle ricette** nel dettaglio: tre metriche separate («Da spendere», «Spesa partendo
   da zero», «Valore degli ingredienti usati»), ognuna con la sua copertura («mancano N prezzi»),
   data della stima, negozio e canale, dispensa scelta, carta fedeltà, budget totale o a persona
@@ -278,7 +278,8 @@ Cosa funziona oggi (M0–M6):
 - Stanze con scadenza (`ROOM_TTL_HOURS`, default 72 ore) e numero massimo di persone
   (`ROOM_MAX_MEMBERS`, default 12); scadute o chiuse restano leggibili.
 
-Fonti prezzi: **una sola può aggiornarsi da sola, Esselunga**, e solo con `PROVIDER_REFRESH_ENABLED=true` sul server. Ci sono i prezzi che inserisci tu
+Fonti prezzi: **una sola si legge da qui, Esselunga online**, e solo con `PROVIDER_REFRESH_ENABLED=true` sul server. I listini delle catene
+(`docs/decisions.md`, «Un listino per catena») arrivano da un programma a parte e valgono in ogni negozio della catena, solo per chi ha un account. Ci sono poi i prezzi che inserisci tu
 (privati), quelli caricati in blocco con l'API (`docs/ingest.md`, attivi dal 22/12/2026 per scelta
 della proprietaria, provenienza ancora da documentare) e i prezzi demo (dati inventati, etichettati,
 solo con `DEMO_MODE=true`).

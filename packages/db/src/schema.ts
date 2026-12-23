@@ -213,6 +213,11 @@ export const salesContexts = pgTable(
     id: id(),
     providerId: uuid("provider_id").references(() => priceProviders.id),
     storeId: uuid("store_id").references(() => stores.id),
+    /**
+     * A chain's price list: it belongs to every store of this chain and to none in particular, so nobody
+     * can choose it. A store a person added reads it beside its own prices (docs/algoritmi/spesa.md §6.1).
+     */
+    retailerId: uuid("retailer_id").references(() => retailers.id),
     area: text("area"),
     channel: channel("channel").notNull(),
     fulfillment: fulfillment("fulfillment"),
@@ -229,7 +234,10 @@ export const salesContexts = pgTable(
     // A person has one store per physical shop: choosing a nearby shop twice finds the first.
     uniqueIndex("sales_contexts_owner_store_uq").on(t.ownerPrincipalId, t.storeId).where(sql`${t.ownerPrincipalId} is not null and ${t.storeId} is not null`),
     uniqueIndex("sales_contexts_provider_external_uq").on(t.providerId, t.externalId).where(sql`${t.externalId} is not null`),
-    check("sales_contexts_store_or_area", sql`${t.storeId} is not null or ${t.area} is not null`),
+    // One list per chain: two would show the same product twice.
+    uniqueIndex("sales_contexts_retailer_uq").on(t.retailerId).where(sql`${t.retailerId} is not null`),
+    check("sales_contexts_store_or_area", sql`${t.storeId} is not null or ${t.area} is not null or ${t.retailerId} is not null`),
+    check("sales_contexts_chain_list", sql`${t.retailerId} is null or (${t.storeId} is null and ${t.scope} = 'public')`),
     check("sales_contexts_private_owner", sql`${t.scope} = 'public' or ${t.ownerPrincipalId} is not null`),
     check("sales_contexts_currency", sql`${t.currency} = 'EUR'`),
   ],

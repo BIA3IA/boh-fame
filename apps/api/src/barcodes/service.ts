@@ -97,8 +97,14 @@ async function productsOf(db: Db, config: Config, principalId: string, code: Val
           .select({ id: s.priceObservations.productId })
           .from(s.priceObservations)
           .innerJoin(s.salesContexts, eq(s.salesContexts.id, s.priceObservations.contextId))
-          .innerJoin(s.stores, eq(s.stores.id, s.salesContexts.storeId))
-          .where(and(eq(s.stores.retailerId, context.retailer.id), contextVisible(config, principalId), observationVisible(principalId))),
+          .leftJoin(s.stores, eq(s.stores.id, s.salesContexts.storeId))
+          .where(
+            and(
+              // Its stores, and the chain's own list.
+              or(and(eq(s.stores.retailerId, context.retailer.id), contextVisible(config, principalId)), eq(s.salesContexts.retailerId, context.retailer.id)),
+              observationVisible(principalId),
+            ),
+          ),
       ),
     );
   }
@@ -180,7 +186,7 @@ async function linkedFood(
 }
 
 export async function lookupBarcode(
-  deps: { db: Database; config: Config; off: OpenFoodFacts },
+  deps: { db: Database; config: Config; off: OpenFoodFacts; now: Date },
   principalId: string,
   code: ValidCode,
   context: ContextRow | null,
@@ -191,7 +197,7 @@ export async function lookupBarcode(
   const own = known.find((r) => r.ownerPrincipalId !== null);
   const shared = known.find((r) => r.ownerPrincipalId === null);
   const products = await productsOf(db, config, principalId, code, context);
-  const observations = context ? await latestObservations(db, context.ctx.id, products.map((p) => p.id), principalId) : new Map();
+  const observations = context ? await latestObservations(db, context.ctx.id, products.map((p) => p.id), principalId, { at: deps.now }) : new Map();
   const keys = await providerKeys(db);
 
   // 1 and 2: ours, then the price sources (§3.2).
