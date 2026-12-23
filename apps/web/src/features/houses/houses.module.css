@@ -37,6 +37,15 @@
   }
 }
 
+/* The first house: what it is on one side, the two fields on the other. */
+@media (min-width: 900px) {
+  .first {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-6);
+    align-items: start;
+  }
+}
+
 .panelTitle {
   margin: 0;
   font-size: 1.1875rem;
@@ -49,12 +58,50 @@
   color: var(--text-muted);
 }
 
-.houses {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* The houses and «Crea un'altra casa», all the same size: half a row each, and the one left alone
+   on the last row takes all of it (asked by the owner, 23/12/2026). */
+.grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+/* Its rows are cells of the grid, together with the card to create one. */
+.houses {
+  display: contents;
+  list-style: none;
+}
+
+.create {
+  display: grid;
+}
+
+/* Open, the form fills its cell; its short fields stop before a whole row. */
+.create > section {
+  max-width: none;
+}
+
+.create form {
+  max-width: 32rem;
+}
+
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    align-items: stretch;
+  }
+
+  .full,
+  .houses:has(> li:nth-child(even):last-child) + .create,
+  .houses:not(:has(+ .create)) > li:nth-child(odd):last-child {
+    grid-column: 1 / -1;
+  }
+
+  /* A house stays as tall as its words beside the open form. */
+  .grid:has(.create > section) {
+    align-items: start;
+  }
 }
 
 .meta {

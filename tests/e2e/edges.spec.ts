@@ -20,9 +20,21 @@ test("stacked boxes share their edges, on a phone and on a desktop", async ({ pa
     await expect(page.getByText("1 persona, la gestisci tu")).toBeVisible();
     await page.getByRole("button", { name: "Crea un'altra casa" }).click();
     await expect(page.getByLabel("Nome della casa")).toBeFocused();
-    const houses = await crookedBoxes(page);
-    expect(houses.crooked).toEqual([]);
-    expect(houses.boxes).toBeGreaterThanOrEqual(2);
+    if (width < 768) {
+      const houses = await crookedBoxes(page);
+      expect(houses.crooked).toEqual([]);
+      expect(houses.boxes).toBeGreaterThanOrEqual(2);
+    } else {
+      // One house and the card to create one: half a row each, and as tall as each other when closed.
+      const house = page.getByRole("list", { name: "Le tue case" }).getByRole("listitem");
+      const form = (await page.getByRole("region", { name: "Crea un'altra casa" }).boundingBox())!;
+      const open = (await house.boundingBox())!;
+      expect(Math.abs(form.width - open.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(form.y - open.y)).toBeLessThanOrEqual(1);
+      await page.getByRole("button", { name: "Annulla" }).click();
+      const card = (await page.getByRole("button", { name: "Crea un'altra casa" }).boundingBox())!;
+      expect(Math.abs(card.height - (await house.boundingBox())!.height)).toBeLessThanOrEqual(1);
+    }
 
     await page.goto("/negozi");
     await expect(page.getByRole("list", { name: "Negozi", exact: true }).getByRole("listitem").first()).toBeVisible({ timeout: 15_000 });
