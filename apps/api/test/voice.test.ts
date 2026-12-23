@@ -36,7 +36,7 @@ async function call(method: string, path: string, body?: unknown, token: string 
   const raw = body instanceof Uint8Array;
   if (raw) Object.assign(headers, { "content-type": "audio/mp4", "content-length": String(body.length) });
   else if (body !== undefined) headers["content-type"] = "application/json";
-  const res = await app.request(`/api/v1/voice${path}`, { method, headers, body: raw ? (body as BodyInit) : body === undefined ? undefined : JSON.stringify(body) });
+  const res = await app.request(`/api/v1/voice${path}`, { method, headers, body: raw ? (body as Uint8Array<ArrayBuffer>) : body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : null };
 }
@@ -171,7 +171,7 @@ describe("what is asked for", () => {
     const c = await ctx.account();
     await love(c, r.id);
     const [source] = await ctx.db.select().from(s.recipeSources).where(eq(s.recipeSources.key, r.attribution.sourceKey));
-    await ctx.db.update(s.recipeSources).set({ permissions: { ...source!.permissions, publishInstructionsAllowed: false } }).where(eq(s.recipeSources.id, source!.id));
+    await ctx.db.update(s.recipeSources).set({ permissions: { ...(source!.permissions as object), publishInstructionsAllowed: false } }).where(eq(s.recipeSources.id, source!.id));
     try {
       expect(await next()).toEqual([]);
       expect((await voices(c, r.id)).status).toBe(404);

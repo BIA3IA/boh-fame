@@ -15,6 +15,7 @@ const ME: Me = {
   kind: "account",
   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   account: { provider: "pocketid", email: "persona@example.com" },
+  personalVoice: false,
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
 

@@ -14,6 +14,7 @@ const ME: Me = {
   kind: "account",
   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   account: { provider: "pocketid", email: "persona@example.com" },
+  personalVoice: false,
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
 // A yield in grams: the field's smallest step is 50 g.
