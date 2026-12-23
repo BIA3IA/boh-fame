@@ -1,4 +1,5 @@
 import { speechSentences } from "@boh/domain";
+import type { Absence } from "./recordings.ts";
 
 /**
  * Whatever can say the steps aloud: the device's own voice (`createDeviceReader`), or recorded files
@@ -30,8 +31,11 @@ export interface ReaderState {
   voice: "unsupported" | "waiting" | "none" | "ready";
   /** True only once the sound has really started. */
   reading: boolean;
-  /** `gesture`: the browser wants a tap first. `failed`: it was asked to speak and did not. */
-  problem: "gesture" | "failed" | null;
+  /**
+   * `gesture`: the browser wants a tap first. `failed`: it was asked to speak and did not. The others
+   * only when the device cannot read instead: `late`, still waiting for a recording, or why there is none.
+   */
+  problem: "gesture" | "failed" | "late" | Absence | null;
 }
 
 /** With no list of voices after this long, there are none (some browsers never say so). */
