@@ -34,12 +34,14 @@ import {
   listSummaries,
   loadList,
   lockItems,
+  pantryAnswerPatch,
   planFor,
   recipeItemValues,
   requireList,
   restockItemValues,
   shownItem,
   stillThere,
+  stillUnticked,
   writeSelections,
   type Proposal,
 } from "../lists/service.ts";
@@ -324,6 +326,7 @@ export const listRoutes = new Hono<AppEnv>()
       ...(body.paidCents !== undefined ? { paidCents: body.paidCents } : {}),
       // The need it was asked for stays: it is asked again only for a bigger one.
       ...(body.enough ? { toCheck: false } : {}),
+      ...(body.pantryAnswer ? pantryAnswerPatch(item, body.pantryAnswer) : {}),
     };
     const same = Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v);
     const names = await namesFor(db, list);
@@ -331,7 +334,7 @@ export const listRoutes = new Hono<AppEnv>()
     const [row] = await db
       .update(s.shoppingItems)
       .set({ ...patch, version: sql`${s.shoppingItems.version} + 1`, updatedAt: sql`now()` })
-      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.version, body.expectedVersion), itemStillVisible(session.principalId)))
+      .where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.version, body.expectedVersion), stillUnticked(body), itemStillVisible(session.principalId)))
       .returning();
     if (!row) {
       await requireList(db, session.principalId, id);

@@ -424,6 +424,9 @@ nell'appendice, A.6). Il peso finale lo fissa `consigli.md`, insieme agli altri.
   spinte.
 - Solo date **confermate**: una data mai confermata non esiste (§6.1).
 
+*Nel codice dal 22/12/2026, in calendario, home, Sorprendimi e ruota. Quanto del lotto usa la ricetta
+non conta ancora: `docs/decisions.md`, «Frigo, passo 7».*
+
 ### 8.2 Spesa (#40, `spesa.md`; lista guidata #34)
 
 - **Quando crei una lista**, «Da ricomprare» compare in cima, con la quantità proposta (§5.5):
@@ -435,6 +438,8 @@ nell'appendice, A.6). Il peso finale lo fissa `consigli.md`, insieme agli altri.
 - Se però la stima dice che ne resta **meno di quanto serve**, la riga diventa **«da controllare»**:
   «Risultano 500 ml d'olio, ma di solito a quest'ora ne resta poco». È lo stesso stato «da
   confermare» che il motore usa già per «c'è, non so quanto».
+- Senza stime (oggi), la riga è «da controllare» quando la quantità non si sa, o quando un lotto
+  senza data, che basterebbe, è lì da più della durata solita del suo alimento (`spesa.md` §4.3).
 - I lotti scaduti non coprono niente (come oggi). Con il calendario, un lotto che scade prima del
   giorno del pasto non copre quel pasto.
 - **Dopo la spesa**, «Aggiungi gli acquisti alla dispensa» (§4.1) porta in dispensa le confezioni
@@ -579,10 +584,13 @@ Cosa ci dice:
    simulazione **non** raggiunge gli obiettivi: le stime restano spente e nell'app non cambia
    niente. Anche «Prima ne avevi?» (§4.1) aspetta: torna insieme alle stime, chiesta una volta per
    alimento.*
-6. **Le domande.** Quelle sulle cose senza ritmo o con quantità sconosciuta non dipendono dalla
-   stima e possono arrivare prima.
+6. **Le domande.** *Non si costruisce, per ora: le stime sono spente (passo 5), e una risposta che
+   serve a imparare il ritmo non cambierebbe niente di visibile. Il caso utile, una cosa con
+   quantità sconosciuta o più vecchia del solito, si chiede nella lista quando serve davvero
+   (passo 7): `docs/decisions.md`, «Frigo, passo 7».*
 7. **I collegamenti**: il segnale «da usare presto» nei consigli (#39), la riga «da controllare»
    nella spesa (#40).
+   *Fatto il 22/12/2026: `docs/decisions.md`, «Frigo, passo 7: i collegamenti».*
 
 I passi 1–4 usano solo fatti e si possono consegnare subito. Dal 5 in poi entrano le stime.
 
@@ -912,11 +920,10 @@ la trasforma in confezioni.
 Tutti i tipi stanno in `packages/contracts` (Zod). Le rotte filtrano per la persona della sessione
 (e, dopo #43, per le sue case) e rispondono 404 a un id estraneo o malformato.
 
-Il segnale per i consigli (§8.1) è una funzione pura `useSoonSignal(lots, today)` →
-`Map<ingredientId, 0 | 0.6 | 1>`, che `packages/domain/src/search/rank.ts` riceve come gli altri
-segnali. Per una ricetta: `U = max(segnale × quota)`, con quota 1 se usa almeno metà del lotto,
-0,5 altrimenti o con quantità sconosciute; proposta di peso `× (1 + 0,8·U)`. Il peso finale lo
-decide `consigli.md`.
+Il segnale per i consigli (§8.1) è `expiryIndex` in `packages/domain/src/recommend/expiry.ts`, che il
+motore dei consigli riceve come gli altri segnali: vale 1, 0,6 o 0 per alimento, e il peso di una
+ricetta è `× (1 + 0,8·segnale)`. La quota del lotto che la ricetta usa (1 se almeno metà, 0,5
+altrimenti o con quantità sconosciute) non è ancora nel codice.
 
 ### A.7 Il deploy che torna indietro
 

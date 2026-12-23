@@ -6,7 +6,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AppError, notFound } from "../http/errors.ts";
 import { applyInventoryEvent } from "../routes/pantries.ts";
-import { listPantryCondition, LOOKED_AT, pantryFoods, requireList } from "./service.ts";
+import { listPantryCondition, LOOKED_AT, pantryFoods, requireList, settledRow } from "./service.ts";
 
 type Body = z.output<typeof ListPurchasesCreate>;
 
@@ -69,7 +69,7 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
       alreadyAdded.push(row.id);
       continue;
     }
-    const content = (row.content as ProposedItem | null) ?? null;
+    const content = ((await settledRow(tx, row)).content as ProposedItem | null) ?? null;
     // What was chosen, read as the page read it: two foods may have been merged since.
     const chosen = line.ingredientId && (effective.get(line.ingredientId)?.id ?? line.ingredientId);
     const refuse = (why: string, field: string) => new AppError(422, "VALIDATION_FAILED", `«${row.name}» ${why}`, { fieldErrors: { lines: [field] } });

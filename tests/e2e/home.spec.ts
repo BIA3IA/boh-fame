@@ -30,6 +30,8 @@ test.describe("home: picks of the day and shopping to finish", () => {
     await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
     await page.getByRole("button", { name: "In lista" }).click();
     await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
+    // The recipe page has the same title: without the address, leaving could cancel the creation.
+    await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
 
     await page.goto("/");

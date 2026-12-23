@@ -1,5 +1,6 @@
 import type { Occasion, RecommendationReason } from "@boh/contracts";
 import { seededDraw, untriedQuota } from "./draw.ts";
+import { bestExpiry, expiryFactor, expiryPhrase, type ExpiryIndex, type UsesIngredients } from "./expiry.ts";
 import { tasteReason, tasteStrength } from "./explain.ts";
 import { readyOnly, type Readiness } from "./gate.ts";
 import { mainMealAllDay, mealFactor, occasionsOn, parseDay, recipeSeason, TODAY_WEIGHTS, type MealCandidate } from "./factors.ts";
@@ -12,7 +13,7 @@ import { justCooked, neverCooked, surpriseWeight, type TasteProfile } from "./ta
  * deterministic: the caller passes the day in Rome and the seed.
  */
 
-export interface RecommendCandidate extends Readiness, MealCandidate {
+export interface RecommendCandidate extends Readiness, MealCandidate, UsesIngredients {
   id: string;
   /** Main category, for variety among the picks. */
   category: string | null;
@@ -43,15 +44,17 @@ export interface Scored<T> {
 /**
  * The weight of a candidate today and its one reason: the factor that pushed it up the most
  * (a feast ×3, liked ×2.5, favourite ×1.8, in season or picnic ×1.5), then, for an account,
- * «Qualcosa di diverso da ieri». Null when nothing pushed it.
+ * «Qualcosa di diverso da ieri». Null when nothing pushed it. `soon`, only with an account and a
+ * pantry: the food to use up, whose reason always speaks first (docs/algoritmi/consigli.md §8).
  */
-export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, taste: TasteProfile | null): Scored<T> {
+export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, taste: TasteProfile | null, soon?: ExpiryIndex): Scored<T> {
   const { month } = parseDay(day);
   const taken = taste ? surpriseWeight(c, taste) : 1;
   if (taken === 0) return { candidate: c, weight: 0, reason: null };
 
   const reasons: Array<{ strength: number; reason: RecommendationReason }> = [];
-  let weight = taken;
+  const expiry = bestExpiry(c, soon);
+  let weight = taken * expiryFactor(expiry);
 
   const feast = occasionsOn(day).find((o) => c.occasions.includes(o.occasion));
   if (feast) {
@@ -78,6 +81,7 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
     }
   }
 
+  if (expiry) return { candidate: c, weight, reason: { kind: "expiry", text: expiryPhrase(expiry, day) } };
   // The strongest factor speaks; on a tie the first pushed wins (occasion, season, taste).
   let best: { strength: number; reason: RecommendationReason } | null = null;
   for (const r of reasons) if (!best || r.strength > best.strength) best = r;
@@ -102,10 +106,10 @@ export function scoreForToday<T extends RecommendCandidate>(c: T, day: string, t
  * other picks are on the page, never the recipe of the day, which stays the first drawn with the
  * squared weights, untried or not (and counts for the quota when untried).
  */
-export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null): Array<Scored<T>> {
+export function picksForToday<T extends RecommendCandidate>(candidates: readonly T[], day: string, seed: string, count: number, taste: TasteProfile | null, soon?: ExpiryIndex): Array<Scored<T>> {
   if (count <= 0) return [];
   const scored = readyOnly(candidates)
-    .map((c) => scoreForToday(c, day, taste))
+    .map((c) => scoreForToday(c, day, taste, soon))
     .filter((s) => s.weight > 0);
   if (scored.length === 0) return [];
   const byId = new Map(scored.map((s) => [s.candidate.id, s]));

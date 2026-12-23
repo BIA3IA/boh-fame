@@ -17,6 +17,8 @@ export const WheelFillRequest = z.object({
   exclude: z.array(Id).max(PERSONAL_WHEEL_MAX).default([]),
   /** Repeatable draw (tests); null draws anew every time. */
   seed: z.string().min(1).max(64).nullable().default(null),
+  /** The pantry whose food close to its date pushes the draw (docs/algoritmi/frigo.md §8.1); needs an account. */
+  pantryId: Id.nullable().default(null),
 });
 export type WheelFillRequest = z.input<typeof WheelFillRequest>;
 
@@ -30,6 +32,8 @@ export const WheelFillItem = z.object({
    * «Veloce per un pranzo in settimana»…), null when none.
    */
   reason: z.string().nullable(),
+  /** The reason is about food to use soon: it is true only on the day of the answer. */
+  onlyToday: z.boolean().optional(),
   /** "unverified" means «da controllare» against the person's allergies; never "incompatible". */
   dietary: DietaryCheck.nullable(),
 });
