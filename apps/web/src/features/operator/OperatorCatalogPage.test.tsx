@@ -22,6 +22,7 @@ const meOf = (kind: Me["kind"]): Me => ({
   expiresAt: "2027-01-01T00:00:00.000Z",
   account: kind === "guest" ? null : { provider: "pocketid", email: "bianca@example.com" },
   preferences: { locale: "it-IT", theme: "system", version: 1 },
+  personalVoice: false,
 });
 
 const emptyQueue = (): OperatorCatalogQueue => ({

@@ -24,6 +24,13 @@ describe("configuration (spec §24.5)", () => {
     // The server's own key is gone: nobody uses someone else's.
     expect(loadConfig({ ...base, ANTHROPIC_API_KEY: "sk-test" })).not.toHaveProperty("ANTHROPIC_API_KEY");
   });
+  it("wants a long key for the recorded steps, and another one than the prices'", () => {
+    const base = { DATABASE_URL: "postgres://x" };
+    expect(loadConfig(base).VOICE_TOKEN).toBeUndefined();
+    expect(() => loadConfig({ ...base, VOICE_TOKEN: "corta" })).toThrow(/VOICE_TOKEN/);
+    expect(() => loadConfig({ ...base, VOICE_TOKEN: "a".repeat(40), INGEST_TOKEN: "a".repeat(40) })).toThrow(/VOICE_TOKEN/);
+    expect(loadConfig({ ...base, VOICE_TOKEN: "a".repeat(40), INGEST_TOKEN: "b".repeat(40) }).VOICE_TOKEN).toBe("a".repeat(40));
+  });
   it("keeps Open Food Facts off unless asked, and only over https", () => {
     const base = { DATABASE_URL: "postgres://x" };
     expect(loadConfig(base)).toMatchObject({ OFF_LOOKUP_ENABLED: false, OFF_BASE_URL: "https://world.openfoodfacts.org" });

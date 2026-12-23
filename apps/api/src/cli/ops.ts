@@ -10,15 +10,19 @@
  *   pnpm ops retention                         run the retention cleanup once and print the counts
  *   pnpm ops relink [--apply]                  re-read saved recipe lines (alimenti.md §6.8): counts only,
  *                                              or writes with --apply; prints the counts either way
+ *   pnpm ops voice-status                      recorded steps: versions, files, weight, today's quota
+ *   pnpm ops voice-delete-all --yes            delete every recorded step (docs/algoritmi/voce-cucina.md)
  *
  * In the production image: `docker compose exec app node dist/ops.js <command>`.
  */
+import { VOICE_LIMITS } from "@boh/contracts";
 import { createDb, relinkProducts, relinkRecipeLines, schema as s } from "@boh/db";
 import { zonedDate } from "@boh/domain";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { loadConfig } from "../config.ts";
 import { runRetention } from "../jobs/retention.ts";
 import { PRICE_REFRESH_AREA_JOB, refreshGate } from "../providers/refresh.ts";
+import { deleteAllVoice, voiceStatus } from "../voice/store.ts";
 
 const STATUSES = ["disabled", "enabled", "degraded", "evaluating"] as const;
 type Status = (typeof STATUSES)[number];
@@ -132,8 +136,34 @@ try {
       console.log(apply ? "Righe e prodotti aggiornati." : "Giro di prova: non è cambiato niente. Con --apply si scrive.");
       break;
     }
+    case "voice-status": {
+      const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+      const status = await voiceStatus(db, new Date());
+      console.table(
+        status.versions.map((v, i) => ({
+          versione: v.version,
+          attuale: i === 0,
+          ultimaRichiesta: v.last_asked_at,
+          audio: v.audio,
+          peso: mb(Number(v.bytes)),
+          minuti: Math.round(v.seconds / 6) / 10,
+          prenotati: v.reserved,
+          fermati: v.stopped,
+          orfani: v.orphans,
+        })),
+      );
+      console.log(`Voce personale: ${config.VOICE_TOKEN ? "accesa" : "spenta (manca VOICE_TOKEN)"}.`);
+      console.log(`Spazio: ${mb(status.bytes)} su ${mb(VOICE_LIMITS.totalBytes)}. Consegnati oggi: ${status.secondsToday} secondi su ${VOICE_LIMITS.secondsPerDay}. Ricette chieste: ${status.requests}.`);
+      break;
+    }
+    case "voice-delete-all": {
+      if (args[0] !== "--yes" || args.length > 1) fail("Cancella tutto l'audio dei passi e non si torna indietro. Per farlo: voice-delete-all --yes");
+      console.log(`Audio cancellati: ${await deleteAllVoice(db)}.`);
+      if (config.VOICE_TOKEN) console.log("VOICE_TOKEN c'è ancora: chi genera può ricominciare. Per spegnere tutto toglila dal file .env e riavvia l'app.");
+      break;
+    }
     default:
-      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply]");
+      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply] | voice-status | voice-delete-all --yes");
       if (command) process.exitCode = 1;
   }
 } catch (err) {

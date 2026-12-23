@@ -32,6 +32,7 @@ import { priceRoutes } from "./routes/prices.ts";
 import { quoteRoutes } from "./routes/quotes.ts";
 import { recipeRoutes } from "./routes/recipes.ts";
 import { recommendationRoutes } from "./routes/recommendations.ts";
+import { recipeVoiceRoutes, voiceGeneratorRoutes } from "./routes/voice.ts";
 import { roomRoutes } from "./routes/rooms.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { sessionRoutes } from "./routes/session.ts";
@@ -75,6 +76,8 @@ export function createApp(input: Deps) {
         styleSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "https:"],
         connectSrc: ["'self'"],
+        // The recorded steps: fetched with the session, played from memory.
+        mediaSrc: ["'self'", "blob:"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
@@ -110,6 +113,8 @@ export function createApp(input: Deps) {
   // Hidden bulk load (routes/ingest.ts): a script with a bearer token, not a browser, so it
   // stands outside the session, same-origin and per-principal limits of the API below.
   app.route("/api/v1/ingest", ingestRoutes(log));
+  // Whoever generates the audio of the steps, with a key of its own (routes/voice.ts).
+  app.route("/api/v1/voice", voiceGeneratorRoutes(log));
 
   const api = new Hono<AppEnv>();
   // Abuse limits run after the session is known, so they are keyed by principal (spec §23.6).
@@ -119,6 +124,7 @@ export function createApp(input: Deps) {
   api.route("/", pantryRoutes);
   api.route("/", stapleRoutes);
   api.route("/", recipeRoutes);
+  api.route("/", recipeVoiceRoutes);
   api.route("/", importRoutes);
   api.route("/", bookmarkRoutes);
   api.route("/", transcriptRoutes);

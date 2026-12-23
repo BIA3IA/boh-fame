@@ -10,7 +10,7 @@ import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
-import { progressQuery, recipeQuery } from "../../lib/queries.ts";
+import { meQuery, progressQuery, recipeQuery } from "../../lib/queries.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { type IngredientChoices, IngredientList } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
@@ -178,7 +178,8 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const now = useNow(running);
   const index = progress?.stepIndex ?? 0;
   const step = steps[index];
-  const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers);
+  const personalVoice = useQuery(meQuery).data?.personalVoice ?? false;
+  const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers, personalVoice ? r.id : null, steps[index + 1] ?? null);
   const voiceNotice = useId();
 
   // A timer that reaches zero rings once, with a visual equivalent always.

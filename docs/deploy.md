@@ -68,6 +68,11 @@ Il sito vero gira su Drago Nero, la macchina Oracle di Bianca, definita in `BIA3
   (`openssl rand -hex 32`) nei segreti sops di dragonero, accanto a `OIDC_CLIENT_SECRET`. Senza, gli
   indirizzi `/api/v1/ingest/*` rispondono `404`. La fonte è accesa e quello che si carica si vede
   subito. Per nasconderla: `docker compose exec app node dist/ops.js provider-status ingest evaluating`.
+- **Una voce personale per i passi** (`docs/algoritmi/voce-cucina.md`) esiste solo con il segreto `VOICE_TOKEN`
+  (`openssl rand -hex 32`), diverso da `INGEST_TOKEN`: se sono uguali l'app non parte. Va messo accanto agli altri segreti e
+  dato solo a chi genera l'audio. Senza, `/api/v1/voice/*` risponde `404` e legge il dispositivo. L'audio sta nel database:
+  nessun volume nuovo, backup più grandi al massimo di 300 MB. Per spegnere e cancellare tutto: prima si toglie il segreto e si
+  riavvia, poi `node dist/ops.js voice-delete-all --yes`.
 
 Il resto di questa pagina vale per un VPS qualsiasi, con `compose.prod.yml` e Caddy.
 
@@ -226,7 +231,7 @@ docker compose -f compose.prod.yml exec db dropdb -U bohfame prova
 - **Log:** `docker compose -f compose.prod.yml logs -f app`. Ogni servizio tiene al massimo 5 file da 10 MB (driver `local`, in `compose.prod.yml`), senza contenuti privati.
 - **Job in background:** importazioni, aggiornamento prezzi, pulizia giornaliera e rilettura delle righe girano nel processo `app`. Ogni job scrive una riga `"msg":"job"` con tipo, tentativo, esito e durata; la pulizia scrive `"msg":"retention"` con i conteggi.
 - **Rilettura delle righe delle ricette (dalle 04:30, ora di Roma; `docs/algoritmi/alimenti.md` §6.8):** rilegge la revisione attuale di ogni ricetta con il catalogo di oggi. Una riga non riconosciuta che ora ha un solo alimento sicuro lo prende; una riga riconosciuta in automatico che ora andrebbe altrove non cambia, diventa «da rivedere» per chi possiede la ricetta; una riga confermata da una persona non si tocca; una riga salvata senza quantità perché il lettore non la capiva («cipolle 1») la riprende dal suo testo, se nessuno l'ha cambiata. `CATALOG_RELINK=count` (il default) è il giro di prova: scrive solo `"msg":"relink"` con i conteggi (`linked`, `marked`, `cleared`, `reread`, `unchanged`, `confirmed`), senza cambiare niente. Quando i numeri convincono, `CATALOG_RELINK=apply`; `off` lo spegne. Ogni giro che scrive lascia in `audit_events` (`catalog.relink`) le righe cambiate, per poterle rimettere a mano. A mano: `node dist/ops.js relink` conta, `node dist/ops.js relink --apply` scrive. Lo stesso giro, con lo stesso interruttore, rilegge i prodotti caricati (`docs/algoritmi/prodotti.md` §5): scrive `"msg":"relink_products"` con i conteggi (`products`, `linked`, `moved`, `unlinked`, `unchanged`, `doubtful`) e lascia gli abbinamenti cambiati in `audit_events` (`catalog.relink_products`).
-- **Pulizia giornaliera (dalle 03:30, ora di Roma):** cancella gli ospiti inattivi da `SESSION_IDLE_DAYS` giorni e gli account inattivi da `ACCOUNT_IDLE_DAYS` giorni (con tutti i loro dati), le sessioni scadute, i job finiti da più di 7 giorni, le bozze d'importazione chiuse da 7 giorni o mai riviste da 30, i lotti d'importazione vecchi di 30 giorni e i preventivi di oltre 30 giorni a cui non punta nient'altro. `RETENTION_ENABLED=false` la spegne. I backup notturni conservano i dati cancellati fino a `BACKUP_KEEP_DAYS` giorni: dopo un ripristino lancia subito `node dist/ops.js retention`.
+- **Pulizia giornaliera (dalle 03:30, ora di Roma):** cancella gli ospiti inattivi da `SESSION_IDLE_DAYS` giorni e gli account inattivi da `ACCOUNT_IDLE_DAYS` giorni (con tutti i loro dati), le sessioni scadute, i job finiti da più di 7 giorni, le bozze d'importazione chiuse da 7 giorni o mai riviste da 30, i lotti d'importazione vecchi di 30 giorni, i preventivi di oltre 30 giorni a cui non punta nient'altro e l'audio dei passi che nessuna ricetta usa da 30 giorni o di una voce sostituita in tutti i passi che lo usano. `RETENTION_ENABLED=false` la spegne. I backup notturni conservano i dati cancellati fino a `BACKUP_KEEP_DAYS` giorni: dopo un ripristino lancia subito `node dist/ops.js retention`.
 - **Limiti contro gli abusi:** chi supera un limite riceve `429` con `Retry-After` (valori in `docs/decisions.md`, «M6»). Il conteggio è per sessione; senza sessione vale l'indirizzo del client, letto da `X-Forwarded-For` solo perché `compose.prod.yml` imposta `TRUST_PROXY=true` e Caddy riscrive quell'intestazione. Non esporre la porta 3000 di `app` direttamente: con `TRUST_PROXY=true` chiunque potrebbe inventarsi l'indirizzo.
 - **Comandi operatore** (spec §22.6), dentro il container:
 
@@ -236,6 +241,8 @@ docker compose -f compose.prod.yml exec db dropdb -U bohfame prova
   docker compose -f compose.prod.yml exec app node dist/ops.js refresh open-prices                 # aggiornamento subito (se permesso)
   docker compose -f compose.prod.yml exec app node dist/ops.js coverage open-prices                # negozi, prodotti con prezzo, data più recente
   docker compose -f compose.prod.yml exec app node dist/ops.js failed-jobs                         # ultimi job falliti
+  docker compose -f compose.prod.yml exec app node dist/ops.js voice-status                        # audio dei passi: versioni, file, peso, tetto di oggi
+  docker compose -f compose.prod.yml exec app node dist/ops.js voice-delete-all --yes              # cancella tutto l'audio dei passi (prima togli VOICE_TOKEN)
   docker compose -f compose.prod.yml exec app node dist/ops.js retry-job <id>                      # rimette in coda un job fallito
   docker compose -f compose.prod.yml exec app node dist/ops.js relink                              # righe delle ricette e prodotti caricati: conta cosa cambierebbe
   docker compose -f compose.prod.yml exec app node dist/ops.js relink --apply                      # e lo scrive

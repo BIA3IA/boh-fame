@@ -19,6 +19,7 @@ const ME: Me = {
   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   account: { provider: "pocketid", email: "persona@example.com" },
   preferences: { locale: "it-IT", theme: "system", version: 0 },
+  personalVoice: false,
 };
 
 const store = (n: number, storeName: string, pricedProducts: number): SalesContext => ({

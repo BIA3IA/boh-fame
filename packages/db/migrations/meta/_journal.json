@@ -295,6 +295,13 @@
       "when": 1798010354997,
       "tag": "0041_esselunga-enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798017790575,
+      "tag": "0042_voice-audio",
+      "breakpoints": true
     }
   ]
 }

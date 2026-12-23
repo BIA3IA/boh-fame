@@ -6700,7 +6700,7 @@ Il disegno è in `docs/algoritmi/spesa.md` §3.6.
 ## «Leggi i passi» in modalità cucina (23/12/2026)
 
 Richiesta della proprietaria: sentire i passi mentre si cucina, passo dopo passo. Questa parte usa la voce del dispositivo
-(`speechSynthesis`); una voce personale registrata è progettata in `docs/algoritmi/voce-cucina.md` e non è costruita.
+(`speechSynthesis`); la voce personale registrata è venuta dopo («Una voce personale per i passi», in fondo).
 
 **Deciso dalla proprietaria (23/12/2026), per la voce personale.** La sente chiunque abbia fatto l'accesso; mai gli anonimi.
 I file si servono solo con una sessione valida, senza link pubblici. Non si sprecano risorse: solo le ricette
@@ -6776,3 +6776,32 @@ guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo deci
 
 **Ritorno alla versione precedente.** Nessuna migrazione. Con 5.000 prodotti sintetici in un negozio la prima versione di
 queste letture stava sotto i 60 ms sulla macchina di sviluppo: nessun indice nuovo. La ricerca è cambiata dopo quella misura.
+
+## Una voce personale per i passi (23/12/2026)
+
+La parte del sito del progetto in `docs/algoritmi/voce-cucina.md`: chi ha un account sente i passi con una voce personale
+quando l'audio c'è, gli altri con quella del dispositivo. Chi genera l'audio sta fuori da questo repository e il sito non lo
+chiama mai. Senza `VOICE_TOKEN` non cambia niente.
+
+**Già deciso dalla proprietaria (23/12/2026):** la sente chiunque abbia fatto l'accesso, mai gli anonimi; niente link pubblici;
+non si sprecano risorse. Il resto è **deciso su delega della proprietaria, 23/12/2026, si può cambiare**:
+
+- **L'audio sta in Postgres** (`bytea`), non in un volume: la produzione conserva e copia ogni notte solo il database, quindi
+  sopravvive ai deploy senza toccare la macchina. Con il tetto di 300 MB il database lo regge; il prezzo è che ogni
+  backup può crescere di altrettanto e tiene l'audio cancellato fino alla sua scadenza (14 giorni).
+- **Le ricette private restano fuori del tutto**, anche per chi le ha scritte. L'interruttore per includerle è lavoro futuro.
+- **La stessa risposta, `404`**, per chi non ha un account, per una ricetta che non può vedere e per un audio che non c'è.
+  Il browser sa se chiedere l'audio da `personalVoice` in `/me`: un ospite non fa nessuna richiesta.
+- **L'elenco dei file è un `POST`** perché può segnare la ricetta nella coda. Si segna la ricetta e il giorno, non la persona.
+- **Il tetto conta secondi stimati, alla consegna.** Un testo riconsegnato conta due volte: meglio fermarsi prima che dopo.
+- **Se un pezzo del passo non avrà mai l'audio** (tre errori, o più di 2 minuti) non si chiedono nemmeno gli altri.
+- **Se qualcosa va storto legge il dispositivo**, dall'inizio del passo e senza messaggi. Senza rete subito; se il file tarda,
+  dopo 2 secondi.
+- **Niente `Range` né link ai file**: la pagina scarica il file intero (massimo 1 MB) e lo suona dalla memoria. Per questo la
+  regola di sicurezza della pagina ammette `media-src 'self' blob:`.
+- **Serve anche la voce italiana del dispositivo**: è quella che subentra, e senza «Leggi i passi» resta spento come prima.
+- **Una versione nuova dei passi** usa i file dei passi rimasti uguali; per gli altri legge il dispositivo finché non arrivano.
+- **I test usano file muti e sintetici**, mai una voce vera.
+
+**Ritorno alla versione precedente.** La migrazione 0042 aggiunge solo tabelle, che la versione di prima ignora. Per spegnere la voce
+basta togliere `VOICE_TOKEN`; per cancellare anche i file, dopo averla tolta, `ops voice-delete-all --yes`.

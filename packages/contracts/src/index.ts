@@ -5,6 +5,7 @@ export * from "./meta.ts";
 export * from "./sources.ts";
 export * from "./pricing.ts";
 export * from "./ingest.ts";
+export * from "./voice.ts";
 export * from "./places.ts";
 export * from "./barcodes.ts";
 export * from "./recipes.ts";

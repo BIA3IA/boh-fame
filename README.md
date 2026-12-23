@@ -154,8 +154,8 @@ Cosa funziona oggi (M0–M6):
   tastiera, timer per le durate scritte nei passaggi o inserite a mano (istante di fine, ripresi
   dopo cambio scheda o ricarica, segnale sonoro dopo un tocco e sempre visivo), schermo sempre
   acceso a richiesta, avanzamento salvato per revisione. «Leggi i passi» (spento all'inizio) legge ogni
-  passo con la voce italiana del dispositivo e dice quale timer è finito; una voce registrata è solo un
-  progetto (`docs/algoritmi/voce-cucina.md`). «Hai cucinato?» registra nello storico e,
+  passo con la voce italiana del dispositivo e dice quale timer è finito; chi ha un account sente una
+  voce personale, se è accesa e l'audio di quel passo c'è (`docs/algoritmi/voce-cucina.md`). «Hai cucinato?» registra nello storico e,
   solo se richiesto, toglie dalla dispensa le quantità indicate, una volta sola anche ripetendo.
 - **Calendario** (`/calendario`): i pasti della settimana o di un giorno, per te («Il mio») o per una
   casa: ricette o voci libere, chi è a tavola, ospiti, commenti, «Proposte per questo posto». Un pasto
@@ -247,7 +247,8 @@ Con M6: `TRUST_PROXY` (solo dietro un proxy che riscrive `X-Forwarded-For`, già
 (spento; vedi `docs/deploy.md` prima di accenderlo), `OFF_LOOKUP_ENABLED` e `OFF_BASE_URL` (Open Food Facts per i
 codici a barre: spento, `docs/sources.md#open-food-facts--open-food-facts-prodotti`).
 `TRANSCRIBE_ENABLED`, `TRANSCRIBER_URL` e `TRANSCRIBER_TOKEN` accendono la voce dei video TikTok
-(spenta; vedi `docs/deploy.md`, «La voce dei video»).
+(spenta; vedi `docs/deploy.md`, «La voce dei video»). `VOICE_TOKEN` accende la voce personale dei passi
+(spenta; `docs/algoritmi/voce-cucina.md`).
 
 ## Accesso con PocketID
 

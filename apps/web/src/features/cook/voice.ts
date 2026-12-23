@@ -1,32 +1,33 @@
 import type { CookingTimer, RecipeDetail } from "@boh/contracts";
-import { speakableText } from "@boh/domain";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { stepPieces, timerSentence } from "@boh/domain";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePreference } from "../../lib/preferences.ts";
+import { createPersonalReader } from "./personal-reader.ts";
 import { createDeviceReader } from "./reader.ts";
+import { createRecordings } from "./recordings.ts";
 
 type Step = NonNullable<RecipeDetail["steps"]>[number];
 
 /** The three beeps of a finished timer, before the voice says which one it was. */
 const RING_MS = 1_100;
 
-const sentence = (text: string) => (/[.!?…:]$/.test(text) ? text : `${text}.`);
-
-/** «Passo 3.», the section when it is not the last one heard, the text of the step. */
-export function stepPieces(step: Step, number: number, sectionHeard: string | null): string[] {
-  const section = step.section && step.section !== sectionHeard ? [sentence(speakableText(step.section))] : [];
-  return [`Passo ${number}.`, ...section, speakableText(step.text)].filter((p) => p !== "");
-}
-
 /** «Passo 2 · 5 min» → «Timer finito: Passo 2, 5 minuti.» */
-export const timerPieces = (t: CookingTimer) => [sentence(`Timer finito: ${speakableText(t.label.replaceAll(" · ", ", "))}`)];
+const timerPieces = (t: CookingTimer) => [timerSentence(t.label)];
 
 /**
  * «Leggi i passi»: reads the step on screen, and again whenever it changes. `step` is null when
  * there is nothing to read (loading, or the cooking is over): then finished timers are not named either.
+ *
+ * `personal` is the recipe whose recordings may be looked for, null when only the device reads
+ * (no account, or the site has no personal voice). `next` is the step after, to have it ready.
  */
-export function useStepVoice(step: Step | null, number: number, timers: CookingTimer[] | undefined) {
+export function useStepVoice(step: Step | null, number: number, timers: CookingTimer[] | undefined, personal: string | null = null, next: Step | null = null) {
+  const recordings = useMemo(() => (personal ? createRecordings(personal) : null), [personal]);
+  // Read at each step, so that the reader (and what it is saying) outlives the answer about the account.
+  const source = useRef(recordings);
+  source.current = recordings;
   // The one place that chooses who reads (docs/algoritmi/voce-cucina.md).
-  const [reader] = useState(createDeviceReader);
+  const [reader] = useState(() => createPersonalReader(createDeviceReader(), () => source.current));
   const { voice, reading, problem } = useSyncExternalStore(reader.subscribe, reader.snapshot);
   const [stored, setStored] = usePreference("cookVoice");
   const supported = voice !== "unsupported";
@@ -53,6 +54,19 @@ export function useStepVoice(step: Step | null, number: number, timers: CookingT
     if (last.current?.step.id !== step.id) last.current = { step, pieces: stepPieces(step, number, sectionHeard.current) };
     readLast();
   }, [reader, on, step, number, waitsForTap, readLast]);
+
+  // Only the next step, and after this one has its files: the page never downloads a recipe ahead.
+  const nextPieces = on && step && next && !waitsForTap ? JSON.stringify(stepPieces(next, number + 1, step.section)) : null;
+  useEffect(() => {
+    if (!nextPieces || !recordings || !last.current) return;
+    let left = false;
+    void Promise.resolve(recordings.clips(last.current.pieces)).then(() => {
+      if (!left) void recordings.clips(JSON.parse(nextPieces) as string[]);
+    });
+    return () => {
+      left = true;
+    };
+  }, [recordings, nextPieces]);
 
   /** Finished timers still to be named: while the beeps last, or (`wait` null) until the voices are known. */
   const due = useRef(new Map<string, { timer: CookingTimer; wait: number | null }>());

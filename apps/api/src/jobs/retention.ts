@@ -7,6 +7,7 @@ import type { Config } from "../config.ts";
 import { supersededItems } from "../import/superseded.ts";
 import { errorFields, type Logger } from "../log.ts";
 import { eraseEach } from "../principals.ts";
+import { cleanVoice } from "../voice/store.ts";
 import type { JobHandler } from "./worker.ts";
 
 /**
@@ -84,6 +85,7 @@ export interface RetentionCounts {
   mealOptions: number;
   guestNeeds: number;
   tables: number;
+  voiceTexts: number;
 }
 
 type Cfg = Pick<Config, "SESSION_IDLE_DAYS" | "ACCOUNT_IDLE_DAYS">;
@@ -271,7 +273,10 @@ export async function runRetention(db: Database, config: Cfg, now: Date, options
   // it also mends a recount that failed after «Elimina i miei dati».
   const tables = await resyncHouseTables(db, zonedDate(now));
 
-  return { meals, mealComments, mealCommentBodies, mealOptions, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, importFailures, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
+  // Recorded steps nobody uses any more, and old versions of the voice (voce-cucina.md, «File e spazio»).
+  const voiceTexts = await cleanVoice(db, now);
+
+  return { voiceTexts, meals, mealComments, mealCommentBodies, mealOptions, guestNeeds, tables, guests, accounts, sessions, loginAttempts, idempotencyRecords, jobs, importFailures, drafts, importBatches, quotes, rooms, houses, houseInvites, placeCache, videoUploads };
 }
 
 export function retentionHandler(deps: { db: Database; config: Cfg & Pick<Config, "RETENTION_ENABLED">; now?: () => Date; log?: Logger }): JobHandler {

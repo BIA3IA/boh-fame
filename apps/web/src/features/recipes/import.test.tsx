@@ -17,6 +17,7 @@ const ACCOUNT_ME: Me = {
   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   account: { provider: "pocketid", email: "persona@example.com" },
   preferences: { locale: "it-IT", theme: "system", version: 0 },
+  personalVoice: false,
 };
 const DRAFT = "22222222-2222-4222-8222-222222222222";
 const VIDEO_DRAFT = "44444444-4444-4444-8444-444444444444";

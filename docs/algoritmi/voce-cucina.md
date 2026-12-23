@@ -1,9 +1,10 @@
 # Una voce personale per i passi
 
-Progetto della parte 2 di «Leggi i passi». La parte 1 c'è già: in modalità cucina i passi si sentono con la
-voce del dispositivo. Qui si descrive come sentirli con **una voce personale**: l'audio si genera altrove e si
-carica sul sito. **Niente di questa pagina è ancora costruito.** I numeri sono proposte, salvo dove c'è scritto
-che ha deciso la proprietaria. In fondo c'è la prova dei comandi a voce, che non sono stati fatti.
+La parte 2 di «Leggi i passi». La parte 1 legge i passi con la voce del dispositivo. Qui si descrive come
+sentirli con **una voce personale**: l'audio si genera altrove e si carica sul sito. **La parte del sito è costruita**
+e resta spenta finché manca la chiave `VOICE_TOKEN`; il generatore non sta in questo repository. I numeri sono scelte
+che si possono cambiare (`VOICE_LIMITS` in `packages/contracts/src/voice.ts`), salvo dove c'è scritto che ha deciso la
+proprietaria. In fondo ci sono le cose ancora da fare e la prova dei comandi a voce, che non sono stati fatti.
 
 ## In breve
 
@@ -15,11 +16,13 @@ che ha deciso la proprietaria. In fondo c'è la prova dei comandi a voce, che no
 ## Un testo, un audio
 
 - Il testo è quello **preparato** per la lettura (unità e frazioni in parole), lo stesso della voce del dispositivo.
-- La chiave è `hash(testo preparato + versione della voce)`. Un passo modificato ha una chiave nuova e rigenera solo
+- La chiave è lo SHA-256, in esadecimale, di `versione della voce` + a capo + `testo preparato`. Un passo modificato ha una chiave nuova e rigenera solo
   quello; due passi uguali, anche di ricette diverse, usano lo stesso file; una voce nuova non si mischia alla vecchia.
 - «Passo 3.» e il nome della sezione sono testi a parte: così il numero del passo non cambia la chiave.
 - Il passo si sente **tutto con la stessa voce**: se manca un pezzo, legge il dispositivo. I nomi dei timer sono liberi e
   restano sempre alla voce del dispositivo.
+- Browser e API preparano il testo con lo stesso codice (`packages/domain/src/cooking/step-voice.ts`): se fossero due, le
+  chiavi non combacerebbero e l'audio non si troverebbe mai.
 
 ## Quali testi
 
@@ -30,23 +33,52 @@ Mai tutto il catalogo. Un testo entra in coda solo se la sua ricetta è, in ques
 3. fra le preferite di qualcuno.
 
 Se la ricetta esce da questi casi prima del suo turno, esce anche dalla coda. Entrano solo le ricette di cui il sito
-può mostrare i passaggi. **Le ricette private restano fuori**, anche in calendario, finché chi le possiede non accende una
-scelta esplicita per quella ricetta: il testo uscirebbe dal sito. Spegnerla toglie i testi dalla coda e cancella l'audio che
-nessun'altra ricetta usa.
+può mostrare i passaggi. **Le ricette private restano fuori**, anche in calendario e anche per chi le ha scritte: il testo
+uscirebbe dal sito. Se una ricetta pubblica diventa privata, il suo audio non si serve più da quel momento e si cancella
+come gli orfani.
+
+Una richiesta della modalità cucina vale 14 giorni dall'ultima volta che qualcuno apre la ricetta. Il sito segna la ricetta e quando, non chi l'ha aperta.
 
 ## Come parlano
 
 Lo schema è quello di `docs/ingest.md`: una chiave dedicata, `404` se la chiave manca o è sbagliata, ripetere
 non duplica niente. La chiave è **diversa** da quella dei prezzi e permette solo queste tre cose:
 
-| Richiesta | Risposta |
-| --- | --- |
-| C'è lavoro per questa versione della voce? | Vuota (`204`) se non ce n'è; altrimenti i testi in ordine, entro il tetto rimasto |
-| Ecco l'audio di questa chiave | Salvato; se c'era già, resta quello di prima e la risposta è la stessa |
-| Questo testo non è riuscito | Contato |
+| Richiesta | Indirizzo | Risposta |
+| --- | --- | --- |
+| C'è lavoro per questa versione della voce? | `POST /api/v1/voice/next` | Vuota (`204`) se non ce n'è; altrimenti i testi in ordine, entro il tetto rimasto |
+| Ecco l'audio di questa chiave | `PUT /api/v1/voice/audio/<chiave>` | Salvato; se c'era già, resta quello di prima e la risposta è la stessa |
+| Questo testo non è riuscito | `POST /api/v1/voice/failures/<chiave>` | Contato |
 
 L'elenco contiene solo chiave, testo e ordine: né titolo, né ricetta, né persone, né date. Il sito accetta solo chiavi che ha
 chiesto lui e controlla da sé formato, durata e peso.
+
+Ogni richiesta porta `Authorization: Bearer <VOICE_TOKEN>`.
+
+```sh
+curl -sS https://bohfame.bia3ia.com/api/v1/voice/next \
+  -H "Authorization: Bearer $VOICE_TOKEN" -H 'Content-Type: application/json' -d '{"voiceVersion":"v1"}'
+# 200 {"texts":[{"key":"<64 cifre esadecimali>","text":"Passo 1.","order":1}]}   oppure 204, senza corpo
+
+ffmpeg -i voce.wav -vn -map_metadata -1 -ac 1 -c:a aac -b:a 64k -movflags +faststart voce.m4a
+
+curl -sS -X PUT "https://bohfame.bia3ia.com/api/v1/voice/audio/$KEY" \
+  -H "Authorization: Bearer $VOICE_TOKEN" -H 'Content-Type: audio/mp4' --data-binary @voce.m4a
+# 200 {"key":"…","saved":true}
+
+curl -sS -X POST "https://bohfame.bia3ia.com/api/v1/voice/failures/$KEY" -H "Authorization: Bearer $VOICE_TOKEN"
+# 200 {"key":"…","failures":1,"stopped":false}
+```
+
+`voiceVersion`: da 1 a 40 lettere, cifre, punti, trattini e trattini bassi. Va cambiata quando cambia la voce.
+
+| Stato | Quando | Cosa fare |
+| --- | --- | --- |
+| `404` | Chiave d'accesso mancante, sbagliata o non impostata sul sito; chiave del testo mai chiesta | Controllare la chiave d'accesso; scartare il file |
+| `409` | I 300 MB sono finiti | Fermarsi |
+| `413` | File sopra 1 MB | Contato come errore: aspettare la prossima richiesta |
+| `422` | Corpo sbagliato, o audio che non va: il motivo è in `error.fieldErrors.audio` | Lo stesso; non serve segnalarlo anche come errore |
+| `429` | Più di 300 richieste al minuto | Aspettare i secondi di `Retry-After` |
 
 ## Non sprecare risorse
 
@@ -54,13 +86,17 @@ Vincolo della proprietaria (23/12/2026). Il sito lo fa rispettare così:
 
 - **Un tetto**: consegna testi per 10 minuti di audio a richiesta e 20 al giorno. Il resto aspetta. Il conto lo tiene il sito,
   così chi genera non lo azzera ripartendo.
-- **Una prenotazione**: i testi consegnati restano riservati per un'ora, e nessun'altra richiesta li riceve.
+- **Il conto è una stima**, 14 caratteri al secondo, fatta alla consegna: un testo riconsegnato conta di nuovo.
+- **Una prenotazione**: i testi consegnati restano riservati per un'ora, e nessun'altra richiesta li riceve. Se scade senza
+  risposta, vale come un errore del primo di quei testi: chi genera va in ordine, quindi è lì che si è fermato.
 - **Dopo 3 errori sullo stesso testo smette di chiederlo.** Ricomincia solo se cambiano il testo o la versione della voce.
+  Gli errori si contano una volta per consegna. Un passo con un pezzo rinunciato o troppo lungo non si chiede più, nemmeno
+  negli altri pezzi: lo leggerebbe comunque il dispositivo.
 
 ## Quanto audio
 
 Stime, non misure. Un passo medio di 200 caratteri, letto a circa 14 caratteri al secondo, dura 15 secondi; con 8 passi
-una ricetta fa **circa 2 minuti**. Da ricontrollare sui testi veri prima di costruire.
+una ricetta fa **circa 2 minuti**. Da ricontrollare sui testi veri.
 
 | Situazione | Ricette nuove | Audio |
 | --- | --- | --- |
@@ -72,13 +108,18 @@ In un uso normale quasi tutte le richieste trovano la risposta vuota: le ricette
 
 ## File e spazio
 
+- **Dove**: nel database, tabella `voice_audio`. È l'unica cosa che la produzione conserva e copia ogni notte, quindi non
+  servono volumi nuovi. I backup crescono al massimo di altri 300 MB ciascuno, e tengono l'audio cancellato fino alla loro scadenza.
+- **Il controllo del file** (`apps/api/src/voice/m4a.ts`) legge le tabelle dell'MP4: una sola traccia, AAC-LC, mono, e la durata
+  contata dai campioni, non quella dichiarata. Non decodifica l'audio.
 - **Un solo formato: AAC in `.m4a`**, mono, 64 kbit/s, che va anche sui Safari vecchi. Opus peserebbe la metà, ma Safari lo
   legge solo in alcuni contenitori e versioni: due file per testo non valgono lo spazio risparmiato. Da riprovare su un iPhone.
 - Limiti per file: 2 minuti e 1 MB. Un testo più lungo resta alla voce del dispositivo.
 - A 64 kbit/s un minuto pesa circa 0,5 MB, quindi una ricetta circa 1 MB. **Tutte le 140 ricette farebbero circa 140 MB**: è
   il massimo, perché se ne genera solo una parte. Tetto complessivo: 300 MB, poi il sito non chiede altro.
 - **Orfani**: un audio che nessun passo attuale usa si cancella dopo 30 giorni, così annullare una modifica non lo rigenera.
-  Quelli di una versione vecchia della voce si cancellano quando il testo ha l'audio nuovo, o dopo 30 giorni.
+  Quelli di una versione vecchia della voce si cancellano quando tutti i passi che li usano, in ogni ricetta, hanno l'audio
+  nuovo per intero, o 30 giorni dopo l'ultima richiesta di quella versione: un passo si sente in una versione sola.
 
 ## Chi può ascoltare
 
@@ -89,17 +130,26 @@ hanno una sessione ma non un account: per loro legge il dispositivo.
   nessun link pubblico, nessun link firmato che funzioni fuori dalla sessione, nessuna copia in cache condivise.
 - Chi ascolta deve poter vedere la ricetta. Una richiesta non permessa risponde `404`, come un audio che non c'è.
 - Questo non impedisce a chi ha l'accesso di registrare quello che sente.
-- La proprietaria può cancellare tutto l'audio con un comando solo, e la chiave si può cambiare senza toccare il resto.
+- La proprietaria può cancellare tutto l'audio con un comando solo (`ops voice-delete-all --yes`), e la chiave si può cambiare
+  senza toccare il resto. Per spegnere davvero va tolta prima la chiave, altrimenti chi genera ricomincia.
 
 ## Nella pagina
 
 Il lettore è già un pezzo a parte (`apps/web/src/features/cook/reader.ts`): legge, annuncia, si ferma, dice in che stato è.
-Il lettore dei file segue la stessa interfaccia e passa la mano a quello del dispositivo quando manca un audio o la rete.
-Il passo dopo si può scaricare mentre si ascolta questo.
+Il lettore dei file (`personal-reader.ts`) segue la stessa interfaccia e passa la mano a quello del dispositivo quando manca
+un audio o la rete, o se il file non parte: il passo ricomincia da capo, tutto con la voce del dispositivo. Il file si
+aspetta al massimo 2 secondi. Mentre si ascolta un passo si scarica solo quello dopo.
 
-## Prima di costruire
+- La pagina scarica ogni file intero con la sessione e lo suona dalla memoria: niente richieste a pezzi (`Range`).
+- Serve comunque un dispositivo con una voce italiana: senza, «Leggi i passi» non si accende, come nella parte 1.
 
-Misurare i testi veri; provare un file su iPhone e Android; decidere dove sta l'interruttore per le ricette private.
+## Ancora da fare
+
+- **Una scelta per le ricette private**: chi ne possiede una potrebbe accettare che il suo testo esca dal sito. Va deciso dove
+  sta l'interruttore; spegnerlo dovrà togliere i testi dalla coda e cancellare l'audio che nessun'altra ricetta usa.
+- Provare un file su iPhone e Android veri. Il controllo del formato ha accettato un file fatto da ffmpeg (23/12/2026); i test
+  usano file sintetici e muti, scritti a mano.
+- Misurare i testi veri: quanti caratteri al secondo, quanto pesa una ricetta.
 
 ## Comandi a voce: provati, non fatti
 

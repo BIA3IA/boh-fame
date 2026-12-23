@@ -4,6 +4,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -2433,4 +2434,80 @@ export const offCategoryIngredients = pgTable("off_category_ingredients", {
   ingredientId: uuid("ingredient_id")
     .notNull()
     .references(() => ingredients.id, { onDelete: "cascade" }),
+});
+
+// ---------------------------------------------------------------------------
+// «Una voce personale» for the steps (docs/algoritmi/voce-cucina.md)
+// ---------------------------------------------------------------------------
+
+/** Small files only: drizzle has no `bytea` of its own. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/** The versions of the voice the generator has asked for; the current one is the last asked. */
+export const voiceVersions = pgTable("voice_versions", {
+  version: text("version").primaryKey(),
+  firstAskedAt: timestamp("first_asked_at", { withTimezone: true }).notNull(),
+  lastAskedAt: timestamp("last_asked_at", { withTimezone: true }).notNull(),
+});
+
+/**
+ * The texts handed to the generator, and only those: an audio with any other key is refused. The
+ * text itself is not kept, only its hash; `key` is the hash of the text and the version together.
+ */
+export const voiceTexts = pgTable(
+  "voice_texts",
+  {
+    key: text("key").primaryKey(),
+    version: text("version")
+      .notNull()
+      .references(() => voiceVersions.version, { onDelete: "cascade" }),
+    /** The same in every version: it says when an old audio has its new one. */
+    textHash: text("text_hash").notNull(),
+    /** Estimated length, what the daily quota counts. */
+    seconds: integer("seconds").notNull(),
+    handedAt: timestamp("handed_at", { withTimezone: true }).notNull(),
+    /** Nobody else gets it until then; null once its audio or its failure has arrived. */
+    reservedUntil: timestamp("reserved_until", { withTimezone: true }),
+    failures: integer("failures").notNull().default(0),
+    /** Since when no step uses it; null while one does. Written by the nightly cleanup. */
+    orphanSince: timestamp("orphan_since", { withTimezone: true }),
+  },
+  (t) => [
+    index("voice_texts_version_hash_idx").on(t.version, t.textHash),
+    check("voice_texts_key", sql`${t.key} ~ '^[0-9a-f]{64}$'`),
+    check("voice_texts_seconds", sql`${t.seconds} > 0`),
+    check("voice_texts_failures", sql`${t.failures} >= 0`),
+  ],
+);
+
+/** The audio, apart from its text so that no query reads the bytes without meaning to. */
+export const voiceAudio = pgTable(
+  "voice_audio",
+  {
+    key: text("key")
+      .primaryKey()
+      .references(() => voiceTexts.key, { onDelete: "cascade" }),
+    data: bytea("data").notNull(),
+    bytes: integer("bytes").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [check("voice_audio_bytes", sql`${t.bytes} between 1 and 1048576 and octet_length(${t.data}) = ${t.bytes}`)],
+);
+
+/** Recipes someone wanted to hear and that had no audio. Which recipe and when, never who. */
+export const voiceRequests = pgTable("voice_requests", {
+  recipeId: uuid("recipe_id")
+    .primaryKey()
+    .references(() => recipes.id, { onDelete: "cascade" }),
+  /** Its place in the queue. */
+  askedAt: timestamp("asked_at", { withTimezone: true }).notNull(),
+  /** What it expires from. */
+  lastAskedAt: timestamp("last_asked_at", { withTimezone: true }).notNull(),
+});
+
+/** Seconds of audio handed out on each day of Rome: the daily quota survives a restart of either side. */
+export const voiceDays = pgTable("voice_days", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  seconds: integer("seconds").notNull(),
 });

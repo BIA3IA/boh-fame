@@ -19,6 +19,7 @@ const me: Me = {
   kind: "account",
   expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
   account: { provider: "pocketid", email: null },
+  personalVoice: false,
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
 const source = (key: string, name: string, host: string): SourceRegistry["recipeSources"][number] => ({

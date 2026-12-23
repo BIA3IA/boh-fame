@@ -41,6 +41,8 @@ export const Me = z.object({
   /** null for guests. */
   account: AccountInfo.nullable(),
   preferences: Preferences,
+  /** The cook page may ask for recorded steps (docs/algoritmi/voce-cucina.md). Never true for a guest. */
+  personalVoice: z.boolean(),
 });
 export type Me = z.infer<typeof Me>;
 

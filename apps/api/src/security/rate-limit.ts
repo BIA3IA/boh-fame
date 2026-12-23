@@ -46,6 +46,10 @@ export const LIMITS = {
   aiKeySaves: { name: "ai-key-saves", limit: 10, windowMs: 60 * 60_000 },
   /** Barcodes looked up, per person: 30 a minute (docs/algoritmi/codice-a-barre.md §9). */
   barcodeLookups: { name: "barcode-lookups", limit: 30, windowMs: 60_000 },
+  /** Whoever generates the audio of the steps, all together (docs/algoritmi/voce-cucina.md): 300 a minute. */
+  voiceGenerator: { name: "voice-generator", limit: 300, windowMs: 60_000 },
+  /** Recorded steps downloaded, per person: a step is two or three files, 200 a minute is no cook's pace. */
+  voiceFiles: { name: "voice-files", limit: 200, windowMs: 60_000 },
 } as const satisfies Record<string, LimitRule>;
 
 export class RateLimiter {
