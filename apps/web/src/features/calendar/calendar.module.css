@@ -104,7 +104,8 @@
   font-size: var(--text-s);
 }
 
-.openHouse {
+.openHouse,
+.toComments {
   margin-top: var(--space-2);
 }
 
@@ -192,6 +193,13 @@
 .drawer {
   --panel-header: calc(var(--tap) + var(--space-4) + var(--space-3) + var(--space-1));
   --panel-foot: var(--space-7);
+}
+
+/* Writing in the field of the comments, already at the bottom: any room asked under it would scroll
+   the panel at every letter, and mark as read what nobody looked at. */
+.sheet:has(.composer[data-pinned] textarea:focus),
+.drawer:has(.composer[data-pinned] textarea:focus) {
+  --panel-foot: 0px;
 }
 
 .backdrop {
@@ -724,10 +732,14 @@ textarea.textarea {
   margin-top: -1px;
 }
 
-/* What gets the focus, or is brought on screen, stops above the field at the bottom. */
+/* What gets the focus, or is brought on screen, stops above the field at the bottom, at its tallest. */
 .conversation .talk :is(button, textarea, [tabindex]),
 .conversation .commentEnd {
-  scroll-margin-bottom: 5rem;
+  scroll-margin-bottom: 8rem;
+}
+
+.newFrom {
+  scroll-margin-top: var(--space-4);
 }
 
 .newFrom:focus {
@@ -863,7 +875,7 @@ textarea.textarea {
 /* One line that grows with what is written. */
 .composer[data-compact] textarea {
   min-height: var(--tap);
-  max-height: 8rem;
+  max-height: 6rem;
   field-sizing: content;
   resize: none;
 }

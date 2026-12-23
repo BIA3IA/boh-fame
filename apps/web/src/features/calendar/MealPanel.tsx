@@ -311,6 +311,9 @@ export function MealPanel({
   const comments = meal.readOnly ? undefined : meal.comments;
   const commentsName = comments && comments.count > 0 ? `Commenti (${comments.count})` : "Commenti";
 
+  // Once there it stays while the panel is open: gone when they are read, it would move what one reads.
+  const toComments = useRef(false);
+  toComments.current = !!comments && !inline && (toComments.current || comments.unread > 0 || undecided);
   const goTo = (el: HTMLElement | null) => {
     el?.focus({ preventScroll: true });
     el?.scrollIntoView?.({ block: "start" });
@@ -398,9 +401,9 @@ export function MealPanel({
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
           ) : null}
           {/* Long options, or old messages, can keep the conversation or what is new in it off screen. */}
-          {comments && !inline && (comments.unread > 0 || undecided) ? (
-            <Button variant="secondary" className={styles.rowButton} onClick={() => goTo(newFrom.current ?? commentsTitle.current)}>
-              Vai ai commenti{comments.unread > 0 ? ` (${newLabel(comments)})` : ""}
+          {toComments.current ? (
+            <Button variant="secondary" className={`${styles.toComments} fill-narrow`} onClick={() => goTo(newFrom.current ?? commentsTitle.current)}>
+              Vai ai commenti{comments && comments.unread > 0 ? ` (${newLabel(comments)})` : ""}
             </Button>
           ) : null}
           {headAction}

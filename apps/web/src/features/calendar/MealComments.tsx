@@ -91,6 +91,7 @@ export function MealComments({
       if (meal.houseId) onChanged();
     },
   });
+  const writing = !!data?.open && !data.full;
   const unreadKey = unreadIds.join(",");
   useEffect(() => {
     if (!active) return setFresh(new Set());
@@ -106,11 +107,12 @@ export function MealComments({
         seen.disconnect();
         markRead.mutate(lastId);
       },
-      { rootMargin: "0px 0px -64px 0px" },
+      // Its tallest, 6rem and the space around; a closed thread has no field.
+      { rootMargin: writing ? "0px 0px -120px 0px" : "0px" },
     );
     seen.observe(last);
     return () => seen.disconnect();
-  }, [active, unreadKey, lastId, pinned]);
+  }, [active, unreadKey, lastId, pinned, writing]);
 
   useEffect(() => {
     if (!sent.current) return;
@@ -499,6 +501,7 @@ function Counter({ length }: { length: number }) {
 function CommentForm({ mealId, personal, compact, pinned, list, onNotice, onSent }: { mealId: string; personal: boolean; compact: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: (ok: boolean) => void }) {
   const [drafts, updateDrafts] = useMealDrafts(mealId);
   const text = drafts.comment ?? "";
+  const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const hintId = useId();
   const body = normalizeCommentBody(text);
@@ -513,6 +516,8 @@ function CommentForm({ mealId, personal, compact, pinned, list, onNotice, onSent
       // What was written while it was going stays.
       updateDrafts((d) => ({ ...d, commentKey: undefined, comment: d.comment === written ? undefined : d.comment }));
       onNotice(null);
+      // «Invia» goes off with the text: the next message starts from the field.
+      if (document.activeElement === document.body) field.current?.focus({ preventScroll: true });
     },
     onError: (err) => onNotice({ tone: "error", text: problem(err) }),
     onSettled: (_sent, err) => onSent(!err),
@@ -538,6 +543,7 @@ function CommentForm({ mealId, personal, compact, pinned, list, onNotice, onSent
             Scrivi un commento
           </label>
           <textarea
+            ref={field}
             id={fieldId}
             className={`${f.input} ${styles.textarea}`}
             value={text}
