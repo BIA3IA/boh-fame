@@ -3,9 +3,10 @@ import { isAtHome } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
@@ -88,6 +89,9 @@ function AddManual({ list }: { list: ShoppingList }) {
   );
 }
 
+const recipesLabel = (n: number) => (n === 0 ? "nessuna ricetta" : n === 1 ? "1 ricetta" : `${n} ricette`);
+const countLabel = (n: number) => (n === 1 ? "1 cosa" : `${n} cose`);
+
 function ListDetailPageContent() {
   const { listId = "" } = useParams();
   const location = useLocation();
@@ -113,6 +117,11 @@ function ListDetailPageContent() {
     if (bought) boughtRef.current?.focus();
   }, [bought]);
   const pendingAdd = (location.state as { add?: PendingAdd } | null)?.add ?? null;
+  // A recipe handed over from its page is added at once: its preview has to be seen.
+  const [recipesOpen, setRecipesOpen] = useState(pendingAdd !== null);
+  const [coveredOpen, setCoveredOpen] = useState(false);
+  const [notNeededOpen, setNotNeededOpen] = useState(false);
+  const printing = usePrinting();
 
   const patchList = useMutation({
     mutationFn: (body: { name?: string; status?: "active" | "archived" }) =>
@@ -237,7 +246,7 @@ function ListDetailPageContent() {
       </PageHeader>
       {house ? (
         <p className={styles.ownerLine}>
-          Lista di <Link to={`/casa/${house.houseId}`}>{houseLabel(house.houseName)}</Link>: tutti in casa la vedono, la spuntano e la cambiano. Si aggiorna da sola mentre è aperta.
+          Lista di {houseLabel(house.houseName)}: tutti in casa la vedono, la spuntano e la cambiano. Si aggiorna da sola mentre è aperta.
         </p>
       ) : null}
       <ConnectionBanner pending={pendingCount} />
@@ -289,12 +298,6 @@ function ListDetailPageContent() {
             Aggiungi gli acquisti alla dispensa
           </Button>
         ) : null}
-        <Button variant="secondary" onClick={() => void copy()}>
-          Copia testo
-        </Button>
-        <Button variant="secondary" onClick={() => window.print()}>
-          Stampa
-        </Button>
         <Button variant="secondary" className="fill-narrow" aria-expanded={managing} aria-controls="manage-list" onClick={() => setManaging((v) => !v)}>
           Gestisci lista <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
         </Button>
@@ -302,6 +305,12 @@ function ListDetailPageContent() {
       {/* Closed it stays mounted: the copy keeps its idempotency key, so a retry never copies twice. */}
       <div id="manage-list" className={styles.manage} hidden={!managing}>
         <div className={styles.manageActions}>
+          <Button variant="secondary" onClick={() => void copy()}>
+            Copia testo
+          </Button>
+          <Button variant="secondary" onClick={() => window.print()}>
+            Stampa
+          </Button>
           <Button
             variant="secondary"
             onClick={() => {
@@ -325,6 +334,11 @@ function ListDetailPageContent() {
             >
               Elimina
             </Button>
+          ) : null}
+          {house ? (
+            <ButtonLink variant="secondary" to={`/casa/${house.houseId}`}>
+              Apri {houseLabel(house.houseName)}
+            </ButtonLink>
           ) : null}
         </div>
         {house && !l.canDelete ? <p className={f.hint}>Una lista di casa la elimina per sempre chi gestisce la casa o chi l'ha creata: tu puoi archiviarla.</p> : null}
@@ -399,39 +413,67 @@ function ListDetailPageContent() {
             </section>
           ))}
 
-          {l.coveredByPantry.length > 0 ? (
-            <p className={styles.covered}>
-              <strong>Già in dispensa:</strong> {l.coveredByPantry.map(cap).join(", ")}.
-            </p>
-          ) : null}
-
           <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
 
           <NotInShopping list={l} />
-
-          {notNeeded.length > 0 ? (
-            <section className={styles.department} aria-labelledby="not-needed">
-              <h2 id="not-needed" className={styles.departmentTitle}>
-                Già acquistato, non più necessario
-              </h2>
-              <p className={f.hint}>Le hai prese prima dell'ultimo aggiornamento: restano qui, puoi toglierle quando vuoi.</p>
-              <ul className={styles.items}>{notNeeded.map(row)}</ul>
-            </section>
-          ) : null}
-
-          <AddManual list={l} />
         </div>
 
-        <aside className={styles.sideCol}>
-          <RecipesEditor
-            list={l}
-            pendingAdd={pendingAdd}
-            onAddConsumed={() => void navigate(location.pathname, { replace: true, state: null, preventScrollReset: true })}
-          />
+        {/* Everything that is not buying, in closed rows (spesa.md §3.6): beside the list on a wide screen, under it on a phone. */}
+        <aside className={styles.sideCol} aria-label="Altro della lista">
+          <Disclosure title="Aggiungi a mano" hint="Una cosa che non viene da una ricetta" className={styles.noPrint}>
+            <AddManual list={l} />
+          </Disclosure>
+          <Disclosure
+            title="Ricette, negozio e dispensa"
+            hint={[recipesLabel(l.selections.length), l.context.storeName ?? "senza negozio", l.context.pantryName ? `dispensa «${l.context.pantryName}»` : "senza dispensa"].join(DOT)}
+            open={recipesOpen}
+            onOpenChange={setRecipesOpen}
+            className={styles.noPrint}
+          >
+            <RecipesEditor
+              list={l}
+              pendingAdd={pendingAdd}
+              onAddConsumed={() => void navigate(location.pathname, { replace: true, state: null, preventScrollReset: true })}
+            />
+          </Disclosure>
+          {l.coveredByPantry.length > 0 ? (
+            // Printed open: on paper it is what not to buy.
+            <Disclosure title="Già in dispensa" hint={countLabel(l.coveredByPantry.length)} open={printing || coveredOpen} onOpenChange={(o) => (printing ? undefined : setCoveredOpen(o))}>
+              <p className={styles.covered}>{l.coveredByPantry.map(cap).join(", ")}.</p>
+            </Disclosure>
+          ) : null}
+          {notNeeded.length > 0 ? (
+            // Open while a row in it has something to say.
+            <Disclosure
+              title="Già acquistato, non più necessario"
+              hint={countLabel(notNeeded.length)}
+              open={printing || notNeededOpen || notNeeded.some((i) => notices.some((n) => n.itemId === i.id))}
+              onOpenChange={(o) => (printing ? undefined : setNotNeededOpen(o))}
+            >
+              <p className={f.hint}>Le hai prese prima dell'ultimo aggiornamento: restano qui, puoi toglierle quando vuoi.</p>
+              <ul className={styles.items}>{notNeeded.map(row)}</ul>
+            </Disclosure>
+          ) : null}
         </aside>
       </div>
     </article>
   );
+}
+
+/** True while the page is being printed: the closed rows worth having on paper open for it. */
+function usePrinting(): boolean {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const on = () => setPrinting(true);
+    const off = () => setPrinting(false);
+    window.addEventListener("beforeprint", on);
+    window.addEventListener("afterprint", off);
+    return () => {
+      window.removeEventListener("beforeprint", on);
+      window.removeEventListener("afterprint", off);
+    };
+  }, []);
+  return printing;
 }
 
 function ListDetailPageContentKeyed() {

@@ -28,7 +28,7 @@ const RANGE_MESSAGES = {
   too_long: ["to", "Si scelgono al massimo 14 giorni."],
 } as const;
 
-function assertRange(from: string, to: string, today: string) {
+export function assertRange(from: string, to: string, today: string) {
   const problem = shoppingRangeProblem(from, to, today);
   if (!problem) return;
   const [field, message] = RANGE_MESSAGES[problem];
@@ -44,9 +44,9 @@ async function targetList(db: Database | Tx, principalId: string, calendar: Cale
 }
 
 /** The pantry of a new list: one its owner may use (condivisione.md §7.4), otherwise 404. */
-async function assertPantry(db: Database, principalId: string, calendar: CalendarRow, pantryId: string | null) {
+export async function assertPantry(db: Database, principalId: string, owner: { houseId: string | null }, pantryId: string | null) {
   if (!pantryId) return;
-  const allowed = calendar.houseId ? listPantryCondition({ houseId: calendar.houseId, ownerPrincipalId: null }, pantryId) : and(eq(s.pantries.id, pantryId), pantryVisible(principalId));
+  const allowed = owner.houseId ? listPantryCondition({ houseId: owner.houseId, ownerPrincipalId: null }, pantryId) : and(eq(s.pantries.id, pantryId), pantryVisible(principalId));
   const [p] = await db.select({ id: s.pantries.id }).from(s.pantries).where(allowed);
   if (!p) throw notFound();
 }

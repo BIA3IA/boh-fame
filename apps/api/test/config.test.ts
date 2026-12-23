@@ -24,6 +24,11 @@ describe("configuration (spec §24.5)", () => {
     // The server's own key is gone: nobody uses someone else's.
     expect(loadConfig({ ...base, ANTHROPIC_API_KEY: "sk-test" })).not.toHaveProperty("ANTHROPIC_API_KEY");
   });
+  it("keeps Open Food Facts off unless asked, and only over https", () => {
+    const base = { DATABASE_URL: "postgres://x" };
+    expect(loadConfig(base)).toMatchObject({ OFF_LOOKUP_ENABLED: false, OFF_BASE_URL: "https://world.openfoodfacts.org" });
+    expect(() => loadConfig({ ...base, OFF_BASE_URL: "http://world.openfoodfacts.org" })).toThrow(/OFF_BASE_URL/);
+  });
   it("explains missing variables", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
   });

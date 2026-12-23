@@ -22,16 +22,17 @@ import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { usePreference } from "../../lib/preferences.ts";
-import { ensureGuestSession, meQuery, queryKeys, salesContextsQuery } from "../../lib/queries.ts";
+import { ensureGuestSession, meQuery, queryKeys } from "../../lib/queries.ts";
 import { keepUnits } from "../../lib/text.ts";
 import { useAllPantries } from "../houses/data.ts";
 import { SignInHint } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
+import { useStoreChoice } from "../decide/resolved.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import { costGaps, costSummary, gapsText } from "./costSummary.ts";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
-import { contextName } from "./labels.ts";
+import { contextName, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -245,10 +246,9 @@ function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLin
 export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
   const me = useQuery(meQuery);
   const access = useAccess();
-  const [contextId, setContextId] = usePreference("salesContextId");
+  const { contexts, contextId, suggested, setContextId } = useStoreChoice();
   const [pantryId, setPantryId] = usePreference("pantryId");
   const [loyalty, setLoyalty] = usePreference("loyalty");
-  const contexts = useQuery(salesContextsQuery(""));
   const pantries = useAllPantries();
   const [confirmations, setConfirmations] = useState<Record<string, SufficiencyConfirmation>>({});
   const [budgetText, setBudgetText] = useState("");
@@ -260,7 +260,8 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
 
   const contextKnown = contexts.data?.items.some((c) => c.id === contextId) ?? false;
   useEffect(() => {
-    if (contexts.data && contextId && !contextKnown) setContextId(null);
+    // "" and not null: a store that is gone was still a choice, and is not swapped for another one.
+    if (contexts.data && contextId && !contextKnown) setContextId("");
   }, [contexts.data, contextId, contextKnown, setContextId]);
   const pantryKnown = pantries.items.some((p) => p.id === pantryId);
   useEffect(() => {
@@ -553,7 +554,8 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
             <Select
               label="Negozio"
               value={contextKnown ? contextId! : ""}
-              onChange={(v) => setContextId(v || null)}
+              // "" stays saved: «none» is a choice too.
+              onChange={setContextId}
               options={[
                 { value: "", label: "Scegli un negozio…" },
                 ...(contexts.data?.items ?? []).map((c) => ({
@@ -561,7 +563,9 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                   label: `${contextName(c)}${c.city ? ` · ${c.city}` : ""}${c.dataMode === "demo" ? " (demo)" : ""}`,
                 })),
               ]}
-            />
+            >
+              {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
+            </Select>
             {access === "account" ? (
               <Select
                 label="Dispensa"

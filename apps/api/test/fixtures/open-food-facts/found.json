@@ -1,0 +1,29 @@
+{
+  "code": "{{code}}",
+  "product": {
+    "product_name": "Test product",
+    "product_name_it": "Passata di pomodoro Prodotto di prova",
+    "generic_name": "",
+    "brands": "Marca Prova,Gruppo Prova",
+    "quantity": "700 g",
+    "product_quantity": 700,
+    "product_quantity_unit": "g",
+    "categories_tags": [
+      "en:plant-based-foods-and-beverages",
+      "en:test-sauces",
+      "en:test-tomato-purees"
+    ],
+    "allergens_tags": [],
+    "traces_tags": [],
+    "last_modified_t": 1765000000,
+    "lang": "it"
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "errors": [],
+  "warnings": []
+}

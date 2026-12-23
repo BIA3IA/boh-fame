@@ -444,7 +444,7 @@ describe("changing the list by hand (spec §15.3)", () => {
     expect(after.calendar!.changes).toEqual([]);
   });
 
-  it("refuses a meal that is not in the list, more than ten recipes by hand, and an empty list of recipes", async () => {
+  it("refuses a meal that is not in the list and more than ten recipes by hand; an empty list of recipes is fine", async () => {
     const w = await week();
     const list = await shop(w.c, w.cal.id, { from: MON, to: MON });
     const recalc = async (recipes: unknown[], id = list.id) => (await w.c.req("POST", `/shopping-lists/${id}/recalculate`, { recipes })).status;
@@ -453,7 +453,8 @@ describe("changing the list by hand (spec §15.3)", () => {
     expect(await recalc([...same(list), ...Array.from({ length: 10 }, () => byHand)])).toBe(201);
     expect(await recalc([...same(list), ...Array.from({ length: 11 }, () => byHand)])).toBe(422);
     const plain = (await w.c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: versionOf(w.frittata) }] })).json as ShoppingList;
-    expect(await recalc([], plain.id)).toBe(422);
+    // The last recipe can go: the list stays with what was written by hand (spesa.md §3.6).
+    expect(await recalc([], plain.id)).toBe(201);
   });
 });
 

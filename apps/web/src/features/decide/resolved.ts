@@ -2,7 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 import { usePreference } from "../../lib/preferences.ts";
 import { salesContextsQuery } from "../../lib/queries.ts";
 import { useAllPantries } from "../houses/data.ts";
-import { contextName } from "../pricing/labels.ts";
+import { contextName, onlyPricedStore } from "../pricing/labels.ts";
+
+/**
+ * The store to work out costs with, the same on every screen: the chosen one or, for someone who
+ * never chose, the only one with prices. The suggestion is never saved: with a second store with
+ * prices there is nothing to guess any more. "" is saved for «none», which is a choice too.
+ */
+export function useStoreChoice() {
+  const [chosenId, setContextId] = usePreference("salesContextId");
+  const contexts = useQuery(salesContextsQuery(""));
+  const suggested = chosenId === null ? onlyPricedStore(contexts.data?.items ?? []) : null;
+  return { contexts, contextId: suggested?.id ?? chosenId, suggested: suggested !== null, setContextId };
+}
 
 /**
  * Pantry and store preferences, checked against what still exists: a stale id
@@ -10,13 +22,12 @@ import { contextName } from "../pricing/labels.ts";
  */
 export function useResolvedPlaces() {
   const [pantryPref, setPantryId] = usePreference("pantryId");
-  const [contextPref, setContextId] = usePreference("salesContextId");
+  const { contexts, contextId, suggested, setContextId } = useStoreChoice();
   const [loyalty] = usePreference("loyalty");
   // One's own pantries and those of one's houses (docs/algoritmi/condivisione.md §7.4).
   const pantries = useAllPantries();
-  const contexts = useQuery(salesContextsQuery(""));
   const pantry = pantries.items.find((p) => p.id === pantryPref) ?? null;
-  const store = contexts.data?.items.find((c) => c.id === contextPref) ?? null;
+  const store = contexts.data?.items.find((c) => c.id === contextId) ?? null;
   return {
     ready: pantries.ready && !contexts.isPending,
     /** `name` carries the house's name for a house pantry. */
@@ -26,6 +37,8 @@ export function useResolvedPlaces() {
     pantryName: pantry?.label ?? null,
     salesContextId: store?.id ?? null,
     storeName: store ? contextName(store) : null,
+    /** Nobody chose it: it is the only one with prices. */
+    storeSuggested: suggested,
     storeIsDemo: store?.dataMode === "demo",
     loyalty: loyalty === "1",
     setPantryId,

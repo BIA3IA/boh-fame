@@ -210,6 +210,17 @@ describe("safe fetch (AC-48)", () => {
     expect(res).toMatchObject({ status: 429, body: "", retryAfterSeconds: 120 });
   });
 
+  it("reads the body of a refusal only when asked, with the same limits", async () => {
+    const { fetcher } = fakeNet({
+      "https://ricette.example.it/a": { status: 404, headers: { "content-type": "application/json" }, body: '{"id":"x"}' },
+      "https://ricette.example.it/big": { status: 404, headers: { "content-type": "application/json" }, body: "x".repeat(2048) },
+    });
+    const limits = { ...LIMITS, readBodyOf: [404] };
+    expect((await fetcher.fetch("https://ricette.example.it/a", LIMITS)).body).toBe("");
+    expect(await fetcher.fetch("https://ricette.example.it/a", limits)).toMatchObject({ status: 404, body: '{"id":"x"}' });
+    expect(await reason(fetcher.fetch("https://ricette.example.it/big", limits))).toBe("too_large");
+  });
+
   it("times out as a retryable failure", async () => {
     const transport: Transport = ({ signal }) =>
       new Promise((_, reject) => signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }))));

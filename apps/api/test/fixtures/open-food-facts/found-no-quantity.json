@@ -1,0 +1,21 @@
+{
+  "code": "{{code}}",
+  "product": {
+    "product_name": "Prodotto di prova senza peso",
+    "brands": "",
+    "quantity": "una confezione",
+    "categories_tags": [],
+    "allergens_tags": [],
+    "traces_tags": [],
+    "last_modified_t": 1765000000,
+    "lang": "it"
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "errors": [],
+  "warnings": []
+}

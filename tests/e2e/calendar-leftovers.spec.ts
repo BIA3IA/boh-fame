@@ -52,6 +52,8 @@ test("avanzi: 2 + 2 nella spesa, l'origine eliminata, «Mangiati»", async ({ pa
   await expect(dialog.getByRole("status")).toHaveText("1 pasto");
   await dialog.getByRole("button", { name: "Crea la lista" }).click();
   await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);
+  // The recipes wait in a closed row beside the list (spesa.md §3.6).
+  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
   await expect(page.getByText(/^Lunedì \d+, a cena, 2 \+ 2 per martedì$/)).toBeVisible();
 
   // Deleting asks first, because of them; they stay where they are, and say it.
