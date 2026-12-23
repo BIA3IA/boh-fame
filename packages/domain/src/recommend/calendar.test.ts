@@ -200,7 +200,7 @@ describe("pantry expiries relative to meal day (§4.2, consigli §5.5, §8)", ()
     // Meal on Monday 21 (= today): spinach expires tomorrow -> factor 1.8 and expiry speaks before Natale!
     const mon = planCalendarSuggestions([spinach], { day: "2026-12-21", today: "2026-12-21", slot: "dinner", ownerId: OWNER, table: [], expiring });
     expect(mon.picks[0]!.weight).toBeCloseTo(3 * 1.8, 5);
-    expect(mon.picks[0]!.reason).toEqual({ kind: "expiry", text: "Usa spinaci, in scadenza domani" });
+    expect(mon.picks[0]!.reason).toEqual({ kind: "expiry", text: "Usa spinaci, da finire entro domani" });
 
     // Meal on Thursday 24: spinach expired on 22 -> no boost, Natale speaks instead.
     const thu = planCalendarSuggestions([spinach], { day: "2026-12-24", today: "2026-12-21", slot: "dinner", ownerId: OWNER, table: [], expiring });
@@ -360,6 +360,16 @@ describe("«Regole dei pasti» (calendario.md §14 step 10)", () => {
     expect(isFishDish([i("pollo", "carne_pesce")])).toBe(false);
     expect(isFishDish([i("pescato-misto", "carne_pesce", null)])).toBe(false);
     expect(isFishDish([])).toBe(false);
+  });
+
+  it("a recipe that uses food to use soon doesn't get past the rule, nor does it move the ones the rule lets in", () => {
+    const expiring = [{ ingredientId: "spinaci", name: "spinaci", expiresOn: FRIDAY }];
+    const spinach = cand("spinaci", { requiredIngredientIds: ["spinaci"] });
+    const plan = (candidates: CalendarCandidate[], day: string) => planCalendarSuggestions(candidates, { day, slot: "dinner", ownerId: OWNER, table: [person()], rules: [friday], expiring });
+    expect(plan([spinach, cand("orata", { fish: true })], FRIDAY).picks.map((p) => [p.candidate.id, p.reason?.kind ?? null])).toEqual([["orata", null]]);
+    expect(plan([spinach], FRIDAY)).toMatchObject({ picks: [], ruleExcludes: true });
+    // Where the rule lets it in, it is still pushed.
+    expect(plan([cand("orata-spinaci", { fish: true, requiredIngredientIds: ["spinaci"] })], FRIDAY).picks[0]!.reason?.kind).toBe("expiry");
   });
 
   it("filters the proposals, and an empty place says when it is the rule", () => {

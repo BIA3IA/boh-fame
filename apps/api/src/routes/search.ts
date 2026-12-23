@@ -19,6 +19,7 @@ import {
   type RankCandidate,
   type RankOptions,
   type TasteProfile,
+  type UsesIngredients,
 } from "@boh/domain";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -28,7 +29,7 @@ import { jsonBody } from "../http/validate.ts";
 import { loadContextForSession } from "../pricing/visibility.ts";
 import { accountIdOf, requireAccount } from "../security/session.ts";
 import { evaluateBatch } from "../search/evaluate.ts";
-import { loadTaste } from "../recommend/load.ts";
+import { loadSoon, loadTaste } from "../recommend/load.ts";
 import { baseColumns, catalogConditions, loadExtras, toSummary, type BaseRow } from "./recipes.ts";
 
 const RECENT_DAYS = 14;
@@ -107,7 +108,7 @@ export const searchRoutes = new Hono<AppEnv>()
       pantry: pantry !== null,
       avoidRecent: body.avoidRecent,
     };
-    type Cand = RankCandidate & MealCandidate & { row: BaseRow; why: string[] };
+    type Cand = RankCandidate & MealCandidate & UsesIngredients & { row: BaseRow; why: string[] };
     const strict: Cand[] = [];
     const indicative: Cand[] = [];
     // Allergies and foods the person doesn't eat come before every other filter (spec §13.3
@@ -158,6 +159,13 @@ export const searchRoutes = new Hono<AppEnv>()
     const meal = nextMainMeal(now);
     let taste: TasteProfile | null = null;
     if (body.shuffle && principalId && strict.length) taste = await loadTaste(db, principalId, extras.favorites, now);
+    // Food of the chosen pantry close to its date comes out more often, and says so (§5.5). The
+    // pantry was already checked by `evaluateBatch`; «Altre idee» is search, without weights.
+    const { soon, requiredByVersion } =
+      body.shuffle && principalId && pantry && body.pantryId && strict.length
+        ? await loadSoon(db, principalId, body.pantryId, meal.day, strict.map((cnd) => cnd.row.versionId))
+        : { soon: undefined, requiredByVersion: null };
+    if (requiredByVersion) for (const cnd of strict) cnd.requiredIngredientIds = requiredByVersion.get(cnd.row.versionId) ?? [];
     // What the account just cooked is queued: out of Sorprendimi's rounds, it only completes a
     // page the others can't fill (docs/algoritmi/consigli.md §5.1, decision 3). «Altre idee»
     // keeps its own rule, the recent ones last with «evita le recenti».
@@ -167,14 +175,14 @@ export const searchRoutes = new Hono<AppEnv>()
     const profile = taste;
     const untried = profile ? (cnd: Cand) => neverCooked(profile, cnd.id) : undefined;
     const { picked, newRound, poolSize } = body.shuffle
-      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, (cnd) => surpriseWeightAt(cnd, taste, meal), queue.queued, untried)
+      ? pickSurprise(queue.fresh, body.shuffle.seed, history, body.limit, (cnd) => surpriseWeightAt(cnd, taste, meal, soon), queue.queued, untried)
       : nextRanked(rankedStrict, history, body.limit);
     const rankedIndicative = body.allowIndicativeResults ? rankCandidates(indicative, options).filter((cnd) => !exclude.has(cnd.id)).slice(0, body.limit) : [];
 
     // Only Sorprendimi's cards say why the draw chose them; «Altre idee» and «Forse vanno bene»
     // keep the reasons of their order.
     const toResult = (cnd: Cand, drawn = false): SearchResult => {
-      const why = drawn ? surpriseReason(cnd, taste, meal) : null;
+      const why = drawn ? surpriseReason(cnd, taste, meal, soon) : null;
       return {
         recipe: toSummary(cnd.row, extras, principalId),
         evaluation: items.get(cnd.id)!,

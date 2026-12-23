@@ -2,7 +2,7 @@ import type { ShelfLife } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { addDays, daysBetween } from "../calendar/calendar.ts";
 import { zonedDate } from "../cost/time.ts";
-import { classifyExpiry, defaultStorageFor, isLotExpired, suggestExpiry, useSoonSignal } from "./expiry.ts";
+import { classifyExpiry, defaultStorageFor, isLotExpired, isPastUsualLife, suggestExpiry, useSoonSignal } from "./expiry.ts";
 
 const panna: ShelfLife = {
   defaultStorage: "pantry",
@@ -208,5 +208,26 @@ describe("confirmed expiry availability", () => {
       expect(isLotExpired({ expiresOn: addDays(today, -1) }, today)).toBe(true);
       expect(isLotExpired({ expiresOn: null }, today)).toBe(false);
     }
+  });
+});
+
+describe("isPastUsualLife", () => {
+  const food = { shelfLife: { defaultStorage: "fridge", fridge: { closed: { min: 5, max: 7 }, open: { min: 2 } } }, department: "latticini_uova" } as const;
+  const lot = { expiresOn: null, storage: null, openedOn: null, touchedOn: "2026-12-10" };
+
+  it("counts from the last day it was touched, on the longest time of its place", () => {
+    expect(isPastUsualLife(lot, food, "2026-12-17")).toBe(false);
+    expect(isPastUsualLife(lot, food, "2026-12-18")).toBe(true);
+  });
+
+  it("once opened, counts from there on the opened time", () => {
+    expect(isPastUsualLife({ ...lot, openedOn: "2026-12-08" }, food, "2026-12-10")).toBe(false);
+    expect(isPastUsualLife({ ...lot, openedOn: "2026-12-08" }, food, "2026-12-11")).toBe(true);
+  });
+
+  it("a confirmed date wins, and a food or a place without a time says nothing", () => {
+    expect(isPastUsualLife({ ...lot, expiresOn: "2026-12-30" }, food, "2027-06-01")).toBe(false);
+    expect(isPastUsualLife({ ...lot, storage: "freezer" }, food, "2027-06-01")).toBe(false);
+    expect(isPastUsualLife(lot, { shelfLife: null, department: "altro" }, "2027-06-01")).toBe(false);
   });
 });

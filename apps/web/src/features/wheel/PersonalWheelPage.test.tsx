@@ -109,6 +109,12 @@ describe("personal wheel storage", () => {
     expect(readWheel(wheelStorageKey(ACCOUNT_ID))).toEqual([{ id: "a", label: "Kebab" }]);
   });
 
+  it("a note about food to use soon lasts one day: the idea stays, the date goes", () => {
+    const raw = JSON.stringify([{ id: "a", label: "Torta", note: "usa spinaci, da finire entro domani", noteDay: "2026-12-18" }]);
+    expect(parseWheel(raw, "2026-12-18")[0]).toEqual({ id: "a", label: "Torta", note: "usa spinaci, da finire entro domani", noteDay: "2026-12-18" });
+    expect(parseWheel(raw, "2026-12-19")[0]).toEqual({ id: "a", label: "Torta" });
+  });
+
   it("fills up to eight entries, then up to twelve", () => {
     expect(fillCount(0)).toBe(8);
     expect(fillCount(3)).toBe(5);

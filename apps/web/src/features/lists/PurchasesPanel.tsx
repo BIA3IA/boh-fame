@@ -1,5 +1,5 @@
 import type { ListPurchasesCreate, ListPurchasesResult, Quantity, ShoppingItem, ShoppingList, Unit } from "@boh/contracts";
-import { fromBase, purchaseProposal, toBase, topUpProposal } from "@boh/domain";
+import { fromBase, isAtHome, purchaseProposal, toBase, topUpProposal } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type CSSProperties, useId, useState } from "react";
 import { Link } from "react-router";
@@ -21,9 +21,9 @@ import styles from "./lists.module.css";
 /**
  * A row that can go into a pantry: an ingredient of the recipes or of «Da ricomprare», not yet in
  * (frigo.md §4.1, §8.2); or one product for several of them, that goes in as the one chosen.
- * Manual rows are notes.
+ * Manual rows are notes; what was found at home («Ci sono già») is in already.
  */
-const canAddToPantry = (i: ShoppingItem) => i.origin !== "manual" && !i.addedToPantry && Boolean(i.content?.ingredientId || i.pantryFoods?.length);
+const canAddToPantry = (i: ShoppingItem) => i.origin !== "manual" && !i.addedToPantry && !isAtHome(i) && Boolean(i.content?.ingredientId || i.pantryFoods?.length);
 
 /** One product for several ingredients, and the row no longer says which: the panel says why it can't go in. */
 const cannotSay = (i: ShoppingItem) => i.origin === "recipe" && !i.addedToPantry && !i.content?.ingredientId && (i.content?.requirementIds.length ?? 0) > 1 && !i.pantryFoods?.length;
