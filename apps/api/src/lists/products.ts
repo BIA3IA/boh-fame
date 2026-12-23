@@ -8,6 +8,7 @@ import { AppError, notFound } from "../http/errors.ts";
 import { loadChoices, preferencePlace, preferencesOf, type PreferenceOwner, type StoredChoice } from "../pricing/preferences.ts";
 import { loadAcceptedChildren, loadConversions, loadMarket } from "../pricing/quote-service.ts";
 import { loadVisibleContext, type ContextRow } from "../pricing/visibility.ts";
+import { hasCard } from "../pricing/loyalty.ts";
 import { inTransaction } from "../transaction.ts";
 import { bumpList, houseNames, requireList, type ListRow } from "./service.ts";
 
@@ -59,7 +60,7 @@ async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: C
     products: market.products,
     observations: market.observations,
     conversions,
-    loyaltyEligibility: list.loyaltyEligibility,
+    loyaltyEligibility: await hasCard(db, me, ctx, list.loyaltyEligibility),
     ...(choice ? { preferences: { [ingredientId]: { productId: choice.productId, brand: choice.brand } } } : {}),
   };
   return {

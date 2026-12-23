@@ -134,6 +134,7 @@ export function toSalesContext({ ctx, store, retailer, accountOnly }: ContextRow
     id: ctx.id,
     providerId: ctx.providerId,
     storeId: ctx.storeId,
+    retailerId: retailer?.id ?? null,
     retailerName: retailer?.name ?? null,
     storeName: store?.name ?? null,
     address: store?.address ?? null,

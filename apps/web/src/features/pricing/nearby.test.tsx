@@ -57,7 +57,7 @@ const CHOSEN: SalesContext = {
   id: "77777777-7777-4777-8777-777777777777",
   providerId: null,
   storeId: "88888888-8888-4888-8888-888888888888",
-  retailerName: "Esselunga",
+  retailerId: null, retailerName: "Esselunga",
   storeName: "Esselunga",
   address: "Via Finta 1",
   city: "Borgo Finto",

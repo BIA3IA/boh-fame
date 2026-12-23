@@ -35,6 +35,7 @@ import { costSummary } from "./costSummary.ts";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
 import { contextName, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
+import { LoyaltyCheck } from "./LoyaltyCheck.tsx";
 import { gapsText, partialCost } from "./partial.ts";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -248,7 +249,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const access = useAccess();
   const { contexts, contextId, suggested, setContextId } = useStoreChoice();
   const [pantryId, setPantryId] = usePreference("pantryId");
-  const [loyalty, setLoyalty] = usePreference("loyalty");
+  const [loyalty] = usePreference("loyalty");
   const pantries = useAllPantries();
   const [confirmations, setConfirmations] = useState<Record<string, SufficiencyConfirmation>>({});
   const [budgetText, setBudgetText] = useState("");
@@ -587,10 +588,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
               Aggiungi un negozio
             </ButtonLink>
           ) : null}
-          <label className={styles.check}>
-            <input type="checkbox" checked={loyalty === "1"} onChange={(e) => setLoyalty(e.target.checked ? "1" : null)} />
-            <span>Ho la carta fedeltà di questo negozio</span>
-          </label>
+          <LoyaltyCheck store={contexts.data?.items.find((c) => c.id === contextId) ?? null} />
           <Button
             variant="secondary"
             className={`${styles.opener} fill-narrow`}

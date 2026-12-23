@@ -95,7 +95,7 @@ describe("room: the store", { timeout: 20_000 }, () => {
   it("the host is not offered a store only accounts may see", async () => {
     const user = userEvent.setup();
     const store = (n: number, storeName: string, extra: object = {}) => ({
-      id: `66666666-6666-4666-8666-66666666666${n}`, providerId: null, storeId: null, retailerName: null, storeName, address: null, city: null, postalCode: null, area: null,
+      id: `66666666-6666-4666-8666-66666666666${n}`, providerId: null, storeId: null, retailerId: null, retailerName: null, storeName, address: null, city: null, postalCode: null, area: null,
       channel: "physical", fulfillment: "in_store", currency: "EUR", scope: "public", dataMode: "provider", osmId: null, ...extra,
     });
     renderRoom({

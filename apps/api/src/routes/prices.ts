@@ -1,4 +1,4 @@
-import { ManualContextCreate, ManualPriceCreate, ProductQuery, SearchText, type ManualPriceResult, type SalesContext } from "@boh/contracts";
+import { LoyaltyCardUpdate, type LoyaltyCards, ManualContextCreate, ManualPriceCreate, ProductQuery, SearchText, type ManualPriceResult, type SalesContext } from "@boh/contracts";
 import { ingredientOrMergedInto, loadEffectiveIngredients, loadPublicIngredientsByKey, schema as s, type Tx } from "@boh/db";
 import { zonedDate, zonedStartOfDay } from "@boh/domain";
 import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
@@ -20,6 +20,7 @@ import {
   toSalesContext,
   withPrices,
 } from "../pricing/visibility.ts";
+import { cardsOf } from "../pricing/loyalty.ts";
 import { packageLabel } from "../pricing/package-label.ts";
 import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -89,6 +90,24 @@ export const priceRoutes = new Hono<AppEnv>()
     const coverage = await contextCoverage(db, [id], principalId);
     c.header("Cache-Control", "private, no-store");
     return c.json(toSalesContext(row, coverage.get(id)));
+  })
+  .get("/me/loyalty-cards", async (c) => {
+    const session = requireAccount(c);
+    return c.json<LoyaltyCards>({ retailerIds: await cardsOf(c.get("deps").db, session.principalId) });
+  })
+  /** «Ho la carta»: said from one store, for its whole chain. */
+  .put("/sales-contexts/:id/loyalty-card", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { has } = await jsonBody(c, LoyaltyCardUpdate);
+    const { db, config } = c.get("deps");
+    const ctx = await loadVisibleContext(db, config, id, session.principalId);
+    if (!ctx) throw notFound();
+    if (!ctx.retailer) throw new AppError(422, "VALIDATION_FAILED", "Questo negozio non è di una catena: non ha una carta fedeltà.");
+    const card = { principalId: session.principalId, retailerId: ctx.retailer.id };
+    if (has) await db.insert(s.loyaltyCards).values(card).onConflictDoNothing();
+    else await db.delete(s.loyaltyCards).where(and(eq(s.loyaltyCards.principalId, card.principalId), eq(s.loyaltyCards.retailerId, card.retailerId)));
+    return c.json<LoyaltyCards>({ retailerIds: await cardsOf(db, session.principalId) });
   })
   .post("/sales-contexts/manual", async (c) => {
     const session = requireAccount(c);

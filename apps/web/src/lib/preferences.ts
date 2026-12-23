@@ -44,6 +44,7 @@ function subscribe(onChange: () => void): () => void {
  * `salesContextId`: the store in use; "" when the person picked none, null when they never chose.
  * `pantryId`: the pantry proposals, costs and new lists start from. `lastPantryId`: only the one
  * looked at last, which «Boh, dispensa» opens again: looking at a pantry never changes the other.
+ * `loyalty`: a visitor's «ho la carta», one for every store; an account keeps its cards on the server.
  * `cookVoice`: «Leggi i passi» in cook mode, "1" when on.
  */
 export type PreferenceKey = "cookVoice" | "salesContextId" | "pantryId" | "lastPantryId" | "loyalty" | `owner.${string}`;

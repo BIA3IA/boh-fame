@@ -26,6 +26,8 @@ export const SalesContext = z.object({
   id: Id,
   providerId: Id.nullable(),
   storeId: Id.nullable(),
+  /** The chain, when the store has one: loyalty cards are per chain. */
+  retailerId: Id.nullable(),
   retailerName: z.string().nullable(),
   storeName: z.string().nullable(),
   /** Street and number of a physical store, when known (stores found on OpenStreetMap). */
@@ -48,6 +50,14 @@ export const SalesContext = z.object({
   coverage: ContextCoverage.optional(),
 });
 export type SalesContext = z.infer<typeof SalesContext>;
+
+/** The chains whose loyalty card the person has, never a number (docs/algoritmi/spesa.md A.5). */
+export const LoyaltyCards = z.object({ retailerIds: z.array(Id) });
+export type LoyaltyCards = z.infer<typeof LoyaltyCards>;
+
+/** PUT /sales-contexts/:id/loyalty-card: for the whole chain of that store. */
+export const LoyaltyCardUpdate = z.strictObject({ has: z.boolean() });
+export type LoyaltyCardUpdate = z.infer<typeof LoyaltyCardUpdate>;
 
 const shortText = (max: number) =>
   z

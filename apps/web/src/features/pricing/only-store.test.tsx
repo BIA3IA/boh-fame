@@ -26,7 +26,7 @@ const store = (n: number, storeName: string, pricedProducts: number): SalesConte
   id: id(n),
   providerId: id(90),
   storeId: id(n + 100),
-  retailerName: null,
+  retailerId: null, retailerName: null,
   storeName,
   address: null,
   city: null,

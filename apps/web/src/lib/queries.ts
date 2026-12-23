@@ -12,6 +12,7 @@ import type {
   ImportedRecipeList,
   ImportToCheckList,
   IngredientSuggestResponse,
+  LoyaltyCards,
   Me,
   OperatorCatalogQueue,
   OperatorDuplicates,
@@ -79,6 +80,7 @@ export const queryKeys = {
   progress: (versionId: string) => ["cooking-progress", versionId] as const,
   dietary: ["me", "dietary"] as const,
   aiKey: ["me", "ai-key"] as const,
+  loyaltyCards: ["me", "loyalty-cards"] as const,
   /** Every catalogue page of the operator: one decision can change the queue, the pairs and the merges. */
   operatorCatalog: ["operator", "catalog"] as const,
   operatorCatalogQueue: ["operator", "catalog", "queue"] as const,
@@ -323,6 +325,12 @@ export const progressQuery = (versionId: string) =>
   });
 
 /** The account's own AI key, for TikTok: provider, last 4 characters, date and state. Never the key. */
+/** The chains whose card this person has: accounts only. */
+export const loyaltyCardsQuery = queryOptions({
+  queryKey: queryKeys.loyaltyCards,
+  queryFn: ({ signal }) => api<LoyaltyCards>("/me/loyalty-cards", { signal }),
+});
+
 export const aiKeyQuery = queryOptions({
   queryKey: queryKeys.aiKey,
   queryFn: ({ signal }) => api<AiKeyStatus>("/me/ai-key", { signal }),
