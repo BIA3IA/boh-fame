@@ -14,12 +14,11 @@ import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, withTicks } from "../lists/text.ts";
+import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, withTicks } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
 import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import { useAccess } from "../account/account.ts";
-import { euro } from "../pricing/format.ts";
 import f from "../forms.module.css";
 import ls from "../lists/lists.module.css";
 import { roomKeys, roomListQuery, roomQuery, roomTitle } from "./data.ts";
@@ -229,6 +228,7 @@ export function RoomListPage() {
   const isChecked = (i: ShoppingItem) => (pending[i.id]?.checked ?? i.checked);
   const l = { ...list.data!, items: withTicks(list.data!.items, isChecked) };
   const needed = l.items.filter((i) => i.state === "needed");
+  const total = listTotal(l.totals);
   const done = needed.filter(isChecked).length;
   const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
   const multi = l.selections.length > 1;
@@ -311,8 +311,8 @@ export function RoomListPage() {
         <div>
           <p className={ls.totalLabel}>Da spendere</p>
           <p className={ls.totalValue}>
-            {l.totals.knownCents === null ? "—" : euro(l.totals.knownCents)}
-            {l.totals.knownCents !== null && !l.totals.complete ? <span className={ls.totalPlus}> + ?</span> : null}
+            {total.amount ?? "—"}
+            {total.amount && total.open ? <span className={ls.totalPlus}> + ?</span> : null}
           </p>
         </div>
         <div className={ls.totalProgress}>

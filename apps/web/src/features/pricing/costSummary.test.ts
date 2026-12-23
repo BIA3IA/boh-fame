@@ -39,6 +39,12 @@ describe("costSummary", () => {
     expect(text(quote(times(4, "no_product"), { freshness: "not_applicable" }))).toBe("Mancano 4 prezzi su 7");
   });
 
+  it("an indicative price is part of the amount, and never «almeno»", () => {
+    expect(text(quote(["no_product"], { knownSubtotalCents: 310, estimatedSubtotalCents: 450 }))).toBe("Circa 4,50 € + ? · manca 1 prezzo su 7");
+    expect(text(quote(["no_product"], { knownSubtotalCents: 0, estimatedSubtotalCents: 140 }))).toBe("Circa 1,40 € + ? · manca 1 prezzo su 7");
+    expect(text(quote(["no_product"], { knownSubtotalCents: 310, estimatedSubtotalCents: 310 }))).toBe("Almeno 3,10 € · manca 1 prezzo su 7");
+  });
+
   it("a line to confirm is not a missing price", () => {
     expect(text(quote(["quantity_unknown"], { knownSubtotalCents: 310 }))).toBe("Almeno 3,10 € · 1 ingrediente da confermare");
     expect(text(quote(["ingredient_unresolved", "pantry_quantity_unknown", "no_product"], { knownSubtotalCents: 310 }))).toBe(

@@ -6099,6 +6099,25 @@ oggi prezzi leggibili senza scegliere una zona o aprire un PDF. Dettagli in `doc
 
 **Ritorno alla versione precedente.** Nessuna migrazione, e la fonte è spenta prima e dopo.
 
+## I totali incompleti contano anche i prezzi indicativi (23/12/2026, issue #28)
+
+Il subtotale contava solo i prezzi certi. Con prezzi tutti indicativi una lista scriveva «0,00 € + ?» e «2 righe senza
+prezzo», anche se ogni riga aveva il suo «circa». Succedeva già con i prodotti a peso variabile.
+
+Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
+
+- **Un subtotale stimato a parte** (`estimatedSubtotalCents`; nelle liste `estimatedCents`): prezzi certi e indicativi
+  insieme. È un'aggiunta alla spec §12.8: il subtotale noto resta quello dei soli prezzi certi.
+- **Non prova mai il budget**, né «entro» né «oltre»: la regola della spec §12.7 non cambia.
+- **«Circa X € + ?»** quando dentro c'è un prezzo indicativo, «X € + ?» quando sono tutti certi. «Almeno X €», nelle
+  stanze, solo con prezzi certi: un prezzo indicativo può essere più alto di quello vero.
+- **«Senza prezzo»** conta solo le righe che non hanno nessun prezzo.
+- **Se non c'è nessun prezzo non c'è una cifra**: «Non calcolabile», o «—» nelle liste. Mai «0,00 €».
+- **Un ingrediente da confermare non è un prezzo che manca.** «Costo», le proposte e le stanze li contano a parte:
+  «manca 1 prezzo · 2 ingredienti da confermare».
+- **I campi nuovi sono facoltativi**: i preventivi e i turni di voto già salvati non li hanno, e si leggono come prima.
+  La versione del motore resta 3: gli altri risultati non cambiano.
+
 ## Calendario, passo 7: «Ho cucinato» (22/12/2026, issue #29)
 
 Il passo 7 di `calendario.md` §14, migrazione 0037 `meal-cooked`. Dove i documenti lasciavano una scelta

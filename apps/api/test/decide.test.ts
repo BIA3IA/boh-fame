@@ -261,7 +261,11 @@ describe("POST /recipe-search (spec §13, §20.4)", () => {
     const ids = page.items.map((r) => r.id);
     const res = (await c.req("POST", "/recipe-estimates", { recipeIds: ids, salesContextId: DEMO_IDS.contextAlfa })).json as RecipeEstimateResponse;
     expect(res.items.map((i) => i.recipeId)).toEqual(ids);
-    for (const i of res.items) expect(i.estimate).not.toBeNull();
+    for (const { estimate: e } of res.items) {
+      expect(e).not.toBeNull();
+      expect(e!.estimatedSubtotalCents).toBeGreaterThanOrEqual(e!.knownSubtotalCents);
+      expect(e!.gaps!.prices + e!.gaps!.toConfirm).toBe(e!.totalGroups - e!.coveredGroups);
+    }
   });
 });
 

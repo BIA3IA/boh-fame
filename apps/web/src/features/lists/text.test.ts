@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, needText, openRowsText, productText, restockText, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, restockText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -183,6 +183,29 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     expect(openRowsText(listOf([asked], 1))).toBe("1 riga da controllare");
     expect(openRowsText(listOf([asked, item({}), item({})], 3))).toBe("1 riga da controllare e 2 senza prezzo");
     expect(openRowsText(listOf([item({})], 1))).toBe("1 riga senza prezzo");
+  });
+
+  it("the total says «circa» with indicative prices, and never 0 € for what it does not know", () => {
+    const totals = (knownCents: number | null, undeterminedRows: number, estimatedCents?: number | null, unpricedRows?: number) => ({ knownCents, undeterminedRows, estimatedCents, unpricedRows, complete: knownCents !== null && undeterminedRows === 0 });
+    const show = (t: ReturnType<typeof totals>) => {
+      const { amount, open } = listTotal(t);
+      return `${amount?.replace("\u00a0", " ") ?? "—"}${open ? " + ?" : ""}`;
+    };
+    expect(show(totals(250, 0, 250, 0))).toBe("2,50 €");
+    expect(show(totals(0, 2, 250, 0))).toBe("circa 2,50 €");
+    expect(show(totals(100, 2, 250, 1))).toBe("circa 2,50 € + ?");
+    expect(show(totals(100, 1, 100, 1))).toBe("1,00 € + ?");
+    expect(show(totals(0, 2, 0, 2))).toBe("— + ?");
+    expect(show(totals(null, 2, null, 2))).toBe("—");
+    // From an older server.
+    expect(show(totals(100, 1))).toBe("1,00 € + ?");
+
+    const list = (t: ReturnType<typeof totals>) => ({ name: "Spesa", context: { storeName: null }, items: [item({}), item({})], totals: t }) as unknown as ShoppingList;
+    expect(listTotalNote(list(totals(0, 2, 250, 0)))).toBe("Alcuni prezzi sono indicativi.");
+    expect(listTotalNote(list(totals(100, 2, 250, 1)))).toBe("1 riga senza prezzo: il totale non è completo.");
+    expect(listAsText(list(totals(0, 2, 250, 0)))).toMatch(/Da spendere: circa 2,50 €$/);
+    expect(listAsText(list(totals(100, 2, 250, 1)))).toMatch(/Da spendere: circa 2,50 € \+ 1 riga senza prezzo$/);
+    expect(listAsText(list(totals(0, 2, 0, 2)))).toMatch(/Da spendere: 2 righe senza prezzo$/);
   });
 
   it("a tick still to send on a row said to be at home shows it as bought", () => {

@@ -10,6 +10,7 @@ import type {
   SufficiencyConfirmation,
   UnresolvedReason,
 } from "@boh/contracts";
+import { costGaps } from "@boh/domain";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -30,10 +31,11 @@ import { useAccess } from "../account/account.ts";
 import { useStoreChoice } from "../decide/resolved.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
-import { costGaps, costSummary, gapsText } from "./costSummary.ts";
+import { costSummary } from "./costSummary.ts";
 import { euro, observedLabel, parseEuroToCents, qtyLabel } from "./format.ts";
 import { contextName, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
+import { gapsText, partialCost } from "./partial.ts";
 import { PriceCredit } from "./PriceCredit.tsx";
 
 const STATUS: Record<RequirementStatus, { label: string; tone: "success" | "warning" | "muted" }> = {
@@ -60,6 +62,7 @@ const METRICS = [
 ] as const;
 
 function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; title: string; hint: string; primary?: boolean }) {
+  const partial = partialCost(metric);
   let value: string;
   let note: string;
   if (metric.totalCents !== null) {
@@ -68,12 +71,9 @@ function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; titl
   } else if (metric.estimatedTotalCents !== null) {
     value = `circa ${euro(metric.estimatedTotalCents)}`;
     note = "Alcuni prezzi sono indicativi";
-  } else if (metric.knownSubtotalCents > 0) {
-    value = `${euro(metric.knownSubtotalCents)} + ?`;
-    note = gapsText(metric);
   } else {
-    value = "Non calcolabile";
-    note = gapsText(metric);
+    value = partial ? `${partial.amount} + ?` : "Non calcolabile";
+    note = gapsText(costGaps(metric));
   }
   return (
     <div

@@ -109,11 +109,32 @@ export const asksPantry = (item: ShoppingItem, checked: boolean): boolean =>
 export const withTicks = (items: ShoppingItem[], isChecked: (i: ShoppingItem) => boolean): ShoppingItem[] =>
   items.map((i) => (isAtHome(i) && isChecked(i) ? { ...i, state: "needed" } : i));
 
+/**
+ * «Da spendere»: the certain prices, with «circa» when indicative ones are in it too. `open` when some
+ * rows have no price at all; without any price there is no amount, never a zero.
+ */
+export function listTotal(t: ShoppingList["totals"]): { amount: string | null; open: boolean } {
+  if (t.knownCents === null) return { amount: null, open: false };
+  if (t.complete) return { amount: euro(t.knownCents), open: false };
+  const cents = t.estimatedCents ?? t.knownCents;
+  const unpriced = t.unpricedRows ?? t.undeterminedRows;
+  if (unpriced > 0 && cents === 0) return { amount: null, open: true };
+  return { amount: `${unpriced < t.undeterminedRows ? "circa " : ""}${euro(cents)}`, open: unpriced > 0 };
+}
+
+/** The line under it. */
+export function listTotalNote(list: ShoppingList): string {
+  if (list.totals.knownCents === null) return "Scegli un negozio per vedere i prezzi.";
+  if (list.totals.complete) return "Confezioni intere, solo quello che manca.";
+  return listTotal(list.totals).open ? `${openRowsText(list)}: il totale non è completo.` : "Alcuni prezzi sono indicativi.";
+}
+
 /** What the total leaves out: «1 riga da controllare e 2 senza prezzo». */
 export function openRowsText(list: ShoppingList): string {
   const rows = (n: number) => (n === 1 ? "1 riga" : `${n} righe`);
-  const toCheck = Math.min(list.items.filter((i) => asksPantry(i, i.checked)).length, list.totals.undeterminedRows);
-  const unpriced = list.totals.undeterminedRows - toCheck;
+  const open = list.totals.unpricedRows ?? list.totals.undeterminedRows;
+  const toCheck = Math.min(list.items.filter((i) => asksPantry(i, i.checked) && !i.content?.product).length, open);
+  const unpriced = open - toCheck;
   if (toCheck === 0) return `${rows(unpriced)} senza prezzo`;
   return `${rows(toCheck)} da controllare${unpriced > 0 ? ` e ${unpriced} senza prezzo` : ""}`;
 }
@@ -132,7 +153,8 @@ export function listAsText(list: ShoppingList): string {
     }
   }
   if (list.totals.knownCents !== null) {
-    lines.push("", `Da spendere: ${euro(list.totals.knownCents)}${list.totals.complete ? "" : ` + ${openRowsText(list)}`}`);
+    const { amount, open } = listTotal(list.totals);
+    lines.push("", `Da spendere: ${[amount, open ? openRowsText(list) : null].filter(Boolean).join(" + ")}`);
   }
   // Prices from a real provider keep their credit in the copied text too (ODbL).
   const credits = new Map(needed.flatMap((i) => (i.content?.product?.attribution ? [[i.content.product.attribution.providerKey, i.content.product.attribution] as const] : [])));

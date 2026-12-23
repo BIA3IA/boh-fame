@@ -765,11 +765,8 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
 | Campione di ≥ 20 prodotti | 20 guardati, 19 approvati: controllo di prodotto e confezione, non del prezzo |
 | Confronto a mano nello stesso contesto | **Non fatto.** La proprietaria ci ha rinunciato il 23/12/2026 |
 
-**Da correggere prima di accenderla** (visto nel browser il 23/12/2026 con prezzi demo resi indicativi): il subtotale
-conta solo i prezzi certi. Con prezzi tutti indicativi la lista scrive «0,00 € + ?» e «2 righe senza prezzo», anche se
-ogni riga ha il suo «circa»; una ricetta a cui manca un solo prezzo scrive «0,00 € + ?» in «Costo» e nelle proposte.
-Succede già oggi, più di rado, con i prodotti a peso variabile. Serve un subtotale stimato a parte, che non provi mai
-il budget.
+**Totali con prezzi indicativi**: un conto incompleto mostra «circa X € + ?» e non più «0,00 € + ?»
+(`docs/decisions.md`, «I totali incompleti contano anche i prezzi indicativi»).
 
 **Per accenderla** (modifica a parte, non ancora fatta):
 1. nel codice, `policy.refresh.enabled: true` per `esselunga` in `packages/db/src/seed/registry.ts`, e la nota

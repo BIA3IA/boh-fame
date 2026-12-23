@@ -74,6 +74,9 @@ di quelle **ammesse** (`product-brands.ts`). Un nome sicuro si abbina solo se:
 - è un produttore elencato **per quel tipo di alimento**: Barilla per pasta e farina, Mutti per il pomodoro,
   Lindt per il cioccolato e mai per la frutta.
 
+Le marche di Lidl ed Eurospin (Milbona, Tre Mulini, Delizie dal Sole, Dolciando…) stanno fra i produttori: ognuna
+copre solo alcuni alimenti. Fuori apposta «Amo Essere Veg», «Amo Essere Senza Lattosio» e «Amo Essere Senza Glutine».
+
 Tutto il resto è `brand_unknown`: non si abbina, l'alimento va in revisione come prima proposta e una persona
 lo conferma una volta. Se il prodotto porta due marche (una in `brand`, una nel nome) devono andare bene tutte e due.
 
@@ -165,12 +168,12 @@ regole; nei log ci sono solo i conteggi.
 
 ## 6. Il corpus
 
-`packages/domain/src/matching/products.corpus.it.json`: 1373 nomi di prodotto in italiano, con marca e
-confezione, e l'alimento giusto. 599 hanno un alimento nel catalogo che il nome basta a dire; gli altri sono
+`packages/domain/src/matching/products.corpus.it.json`: 1426 nomi di prodotto in italiano, con marca e
+confezione, e l'alimento giusto. 638 hanno un alimento nel catalogo che il nome basta a dire; gli altri sono
 trappole o prodotti che il catalogo non ha. Sono **scritti a mano**, nessuno viene da un negozio. Il test
 pretende **zero abbinamenti sbagliati** e scrive il recupero.
 
-- Oggi: 530 abbinati, tutti giusti; recupero 530 su 599, **88,5%**.
+- Oggi: 570 abbinati, tutti giusti; recupero 570 su 638, **89,3%**.
 - **Questo numero non è una misura**: i nomi sono serviti a scrivere le regole. Contano i blocchi mai visti, al
   primo giro:
 
@@ -191,6 +194,12 @@ pretende **zero abbinamenti sbagliati** e scrive il recupero.
   nel corpus come trappole.
 - Su un catalogo vero **la precisione non è misurata**. Al primo carico vero e **prima di accendere la fonte**
   si guarda a mano un campione di `autoMatched`. Ogni errore diventa una riga del corpus e una regola.
+- Primo carico vero (Eurospin, guardato il 23/12/2026 su un campione di 1318 prodotti presi cercando i nomi degli
+  ingredienti delle ricette, quindi non a caso): le regole 3 ne abbinavano 35, tutti giusti, ma coprivano 101 righe di ricetta su 1356.
+  Mancavano soprattutto le marche dell'insegna. Con le regole 4 sono 162, letti uno per uno senza trovare errori, e le
+  righe coperte almeno 774. I nomi aggiunti vengono da questo campione: la prova vera sarà il prossimo carico.
+- Restano fuori, nello stesso carico: frutta e verdura caricate prima della colonna `no_brand` (`brand_missing`) e le uova,
+  salvate come «1 pz» anche quando il nome dice 4 o 6: abbinarle darebbe un prezzo per uovo sbagliato. Serve un nuovo carico.
 - L'ultima riga è il motivo di `brand_missing`: senza la marca passavano prodotti vegetali, senza glutine, gelati e
   saponi. Oggi in quel caso non si abbina niente. Nella stessa revisione, fuori dal blocco, gli affettati a peso
   variabile si abbinavano alla carne cruda: ora sono nel corpus (§2.2).

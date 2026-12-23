@@ -226,11 +226,11 @@ describe("What the pantry may have, asked in the list (spesa.md §4.3)", () => {
     expect((await answer(a, list, holder, "have")).status).toBe(200);
     expect((await answer(a, list, other, "buy")).json).toMatchObject({ content: { uncertainty: null, product: { productId: bought.productId } } });
     const after = await read(a, list.id);
-    expect(after.totals).toEqual({ knownCents: bought.costCents, undeterminedRows: 0, complete: true });
+    expect(after.totals).toEqual({ knownCents: bought.costCents, undeterminedRows: 0, estimatedCents: bought.costCents, unpricedRows: 0, complete: true });
     expect((await answer(a, after, rowOf(after, "spaghetti"), "buy")).status).toBe(200);
     const both = await read(a, list.id);
     expect(rowOf(both, "pecorino romano").content).toMatchObject({ product: null, uncertainty: "in_other_package" });
-    expect(both.totals).toEqual({ knownCents: bought.costCents, undeterminedRows: 0, complete: true });
+    expect(both.totals).toEqual({ knownCents: bought.costCents, undeterminedRows: 0, estimatedCents: bought.costCents, unpricedRows: 0, complete: true });
   });
 
   it("a recalculation keeps the answer, and asks again when more is needed", async () => {
