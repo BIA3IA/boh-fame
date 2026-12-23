@@ -4,6 +4,7 @@ import type {
   Budget,
   BudgetResult,
   ConfirmationKind,
+  CostGaps,
   CostMetric,
   DataSourceType,
   Dimension,
@@ -123,6 +124,11 @@ export interface EngineObservation {
   validUntil: string | null;
   /** Freshness limit of the provider (spec §11.7). */
   maxAgeHours: number;
+  /**
+   * The source itself is indicative: nobody knows whether the caller's store has this price
+   * (docs/algoritmi/spesa.md §4). Such a price gives an estimate, never a proof of the budget.
+   */
+  indicative?: boolean;
 }
 
 export interface EngineInput {
@@ -694,8 +700,14 @@ function convertIncrement(c: Candidate): D | null {
   return c.usableInReq.times(inc.value).div(usable.value);
 }
 
-function isIndicative(p: EngineProduct): boolean {
+/** The package has no certain price: weighed, or sold loose. */
+function isLoose(p: EngineProduct): boolean {
   return p.variableWeight || p.increment !== null;
+}
+
+/** The cost is an estimate: because of the package, or of the source of its price. */
+function isIndicative(p: EngineProduct, obs: EngineObservation): boolean {
+  return isLoose(p) || obs.indicative === true;
 }
 
 class Selector {
@@ -738,7 +750,7 @@ class Selector {
       if (forced.length) usable = forced;
     }
     // Determined candidates win over indicative ones: only they can prove a total.
-    const determined = usable.filter((c) => !isIndicative(c.product));
+    const determined = usable.filter((c) => !isIndicative(c.product, c.priced!.obs));
     const pool = determined.length ? determined : usable;
     const ranked = pool
       .map((c) => ({ c, p: packagesFor(c, need) }))
@@ -825,7 +837,7 @@ function purchaseMetric(
     }
     const pk = packagesFor(unit, purchaseNeed);
     const leftover = onePackage > 0 ? null : pk.leftover;
-    const indicative = isIndicative(product);
+    const indicative = isIndicative(product, priced.obs);
     const estimated = pk.exactCost.toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
     // Known needs pay for what they use; the unknown ones share the rest of the purchase.
     const rest = D.max(pk.purchased.minus(total), ZERO);
@@ -853,7 +865,8 @@ function purchaseMetric(
       brand: product.brand,
       packageLabel: product.packageLabel,
       usable: q(usable.value, usable.dimension),
-      variableWeight: indicative,
+      variableWeight: isLoose(product),
+      ...(priced.obs.indicative ? { indicativeSource: true } : {}),
       requirementIds: group.map((g) => g.req.id),
       // Only one-package needs: the package is what was asked for. Mixed: the known part.
       needed: q(onePackage > 0 && total.isZero() ? pk.purchased : total, usable.dimension),
@@ -916,6 +929,7 @@ function summarize(metric: MetricKey, states: ReqState[], cells: Map<string, Cel
     totalCents: allDetermined ? knownSubtotal : null,
     estimatedTotalCents: allValued ? estimated : null,
     knownSubtotalCents: knownSubtotal,
+    estimatedSubtotalCents: estimated,
     eligibleSubtotalCents: eligibleSubtotal,
     coverage: list.length === 0 || covered === list.length ? "complete" : covered === 0 ? "none" : "partial",
     coveredGroups: covered,
@@ -924,6 +938,15 @@ function summarize(metric: MetricKey, states: ReqState[], cells: Map<string, Cel
     quality: qualityOf(list),
     unresolved,
   };
+}
+
+/** The person can settle these («Da confermare»): the price is not what is missing. */
+const TO_CONFIRM: ReadonlySet<UnresolvedReason> = new Set(["ingredient_unresolved", "quantity_unknown", "unit_not_convertible", "pantry_quantity_unknown"]);
+
+/** What keeps a metric from being complete: one entry of `unresolved` for every group without a value. */
+export function costGaps(metric: Pick<CostMetric, "unresolved">): CostGaps {
+  const toConfirm = metric.unresolved.filter((u) => TO_CONFIRM.has(u.reason)).length;
+  return { prices: metric.unresolved.length - toConfirm, toConfirm };
 }
 
 // ---------------------------------------------------------------------------
@@ -948,7 +971,7 @@ export function evaluateBudget(budget: Budget, metric: CostMetric, people: numbe
   }
   let reason = "Mancano dei prezzi: non possiamo dire se rientra.";
   if (metric.unresolved.length === 0) {
-    if (metric.totalCents === null) reason = "Alcuni prezzi sono indicativi (peso variabile): non provano il budget.";
+    if (metric.totalCents === null) reason = "Alcuni prezzi sono indicativi: non provano il budget.";
     else reason = "Alcuni prezzi non sono recenti: non possiamo confermarlo.";
   }
   return { ...base, totalBudgetCents: totalBudget, status: "unknown", reason };
@@ -1030,7 +1053,7 @@ export function computeQuote(input: EngineInput): EngineResult {
       continue;
     }
     const exact = r.known.times(sel.candidate.priced.applied).div(sel.candidate.usableInReq);
-    const indicative = isIndicative(sel.candidate.product);
+    const indicative = isIndicative(sel.candidate.product, sel.candidate.priced.obs);
     const cell: Cell = {
       kind: "priced",
       exact,

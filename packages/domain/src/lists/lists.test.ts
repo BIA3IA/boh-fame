@@ -43,7 +43,7 @@ describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
     expect(row!.product).toMatchObject({ packages: 1, costCents: 120, leftover: { value: "150", unit: "g" } });
     expect(row!.recipes.map((r) => r.title)).toEqual(["Carbonara", "Cacio e pepe"]);
     expect(row!.department).toBe("dispensa");
-    expect(listTotals([{ content: row!, checked: false, state: "needed" }], true)).toEqual({ knownCents: 120, undeterminedRows: 0, complete: true });
+    expect(listTotals([{ content: row!, checked: false, state: "needed" }], true)).toEqual({ knownCents: 120, undeterminedRows: 0, estimatedCents: 120, unpricedRows: 0, complete: true });
   });
 
   it("one product for two requirements (yolks and whites from whole eggs) is one row, bought once", () => {
@@ -80,14 +80,40 @@ describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
     expect(byName.get("guanciale")!.uncertainty).toBe("no_product");
     expect(byName.get("guanciale")!.missing).toEqual({ value: "100", unit: "g" });
     const totals = listTotals(built.items.map((content) => ({ content, checked: false, state: "needed" as const })), true);
-    expect(totals).toEqual({ knownCents: 0, undeterminedRows: 2, complete: false });
+    expect(totals).toEqual({ knownCents: 0, undeterminedRows: 2, estimatedCents: 0, unpricedRows: 2, complete: false });
+  });
+
+  it("a price from an indicative source is marked on its row and never enters the known total", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({ products: [pasta], observations: [observation(pasta, 120, { sourceType: "provider", indicative: true })], recipes: [recipe([line("pasta", "pasta", "200", "g")])] }),
+    );
+    const { items } = build(res);
+    expect(items[0]!.uncertainty).toBe("indicative_source");
+    const totals = listTotals([{ content: items[0]!, checked: false, state: "needed" }], true);
+    expect(totals).toEqual({ knownCents: 0, undeterminedRows: 1, estimatedCents: 120, unpricedRows: 0, complete: false });
+  });
+
+  it("certain, indicative, variable weight and no price: only the last one counts as without a price", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const riso = product("riso", { value: "1", unit: "kg" });
+    const zucca = product("zucca", { value: "1", unit: "kg" }, { variableWeight: true });
+    const res = computeQuote(
+      input({
+        products: [pasta, riso, zucca],
+        observations: [observation(pasta, 120), observation(riso, 250, { sourceType: "provider", indicative: true }), observation(zucca, 300)],
+        recipes: [recipe(["pasta", "riso", "zucca", "guanciale"].map((n) => line(n, n, "400", "g")))],
+      }),
+    );
+    const totals = listTotals(build(res).items.map((content) => ({ content, checked: false, state: "needed" as const })), true);
+    expect(totals).toEqual({ knownCents: 120, undeterminedRows: 3, estimatedCents: 670, unpricedRows: 1, complete: false });
   });
 
   it("without a store the rows say so instead of 'missing price'", () => {
     const res = computeQuote(input({ recipes: [recipe([line("pasta", "pasta", "200", "g")])] }));
     const { items } = build(res, new Map(), false);
     expect(items[0]!.uncertainty).toBe("no_store");
-    expect(listTotals([{ content: items[0]!, checked: false, state: "needed" }], false).knownCents).toBeNull();
+    expect(listTotals([{ content: items[0]!, checked: false, state: "needed" }], false)).toEqual({ knownCents: null, undeterminedRows: 1, estimatedCents: null, unpricedRows: 1, complete: false });
   });
 
   it("the department comes from the database; the frozen map only when the column is empty", () => {

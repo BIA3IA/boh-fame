@@ -1,5 +1,6 @@
 {
   "provider": "open-prices",
+  "reviewedAt": "2026-12-17",
   "about": "Codici EAN visti nel campione Open Prices di Milano del 17/12/2026, associati a mano a un ingrediente del catalogo. Solo le righe 'approved' vengono usate; le 'candidate' aspettano una revisione della proprietaria. Quantità utilizzabile rivista a mano: mai quella testuale del provider.",
   "mappings": [
     {

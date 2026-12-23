@@ -309,11 +309,34 @@ Eurospin, 13 per Penny, 18 per Aldi, 13 per Pam). Nessun login, nessun dato pers
 sfida anti-bot aggirata: dove c'era, ci siamo fermati alla prima risposta. Nessun `robots.txt`
 letto esclude gli agenti di Anthropic (quello di Aldi li ammette esplicitamente).
 
+**Aggiunta del 23/12/2026**: MD e altre cinque catene (In's, Unes/U2, Il Gigante, Tigros, Bennet),
+più un ricontrollo di Coop e Carrefour. Stessi limiti, con lo User-Agent `BohFame-ricerca/0.2 (valutazione
+fonti prezzi per un ricettario privato; poche richieste a mano)` e almeno 2,5 s tra due richieste. Richieste: 13 per
+MD, 7 per In's, 9 per Unes, 11 per Il Gigante, 3 per Tigros, 1 per Bennet, 2 per Coop, 1 per
+Carrefour. MD era già in programma. Le altre vengono dal conteggio dei negozi su OpenStreetMap (© i contributori
+di OpenStreetMap, ODbL) a circa 13 km da Milano e a circa 20 km da Acqui Terme: le quattro con più negozi, più
+Bennet. Bennet ne ha meno di Famila e Iper, ma è presente in tutte e due le zone:
+
+| Catena | Milano | Acqui Terme e dintorni |
+|---|---|---|
+| Unes/U2 | 32 circa | 1 |
+| In's | 20 circa | 2 |
+| Il Gigante | 15 circa | 0 |
+| MD | 13 | 0 |
+| Tigros | 12 | 0 |
+| Famila | 3 | 0 |
+| Iper | 2 | 0 |
+| Bennet | 1 | 1 |
+| Dpiù | 1 | 0 |
+
+La mappa può essere incompleta. Vicino ad Acqui la più presente è **Gulliver** (4 negozi), che non
+era tra le candidate: non è stata guardata.
+
 #### Riepilogo
 
 | Catena | Dati leggibili senza login | Prezzi di quale contesto | EAN | Ostacoli | Rischio legale | Rischio operativo | Esito |
 |---|---|---|---|---|---|---|---|
-| **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Adapter fatto, spento**: gate non superabile così com'è |
+| **Esselunga** | Sì, tutto l'assortimento online (API JSON del sito) | Negozio predefinito anonimo `SULT`, non nominato e non mostrato dal sito | Sì (scheda) | Scegliere l'area richiede reCAPTCHA | Basso-medio: nessun divieto esplicito; il sito nasconde quei prezzi | Basso | **Adapter fatto, spento**: confronto a mano tolto dalla proprietaria (23/12/2026), si accende con una modifica a parte |
 | **Aldi** | Sì, API commerce pubblica, prezzi in centesimi e al chilo | Per punto vendita (`servicePoint`, 358 negozi nel sitemap); due negozi provati, stessi prezzi | No | Catalogo online ridotto | Basso-medio: divieto di riprodurre i «Servizi» | Basso | **Non fatta**: alla proprietaria non interessa (23/12/2026) |
 | **Penny** | Sì, API JSON pulita, prezzo PENNYCard e validità | Nazionale (nessun parametro negozio) | No | Solo i prodotti del volantino | Medio: divieto di riprodurre senza autorizzazione scritta, salvo uso personale | Basso | Fattibile, solo offerte |
 | **Lidl** | Sì, JSON nelle pagine e API di ricerca; prezzo Lidl Plus e date | Per regione di magazzino; uniforme nei campioni | Solo EAN-8 interni in scheda | Soprattutto offerte e assortimento in vetrina; WAF Myra | Basso: nessuna clausola trovata | Medio | **Misurata il 23/12/2026, non fatta**: 3 alimenti con prezzo |
@@ -323,31 +346,34 @@ letto esclude gli agenti di Anthropic (quello di Aldi li ammette esplicitamente)
 | **Conad** | Volantini per negozio (metadati JSON, articoli in PDF) | Per negozio (`anacanId`) | Sì (scheda, senza prezzo) | Prezzi della spesa online dietro reCAPTCHA; volantini in PDF/ShopFully | Basso-medio: nessuna clausola trovata | Medio-alto | Non fattibile per la spesa; volantini solo con parsing PDF |
 | **Carrefour** | Non verificato | Non verificato | Non verificato | Cloudflare blocca anche `robots.txt` (403, `cf-mitigated: challenge`) | Medio (condizioni non leggibili) | Alto | **Non fattibile** |
 | **Pam** | Contenuti sì, prezzi no | Volantini per negozio (immagini) | Non verificato | Pam a casa risponde 403 (Azure Front Door) già a `robots.txt`; prezzi solo a utenti registrati | Basso | Alto | **Non fattibile** |
+| **MD** (23/12/2026) | No: nessun prezzo nelle pagine; volantino in PDF, uno per gruppo di negozi | Per negozio (volantino) | No per il cibo | Solo offerte, solo dentro un PDF | Basso: nessuna clausola trovata | Medio-alto | **Non fattibile** senza leggere i PDF |
+| **In's** (23/12/2026) | No: marchi e volantini, senza prezzi | Per negozio (volantino) | No | Solo volantini in PDF | Basso: nessuna clausola trovata | Medio-alto | **Non fattibile** senza leggere i PDF |
+| **Unes/U2** (23/12/2026) | No: senza servizio scelto le categorie sono vuote | Per zona (CAP) e servizio | Non verificato | Bisogna scegliere un servizio o accedere | Non valutato: condizioni non lette | Medio | Non fattibile oggi; la meno lontana delle nuove |
+| **Il Gigante** (23/12/2026) | No: il negozio online (CosìComodo) chiede prima CAP o località | Per punto vendita | Non verificato | Ogni pagina rimanda alla scelta del negozio; volantini su ShopFully | Medio: divieto di copiare i contenuti a scopo commerciale o di riproduzione | Medio | **Non fattibile** oggi |
+| **Tigros** (23/12/2026) | Non verificato | Non verificato | Non verificato | `robots.txt` esclude `/ebsn/`, da dove arrivano i dati | Medio: `robots.txt` lo esclude | Alto | **Non fattibile** |
+| **Bennet** (23/12/2026) | Non verificato | Non verificato | Non verificato | `robots.txt` ammette letture solo dalle 04:00 alle 08:45 UTC, una ogni 10 s | Non valutato | Medio | **Non valutata** oltre `robots.txt` |
 
 **Aggiornamento del 23/12/2026.** La proprietaria ha scelto di prendere i prezzi dai siti
 (`docs/decisions.md`, «I prezzi letti dai siti delle catene solo a chi ha un account»), ma Aldi non
 le interessa. Abbiamo misurato Lidl e le offerte Eurospin prima di scrivere gli adapter: danno un
 prezzo a troppo pochi alimenti, e gli adapter non ci sono. I numeri sono sotto, nelle due sezioni.
-La raccomandazione qui sotto è quella del 18/12/2026, superata per Aldi, Lidl ed Eurospin.
+La raccomandazione qui sotto sostituisce quella del 18/12/2026.
 
-**Raccomandazione (18/12/2026).** Esselunga è l'unica con l'assortimento intero leggibile, ma i suoi prezzi
-anonimi sono di un negozio che non sappiamo quale sia: va bene come «prezzo online indicativo»,
-non come prezzo del negozio vicino. Per «i negozi vicini alla posizione» la candidata migliore
-è **Aldi**: negozio sceglibile in modo ripetibile, prezzi visibili sul sito a chiunque (quindi
-il confronto a mano del gate si può fare), `robots.txt` che ci ammette; manca l'EAN, quindi le
-associazioni vanno fatte per codice Aldi. Poi **Penny** e **Lidl** per le offerte della
-settimana. EasyCoop solo se serve l'Emilia-Romagna o il Veneto. Conad, Coop Lombardia,
-Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
+**Raccomandazione (aggiornata il 23/12/2026).** Ordine:
+1. **Esselunga**: l'unica con l'assortimento intero leggibile. I suoi prezzi anonimi sono di un negozio che
+   non sappiamo quale sia: vanno bene come «prezzi indicativi», non come prezzi del negozio vicino.
+2. **Penny**, per le offerte della settimana: non misurata, potrebbe coprire pochi alimenti come Lidl ed
+   Eurospin.
+3. **Unes/U2**, solo se la proprietaria accetta che il programma scelga una zona sul sito, come fa un
+   visitatore senza account. Non l'abbiamo provato.
 
-**Cosa deve decidere la proprietaria.**
-1. Esselunga: va bene usare prezzi che il sito **non mostra** ai visitatori anonimi (li dà
-   l'API, la pagina li nasconde finché non verifichi un indirizzo)? E come contesto basta
-   «Esselunga online, area predefinita», sapendo che non è il suo negozio?
-2. Chi fa il campione di 20 prodotti per Esselunga, e contro cosa (pagina dopo aver verificato
-   il suo indirizzo, oppure scontrino)?
-3. Quali catene dopo Esselunga: proposta Aldi, poi Penny e Lidl.
-4. Fonti di sole offerte (Penny, Lidl, Eurospin): le vuole, sapendo che coprono pochi prodotti
-   e solo per una settimana?
+EasyCoop solo se serve l'Emilia-Romagna o il Veneto. MD, In's, Il Gigante, Tigros, Conad, Coop
+Lombardia, Carrefour e Pam no, finché non cambiano accesso. **Aldi** è fuori: la proprietaria non è
+interessata, 23/12/2026.
+
+**Cosa ha deciso la proprietaria (23/12/2026).** Esselunga si usa come «prezzi indicativi», senza il
+confronto a mano («non la confronto, mi fido di te»); Aldi no. Lidl ed Eurospin le aveva chieste, ma
+misurate danno troppo pochi prezzi. Resta da decidere solo se provare Unes/U2 scegliendo una zona.
 
 #### Conad (spesaonline.conad.it, www.conad.it)
 
@@ -390,6 +416,8 @@ Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
 - **coop.it**: elenco negozi pubblico (`/api/esb/storelocator/getStoresLocation`, 1903 negozi),
   nessun prezzo; nessuna pagina di condizioni d'uso trovata. `www.e-coop.it` rimanda a coop.it.
 - Nessun volantino Coop leggibile come dati trovato.
+- **Ricontrollo del 23/12/2026** (2 richieste a coopshop.it): uguale. `robots.txt` non esclude niente; i
+  prodotti arrivano con l'EAN, ma `price`, `priceDisplay` e `warehouse` sono vuoti.
 
 #### Carrefour (www.carrefour.it)
 
@@ -397,6 +425,7 @@ Eurospin (prezzi normali), Carrefour e Pam no, finché non cambiano accesso.
   cloudflare`, `cf-mitigated: challenge`, «Just a moment...»). Ci siamo fermati: nessun'altra
   richiesta all'host, condizioni non lette (una ricerca web cita
   `https://www.carrefour.it/condizioni-generali.html`, non verificata).
+- **Ricontrollo del 23/12/2026** (1 richiesta): uguale, `robots.txt` risponde ancora 403 con la sfida.
 
 #### Lidl (www.lidl.it)
 
@@ -513,18 +542,85 @@ valutazione del 18/12/2026.
 - **Condizioni**: nessuna clausola su accesso automatico; le condizioni di vendita online
   riguardano gli ordini («Il Prezzo dei Prodotti … è quello indicato nella Conferma d'Ordine»).
 
+#### MD (www.mdspa.it, webstore.mdspa.it), 23/12/2026
+
+- **Accesso**: nessun prezzo nelle pagine lette (volantino, un negozio di Milano). La pagina del negozio ha
+  le date delle offerte («Dal 15 al 31 Dicembre 2026»), «Sfoglia online» e un PDF su mdspa.it, in una
+  cartella per gruppo di negozi (`/cdn/upload/presente/volantini/…/volantino.pdf`). Il PDF supera il nostro
+  limite di dimensione e non l'abbiamo letto: non sappiamo se ha testo o solo immagini.
+- **Negozio online** (`webstore.mdspa.it`): solo elettrodomestici e altri prodotti non alimentari.
+- **Contesto**: per negozio, scelto dalla posizione o dalla sua pagina; «Le offerte possono variare in base»
+  al luogo. Solo offerte, nessun assortimento completo.
+- **robots.txt**: `User-agent: *` `Disallow:` (niente escluso); quello del webstore esclude solo pagine
+  private e parametri.
+- **Condizioni**: nessuna pagina di condizioni d'uso trovata tra i link, solo privacy e cookie: nessuna
+  clausola da citare. Nessuna sfida.
+- **Esito**: non fattibile come dati. Resterebbe la lettura del PDF, da valutare a parte.
+
+#### In's (www.insmercato.it), 23/12/2026
+
+- **Accesso**: pagine con marchi e informazioni, senza prezzi. Il volantino si sceglie per provincia, città
+  e filiale e porta a un PDF o a un visualizzatore su `insmercato-cdn.it`, che non abbiamo aperto.
+- **Contesto**: per negozio, solo offerte. Nessun EAN.
+- **robots.txt**: esclude solo `/wp-admin/`.
+- **Condizioni** (`/legal/`): nessuna frase su riuso o accesso automatico. reCAPTCHA v3 sui moduli.
+- **Esito**: non fattibile come dati, come MD.
+
+#### Unes/U2 (www.unes.it, spesaonline.unes.it), 23/12/2026
+
+- **Accesso**: le pagine delle categorie si aprono, ma senza prodotti e senza prezzi: «Scegli il servizio o
+  accedi per vedere la disponibilità e il costo dei prodotti nella tua zona». Il servizio si sceglie con un
+  CAP. Ci siamo fermati lì: non sappiamo se basta il CAP, né se ci sono gli EAN.
+- **robots.txt**: `spesaonline.unes.it` ha `Allow: /` ed esclude solo carrello, cassa e account;
+  `www.unes.it` esclude tra l'altro `/*content`, `/*.json$` e la ricerca.
+- **Condizioni**: **non lette**. Il sito le dà solo come PDF sotto `www.unes.it/content/`, che `robots.txt`
+  esclude. Per errore quel PDF è stato scaricato una volta; l'abbiamo cancellato senza leggerlo.
+- **Esito**: non fattibile oggi. Prima di provarci servono le condizioni, lette da una persona, e il sì
+  della proprietaria alla scelta della zona.
+
+#### Il Gigante (ilgigante.net, www.cosicomodo.it/ilgigante), 23/12/2026
+
+- **Accesso**: il negozio online è su CosìComodo (gruppo Selex). Ogni pagina provata, anche le condizioni di
+  vendita, rimanda a «Inserisci un CAP o una località»: nessun prezzo prima. I volantini sono nel
+  visualizzatore di ShopFully o in PDF.
+- **robots.txt**: `www.ilgigante.net` 404; `www.cosicomodo.it` esclude per tutti solo login e alcuni
+  parametri, e del tutto otto robot con nome (nessuno di Anthropic).
+- **Condizioni** (`https://ilgigante.net/copyright/`): «I contenuti del sito www.ilgigante.net sono protetti
+  da copyright … e pertanto non possono essere copiati a scopo commerciale o di riproduzione, né modificati
+  ed utilizzati su altri siti web.» Quelle di CosìComodo non sono state lette.
+- **Esito**: non fattibile oggi.
+
+#### Tigros (www.tigros.it), 23/12/2026
+
+- **Accesso**: il sito prende i dati da `/ebsn/` (la stessa piattaforma di coopshop.it), ma il suo
+  `robots.txt` ha `Disallow: /ebsn/`, oltre a `/my/` e `/cart/`: non li abbiamo chiesti. La mappa del sito
+  elenca i prodotti, ma i prezzi passano da lì.
+- **Protezioni**: reCAPTCHA Enterprise caricato già nella home. Condizioni non lette.
+- **Esito**: non fattibile.
+
+#### Bennet (www.bennet.com), 23/12/2026
+
+- **robots.txt**: esclude carrello, cassa e account; chiede `Crawl-delay: 10`, `Request-rate: 1/10` e
+  `Visit-time: 0400-0845` (UTC). Era fuori orario, quindi ci siamo fermati dopo quella richiesta.
+- **Esito**: non valutata. Con pochi negozi in zona non è una priorità; servirebbe una lettura tra le 05:00
+  e le 09:45, ora italiana invernale.
+
 ### esselunga — Esselunga Spesa Online
 
 - Stato: **evaluating**, aggiornamento **spento** (`policy.refresh.enabled = false`). Capacità
   dichiarate: `contexts`, `observations`, `promotions`. Adapter `apps/api/src/providers/esselunga.ts`
-  (versione `1`), provato solo con fixture sintetiche. **Il gate della spec §11.8 non è superato**
-  (vedi sotto): nessun prezzo Esselunga compare nel sito.
+  (versione `3`), provato con fixture sintetiche. Finché è spenta, nessun prezzo Esselunga compare nel sito.
+- **Rinuncia al confronto a mano (23/12/2026).** La proprietaria: «non la confronto, mi fido di te». Rinuncia
+  al confronto della spec §11.8, solo per Esselunga. **Non è un confronto fatto né un controllo superato:
+  nessuno ha confrontato questi prezzi con un negozio.** Al suo posto ci sono i controlli qui sotto
+  («Controlli del 23/12/2026»), che non dicono se il prezzo è giusto (`docs/decisions.md`, «Esselunga
+  senza confronto a mano»).
 - **Decisione della proprietaria del 18/12/2026** (riportata dall'agente che coordina il lavoro
   su Drago Nero): «per me possiamo anche usare le API del sito perché tanto davvero non è che la
   userà chissà chi», e poi «dei vari negozi intendo». Accetta il rischio di usare le API interne
   dei siti delle catene per questa app privata (lei e pochi amici). Dettagli e rischi residui in
-  `docs/decisions.md` («Prezzi delle catene dalle API dei loro siti»). La decisione **non** apre
-  il gate: serve comunque il confronto a mano.
+  `docs/decisions.md` («Prezzi delle catene dalle API dei loro siti»). Quella decisione da sola non
+  toglieva il confronto a mano: l'ha tolto quella del 23/12/2026.
 
 #### Evidenze (raccolte il 18/12/2026)
 
@@ -597,6 +693,21 @@ nessun CAPTCHA toccato.
   `JSESSIONID` e `BIGipServer…`). L'unica protezione vista è il reCAPTCHA Enterprise sulla
   verifica dell'indirizzo.
 
+#### Controlli del 23/12/2026
+
+Trenta richieste (12 ricerche, 18 schede) con lo User-Agent `BohFame-ricerca/0.2 (valutazione fonti prezzi per un
+ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. È il limite che ci eravamo dati: per questo i prodotti guardati sono
+20 e non una trentina. Il repo è pubblico: i prezzi letti non sono scritti qui.
+
+- **Associazioni**: 20 guardate, **19 approvate**. Per ognuna: stesso alimento, confezione dichiarata uguale a
+  quella del sito, peso fisso, disponibile, prezzo al chilo o al litro coerente con prezzo e confezione.
+  I due risi sono stati visti solo nella ricerca, non nella scheda.
+- **Scartata, 1**: il tonno 431249. Il sito conta 105 g con l'olio, lo sgocciolato è 78 g: non è chiaro a quale
+  peso riferire il prezzo. Resta `candidate` nel file, con il motivo.
+- **Open Prices** (2 richieste): 74 prezzi per i 20 codici a barre, quasi tutti di altre catene o esteri. Uno
+  solo è di un Esselunga (latte, Sesto San Giovanni, 16/05/2024): ha più di due anni e mezzo ed è diverso da
+  quello di oggi. **È un'indicazione, non una prova**, e in pratica non conferma né smentisce niente.
+
 #### Come leggiamo e cosa teniamo
 
 - User-Agent `BohFame/0.4 (ricettario privato; legge pochi prezzi una volta al giorno, con cache)`;
@@ -604,8 +715,8 @@ nessun CAPTCHA toccato.
   redirect è trattato come blocco), risposte fino a 2 MB, timeout 15 s.
 - Una volta al giorno (quando sarà accesa) o con `pnpm ops refresh esselunga`: una lettura della
   navigazione per sapere il negozio predefinito (un solo contesto pubblico, canale `online`,
-  «Esselunga Spesa Online (area predefinita SULT)»), poi **una scheda per codice approvato**,
-  una ogni 2 s (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
+  «Esselunga online, prezzi indicativi»), poi **una scheda per codice approvato**,
+  con 2 s di pausa prima di ogni lettura, anche della prima (`rateLimitPerMinute: 30`). Cache in memoria di 6 ore per codice. Un giro dura
   al massimo ~50 s (nessuna lettura che possa finire oltre); se restano codici il job si riprende da solo dopo un minuto.
 - Teniamo: prezzo pieno in centesimi, l'istante della lettura (`observedAtPrecision: instant`),
   disponibilità come la dice il sito, l'offerta, il link alla scheda e una provenienza con
@@ -616,13 +727,28 @@ nessun CAPTCHA toccato.
   Limitata», date mancanti o codici sconosciuti → mostrati, mai applicati. Validità fino alla
   fine dell'ultimo giorno, ora di Roma.
 - Saltati e contati: peso variabile, prezzo assente o zero, importi non in centesimi, prodotto
-  diverso da quello chiesto, codici malformati, prodotti spariti (404).
+  diverso da quello chiesto, codici malformati, prodotti spariti (404), **confezione diversa da quella
+  approvata** (`package_changed`) o non leggibile (`package_unknown`), **codice a barre diverso da quello
+  approvato** (`barcode_changed`). I codici a barre si confrontano senza gli zeri davanti e solo se sono tutti e due
+  EAN veri: un codice interno di Esselunga non dimostra niente.
+- **Prezzo vecchio di un prodotto saltato**: se il prodotto non è più quello approvato (confezione, codice a barre,
+  peso variabile, altro prodotto) o è sparito (404), anche i prezzi già salvati smettono di valere subito. Restano
+  nel database con `priceRole: "withdrawn"` e il motivo, così i preventivi già fatti non cambiano. Tornano validi
+  quando il prodotto torna quello di prima. Se manca solo il prezzo, o non è in centesimi, il vecchio resta e
+  invecchia come gli altri.
+- **Se nessun prodotto si trova, o di nessuno si legge la confezione**, il problema è nostro o del sito, non dei
+  prodotti: la fonte diventa `degraded` e nessun prezzo viene ritirato.
+- **Solo a chi ha un account** (`policy.accountOnly`): ospiti e stanze non vedono né il negozio né i prezzi
+  (`docs/decisions.md`, «I prezzi letti dai siti delle catene solo a chi ha un account»).
+- **Prezzi indicativi** (`policy.indicative`): ogni costo fatto con questi prezzi è una stima. Non prova mai che si
+  sta nel budget, qualunque sia la cifra.
 - Errori: 403/401 o redirect → fonte `degraded` e stop; 429 → `Retry-After`; 5xx e rete →
   nuovi tentativi con attesa. Nessun aggiramento.
 - Prodotto ↔ ingrediente: solo le righe `approved` di
   `packages/db/seed-data/provider-mappings/esselunga.json` (con `externalCode`, il codice
-  Esselunga). Oggi quattro **candidate** viste nella valutazione (riso Carnaroli 107157, riso
-  Arborio 107013, 4 uova 331034, latte fresco intero 301242): nessuna è usata.
+  Esselunga). Oggi 19 `approved` e 1 `candidate`.
+- Cosa legge chi usa il sito: il nome «Esselunga online, prezzi indicativi» e, nella pagina Fonti, che il
+  sito non dice di quale negozio sono i prezzi e che nel proprio possono essere diversi.
 - Test: fixture **sintetiche** (`apps/api/test/fixtures/esselunga/`, codici `9000xx`, barcode
   `20…`, nomi «prova»), con la forma delle risposte vere; nessun test chiama il sito.
 
@@ -631,20 +757,26 @@ nessun CAPTCHA toccato.
 | Requisito | Stato |
 |---|---|
 | Accesso e condizioni verificati | Accesso anonimo sì; condizioni senza divieti espliciti; rischio accettato dalla proprietaria il 18/12/2026 |
-| Selezione ripetibile di negozio/area | **No**: solo il negozio predefinito `SULT`, senza nome né zona; sceglierne un altro richiede il reCAPTCHA |
+| Selezione ripetibile di negozio/area | **No**: solo il negozio predefinito `SULT`, senza nome né zona; sceglierne un altro richiede il reCAPTCHA. Accettato come «prezzi indicativi» (23/12/2026) |
 | Identificazione stabile | Sì: codice Esselunga + barcode |
-| Quantità e prezzo senza ambiguità | Sì per confezioni e pezzi; peso variabile escluso; manca un controllo automatico che la confezione sul sito sia ancora quella approvata (oggi solo in provenienza) |
+| Quantità e prezzo senza ambiguità | In parte: confezioni e pezzi controllati a ogni lettura contro quelli approvati, peso variabile escluso. Che il prezzo sia quello giusto nessuno l'ha verificato |
 | Assenze, offerte, scadenze, indisponibilità | Sì (test) |
 | Aggiornamento idempotente e guasti | Sì (test) |
-| Campione di ≥ 20 prodotti | **No**: 4 candidati |
-| Confronto a mano nello stesso contesto | **No, e oggi non si può fare**: il sito non mostra i prezzi della visita anonima, e chi verifica un indirizzo vede quelli del suo negozio, non di `SULT` |
+| Campione di ≥ 20 prodotti | 20 guardati, 19 approvati: controllo di prodotto e confezione, non del prezzo |
+| Confronto a mano nello stesso contesto | **Non fatto.** La proprietaria ci ha rinunciato il 23/12/2026 |
 
-Strade possibili, da decidere: (a) accettare come contesto «Esselunga online, area
-predefinita» sapendo che non è il negozio di chi cucina, e confrontare i prezzi con quelli che
-la proprietaria vede dopo aver verificato un indirizzo (se coincidono per 20 prodotti, il
-prezzo è probabilmente nazionale per l'online); (b) confrontarli con lo scontrino di un
-negozio fisico; (c) lasciarla spenta. In ogni caso il campione lo fa una persona, sul sito,
-con data e prodotti annotati qui.
+**Totali con prezzi indicativi**: un conto incompleto mostra «circa X € + ?» e non più «0,00 € + ?»
+(`docs/decisions.md`, «I totali incompleti contano anche i prezzi indicativi»).
+
+**Per accenderla** (modifica a parte, non ancora fatta):
+1. nel codice, `policy.refresh.enabled: true` per `esselunga` in `packages/db/src/seed/registry.ts`, e la nota
+   della fonte senza «non ancora attiva»;
+2. una migrazione che la porta una volta sola da `evaluating` a `enabled`, come la 0036: il seed non cambia lo
+   stato di una fonte che esiste già. In alternativa `ops.js provider-status esselunga enabled`;
+3. in produzione, `PROVIDER_REFRESH_ENABLED=true` (`IMPORT_WORKER_ENABLED` è già acceso se non lo si cambia).
+
+La variabile vale per tutte le fonti, ma **non sveglia Open Prices**: ha il suo interruttore spento nel codice e
+lo stato `evaluating`. Un test lo controlla. Per spegnere Esselunga: `ops.js provider-status esselunga disabled`.
 
 ### ingest — Catalogo caricato
 
@@ -805,7 +937,7 @@ Il catalogo degli alimenti del seed (`packages/db/seed-data/ingredients.json`) e
 alimenti: tutto sta nei file del repository. Decisione 1 di `docs/algoritmi/alimenti.md` (§3.3);
 il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
 
-- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni scritti da noi, a mano,
+- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (481 e 175 dal 23/12/2026) scritti da noi, a mano,
   come conoscenza comune della cucina italiana di casa: nomi, plurali, sinonimi, nomi regionali,
   varietà, reparti, stagioni, allergeni, pesi medi e stime («stima editoriale», «peso medio
   indicativo», «formato tipico», con il numero nella provenienza di ogni conversione). **Nessun
@@ -813,6 +945,13 @@ il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
   CREA, né le tassonomie di Open Food Facts. Wikidata, USDA e FoodKeeper restano aiuti ammessi
   (§3.3) per un passo futuro: chi li usa scrive qui la data della verifica e la provenienza su
   ogni riga che ne viene.
+- **Due densità da fonti esterne** (23/12/2026), le uniche: servono perché le ricette scrivono panna e passata sia
+  in ml sia in grammi. Ne prendiamo un numero ciascuna, arrotondato, con la fonte sulla riga.
+  - Panna fresca, 0,98 g/ml: FAO/INFOODS Density Database, versione 2.0 (2012), panna al 38% di grassi, 0,984
+    (<https://www.fao.org/4/ap815e/ap815e.pdf>).
+  - Passata di pomodoro, 1,06 g/ml: USDA FoodData Central 170460, purea di pomodoro senza sale, 250 g per tazza da
+    236,6 ml. Letta il 23/12/2026 su una copia
+    (<https://foodstruct.com/food/tomatoproducts-canned-puree-withoutsaltadded/calcium>), non sul sito USDA.
 - **Reg. (UE) 1169/2011, allegato II** (EUR-Lex, contenuti CC BY 4.0, riuso consentito dalla
   Decisione 2011/833/UE): le 14 categorie di allergeni e le loro eccezioni. Ne prendiamo solo le
   categorie, che sono l'enum `allergen`; l'assegnazione a ogni alimento l'abbiamo scritta e

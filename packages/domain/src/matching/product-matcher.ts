@@ -26,7 +26,7 @@ import { brandFoods } from "./product-brands.ts";
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 3;
+export const PRODUCT_MATCHER_VERSION = 4;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -94,8 +94,8 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   ...PASTA_SHAPES,
   "olio-evo": ["olio evo", "olio extravergine", "olio extra vergine"],
   "olio-semi": ["olio di girasole"],
-  "farina-00": ["farina di grano tenero tipo 00", "farina di frumento tipo 00"],
-  "farina-0": ["farina di grano tenero tipo 0", "farina di frumento tipo 0"],
+  "farina-00": ["farina di grano tenero tipo 00", "farina di frumento tipo 00", "farina 00 di grano tenero", "farina tipo 00 di grano tenero"],
+  "farina-0": ["farina di grano tenero tipo 0", "farina di frumento tipo 0", "farina 0 di grano tenero", "farina tipo 0 di grano tenero"],
   semola: ["semola di grano duro", "semola rimacinata", "semola di grano duro rimacinata"],
   "amido-mais": ["maizena"],
   zucchero: ["zucchero", "zucchero bianco", "zucchero bianco semolato"],
@@ -115,17 +115,17 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   emmental: ["emmenthal", "emmentaler"],
   groviera: ["gruviera", "gruyère"],
   stracchino: ["crescenza"],
-  ricotta: ["ricotta vaccina", "ricotta fresca", "ricotta fresca vaccina"],
+  ricotta: ["ricotta vaccina", "ricotta fresca", "ricotta fresca vaccina", "ricotta classica"],
   pancetta: ["pancetta affumicata a cubetti"],
   speck: ["speck alto adige"],
   "insalata-lattuga": ["insalata iceberg", "lattuga iceberg"],
   "prugne-secche": ["prugne secche denocciolate"],
   "caffe-macinato": ["caffè macinato per moka"],
-  "passata-pomodoro": ["passata"],
+  "passata-pomodoro": ["passata", "passata densa di pomodoro", "passata di pomodoro rustica"],
   "pomodori-pelati": ["pelati"],
   "vino-bianco": ["vino bianco"],
   "vino-rosso": ["vino rosso"],
-  "ceci-cotti": ["ceci in scatola", "ceci lessati", "ceci precotti"],
+  "ceci-cotti": ["ceci in scatola", "ceci lessati", "ceci precotti", "ceci lessati al naturale"],
   "borlotti-cotti": ["borlotti in scatola", "borlotti cotti", "fagioli borlotti in scatola", "fagioli borlotti lessati"],
   "cannellini-cotti": ["cannellini in scatola", "cannellini cotti", "fagioli cannellini in scatola", "fagioli cannellini lessati"],
   "borlotti-secchi": ["borlotti secchi"],
@@ -133,11 +133,11 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   "lenticchie-cotte": ["lenticchie in scatola", "lenticchie lessate", "lenticchie precotte"],
   "lenticchie-rosse": ["lenticchie rosse"],
   mais: ["mais in scatola"],
-  "tonno-olio": ["tonno all'olio di oliva", "filetti di tonno all'olio di oliva", "tonno in olio di oliva", "tonno all'olio extravergine di oliva"],
-  acciughe: ["alici sott'olio", "filetti di acciughe sott'olio", "filetti di alici sott'olio", "acciughe all'olio di oliva", "filetti di acciughe all'olio di oliva"],
-  "macinato-manzo": ["macinato di manzo", "macinato di bovino", "manzo macinato"],
-  "macinato-maiale": ["macinato di maiale"],
-  "macinato-misto": ["macinato misto"],
+  "tonno-olio": ["tonno all'olio di oliva", "filetti di tonno all'olio di oliva", "tonno in olio di oliva", "tonno all'olio extravergine di oliva", "tonno all'olio vegetale"],
+  acciughe: ["alici sott'olio", "filetti di acciughe sott'olio", "filetti di alici sott'olio", "acciughe all'olio di oliva", "filetti di acciughe all'olio di oliva", "filetti di acciughe in olio di oliva"],
+  "macinato-manzo": ["macinato di manzo", "macinato di bovino", "manzo macinato", "macinato di bovino adulto", "macinato sceltissimo di bovino adulto"],
+  "macinato-maiale": ["macinato di maiale", "macinato di suino"],
+  "macinato-misto": ["macinato misto", "macinato misto bovino adulto e suino"],
   "macinato-vitello": ["macinato di vitello"],
   "macinato-pollo": ["macinato di pollo"],
   "cosce-pollo": ["fusi di pollo", "sovracosce di pollo"],
@@ -155,6 +155,30 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   "bevanda-riso": ["latte di riso", "bevanda al riso"],
   "bevanda-avena": ["latte di avena", "bevanda all'avena"],
   "bevanda-mandorla": ["latte di mandorla", "bevanda alla mandorla"],
+  "farina-manitoba": ["farina manitoba di grano tenero"],
+  "farina-mais-polenta": ["farina di mais per polenta bramata gialla"],
+  "latte-intero": ["latte intero microfiltrato"],
+  "latte-parzialmente-scremato": ["latte parzialmente scremato microfiltrato"],
+  mascarpone: ["mascarpone cremoso"],
+  "polpa-pomodoro": ["polpa fine di pomodoro"],
+  "petto-pollo": ["petto di pollo intero"],
+  "lonza-maiale": ["lonza di suino a fette", "lonza di suino a tranci", "lonza a fette di suino"],
+  "costine-maiale": ["costine di suino"],
+  salsiccia: ["salsiccia di suino", "salsiccia suino"],
+  guanciale: ["guanciale di suino"],
+  "salmone-affumicato": ["salmone norvegese affumicato", "salmone scozzese affumicato"],
+  origano: ["origano in foglie"],
+  "pepe-nero": ["pepe nero in polvere"],
+  "pepe-bianco": ["pepe bianco in polvere"],
+  spumante: ["vino spumante brut"],
+  "pasta-sfoglia": ["pasta sfoglia fresca rettangolare", "pasta sfoglia fresca rotonda", "pasta sfoglia tonda fresca"],
+  "pasta-brisee": ["pasta brisée fresca rettangolare", "pasta brisée fresca rotonda"],
+  gnocchi: ["gnocchi di patate freschi"],
+  broccolo: ["broccoli a rosette"],
+  cavolfiore: ["cavolfiore a rosette"],
+  spinaci: ["spinaci a cubetti", "spinaci in busta"],
+  fagiolini: ["fagiolini finissimi"],
+  "funghi-champignon": ["funghi champignon a fette"],
 };
 
 /**
@@ -260,10 +284,10 @@ const PRODUCT_WORDS = /^(?:yogurt|biscott[oi]|succo|succhi|tisan[ae]|infus[oi]|g
 const HARMLESS = new RegExp(
   String.raw`(?<!\p{L})(?:` +
     [
-      "bio", "biologic(?:o|a|i|he)", "da agricoltura biologica", "dop", "igp", "stg", "igt", "docg?",
+      "bio", "biologic(?:o|a|i|he)", "da agricoltura biologica", "dop", "d o p", "igp", "i g p", "stg", "igt", "docg?",
       "(?:100 ?% )?italian[oaie]", "origine italia", "prodotto in italia", "(?:di )?alta qualità", "(?:prima|i|1) categoria", "(?:categoria|cat) (?:extra|a|i{1,2}|1)",
       "uht", "pastorizzat[oaie]", "a lunga conservazione",
-      "(?:in )?confezione", "conf", "(?:in )?bottiglia", "(?:in )?brick", "(?:in )?rete", "pacco", "vassoio", "sottovuoto", "sfus[oaie]", "circa", "al (?:kg|pezzo)", "in mazzetto",
+      "confezione famiglia", "(?:in )?confezione", "conf", "(?:in )?bottiglia", "(?:in )?brick", "(?:in )?rete", "pacco", "vassoio", "sottovuoto", "sfus[oaie]", "circa", "al (?:kg|pezzo)", "in mazzetto",
     ].join("|") +
     String.raw`)(?!\p{L})`,
   "gu",

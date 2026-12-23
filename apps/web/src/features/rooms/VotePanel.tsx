@@ -19,6 +19,7 @@ import f from "../forms.module.css";
 import { euro } from "../pricing/format.ts";
 import { roomKeys } from "./data.ts";
 import { useRoomAction, withRoomVersion } from "./hooks.ts";
+import { priceLabel } from "./price.ts";
 import { recipeHref, RecipeTile, Thumb, recipeMeta } from "./RecipeThumb.tsx";
 import styles from "./rooms.module.css";
 
@@ -31,15 +32,6 @@ const OUTCOME_TONE: Record<OutcomeKind, string> = {
   not_shared: "bad",
   pending: "wait",
 };
-
-function priceLabel(c: RoundCandidate): string | null {
-  const e = c.estimate;
-  if (!e) return null;
-  if (e.totalCents !== null) return `${euro(e.totalCents)} di spesa`;
-  if (e.estimatedTotalCents !== null) return `circa ${euro(e.estimatedTotalCents)} di spesa`;
-  if (e.knownSubtotalCents > 0) return `almeno ${euro(e.knownSubtotalCents)} (alcuni prezzi mancano)`;
-  return "prezzi non noti";
-}
 
 // ---------------------------------------------------------------------------
 // Picking the candidates (host)
@@ -223,7 +215,7 @@ function Ballot({ room, candidate }: { room: RoomView; candidate: RoundCandidate
   return (
     <li className={styles.ballot} data-voted={candidate.myVote ? "true" : undefined}>
       <RecipeTile card={candidate}>
-        {priceLabel(candidate) ? <p className={styles.tileMeta}>{priceLabel(candidate)}</p> : null}
+        {priceLabel(candidate.estimate) ? <p className={styles.tileMeta}>{priceLabel(candidate.estimate)}</p> : null}
         {candidate.compatibility.status === "unverified" ? <p className={styles.pickNote}>Da verificare: {candidate.compatibility.notes.join(" ")}</p> : null}
       </RecipeTile>
       {href ? (
@@ -375,7 +367,7 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
               <span className={styles.counts}>
                 {c.result.yes} sì · {c.result.maybe} forse · {c.result.no} no
                 {c.result.missing ? ` · ${c.result.missing} da votare` : ""}
-                {priceLabel(c) ? ` · ${priceLabel(c)}` : ""}
+                {priceLabel(c.estimate) ? ` · ${priceLabel(c.estimate)}` : ""}
               </span>
             </span>
             {isHost && c.result.selectable && room.state === "voting" ? (

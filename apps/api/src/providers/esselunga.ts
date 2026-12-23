@@ -1,9 +1,9 @@
-import type { Promotion } from "@boh/contracts";
-import { zonedDate, zonedStartOfDay } from "@boh/domain";
+import type { Promotion, Quantity, Unit } from "@boh/contracts";
+import { compareBase, dimensionOf, parseBarcode, toBase, zonedDate, zonedStartOfDay } from "@boh/domain";
 import { z } from "zod";
 import type { SafeFetcher } from "../import/safe-fetch.ts";
 import { classifyFailure } from "./open-prices.ts";
-import type { AdapterResult, AreaQuery, PriceProvider, Provenance, ProviderFailure, ProviderLocation, ProviderObservation } from "./types.ts";
+import type { AdapterResult, ApprovedProduct, AreaQuery, PriceProvider, Provenance, ProviderFailure, ProviderLocation, ProviderObservation } from "./types.ts";
 
 /**
  * Esselunga Spesa Online adapter (spec §11, §20.8), docs/sources.md#esselunga.
@@ -19,11 +19,18 @@ import type { AdapterResult, AreaQuery, PriceProvider, Provenance, ProviderFailu
  *   `minIntervalMs`, with an in-process cache; never the whole catalogue (§22.4).
  * - Unknown stays unknown: variable-weight products are skipped (their price is
  *   per kg and the weight of the piece is not certain), a missing price is never zero.
+ * - Nobody compared these prices with a store (the owner waived the hand comparison on
+ *   23/12/2026, docs/decisions.md). In its place, a price counts only while the package
+ *   and the barcode on the site are still the ones reviewed in the mapping. When they are not, or
+ *   the product is gone, the prices stored before are withdrawn too.
  */
 
 export const ESSELUNGA_HOST = "spesaonline.esselunga.it";
 export const ESSELUNGA_BASE = `https://${ESSELUNGA_HOST}`;
-export const ESSELUNGA_ADAPTER_VERSION = "1";
+export const ESSELUNGA_ADAPTER_VERSION = "3";
+
+/** Says what these prices are: the online shop's, of a store the site does not name. */
+export const ESSELUNGA_CONTEXT_NAME = "Esselunga online, prezzi indicativi";
 
 /** Honest User-Agent: the app and what it does; no personal data, no browser impersonation. */
 export const ESSELUNGA_USER_AGENT = "BohFame/0.4 (ricettario privato; legge pochi prezzi una volta al giorno, con cache)";
@@ -34,7 +41,7 @@ const PAGE_PATH_HEADER = { "X-PAGE-PATH": "supermercato" } as const;
 export interface EsselungaLimits {
   timeoutMs: number;
   maxResponseBytes: number;
-  /** Pause between two requests of one call. Default 2 s. */
+  /** Pause before every product read, the first included (another call may just have ended). Default 2 s. */
   minIntervalMs?: number;
   /** A call never starts a read that could end after this long, and asks to be continued (job lease is 60 s). Default 50 s. */
   callBudgetMs?: number;
@@ -94,7 +101,41 @@ const RouteJson = z.object({
 // Pure mapping (unit-tested with synthetic fixtures)
 // ---------------------------------------------------------------------------
 
-export type EsselungaSkipReason = "other_product" | "variable_weight" | "no_price" | "sub_cent" | "not_found";
+export type EsselungaSkipReason = "other_product" | "barcode_changed" | "variable_weight" | "package_unknown" | "package_changed" | "no_price" | "sub_cent" | "not_found";
+
+/**
+ * Skips that say the stored prices are of something else, or of nothing on sale: those stop
+ * being used. Not `no_price` and `sub_cent`: the product is the same, only today's price is
+ * missing, and the last one ages as any other.
+ */
+const WITHDRAWING: ReadonlySet<string> = new Set<EsselungaSkipReason>(["other_product", "barcode_changed", "variable_weight", "package_unknown", "package_changed", "not_found"]);
+
+/**
+ * True when the site shows another product under the same code. Only two real barcodes can say
+ * so: Esselunga sometimes gives an internal number (11 digits, or a 2… code), which proves nothing.
+ */
+export function barcodeChanged(site: string | null | undefined, approved: string | null | undefined): boolean {
+  if (!site || !approved) return false;
+  const a = parseBarcode(site);
+  const b = parseBarcode(approved);
+  // `gtin` is one form for all lengths: leading zeros make no difference.
+  return a.ok && b.ok && a.kind === "gtin" && b.kind === "gtin" && a.gtin !== b.gtin;
+}
+
+/** Units the shop writes in `unitText`. Any other (e.g. "ms", washes) is not a food package we know. */
+const SITE_UNITS: Record<string, Unit> = { kg: "kg", g: "g", l: "l", ml: "ml", cl: "cl", pz: "piece" };
+
+/**
+ * Compares the package the site shows today with the approved one. "unknown" when either
+ * side is missing or unreadable: without a confirmation the price is not used.
+ */
+export function checkPackage(p: Pick<EsselungaProductJson, "unitText" | "unitValue">, approved: Quantity | undefined): "same" | "changed" | "unknown" {
+  const unit = SITE_UNITS[(p.unitText ?? "").trim().toLowerCase()];
+  const value = (p.unitValue ?? "").trim().replace(",", ".");
+  if (!approved || !unit || !/^\d{1,7}(\.\d{1,4})?$/.test(value)) return "unknown";
+  if (dimensionOf(unit) !== dimensionOf(approved.unit)) return "changed";
+  return compareBase(toBase({ value, unit }), toBase(approved)) === 0 ? "same" : "changed";
+}
 
 /** Whole cents, or null when the number is not a plain amount of euro cents. */
 export function toCents(value: number): number | null {
@@ -181,12 +222,16 @@ export function productPageUrl(code: string, slug: string | null | undefined): s
  */
 export function mapProduct(
   p: EsselungaProductJson,
-  ctx: { requestedCode: string; locationExternalId: string; now: Date },
+  ctx: { requestedCode: string; locationExternalId: string; now: Date; approved: ApprovedProduct | undefined },
 ): ProviderObservation | { skip: EsselungaSkipReason } {
   if (p.code !== ctx.requestedCode) return { skip: "other_product" };
+  if (barcodeChanged(p.barcode, ctx.approved?.gtin)) return { skip: "barcode_changed" };
   // The price of a variable-weight item is per kg (e.g. zucchine 2,48 €/kg, pieces of ~900 g):
   // not the price of a package we could count on.
   if (p.variableWeight) return { skip: "variable_weight" };
+  // A new size under the same code would give a wrong price per kilo: skipped until reviewed again.
+  const pack = checkPackage(p, ctx.approved?.usable);
+  if (pack !== "same") return { skip: pack === "changed" ? "package_changed" : "package_unknown" };
   if (p.price == null) return { skip: "no_price" };
   const priceCents = toCents(p.price);
   if (priceCents === null) return { skip: "sub_cent" };
@@ -333,8 +378,8 @@ export class EsselungaProvider implements PriceProvider {
   }
 
   /**
-   * The online shop's default area for an anonymous visit: one context, named
-   * by the store code the shop reports. Only `kind: "online"` makes sense here.
+   * The online shop's default area for an anonymous visit: one context, keyed
+   * on the store code the shop reports (which says nothing about where it is). Only `kind: "online"` makes sense here.
    */
   async listContexts(area: AreaQuery): Promise<AdapterResult<ProviderLocation[]>> {
     if (area.kind !== "online") {
@@ -346,7 +391,7 @@ export class EsselungaProvider implements PriceProvider {
     if (!code || !/^[A-Za-z0-9]{1,12}$/.test(code)) {
       return { status: "unavailable", data: null, provenance: this.provenance(null), limits: [], failure: { kind: "incompatible", retryAfterSeconds: null, code: "no_default_store" } };
     }
-    const limits = ["Prezzi della visita anonima: area predefinita del negozio online, non un punto vendita scelto da te."];
+    const limits = ["Il sito non dice di quale negozio sono questi prezzi: nel tuo possono essere diversi."];
     if (res.data.hideProductPrice) limits.push("Il sito non mostra questi prezzi a chi non ha verificato un indirizzo.");
     return {
       status: "ok",
@@ -354,7 +399,7 @@ export class EsselungaProvider implements PriceProvider {
         {
           externalId: `spesaonline-${code}`,
           channel: "online",
-          name: `Esselunga Spesa Online (area predefinita ${code})`,
+          name: ESSELUNGA_CONTEXT_NAME,
           brand: "Esselunga",
           city: null,
           postalCode: null,
@@ -372,13 +417,17 @@ export class EsselungaProvider implements PriceProvider {
    * shop only has today's price. Reads go one at a time with a pause; cached
    * reads are free. When the time budget runs out, `more` asks to be called again.
    */
-  async observations(locationExternalId: string, productCodes: string[], _sinceDate: string): Promise<AdapterResult<ProviderObservation[]>> {
+  async observations(locationExternalId: string, productCodes: string[], _sinceDate: string, approved?: ReadonlyMap<string, ApprovedProduct>): Promise<AdapterResult<ProviderObservation[]>> {
     const started = Date.now();
     const out: ProviderObservation[] = [];
     const skipped = new Map<string, number>();
-    const skip = (reason: string) => skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
+    const withdrawn: { productCode: string; reason: string }[] = [];
+    const skip = (reason: string, productCode?: string) => {
+      skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
+      if (productCode && WITHDRAWING.has(reason)) withdrawn.push({ productCode, reason });
+    };
     let fetched = 0;
-    let missing = 0;
+    let answered = 0;
     let more = false;
     for (const code of [...new Set(productCodes)].sort()) {
       if (!/^[0-9]{1,12}$/.test(code)) {
@@ -393,13 +442,12 @@ export class EsselungaProvider implements PriceProvider {
           more = true;
           break;
         }
-        if (fetched > 0) await this.sleep(this.limits.minIntervalMs);
+        await this.sleep(this.limits.minIntervalMs);
         fetched++;
         const res = await this.getJson(`/commerce/resources/displayable/detail/code/${code}`, DetailJson);
         const at = this.now().getTime();
         if (!res.ok && (res.status === 404 || res.status === 410)) {
           // Delisted or never existed: remembered, so it is not asked again until the cache expires.
-          missing++;
           this.cache.set(locationExternalId, code, null, at);
           cached = { at, product: null };
         } else if (!res.ok) {
@@ -410,22 +458,26 @@ export class EsselungaProvider implements PriceProvider {
           cached = { at, product: res.data.displayableProduct };
         }
       }
+      answered++;
       if (!cached.product) {
-        skip("not_found");
+        skip("not_found", code);
         continue;
       }
       // The observation is the moment the shop answered, also when it comes from the cache.
-      const m = mapProduct(cached.product, { requestedCode: code, locationExternalId, now: new Date(cached.at) });
-      if ("skip" in m) skip(m.skip);
+      const m = mapProduct(cached.product, { requestedCode: code, locationExternalId, now: new Date(cached.at), approved: approved?.get(code) });
+      if ("skip" in m) skip(m.skip, code);
       else out.push(m);
     }
-    // Every product we asked for is gone: more likely the endpoint moved than the whole list
-    // delisted. Treated as an API we no longer understand, so the provider degrades.
-    if (fetched > 1 && missing === fetched) {
-      return { status: "unavailable", data: null, provenance: this.provenance(null), limits: [], failure: { kind: "incompatible", retryAfterSeconds: null, code: "all_not_found" } };
+    // Every product is gone or has a package we cannot read: more likely the endpoint or its fields
+    // changed than the whole list did. An API we no longer understand: the provider degrades, and
+    // no stored price is withdrawn for it.
+    const missing = skipped.get("not_found") ?? 0;
+    if (answered > 1 && missing + (skipped.get("package_unknown") ?? 0) === answered) {
+      const code = missing === answered ? "all_not_found" : "all_package_unknown";
+      return { status: "unavailable", data: null, provenance: this.provenance(null), limits: [], failure: { kind: "incompatible", retryAfterSeconds: null, code } };
     }
     const limits = [...skipped.entries()].sort().map(([reason, n]) => `skipped:${reason}=${n}`);
     if (more) limits.push("Altri prodotti al prossimo giro.");
-    return { status: more ? "partial" : "ok", data: out, provenance: this.provenance(null), limits, more };
+    return { status: more ? "partial" : "ok", data: out, provenance: this.provenance(null), limits, more, withdrawn };
   }
 }

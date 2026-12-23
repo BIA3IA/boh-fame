@@ -50,6 +50,7 @@ export const ItemUncertainty = z.enum([
   "missing_price",
   "unavailable",
   "variable_weight",
+  "indicative_source",
   "no_store",
   /** Nothing missing in the price: the package of another row is enough for both. */
   "in_other_package",
@@ -65,7 +66,7 @@ export const ItemProduct = z.object({
   purchased: Quantity,
   /** null: not known (a «una confezione basta» need). */
   leftover: Quantity.nullable(),
-  /** null when indicative (variable weight). */
+  /** null when indicative (variable weight, or an indicative source). */
   costCents: z.int().nonnegative().nullable(),
   estimatedCostCents: z.int().nonnegative(),
   observedAt: Timestamp,
@@ -241,6 +242,10 @@ export const ListTotals = z.object({
   knownCents: z.int().nonnegative().nullable(),
   /** Rows to buy without a determined cost. */
   undeterminedRows: z.int().nonnegative(),
+  /** Determined and indicative row costs together; null when no store. Missing from an older server. */
+  estimatedCents: z.int().nonnegative().nullable().optional(),
+  /** Rows to buy with no price at all, not even an indicative one. Missing from an older server. */
+  unpricedRows: z.int().nonnegative().optional(),
   complete: z.boolean(),
 });
 export type ListTotals = z.infer<typeof ListTotals>;

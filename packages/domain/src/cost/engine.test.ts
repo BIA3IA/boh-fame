@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { D } from "../decimal.ts";
-import { computeQuote, convertBase, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
+import { computeQuote, convertBase, costGaps, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
 import { fixtureA, input, line, lot, NOW, observation, product, recipe } from "./fixtures.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
 import { zonedDate, zonedStartOfDay } from "./time.ts";
@@ -393,6 +393,65 @@ describe("products, promotions and variable weight", () => {
     expect(res.costs.missingPurchase.quality).toBe("estimated");
     expect(res.budget!.status).toBe("unknown");
     expect(res.purchaseLines[0]!.costCents).toBeNull();
+  });
+
+  it("certain, indicative, variable weight and missing together: the subtotal with «circa» is apart and never proves the budget", () => {
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const riso = product("riso", { value: "1", unit: "kg" });
+    const zucca = product("zucca", { value: "1", unit: "kg" }, { variableWeight: true });
+    const run = (names: string[], amountCents = 100_000) =>
+      computeQuote(
+        input({
+          products: [pasta, riso, zucca],
+          observations: [observation(pasta, 120), observation(riso, 250, { sourceType: "provider", indicative: true }), observation(zucca, 300)],
+          recipes: [recipe(names.map((n) => (n === "sale" ? line(n, n, null, null) : line(n, n, "400", "g"))))],
+          budget: { amountCents, mode: "total", basis: "missing_purchase", strict: true },
+        }),
+      );
+    const all = run(["pasta", "riso", "zucca", "guanciale", "sale"]);
+    const m = all.costs.missingPurchase;
+    expect(m).toMatchObject({ totalCents: null, estimatedTotalCents: null, knownSubtotalCents: 120, eligibleSubtotalCents: 120, estimatedSubtotalCents: 670 });
+    expect(costGaps(m)).toEqual({ prices: 1, toConfirm: 1 });
+    expect(all.budget!.status).toBe("unknown");
+    // 670 is over 5 €, but only 1,20 € of it is certain.
+    expect(run(["pasta", "riso", "zucca", "guanciale", "sale"], 500).budget!.status).toBe("unknown");
+    expect(run(["pasta", "riso", "zucca", "guanciale", "sale"], 100).budget!.status).toBe("over");
+    // Only indicative prices, one missing: the certain part stays 0, the estimated one does not.
+    expect(run(["riso", "guanciale"]).costs.missingPurchase).toMatchObject({ estimatedTotalCents: null, knownSubtotalCents: 0, estimatedSubtotalCents: 250 });
+    // Nothing missing, and only certain prices.
+    expect(run(["riso", "pasta"]).costs.missingPurchase).toMatchObject({ estimatedTotalCents: 370, estimatedSubtotalCents: 370, knownSubtotalCents: 120 });
+    expect(run(["pasta"]).costs.missingPurchase).toMatchObject({ totalCents: 120, estimatedSubtotalCents: 120 });
+  });
+
+  it("a price from an indicative source is an estimate: it never proves a budget, not even a large one", () => {
+    const riso = product("riso", { value: "1", unit: "kg" });
+    const run = (extra: Partial<Parameters<typeof input>[0]>) =>
+      computeQuote(
+        input({
+          products: [riso],
+          observations: [observation(riso, 250, { sourceType: "provider", indicative: true })],
+          recipes: [recipe([line("riso", "riso", "800", "g")])],
+          budget: { amountCents: 100_000, mode: "total", basis: "missing_purchase", strict: true },
+          ...extra,
+        }),
+      );
+    const res = run({});
+    for (const m of [res.costs.missingPurchase, res.costs.fullPurchase]) {
+      expect(m).toMatchObject({ totalCents: null, estimatedTotalCents: 250, knownSubtotalCents: 0, quality: "estimated" });
+    }
+    expect(res.costs.consumption).toMatchObject({ totalCents: null, estimatedTotalCents: 200, quality: "estimated" });
+    expect(res.budget).toMatchObject({ status: "unknown", reason: "Alcuni prezzi sono indicativi: non provano il budget." });
+    // It is the source that is uncertain, not the weight of the package.
+    expect(res.purchaseLines[0]).toMatchObject({ costCents: null, estimatedCostCents: 250, variableWeight: false, indicativeSource: true });
+    expect(res.requirements[0]!.consumptionIndicative).toBe(true);
+    // Nor does it prove that the budget is exceeded.
+    expect(run({ budget: { amountCents: 100, mode: "total", basis: "missing_purchase", strict: true } }).budget!.status).toBe("unknown");
+    // A price that is certain wins over it, even when dearer.
+    const mine = product("riso", { value: "1", unit: "kg" });
+    const both = run({ products: [riso, mine], observations: [observation(riso, 250, { indicative: true }), observation(mine, 300, { sourceType: "manual" })] });
+    expect(both.budget!.status).toBe("within");
+    expect(both.purchaseLines[0]).toMatchObject({ productId: mine.productId, costCents: 300 });
+    expect(both.purchaseLines[0]).not.toHaveProperty("indicativeSource");
   });
 
   it("unavailable products are not chosen; sold out everywhere is unresolved", () => {

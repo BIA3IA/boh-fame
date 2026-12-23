@@ -118,9 +118,10 @@ export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {
     licence: "ODbL",
     url: "https://prices.openfoodfacts.org",
   },
+  // The site doesn't say which store these prices are from, and nobody compared them with one.
   esselunga: {
     providerKey: "esselunga",
-    label: "Esselunga Spesa Online",
+    label: "Esselunga online, prezzi indicativi",
     licence: null,
     url: "https://spesaonline.esselunga.it",
   },
@@ -302,6 +303,10 @@ export const UnresolvedRequirement = z.object({
 });
 export type UnresolvedRequirement = z.infer<typeof UnresolvedRequirement>;
 
+/** Why a cost is not complete: prices we don't have, and ingredients the person can still confirm. */
+export const CostGaps = z.object({ prices: z.int().nonnegative(), toConfirm: z.int().nonnegative() });
+export type CostGaps = z.infer<typeof CostGaps>;
+
 /** One of the three metrics (spec §12.1, §12.8). Coverages are independent. */
 export const CostMetric = z.object({
   /** Only for a complete, determined calculation. Never a disguised subtotal. */
@@ -310,6 +315,8 @@ export const CostMetric = z.object({
   estimatedTotalCents: z.int().nonnegative().nullable(),
   /** Determined rows only. */
   knownSubtotalCents: z.int().nonnegative(),
+  /** Certain and indicative prices together: something to show, never a proof for the budget. Missing in what was saved before it existed. */
+  estimatedSubtotalCents: z.int().nonnegative().optional(),
   /** Determined rows backed by fresh, valid observations: the only basis for "already over". */
   eligibleSubtotalCents: z.int().nonnegative(),
   coverage: Coverage,
@@ -405,6 +412,8 @@ export const PurchaseLine = z.object({
   packageLabel: z.string(),
   usable: Quantity,
   variableWeight: z.boolean(),
+  /** Set when the price comes from a source whose prices are only indicative (Esselunga online). */
+  indicativeSource: z.boolean().optional(),
   requirementIds: z.array(z.string()),
   needed: Quantity,
   packages: z.int().positive(),
@@ -419,7 +428,7 @@ export const PurchaseLine = z.object({
   basePriceCents: z.int().nonnegative(),
   appliedPriceCents: z.int().nonnegative(),
   promotion: z.object({ description: z.string().nullable(), status: PromotionStatus }).nullable(),
-  /** null when indicative (variable weight): it cannot prove a budget. */
+  /** null when indicative (variable weight, or an indicative source): it cannot prove a budget. */
   costCents: z.int().nonnegative().nullable(),
   estimatedCostCents: z.int().nonnegative(),
   availability: Availability,
