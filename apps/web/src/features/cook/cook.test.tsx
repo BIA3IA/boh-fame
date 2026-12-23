@@ -233,6 +233,16 @@ describe("«Leggi i passi»", () => {
     expect(speech.speaking()).toBeNull();
   });
 
+  it("says in words what the icon just did, for a moment", async () => {
+    fakeSpeech([ITALIAN]);
+    renderCook([]);
+    await userEvent.click(await toggle());
+    expect(screen.getByText("Leggo i passi")).toBeVisible();
+    await userEvent.click(await toggle());
+    expect(screen.getByText("Non leggo più i passi")).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Non leggo più i passi")).toBeNull(), { timeout: 4000 });
+  });
+
   it("remembers the choice and starts when the voices arrive late", async () => {
     localStorage.setItem("bohfame.cookVoice", "1");
     const speech = fakeSpeech([]);
@@ -257,7 +267,7 @@ describe("«Leggi i passi»", () => {
   it("is disabled, with the reason, where the browser cannot speak", async () => {
     renderCook([]);
     expect(await toggle()).toBeDisabled();
-    expect(await toggle()).toHaveAccessibleName(/Leggi i passi\s*non supportato/);
+    expect(await toggle()).toHaveAccessibleName(/Leggi i passi: non supportato/);
   });
 
   it("names a finished timer after the step", async () => {
