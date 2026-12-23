@@ -78,14 +78,11 @@ test.describe("AC-02 routing", () => {
     await expect(page.getByRole("heading", { name: "Pagina non trovata" })).toBeVisible();
 
     await page.goto("/negozi");
-    await page.getByLabel("Filtra per nome, comune o CAP").fill("Alfa");
-    await expect(page).toHaveURL(/\?q=Alfa/);
-    await expect(page.getByRole("list", { name: "Negozi" }).getByRole("listitem")).toHaveCount(1);
-    await page.getByRole("link", { name: "Fonti", exact: true }).click();
+    await page.getByRole("link", { name: "Da dove vengono i dati" }).click();
     await expect(page.getByRole("heading", { name: "Boh, fonti e limiti dei prezzi" })).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(/\/negozi\?q=Alfa/);
-    await expect(page.getByLabel("Filtra per nome, comune o CAP")).toHaveValue("Alfa");
+    await expect(page).toHaveURL(/\/negozi$/);
+    await expect(page.getByRole("heading", { name: "Dove fai la spesa?" })).toBeVisible();
   });
 });
 

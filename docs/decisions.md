@@ -1419,7 +1419,8 @@ limiti sono in `docs/sources.md` («openstreetmap»).
   Famila) si riconoscono da `brand:wikidata` (solo i due codici visti nei dati veri: Esselunga e
   Carrefour Express; non ne inventiamo altri), poi da `brand`, poi da `name`, sempre a parole
   intere («Ipercoop» è Coop, «Pamela» non è Pam). Un negozio senza nome ma con un indirizzo si
-  chiama «Supermercato» o «Alimentari»; senza nome né indirizzo non si mostra.
+  chiama «Supermercato» o «Alimentari»; senza nome né indirizzo non si mostra. Dal 23/12/2026 la
+  ricerca sta in un campo solo con l'elenco: «Negozio e prezzi, da capo».
 - **Dove si sceglie poi**: il negozio scelto entra nell'elenco dei tuoi negozi (`GET
   /sales-contexts`), quindi compare da solo nel filtro «Negozio» di `/scegli`, nel costo della
   ricetta e nelle liste. In `/scegli` e nel costo c'è anche il link «Trova un negozio vicino».
@@ -6768,7 +6769,7 @@ guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo deci
 - **Il negozio proposto da solo si vede anche qui**: chi non ha mai scelto e ha un solo negozio con i prezzi lo trova già in uso
   nelle pagine dei negozi, con la stessa frase di «Costo». Conta i cibi: un negozio con prezzi ma senza abbinamenti non si propone.
 - **Le fonti solo per chi ha un account** valgono anche per reparti, ricerca e numeri: un ospite non vede niente di loro.
-- **Negozi: i primi 5**, poi «Mostra altri» ne aggiunge 5, sia per quelli vicini sia per l'elenco. Quello in uso sta in cima e
+- **Negozi** (la pagina è cambiata lo stesso giorno: «Negozio e prezzi, da capo»): **i primi 5**, poi «Mostra altri» ne aggiunge 5, sia per quelli vicini sia per l'elenco. Quello in uso sta in cima e
   non si ripete nell'elenco, tranne quando lo cerca il filtro. L'API ne manda al massimo 50: a 50 la pagina lo dice.
 - **«Inserisci un prezzo» sta dopo i cibi**: la pagina si apre più spesso per guardare che per scrivere.
 - **L'avviso in fondo** dice com'è oggi: alcuni prezzi vengono da cataloghi caricati e ancora da verificare, altri li inserisce
@@ -6865,3 +6866,25 @@ si può cambiare:**
 - Nei gruppi e nei costi di una ricetta il giorno non c'è: lì vale oggi.
 
 **Ritorno alla versione precedente.** La migrazione 0045 aggiunge solo una colonna vuota, che la versione di prima ignora.
+
+## Negozio e prezzi, da capo (23/12/2026)
+
+La proprietaria, 23/12/2026: «una pagina che rimane ancora molto brutta è questa. È molto squilibrata, tutta allungata, con un sacco
+di info e non si capisce per niente come va usata». Il negozio in uso, la ricerca vicino, l'elenco con il suo filtro e gli avvisi
+stavano tutti insieme sullo schermo. **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Una cosa alla volta.** Senza un negozio la pagina chiede «Dove fai la spesa?». Con un negozio mostra solo quello, se ha
+  prezzi e cosa fare adesso; per sceglierne un altro si preme «Cambia negozio». «Trova un negozio vicino», da `/scegli` e dal
+  costo, arriva con la ricerca già aperta (`/negozi#vicini`).
+- **Il pulsante in zucca è il prossimo passo**: «Inserisci un prezzo» se il negozio non ne ha (apre il modulo nella sua pagina,
+  `#prezzo`), «Vedi i prezzi» se ne ha. Un ospite non inserisce prezzi e vede sempre «Vedi i prezzi».
+- **Un campo solo al posto di due.** Mentre si scrive si restringe l'elenco dei negozi che il sito conosce già; «Cerca» e «Usa la
+  mia posizione» chiedono i negozi della zona a OpenStreetMap, sempre e solo premendo. L'elenco è quello che manda l'API, al
+  massimo 50 negozi: oltre, un negozio può mancare, e la pagina dice «almeno».
+- **Le parole scritte non vanno in un indirizzo.** Il filtro di prima stava in `?q=`. Ora nello stesso campo si può scrivere
+  la via di casa, quindi resta nella pagina: tornando indietro il campo è vuoto.
+- **Prima i negozi con dei prezzi**, che servono subito.
+- **«Non usare un negozio»** sta dentro «Cambia negozio»: serve di rado.
+- Dalle righe è sparito «Negozio fisico · In negozio», che era uguale per tutti.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.

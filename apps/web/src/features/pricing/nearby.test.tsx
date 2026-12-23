@@ -8,6 +8,7 @@ import { routes } from "../../app/router.tsx";
 import { writePreference } from "../../lib/preferences.ts";
 import { apiError, json as jsonResponse, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { distanceLabel } from "./labels.ts";
+import { matchingStores } from "./StoreFinder.tsx";
 
 const ACCOUNT_ME: Me = {
   principalId: "55555555-5555-4555-8555-555555555555",
@@ -131,6 +132,18 @@ describe("distanceLabel", () => {
   });
 });
 
+describe("matchingStores", () => {
+  const priced = { ...CHOSEN, id: "p", storeName: "Bottega di Forlì", retailerName: null, address: null, city: "Forlì", postalCode: "47121", coverage: { pricedProducts: 3, lastObservedAt: null } };
+  it("finds every word in the name or the place, whatever the accents, and puts the stores with prices first", () => {
+    const ids = (text: string) => matchingStores([CHOSEN, priced], text).map((c) => c.id);
+    expect(ids("")).toEqual(["p", CHOSEN.id]);
+    expect(ids("forli bottega")).toEqual(["p"]);
+    expect(ids("20121")).toEqual([CHOSEN.id]);
+    expect(ids("lunga")).toEqual([CHOSEN.id]);
+    expect(ids("esselunga forli")).toEqual([]);
+  });
+});
+
 describe("Trova un negozio vicino", () => {
   it("is for accounts: a visitor sees the sign-in panel and no search", async () => {
     const geo = stubGeolocation({ code: 1 });
@@ -154,9 +167,9 @@ describe("Trova un negozio vicino", () => {
     expect(screen.getByRole("heading", { name: "Vicino a te" })).toBeInTheDocument();
     const rows = within(list).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Esselunga");
-    expect(rows[0]).toHaveTextContent("Supermercato · Via Finta 1 · Borgo Finto");
+    expect(rows[0]).toHaveTextContent("Via Finta 1 Borgo Finto");
     expect(rows[0]).toHaveTextContent("100 m");
-    expect(rows[1]).toHaveTextContent("Conad · Alimentari · Corso Inventato 12");
+    expect(rows[1]).toHaveTextContent("Conad Alimentari Corso Inventato 12");
     expect(rows[1]).toHaveTextContent("1,5 km");
     // One short line for screen readers; the list itself is not a live region.
     expect(screen.getByText("2 negozi trovati")).toHaveAttribute("role", "status");
@@ -165,12 +178,15 @@ describe("Trova un negozio vicino", () => {
     expect(screen.getByText(/non sono automatici/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Usa Esselunga, Via Finta 1 per le stime" }));
-    expect(await screen.findByText(/è il tuo negozio per le stime/)).toBeInTheDocument();
+    // The search goes away, and the focus is on the store with what to do next.
+    const current = await screen.findByRole("region", { name: "Il tuo negozio" });
+    await waitFor(() => expect(current).toHaveFocus());
+    expect(current).toHaveTextContent("Esselunga");
+    expect(current).toHaveTextContent("Qui non c'è ancora nessun prezzo");
+    expect(within(current).getByRole("link", { name: "Inserisci un prezzo" })).toHaveAttribute("href", `/negozi/${CHOSEN.id}#prezzo`);
+    expect(screen.queryByRole("list", { name: "Negozi vicini" })).toBeNull();
     expect(calls.find((c) => c.url.endsWith("/nearby-stores/choose"))!.body).toEqual({ osmId: "node/9000000001" });
     expect(localStorage.getItem("bohfame.salesContextId")).toBe(CHOSEN.id);
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("In uso");
-    // The store at the top of the page says its prices are the person's own.
-    expect(await screen.findByText("Il tuo negozio per le stime")).toBeInTheDocument();
     // The position is never kept in the browser.
     expect(JSON.stringify({ ...localStorage })).not.toContain("45.47");
   });
@@ -195,7 +211,7 @@ describe("Trova un negozio vicino", () => {
       me: ACCOUNT_ME,
       search: (body) => new Response(JSON.stringify({ ...withAlternatives, radiusKm: body.radiusKm })),
     });
-    const input = await screen.findByLabelText("Oppure scrivi un comune, un indirizzo o un CAP", {}, { timeout: 5000 });
+    const input = await screen.findByLabelText("Comune, indirizzo o CAP", {}, { timeout: 5000 });
     await user.type(input, "Borgo Finto");
     // No search while typing: Nominatim forbids autocomplete.
     expect(searches()).toHaveLength(0);
@@ -224,7 +240,7 @@ describe("Trova un negozio vicino", () => {
           { status: 422 },
         ),
     });
-    await user.type(await screen.findByLabelText("Oppure scrivi un comune, un indirizzo o un CAP", {}, { timeout: 5000 }), "Nessunposto{Enter}");
+    await user.type(await screen.findByLabelText("Comune, indirizzo o CAP", {}, { timeout: 5000 }), "Nessunposto{Enter}");
     expect(await screen.findByText("Non troviamo questo posto. Prova con il nome del comune o con il CAP.")).toBeInTheDocument();
   });
 
@@ -239,7 +255,7 @@ describe("Trova un negozio vicino", () => {
 });
 
 describe("the chosen store on «Boh, negozio e prezzi»", () => {
-  function renderStores(store: () => Response | Promise<Response>) {
+  function renderStores(store: () => Response | Promise<Response>, path = "/negozi") {
     writePreference("salesContextId", CHOSEN.id);
     stubApi({
       "GET /meta": () => jsonResponse({ name: "Boh, fame.", demoMode: false, engineVersion: "0", apiVersion: "v1", auth: { enabled: true, name: "PocketID" } }),
@@ -247,7 +263,7 @@ describe("the chosen store on «Boh, negozio e prezzi»", () => {
       "GET /sales-contexts": () => jsonResponse({ items: [] }),
       [`GET /sales-contexts/${CHOSEN.id}`]: store,
     });
-    renderRoutes(routes, "/negozi");
+    renderRoutes(routes, path);
   }
 
   it("is kept when it can't be loaded (offline in the shop), with a way to try again", async () => {
@@ -260,9 +276,20 @@ describe("the chosen store on «Boh, negozio e prezzi»", () => {
   it("«Non usare un negozio» saves «none», which is not the same as never having chosen", async () => {
     const user = userEvent.setup();
     renderStores(() => jsonResponse(CHOSEN));
-    await user.click(await screen.findByRole("button", { name: "Non usare un negozio" }, { timeout: 8000 }));
+    const change = await screen.findByRole("button", { name: "Cambia negozio" }, { timeout: 8000 });
+    // The way to another store is closed until it is asked for.
+    expect(screen.queryByRole("button", { name: "Usa la mia posizione" })).toBeNull();
+    await user.click(change);
+    await user.click(screen.getByRole("button", { name: "Non usare un negozio" }));
     expect(localStorage.getItem("bohfame.salesContextId")).toBe("");
-    expect(screen.queryByText("Il tuo negozio per le stime")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Il tuo negozio" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Dove fai la spesa?" })).toHaveFocus());
+  });
+
+  it("«Trova un negozio vicino», from the other pages, opens the search with a store in use too", async () => {
+    renderStores(() => jsonResponse(CHOSEN), "/negozi#vicini");
+    expect(await screen.findByRole("button", { name: "Usa la mia posizione" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cambia negozio" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("is forgotten when it no longer exists", async () => {

@@ -14,7 +14,7 @@ import {
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
@@ -123,7 +123,13 @@ function usePriceMutation(contextId: string, onDone: (saved: ManualPriceResult) 
 }
 
 function NewProductForm({ contextId, inUse }: { contextId: string; inUse: boolean }) {
-  const [open, setOpen] = useState(false);
+  // «Inserisci un prezzo» on «Boh, negozio e prezzi» comes straight to the form.
+  const asked = useLocation().hash === "#prezzo";
+  const [open, setOpen] = useState(asked);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (asked) form.current?.querySelector<HTMLElement>("input")?.focus();
+  }, [asked]);
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
@@ -188,7 +194,7 @@ function NewProductForm({ contextId, inUse }: { contextId: string; inUse: boolea
   }
 
   return (
-    <form className={styles.priceForm} onSubmit={submit} noValidate aria-labelledby="new-price-title">
+    <form ref={form} id="prezzo" className={styles.priceForm} onSubmit={submit} noValidate aria-labelledby="new-price-title">
       <h2 id="new-price-title" className={styles.sectionTitle}>
         Nuovo prodotto e prezzo
       </h2>
@@ -564,7 +570,7 @@ export function StoreDetailPage() {
   const c = ctx.data;
   return (
     <>
-      <PageHeader title={contextName(c)} lead={contextDetails(c)}>
+      <PageHeader title={contextName(c)} lead={contextDetails(c) || undefined}>
         <div className={styles.badges}>
           {currentId === c.id ? <Badge tone="success">In uso per le stime</Badge> : null}
           {c.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}

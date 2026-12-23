@@ -47,7 +47,7 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
 
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
-  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Il tuo negozio" })).toBeVisible();
 
   await openCarbonara(page);
   const cost = await openCost(page, /Almeno .+ · 2 ingredienti da confermare.* · Bottega Demo Alfa/);
@@ -104,12 +104,13 @@ test("AC-27: a private store with a manually entered price is used only there", 
   await page.getByText("Aggiungi un tuo negozio").click();
   await page.getByRole("textbox", { name: "Nome del negozio" }).fill("Alimentari E2E");
   await page.getByRole("button", { name: "Aggiungi negozio" }).click();
-  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
-  await page.getByRole("link", { name: "Vedi e inserisci prezzi" }).click();
+  await expect(page.getByRole("region", { name: "Il tuo negozio" })).toBeVisible();
+  // It has no prices: the next step is to write one, and the form is already open.
+  await page.getByRole("link", { name: "Inserisci un prezzo" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Alimentari E2E" })).toBeVisible();
   await expect(page.getByText("Nessun prezzo disponibile")).toBeVisible();
 
-  await page.getByRole("button", { name: "Inserisci un prezzo" }).click();
+  await expect(page.getByRole("combobox", { name: "Che ingrediente è?" })).toBeFocused();
   await page.getByRole("combobox", { name: "Che ingrediente è?" }).fill("pecorino");
   await page.getByRole("option", { name: /^pecorino/i }).first().click();
   await page.getByLabel("Nome sulla confezione").fill("Pecorino della E2E");
@@ -132,7 +133,7 @@ test("a guest prices a recipe at a public store, without pantry, own stores or p
   await expect(page.getByText("Aggiungi un tuo negozio")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Negozi e prezzi tuoi sono per chi ha un account" })).toBeVisible();
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
-  await expect(page.getByText("Il tuo negozio per le stime")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Il tuo negozio" })).toBeVisible();
 
   await openCarbonara(page);
   const cost = await openCost(page, /Da calcolare · Bottega Demo Alfa/);

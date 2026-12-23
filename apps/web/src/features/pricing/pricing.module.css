@@ -35,35 +35,81 @@
   align-items: center;
 }
 
-.eyebrow {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--accent);
-  margin: 0;
-}
-
 .sectionTitle {
   font-size: 1.25rem;
   margin: 0;
 }
 
+/* «Boh, negozio e prezzi»: the store in use, or the question; then, far below, where prices come from. */
+.storesPage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
 .current {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-5);
-  margin-bottom: var(--space-5);
+  gap: var(--space-4);
+  padding: var(--space-4);
   border-radius: var(--radius-m);
-  border: 1px solid color-mix(in srgb, var(--primary) 55%, var(--border));
+  border: 1px solid var(--border);
   background: var(--surface);
 }
 
-.currentName {
-  font-size: 1.375rem;
-  font-weight: 650;
+.currentText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.currentText > * {
   margin: 0;
+}
+
+.currentText > .currentLabel {
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.currentText > .currentName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.currentText > .currentPrices {
+  margin-top: var(--space-2);
+}
+
+/* With room, the two actions stand beside the text, one under the other. */
+@media (min-width: 640px) {
+  .current {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    padding: var(--space-5);
+  }
+
+  .currentText {
+    flex: 1;
+  }
+
+  .currentActions {
+    flex: none;
+    flex-direction: column;
+    width: 13rem;
+  }
 }
 
 .products {
@@ -72,13 +118,14 @@
   padding: 0;
 }
 
+/* One box with a thin line between the stores, not a box each. */
 .storeList {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
 }
 
 /* Low rows with a thin line between them, two columns where there is room: the price stays near
@@ -104,24 +151,21 @@
   grid-column: 1 / -1;
 }
 
-.store {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  padding: var(--space-3) var(--space-4);
-}
-
 /* The action on the right, whatever the length of the name. */
 .store {
   display: flex;
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  box-shadow: var(--shadow-s);
+  padding: var(--space-3) var(--space-4);
 }
 
-.store[data-current] {
-  border-color: var(--primary);
+.store + .store {
+  border-top: 1px solid var(--border-soft);
+}
+
+.store > :last-child {
+  flex: none;
 }
 
 .storeText,
@@ -132,57 +176,44 @@
   min-width: 0;
 }
 
-.storeName {
-  display: inline-flex;
+.storeHead {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: var(--tap);
+  gap: 0 var(--space-2);
+}
+
+.storeName {
+  margin: 0;
   font-weight: 700;
   font-size: 1.0625rem;
   color: var(--text);
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-.storeName:hover {
+a.storeName {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+a.storeName:hover {
   text-decoration: underline;
   text-decoration-color: var(--accent);
 }
 
+.storeFacts {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.hasPrices {
+  color: var(--success);
+}
+
 .store > .storeText {
   flex: 1;
-}
-
-.storeActions {
-  flex: none;
-  display: flex;
-  gap: var(--space-2);
-}
-
-/* On a phone the action goes under the text, which keeps the whole width; «In uso» is short and
-   stays at the top right, on the line of the name. */
-@media (max-width: 479px) {
-  .store:not([data-current]) {
-    flex-wrap: wrap;
-  }
-
-  .store:not([data-current]) > .storeText {
-    flex-basis: 100%;
-  }
-
-  .store[data-current] {
-    position: relative;
-  }
-
-  .store[data-current] > .storeActions {
-    position: absolute;
-    top: var(--space-3);
-    right: var(--space-4);
-    align-items: center;
-    min-height: var(--tap);
-  }
-
-  .store[data-current] .storeName {
-    padding-right: 5rem;
-  }
 }
 
 .productSearch {
@@ -221,10 +252,6 @@
   margin: 0;
   color: var(--success);
   font-weight: 600;
-}
-
-.saved p {
-  margin: 0 0 var(--space-2);
 }
 
 .priceForm {
@@ -413,31 +440,35 @@
   min-width: 0;
 }
 
-/* «Trova un negozio vicino»: the page's way to pick a store, above the list of stores. */
-.nearby {
+/* The one way to a store: a question, a field, the stores. */
+.findStore,
+.results {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-bottom: var(--space-7);
 }
 
-.nearby > *,
-.nearbyResults > * {
+.findStore {
+  gap: var(--space-5);
+  scroll-margin-top: var(--space-7);
+}
+
+.findStore > *,
+.results > * {
   margin: 0;
 }
 
-.nearbyControls {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-4);
+.finder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
 }
 
-.placeForm {
+.place {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  align-self: stretch;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .placeRow {
@@ -450,95 +481,49 @@
   min-width: 0;
 }
 
-.radius {
+.finderNote {
+  margin: 0;
+}
+
+@media (min-width: 640px) {
+  .finder {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-2);
+  }
+
+  .finderNote {
+    grid-column: 1 / -1;
+  }
+}
+
+.resultsHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
 }
 
-.radiusLabel {
-  font-weight: 600;
-  margin-right: var(--space-1);
-}
-
-.nearbyResults {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.nearbyHead {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-
-.nearbyHead > * {
-  margin: 0;
-}
-
-.nearbyTitle {
+.resultsTitle {
   font-size: 1.0625rem;
   margin: 0;
-}
-
-.nearbyName {
-  margin: 0;
-  font-weight: 700;
-  font-size: 1.0625rem;
-  overflow-wrap: anywhere;
-}
-
-/* Distance and action stay together at the end of the row; on a phone they go under the text.
-   In the store in use they are short, so they stay at the top right, on the line of the name. */
-.nearbyEnd {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-left: auto;
-}
-
-@media (max-width: 479px) {
-  .nearbyEnd {
-    margin-left: 0;
-  }
-
-  .store[data-current] > .nearbyEnd {
-    position: absolute;
-    top: var(--space-3);
-    right: var(--space-4);
-  }
-
-  .store[data-current] .nearbyName {
-    padding-right: 8rem;
-  }
-}
-
-.distance {
-  color: var(--text-muted);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 /* «Non è il posto giusto?» and the other places with that name. */
 .otherPlaces {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.allStores {
-  display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-.allStores > h2 {
-  margin: 0;
+.credit {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.none {
+  align-self: flex-start;
 }
 
 /* A store found nearby: whose prices, and who to credit for its name and address. */
@@ -548,12 +533,15 @@
 
 .sources {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-soft);
 }
 
-.sources > * {
+.sources > p {
+  flex: 1 1 18rem;
   margin: 0;
 }

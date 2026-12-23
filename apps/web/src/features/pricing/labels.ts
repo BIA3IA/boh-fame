@@ -11,14 +11,14 @@ export const FULFILLMENT: Record<NonNullable<SalesContext["fulfillment"]>, strin
 export const contextName = (ctx: Pick<SalesContext, "storeName" | "area" | "retailerName">) =>
   ctx.storeName ?? ctx.area ?? ctx.retailerName ?? "Negozio";
 
+/** Where it is, in a few words. A shop one walks into goes without saying: only the other kinds are named. */
 export const contextDetails = (ctx: SalesContext) =>
   [
-    ctx.retailerName && ctx.retailerName !== ctx.storeName ? ctx.retailerName : null,
+    ctx.retailerName && ctx.retailerName !== contextName(ctx) ? ctx.retailerName : null,
     ctx.address,
-    ctx.city,
-    ctx.postalCode,
-    CHANNEL[ctx.channel],
-    ctx.fulfillment ? FULFILLMENT[ctx.fulfillment] : null,
+    [ctx.postalCode, ctx.city].filter(Boolean).join(" "),
+    ctx.channel === "physical" ? null : CHANNEL[ctx.channel],
+    ctx.fulfillment && ctx.fulfillment !== "in_store" ? FULFILLMENT[ctx.fulfillment] : null,
   ]
     .filter(Boolean)
     .join(DOT);

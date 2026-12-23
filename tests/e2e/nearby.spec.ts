@@ -11,7 +11,7 @@ test.use({ geolocation: { latitude: 45.472, longitude: 9.187 }, permissions: ["g
 
 test("find the shops near me, choose one, use it in /scegli and open its page", async ({ page }) => {
   await signIn(page, "/negozi");
-  await expect(page.getByRole("heading", { level: 2, name: "Trova un negozio vicino" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Dove fai la spesa?" })).toBeVisible();
 
   await page.getByRole("button", { name: "Usa la mia posizione" }).click();
   const list = page.getByRole("list", { name: "Negozi vicini" });
@@ -29,11 +29,12 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
   await expect(list).toContainText("Lidl");
 
   await page.getByRole("button", { name: "Usa Esselunga, Via Finta 1 per le stime" }).click();
-  await expect(page.getByText("Fatto: Esselunga è il tuo negozio per le stime.")).toBeVisible();
-  const current = page.getByRole("region", { name: "Il tuo negozio per le stime" });
+  const current = page.getByRole("region", { name: "Il tuo negozio" });
   await expect(current).toContainText("Esselunga");
   await expect(current).toContainText("Via Finta 1");
-  await expect(list.getByRole("listitem").first()).toContainText("In uso");
+  await expect(current).toBeFocused();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Usa la mia posizione" })).toHaveCount(0);
 
   // It is now a store like the others: in /scegli «Negozio», already chosen.
   await page.goto("/scegli");
@@ -41,7 +42,7 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
 
   // Its page takes the prices you see, and credits OpenStreetMap for the name and address.
   await page.goto("/negozi");
-  await page.getByRole("region", { name: "Il tuo negozio per le stime" }).getByRole("link", { name: "Vedi e inserisci prezzi" }).click();
+  await page.getByRole("region", { name: "Il tuo negozio" }).getByRole("link", { name: "Inserisci un prezzo" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Esselunga" })).toBeVisible();
   await expect(page.getByText("Scelto vicino a te")).toBeVisible();
   await expect(page.getByText("I prezzi di questo negozio non sono automatici")).toBeVisible();
@@ -50,7 +51,7 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
 
 test("search a typed place, then one of the other places it could be", async ({ page }) => {
   await signIn(page, "/negozi");
-  const place = page.getByLabel("Oppure scrivi un comune, un indirizzo o un CAP");
+  const place = page.getByLabel("Comune, indirizzo o CAP");
   await place.fill("Nessunposto");
   await page.getByRole("button", { name: "Cerca" }).click();
   await expect(page.getByText("Non troviamo questo posto. Prova con il nome del comune o con il CAP.")).toBeVisible();
