@@ -889,6 +889,8 @@ sono in `docs/design.md`, sezione «Impaginazione». Cosa cambia:
 
 ## Barra in alto a sezioni, l'omino a destra (18/12/2026)
 
+*Le sezioni sono cambiate il 23/12/2026: «La barra in alto divisa per quello che vuoi fare».*
+
 - **Prima**: quattro link in alto (Scopri, Dispensa, Lista, Gruppi) e tutto il resto in «Altro».
   La proprietaria non capiva perché alcune pagine stessero in alto e altre in «Altro».
 - **Ora**: tre sezioni con una tendina ciascuna (Cucina, Spesa, Gruppi), dove ogni pagina ha una
@@ -1138,6 +1140,8 @@ com'era, lo scostamento è annotato qui.
   disegno loro, mostrano il logo.
 
 ## Gruppi: una voce sola, niente storico delle stanze (18/12/2026)
+
+*Dal 23/12/2026 la voce sta nella tendina «Decidi»: «La barra in alto divisa per quello che vuoi fare».*
 
 - Voto e ruota sono due modi della stessa pagina: nella barra in alto «Gruppi» è un link diretto
   a `/gruppi` («Boh, decidiamo insieme»), senza tendina. La ruota si sceglie nella pagina. Dalla
@@ -1556,7 +1560,7 @@ potrebbe piacermi", e si riempie da sola e poi l'utente può farla girare».
   ruota si ferma su una ricetta, «Apri la ricetta» porta alla sua pagina.
   Una prima versione aveva un ordinamento a fasce tutto suo (prima «rifarei» e preferiti, poi il
   resto): è stata sostituita prima della revisione, per non avere due modi di consigliare.
-- **Nel menu sta in «Cucina»**, subito dopo «Boh, scegli tu», come «Boh, sceglie la ruota»: è
+- **Nel menu sta in «Cucina»** (dal 23/12/2026 in «Decidi», con «Boh, decidiamo insieme»), subito dopo «Boh, scegli tu», come «Boh, sceglie la ruota»: è
   l'altro modo di decidere da soli cosa cucinare, non serve un gruppo. La ruota delle stanze resta
   dentro «Gruppi» («Boh, decidiamo insieme», modo ruota), perché lì ognuno mette un piatto e
   decide la stanza.
@@ -3456,7 +3460,7 @@ Le 29 domande aperte (§17 del documento) le ha decise l'agente il 20/12/2026; o
   niente coda senza rete per il calendario;
 - limiti: si scrive da 14 giorni fa a 180 avanti, si leggono 42 giorni per richiesta, «Riempi» e la
   spesa fino a 14 giorni, 6 ospiti per pasto, pasti e commenti tenuti 13 mesi;
-- il calendario sta nella sezione Cucina («Boh, calendario»); la barra in basso del telefono non cambia.
+- il calendario sta nella sezione Cucina («Boh, calendario»; dal 23/12/2026 ha una sezione sua); la barra in basso del telefono non cambia.
 
 **Scostamento dalla spec**: la spec §3.2 esclude «chat tra utenti». I commenti sui pasti li ha chiesti
 la proprietaria (20/12/2026) e restano stretti: attaccati a un pasto, solo tra persone con account
@@ -3605,7 +3609,7 @@ non hai mai cucinato, finché ce ne sono.** Una su tre arrotondata per eccesso
 Il passo 1 di [`algoritmi/calendario.md`](algoritmi/calendario.md) §14: tabelle `calendars` e
 `meals` (migrazione `0018_calendar-personal`, solo aggiunte), contratti in
 `packages/contracts/src/calendar.ts`, le rotte di A.3 che servono al personale e la pagina
-`/calendario` («Boh, calendario» nella tendina Cucina). Il filtro d'accesso è ancora solo «il mio
+`/calendario` («Boh, calendario» nella tendina Cucina, dal 23/12/2026 in Calendario). Il filtro d'accesso è ancora solo «il mio
 calendario»: le case arrivano al passo 2. Gli scostamenti dal documento, ognuno **deciso su delega
 della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nella stessa PR:
 
@@ -6929,6 +6933,22 @@ Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della pro
   sotto il dito, e deve spostarla il meno possibile.
 - Con l'avviso del calendario aperto questo non compare: aggiornare dal calendario porta già i prezzi nuovi.
 - **Rimandati**: «La dispensa è cambiata», e l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).
+
+## La barra in alto divisa per quello che vuoi fare (23/12/2026)
+
+La proprietaria: «dobbiamo dividere un attimo le cose nella barra per rendere più chiaro come cliccare dove», perché «Cucina» era
+una tendina di sette voci, alcune scollegate tra loro. La divisione è decisa su delega della proprietaria, 23/12/2026, si può cambiare.
+
+- **Cinque sezioni, al massimo tre pagine ciascuna**: Decidi (scegli tu, sceglie la ruota, decidiamo insieme), Ricette (tutte,
+  preferiti, importa), Calendario (calendario, storico), Spesa (dispensa, lista, negozio e prezzi), Casa (link diretto). Il nome
+  dice cosa vuoi fare, non dove sta la pagina. Un test ferma la quarta voce.
+- **«Gruppi» entra in Decidi.** È il terzo modo di rispondere alla stessa domanda: sceglie l'app, sceglie la ruota, scegliete voi.
+  Fuori, la barra avrebbe avuto sei nomi e due posti con una ruota. La riga sotto comincia con «In gruppo», la parola che si cerca.
+  Costa un clic in più dal computer; sul telefono resta in basso, e la home ha già i suoi pulsanti.
+- **Lo storico sta con il calendario**: quello che hai cucinato e quello che mangerete sono la stessa linea del tempo.
+- **Sotto i 900 px c'è il pulsante Menu** (prima sotto i 768): cinque nomi in fila non ci stanno, e toglierne la freccetta
+  nasconderebbe quali si aprono. Tra 900 e 1023 i nomi restano senza icona. Nel Menu ci sono gli stessi gruppi con gli stessi nomi.
+- **Non cambiano** gli indirizzi, i titoli delle pagine e la barra in basso del telefono.
 
 ## Negozio e prezzi, da capo (23/12/2026)
 

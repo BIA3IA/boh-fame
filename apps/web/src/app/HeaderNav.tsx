@@ -1,6 +1,6 @@
 import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link, useLocation, type Location } from "react-router";
-import { ChevronDown, CookingPot, House, Menu, ShoppingBasket, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronDown, Dices, House, Menu, ShoppingBasket, UserRound, type LucideIcon } from "lucide-react";
 import { Icon } from "../components/ui/Icon.tsx";
 import { BrandText } from "../components/ui/Logo.tsx";
 import { AccountMenuBlock } from "../features/account/AccountUI.tsx";
@@ -11,23 +11,39 @@ type NavItem = { to: string; label: string; hint: string; also?: readonly string
 type Section = { id: string; label: string; icon: LucideIcon; items: readonly NavItem[] };
 
 /**
- * The header's sections, each with its pages in a drop-down (on phones, all of them in one
- * "Menu" panel). The home is the logo; account, settings and the information pages sit
- * behind the person icon on the right.
+ * The header's sections, one per thing you want to do: decide, look up a recipe, see the meals,
+ * shop, manage the house. At most three pages each (docs/design.md), in a drop-down; on narrow
+ * screens all of them in one "Menu" panel. The home is the logo; account, settings and the
+ * information pages sit behind the person icon on the right.
  */
 export const SECTIONS: readonly Section[] = [
   {
-    id: "cucina",
-    label: "Cucina",
-    icon: CookingPot,
+    id: "decidi",
+    label: "Decidi",
+    icon: Dices,
     items: [
       { to: "/scegli", label: "Boh, scegli tu", hint: "Tre idee con quello che hai" },
       { to: "/ruota", label: "Boh, sceglie la ruota", hint: "Scrivi tu le idee, poi gira" },
+      { to: "/gruppi", label: "Boh, decidiamo insieme", hint: "In gruppo: votate o girate la ruota", also: ["/invito"] },
+    ],
+  },
+  {
+    id: "ricette",
+    label: "Ricette",
+    icon: BookOpen,
+    items: [
       { to: "/ricette", label: "Boh, tutte le ricette", hint: "Cerca e filtra il catalogo", also: ["/cucina"] },
-      { to: "/calendario", label: "Boh, calendario", hint: "Cosa mangiate nei prossimi giorni" },
       { to: "/preferiti", label: "Boh, preferiti", hint: "Le ricette che hai salvato" },
-      { to: "/storico", label: "Boh, storico", hint: "Cosa hai cucinato" },
       { to: "/importa", label: "Boh, importa ricette", hint: "Da un link o scritte a mano", also: ["/importazioni", "/ricette/nuova"] },
+    ],
+  },
+  {
+    id: "calendario",
+    label: "Calendario",
+    icon: CalendarDays,
+    items: [
+      { to: "/calendario", label: "Boh, calendario", hint: "Cosa mangiate nei prossimi giorni" },
+      { to: "/storico", label: "Boh, storico", hint: "Cosa hai già cucinato" },
     ],
   },
   {
@@ -41,20 +57,11 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: "gruppi",
-    label: "Gruppi",
-    icon: Users,
-    items: [
-      // One page (voting and the wheel are two modes of it), so one link and no drop-down.
-      { to: "/gruppi", label: "Boh, decidiamo insieme", hint: "Votate o girate la ruota", also: ["/invito"] },
-    ],
-  },
-  {
     id: "casa",
     label: "Casa",
     icon: House,
     items: [
-      // Like Gruppi, one page: the houses, each with its people, links and settings.
+      // One page (the houses, each with its people, links and settings): a link, no drop-down.
       { to: "/casa", label: "Boh, casa", hint: "Dispensa e liste con chi vive con te" },
     ],
   },
@@ -210,7 +217,7 @@ function SectionLinks({ section, labelledBy }: { section: Section; labelledBy?: 
 function SectionLink({ section, item }: { section: Section; item: NavItem }) {
   const location = useLocation();
   const current = currentItem(section, location) !== undefined;
-  // "page" only on the page itself; inside the section (a room, an invite) it's "true".
+  // "page" only on the page itself; inside the section (a house, an invite) it's "true".
   const ariaCurrent = !current ? undefined : location.pathname === split(item.to).path ? "page" : "true";
   return (
     <Link to={item.to} className={`${styles.sectionButton} ${styles.sectionLink}`} data-current={current || undefined} aria-current={ariaCurrent}>
@@ -220,7 +227,7 @@ function SectionLink({ section, item }: { section: Section; item: NavItem }) {
   );
 }
 
-/** Desktop: one drop-down per section, next to the logo; a link for a section of one page. */
+/** Wide screens: one drop-down per section, next to the logo; a link for a section of one page. */
 export function SectionNav({ open, onOpenChange }: { open: string | null; onOpenChange: (id: string | null) => void }) {
   const location = useLocation();
   return (
@@ -253,7 +260,7 @@ export function SectionNav({ open, onOpenChange }: { open: string | null; onOpen
   );
 }
 
-/** Phones: the same sections in one panel, each with its heading. */
+/** Phones and narrow tablets: the same sections in one panel, each with its heading. */
 export function PhoneMenu({ open, onOpenChange }: { open: string | null; onOpenChange: (id: string | null) => void }) {
   const base = useId();
   return (

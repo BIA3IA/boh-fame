@@ -67,6 +67,55 @@ test.describe("phone bottom bar with «Boh,» (issue #35)", () => {
   }
 });
 
+// docs/decisions.md, «La barra in alto divisa per quello che vuoi fare».
+test.describe("header sections", () => {
+  // The bar changes at 900 px (it appears) and 1024 px (the icons join it).
+  for (const width of [900, 1023, 1024, 1280]) {
+    test(`the five sections and their panels fit at ${width}px, a wider font too`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/");
+      const nav = page.getByRole("navigation", { name: "Principale", exact: true });
+      const account = page.getByRole("button", { name: "Account" });
+      for (const wide of [false, true]) {
+        // About what a wide fallback (Verdana, DejaVu Sans) adds to these labels.
+        // Set from script: the site's CSP refuses an added <style>.
+        if (wide) await nav.evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>("a, button")].forEach((e) => ((e as HTMLElement).style.letterSpacing = "0.08em")));
+        const sections = nav.locator(":scope > a, :scope > div > button");
+        await expect(sections).toHaveText(["Decidi", "Ricette", "Calendario", "Spesa", "Casa"]);
+        const boxes = await sections.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+        expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
+        for (const b of boxes) expect(b.height).toBeLessThan(50);
+        expect(boxes.at(-1)!.right).toBeLessThanOrEqual((await account.boundingBox())!.x);
+        for (const name of ["Decidi", "Ricette", "Calendario", "Spesa"]) {
+          const button = nav.getByRole("button", { name });
+          await button.click();
+          const panel = (await nav.getByRole("list").boundingBox())!;
+          expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+          await page.keyboard.press("Escape");
+          await expect(button).toBeFocused();
+          await expect(nav.getByRole("list")).toHaveCount(0);
+        }
+      }
+    });
+  }
+
+  for (const width of [320, 390, 768, 899]) {
+    test(`at ${width}px the same sections are in the Menu, down to the last one`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/");
+      await expect(page.getByRole("navigation", { name: "Principale", exact: true })).toBeHidden();
+      const menu = page.getByRole("navigation", { name: "Sezioni", exact: true });
+      await menu.getByRole("button", { name: "Menu" }).click();
+      for (const name of ["Decidi", "Ricette", "Calendario", "Spesa", "Casa"]) await expect(menu.getByRole("list", { name })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      await menu.getByRole("link", { name: /Boh, casa/ }).click();
+      await expect(page).toHaveURL(/\/casa$/);
+      await expect(menu.getByRole("list")).toHaveCount(0);
+    });
+  }
+});
+
 test.describe("AC-02 routing", () => {
   test("direct load of a nested route, 404, and back navigation", async ({ page }) => {
     await page.goto("/dispense");

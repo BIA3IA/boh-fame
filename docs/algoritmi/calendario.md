@@ -740,7 +740,7 @@ parole, o le icone Lucide con l'etichetta); `DateField` e `Select`, mai i contro
 
 ### 13.1 Dove sta
 
-Nella sezione **Cucina** della barra in alto, una voce nuova: «Boh, calendario», con la riga «Cosa
+Nella sezione **Cucina** della barra in alto (dal 23/12/2026 in **Calendario**), una voce nuova: «Boh, calendario», con la riga «Cosa
 mangiate nei prossimi giorni». Indirizzo `/calendario`, e `/calendario?casa=<id>` per una casa. La
 barra in basso del telefono non cambia: le sue quattro mete le ha scelte la proprietaria, e il
 calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la prima cosa da proporle.
@@ -837,7 +837,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    «Annulla». La migrazione crea un calendario per ogni account e ogni casa che esistono (si può
    ripetere senza effetti); da lì in poi nascono con l'account e con la casa. Contratti in
    `packages/contracts/src/calendar.ts`. La pagina `/calendario` per «Mie», telefono e desktop, e la
-   voce «Boh, calendario» nella tendina Cucina, scritta anche in `docs/design.md` («Barra in alto a
+   voce «Boh, calendario» nella tendina Cucina (dal 23/12/2026 in Calendario), scritta anche in `docs/design.md` («Barra in alto a
    sezioni»). Test: dominio (posti, finestra dei giorni, tre voci), API (id altrui 404, versioni,
    idempotenza, posto pieno in concorrenza, ripristino in un posto pieno), migrazione, e2e (una
    settimana a mano).
