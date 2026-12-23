@@ -236,6 +236,17 @@ describe("which food (§4)", () => {
     await ctx.db.delete(s.offCategoryIngredients);
   });
 
+  it("a category that is none of our foods stops the wider ones", async () => {
+    const a = await ctx.account();
+    net.answers.set(code, OFF.found);
+    await ctx.db.insert(s.offCategoryIngredients).values([
+      { category: "en:test-sauces", ingredientId: await idOf("sale-fino") },
+      { category: "en:test-tomato-purees", ingredientId: null },
+    ]);
+    expect((await lookup(a, { code })).food.proposal?.reason).not.toBe("category");
+    await ctx.db.delete(s.offCategoryIngredients);
+  });
+
   it("uses the link of a price source's product", async () => {
     const a = await ctx.account();
     await addProduct({ provider: "demo", externalId: code, gtin: code, name: "Nome che non dice niente", food: "riso-carnaroli" });

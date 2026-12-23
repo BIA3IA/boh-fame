@@ -1,12 +1,13 @@
 import { createDb } from "../client.ts";
 import { removeSampleCatalog, seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
+import { seedOffCategories } from "../seed/off-categories.ts";
 import { seedProviderMappings } from "../seed/provider-mappings.ts";
 import { cleanStepPhotoMarkers } from "../seed/step-markers.ts";
 
 /**
  * Without flags this is the production seed (deploy/entrypoint.sh runs `node dist/seed.js` at
- * every start): registry, taxonomy, ingredients, provider mappings, and the 18 synthetic recipes
+ * every start): registry, taxonomy, ingredients, provider mappings, Open Food Facts categories, and the 18 synthetic recipes
  * of the `boh-fame` source deleted if present (docs/decisions.md, 18/12/2026).
  * `--sample-recipes` (what `pnpm db:seed` passes) inserts or realigns them instead, for
  * development and e2e tests. No environment variable decides it, so production needs no change.
@@ -32,8 +33,9 @@ try {
     recipes = `Ricette di prova eliminate: ${removed.recipes} (ruote aggiornate: ${removed.wheelPicks}).`;
   }
   const mappings = await seedProviderMappings(db);
+  const categories = await seedOffCategories(db);
   const markers = await cleanStepPhotoMarkers(db);
-  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}. Numeri delle foto tolti dai passaggi: ${markers.versionIds.length} versioni, ${markers.draftIds.length} bozze.`);
+  console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}. Categorie di Open Food Facts: ${categories}. Numeri delle foto tolti dai passaggi: ${markers.versionIds.length} versioni, ${markers.draftIds.length} bozze.`);
   if (markers.versionIds.length || markers.draftIds.length) console.log(`Versioni ripulite: ${markers.versionIds.join(", ") || "nessuna"}. Bozze ripulite: ${markers.draftIds.join(", ") || "nessuna"}.`);
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);

@@ -2507,12 +2507,13 @@ export const twoStoresSettings = pgTable(
   (t) => [check("two_stores_settings_amounts", sql`${t.minSavingCents} >= 0 and ${t.maxDistanceMeters} > 0`)],
 );
 
-/** An Open Food Facts category that is one food of ours, from a reviewed file (codice-a-barre.md §4, step 3). */
+/**
+ * An Open Food Facts category that is one food of ours, from a reviewed file (codice-a-barre.md §4, step 3).
+ * Without a food it is one that is none of ours: a product in it gets no proposal from its categories.
+ */
 export const offCategoryIngredients = pgTable("off_category_ingredients", {
   category: text("category").primaryKey(),
-  ingredientId: uuid("ingredient_id")
-    .notNull()
-    .references(() => ingredients.id, { onDelete: "cascade" }),
+  ingredientId: uuid("ingredient_id").references(() => ingredients.id, { onDelete: "cascade" }),
 });
 
 // ---------------------------------------------------------------------------

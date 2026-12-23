@@ -177,9 +177,11 @@ async function linkedFood(
   if (all.some((l) => l.mark?.by === "person" && l.mark.outcome === "none")) return { linked: null, refused: true };
   if (rows.off?.categories.length) {
     const categories = await db.select().from(s.offCategoryIngredients).where(inArray(s.offCategoryIngredients.category, rows.off.categories));
+    // One that is none of our foods (filled chocolate, cooked rice) stops the wider ones: their tags include every ancestor.
+    const stopped = categories.some((c) => c.ingredientId === null);
     // Theirs go from the widest to the most precise.
-    const best = rows.off.categories.flatMap((c) => categories.find((x) => x.category === c) ?? []).at(-1);
-    const found = best ? await only([best.ingredientId], "category") : null;
+    const best = stopped ? null : rows.off.categories.flatMap((c) => categories.find((x) => x.category === c)?.ingredientId ?? []).at(-1);
+    const found = best ? await only([best], "category") : null;
     if (found) return answer(found);
   }
   return answer(await only(links.filter((l) => l.mark?.by === "auto").map((l) => l.ingredientId!), "name"));
