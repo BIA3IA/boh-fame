@@ -101,6 +101,8 @@
   gap: var(--space-2);
   align-items: center;
   min-height: var(--tap);
+  /* Only the words answer to a tap, not the empty rest of the row. */
+  width: fit-content;
   cursor: pointer;
 }
 
