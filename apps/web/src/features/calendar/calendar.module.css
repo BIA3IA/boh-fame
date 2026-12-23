@@ -833,8 +833,10 @@ textarea.textarea {
   flex: none;
 }
 
-.composer .commentField {
+.composer .commentField.commentField {
+  /* Beside «Invia»: what is left of the row, not all of it. */
   flex: 1;
+  width: auto;
   min-width: 0;
 }
 
