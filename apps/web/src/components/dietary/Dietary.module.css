@@ -170,7 +170,6 @@
 .form {
   display: grid;
   gap: var(--space-4);
-  margin: 0 0 var(--space-5);
 }
 
 .form > p {

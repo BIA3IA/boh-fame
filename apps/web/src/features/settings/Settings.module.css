@@ -1,0 +1,53 @@
+/* «Boh, impostazioni»: one panel per topic, two columns where there is room (docs/design.md). */
+.columns,
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.column {
+  align-content: start;
+}
+
+@media (min-width: 768px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+  }
+
+  .column {
+    gap: var(--space-5);
+  }
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+@media (min-width: 640px) {
+  .panel {
+    padding: var(--space-5);
+  }
+}
+
+.panel > h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.panel > p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}

@@ -6925,3 +6925,19 @@ Issue #40, S13 (`docs/algoritmi/spesa.md` §8 e A.9). Deciso su delega della pro
   sotto il dito, e deve spostarla il meno possibile.
 - Con l'avviso del calendario aperto questo non compare: aggiornare dal calendario porta già i prezzi nuovi.
 - **Rimandati**: «La dispensa è cambiata», e l'avviso per un'offerta che finisce prima del giorno della spesa (la riga dice già la data).
+
+## Impostazioni, larghe e per argomento (23/12/2026)
+
+La proprietaria, 23/12/2026: «le impostazioni, a differenza di altre pagine sono strette e molto verticali al posto di essere tipo larga
+come il resto e così è molto confusionaria». **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **Larga come le altre, un riquadro per argomento.** Da 768 px in su due colonne: a sinistra account, tema e chiave AI, a destra
+  allergie e cibi che non mangi (e, per l'operatrice, la coda del catalogo). Sotto, i tuoi dati e accanto «Cancella tutto».
+- **Un ospite** ha la chiave AI a destra: per lui allergie e chiave sono una frase l'una, e così le colonne finiscono quasi insieme.
+- **Il tema è un selettore a segmenti**, non tre righe.
+- **La chiave AI si aggiunge da un pulsante**: il campo si apre lì. Chi arriva da «Aggiungi la chiave» dell'importazione lo trova già
+  aperto.
+- **Cancellare i dati** resta com'era, con la spunta prima del pulsante, ma in un riquadro suo in fondo alla pagina.
+- Tolta dai tuoi dati la frase che ripeteva quella dell'account («li ritrovi da qualsiasi dispositivo»).
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
