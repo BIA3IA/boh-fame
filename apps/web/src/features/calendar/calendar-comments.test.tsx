@@ -224,14 +224,27 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
   it("in the panel, marks them read only once the last one is on screen; «Vai ai commenti» goes to the new ones", async () => {
     const user = userEvent.setup();
     let see: (() => void) | null = null;
+    let resize: (() => void) | null = null;
+    let height = 69;
+    const margins: Array<string | undefined> = [];
     class Observer {
-      constructor(cb: IntersectionObserverCallback) {
+      constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        margins.push(options?.rootMargin);
         see = () => cb([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
       }
       observe() {}
       disconnect() {}
     }
+    class Resizes {
+      constructor(cb: () => void) {
+        resize = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
     vi.stubGlobal("IntersectionObserver", Observer);
+    vi.stubGlobal("ResizeObserver", Resizes);
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
     try {
       const fetchMock = render({ list: () => ({ items: [comment(C1), comment(C2, { body: "E il pecorino" })], count: 2, open: true, full: false }) });
       await user.click(await screen.findByRole("button", { name: "Amatriciana, non nella spesa, 2 commenti, 2 nuovi" }, LAZY));
@@ -240,9 +253,15 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
       expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(0);
       await user.click(within(panel).getByRole("button", { name: "Vai ai commenti (2 nuovi)" }));
       expect(first).toHaveFocus();
+      // Only what the field covers doesn't count as seen, as tall as it is now.
+      expect(margins.at(-1)).toBe("0px 0px -69px 0px");
+      height = 117;
+      act(() => resize!());
+      expect(margins.at(-1)).toBe("0px 0px -117px 0px");
       act(() => see!());
       await waitFor(() => expect(callsTo(fetchMock, "PUT", `/meals/${MEAL}/comments/read`)).toHaveLength(1));
     } finally {
+      offsetHeight.mockRestore();
       vi.unstubAllGlobals();
     }
   });

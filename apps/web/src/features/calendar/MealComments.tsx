@@ -58,6 +58,7 @@ export function MealComments({
   const [all, setAll] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
   // Sent from the field at the bottom: once in the list, one's own comment is brought on screen.
   const sent = useRef(false);
   // Around the comments or, with none left, what is said in their place: it takes the focus of «Annulla» and stays.
@@ -100,18 +101,38 @@ export function MealComments({
     // Only a new set of unread comments marks again.
     const last = end.current;
     if (!pinned || !last || typeof IntersectionObserver === "undefined") return markRead.mutate(lastId);
-    // What is behind the field at the bottom has not been seen.
-    const seen = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        seen.disconnect();
-        markRead.mutate(lastId);
-      },
-      // Its tallest, 6rem and the space around; a closed thread has no field.
-      { rootMargin: writing ? "0px 0px -120px 0px" : "0px" },
-    );
-    seen.observe(last);
-    return () => seen.disconnect();
+    // What is behind the field at the bottom has not been seen: as tall as it is now, it grows with
+    // what is written. A closed thread has no field.
+    const field = composer.current;
+    let height = field?.offsetHeight ?? 0;
+    let seen: IntersectionObserver;
+    const watch = () => {
+      seen = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          stop();
+          markRead.mutate(lastId);
+        },
+        { rootMargin: `0px 0px -${height}px 0px` },
+      );
+      seen.observe(last);
+    };
+    const resized =
+      field && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            if (field.offsetHeight === height) return;
+            height = field.offsetHeight;
+            seen.disconnect();
+            watch();
+          })
+        : null;
+    const stop = () => {
+      seen.disconnect();
+      resized?.disconnect();
+    };
+    watch();
+    if (field) resized?.observe(field);
+    return stop;
   }, [active, unreadKey, lastId, pinned, writing]);
 
   useEffect(() => {
@@ -239,6 +260,7 @@ export function MealComments({
       </div>
       {data ? (
         <CommentForm
+          formRef={composer}
           mealId={meal.id}
           personal={!meal.houseId}
           compact={pinned}
@@ -498,7 +520,7 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ mealId, personal, compact, pinned, list, onNotice, onSent }: { mealId: string; personal: boolean; compact: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: (ok: boolean) => void }) {
+function CommentForm({ formRef, mealId, personal, compact, pinned, list, onNotice, onSent }: { formRef: Ref<HTMLFormElement>; mealId: string; personal: boolean; compact: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: (ok: boolean) => void }) {
   const [drafts, updateDrafts] = useMealDrafts(mealId);
   const text = drafts.comment ?? "";
   const field = useRef<HTMLTextAreaElement>(null);
@@ -528,6 +550,7 @@ function CommentForm({ mealId, personal, compact, pinned, list, onNotice, onSent
   return (
     <>
       <form
+        ref={formRef}
         className={`${styles.commentForm} ${styles.composer}`}
         data-compact={compact || undefined}
         data-pinned={pinned || undefined}
