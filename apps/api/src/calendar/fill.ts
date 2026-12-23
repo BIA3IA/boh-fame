@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { CalendarFillPreview, CalendarFillPreviewRequest, CalendarFillRequest, CalendarFillResult, MealSlot } from "@boh/contracts";
+import type { CalendarRule, CalendarFillPreview, CalendarFillPreviewRequest, CalendarFillRequest, CalendarFillResult, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { addDays, compareMeals, daysFrom, isEmptyConstraints, mondayOf, planCalendarFill, splitTable, tableSizeOn, zonedDate, type CompatibilityStatus, type FilledMeal, type TasteProfile } from "@boh/domain";
@@ -12,6 +12,7 @@ import { seasonalProduce } from "../routes/recommendations.ts";
 import { holdRecipes } from "../transaction.ts";
 import { eatenRecipeId } from "./leftovers.ts";
 import { recipeServings, type CalendarRow } from "./access.ts";
+import { fishVersions } from "./rules.ts";
 import { candidateRows, houseTable, loadPantryExpiries, statusForTable, toCandidates, type TableNeeds } from "./suggestions.ts";
 
 /**
@@ -82,6 +83,7 @@ async function tablesOf(db: Db, calendar: CalendarRow, principalId: string, date
 interface PreviewInput {
   calendar: CalendarRow;
   weekdayMaxMinutes: number | null;
+  rules: readonly CalendarRule[];
   principalId: string;
   request: z.output<typeof CalendarFillPreviewRequest>;
   now: Date;
@@ -110,18 +112,19 @@ export async function previewFill(db: Database, input: PreviewInput): Promise<Ca
   );
   for (const k of regenerate?.kept ?? []) if (!taken.has(placeKey(k)) && !(k.date === regenerate!.date && k.slot === regenerate!.slot)) placed.push({ day: k.date, slot: k.slot, recipeId: k.recipeId, proposed: true });
 
-  const [extras, produce, pantry, tables] = await Promise.all([
+  const [extras, produce, pantry, tables, fish] = await Promise.all([
     loadExtras(db, rows, principalId),
     seasonalProduce(db, versionIds, principalId),
     loadPantryExpiries(db, calendar, principalId, from, to, versionIds),
     // The table of a kept proposal's day counts too: is that recipe new for who is there?
     tablesOf(db, calendar, principalId, [...empty, ...(regenerate?.kept ?? [])].map((p) => p.date), versionIds),
+    fishVersions(db, principalId, input.rules, versionIds),
   ]);
   const profiles = await loadTable(db, tables.people, now);
   const profileOf = new Map<string, TasteProfile>(tables.people.map((p, i) => [p, profiles[i]!]));
   const tableOn = new Map([...tables.peopleOn].map(([date, present]) => [date, present.map((p) => profileOf.get(p)!)]));
 
-  const plan = planCalendarFill(toCandidates(rows, extras, produce, pantry.requiredByVersion, new Map()), {
+  const plan = planCalendarFill(toCandidates(rows, extras, produce, pantry.requiredByVersion, new Map(), fish), {
     places: empty.map((p) => ({ day: p.date, slot: p.slot })),
     placed,
     ownerId: calendar.houseId ?? calendar.ownerPrincipalId!,
@@ -129,6 +132,7 @@ export async function previewFill(db: Database, input: PreviewInput): Promise<Ca
     tableOn: (day) => tableOn.get(day) ?? [],
     dietaryOn: (day, c) => tables.statusOn(day).get(c.row.versionId) ?? null,
     weekdayMaxMinutes: regenerate?.anyTime ? null : input.weekdayMaxMinutes,
+    rules: input.rules,
     expiring: pantry.expiring,
     step: regenerate?.step ?? 0,
     seen: regenerate?.seen ?? [],
@@ -139,6 +143,7 @@ export async function previewFill(db: Database, input: PreviewInput): Promise<Ca
       slot: p.slot,
       suggestion: p.pick ? { recipe: toSummary(p.pick.candidate.row, extras, principalId), reason: p.pick.reason } : null,
       longerExist: p.longerExist,
+      ruleExcludes: p.ruleExcludes,
     })),
   };
 }

@@ -43,7 +43,7 @@ describe("properties (calendario.md §A.8)", () => {
   const RUNS = Array.from({ length: 40 }, (_, i) => `run-${i}`);
   const setup = (seed: string) => {
     const random = rng(hash(`setup:${seed}`));
-    const recipes = catalogue(seed, 90);
+    const recipes = catalogue(seed, 160);
     const vetoed = recipes.filter(() => random() < 0.05).map((r) => r.id);
     const tried = recipes.filter(() => random() < 0.5).map((r) => r.id);
     const table = [person(vetoed.map((id) => cooked(id, 40, "never")), tried)];
@@ -61,7 +61,7 @@ describe("properties (calendario.md §A.8)", () => {
 
     const chosen = plan.map((p) => ({ ...p, recipe: p.pick!.candidate }));
     for (const { recipe } of chosen) {
-      expect(recipe.categories).not.toEqual(["dolci"]);
+      expect(["dolci", "contorni", "antipasti"]).not.toContain(recipe.category);
       expect(recipe.dietary).toBe("compatible");
       expect(recipe.status).toBe("ready");
       expect(vetoed).not.toContain(recipe.id);
@@ -89,7 +89,7 @@ describe("properties (calendario.md §A.8)", () => {
   });
 
   it("«Rigenera» changes that place, keeps the rules with the others and goes through everything before repeating", () => {
-    const recipes = catalogue("again", 60);
+    const recipes = catalogue("again", 120);
     const week = places(MONDAY, 7);
     const plan = fill(recipes, { places: week });
     const place = plan[5]!;
@@ -157,7 +157,7 @@ describe("what a week adds", () => {
   it("leaves the place empty when nothing fits, and says when only the minutes keep something out", () => {
     const long = [cand("a", { totalMinutes: 90 })];
     const monday = [{ day: MONDAY, slot: "dinner" as const }];
-    expect(fill(long, { places: monday, weekdayMaxMinutes: 30 })).toEqual([{ day: MONDAY, slot: "dinner", pick: null, longerExist: true }]);
+    expect(fill(long, { places: monday, weekdayMaxMinutes: 30 })).toEqual([{ day: MONDAY, slot: "dinner", pick: null, longerExist: true, ruleExcludes: false }]);
     expect(fill([cand("a", { dietary: "incompatible" })], { places: monday, weekdayMaxMinutes: 30 })[0]).toMatchObject({ pick: null, longerExist: false });
     // Christmas is a holiday: the limit does not apply.
     expect(idsOf(fill(long, { places: [{ day: "2026-12-25", slot: "dinner" }], weekdayMaxMinutes: 30 }))).toEqual(["a"]);
@@ -167,6 +167,52 @@ describe("what a week adds", () => {
     const recipes = [cand("nuts"), cand("plain", { categories: ["secondi"] })];
     const plan = fill(recipes, { places: places(MONDAY, 2, ["dinner"]), dietaryOn: (day, c) => (c.id === "nuts" && day === MONDAY ? "incompatible" : "compatible") });
     expect(idsOf(plan)).toEqual(["plain", "nuts"]);
+  });
+});
+
+describe("«Regole dei pasti» and what is a meal (calendario.md §14 step 10)", () => {
+  const monday = [{ day: MONDAY, slot: "dinner" as const }];
+  const only = (recipe: Cand, options: Partial<CalendarFillOptions<Cand>> = {}) => fill([recipe], { places: monday, ...options })[0]!;
+
+  it("a starter, a snack or a side alone is never lunch or dinner, unless the rule names it", () => {
+    const hummus = cand("hummus", { categories: ["aperitivi_snack", "antipasti"] });
+    const potatoes = cand("patate", { categories: ["contorni"] });
+    for (const c of [hummus, potatoes]) {
+      expect(only(c)).toMatchObject({ pick: null, longerExist: false, ruleExcludes: false });
+      expect(idsOf(fill([c], { places: [{ day: MONDAY, slot: "snack" }] }))).toEqual([c.id]);
+    }
+    // Also something that stands on its own: fine.
+    expect(only(cand("insalatona", { categories: ["contorni", "piatti_unici"] })).pick).not.toBeNull();
+    expect(only(potatoes, { rules: [{ slot: "dinner", weekday: null, foods: ["contorni"] }] }).pick?.candidate.id).toBe("patate");
+    // «Pesce» doesn't ask for a fish starter as the whole dinner.
+    expect(only(cand("impepata", { categories: ["antipasti"], fish: true }), { rules: [{ slot: "dinner", weekday: null, foods: ["pesce"] }] })).toMatchObject({ pick: null, ruleExcludes: false });
+  });
+
+  it("is a hard filter in its places only", () => {
+    const recipes = [...catalogue("rules", 80), ...Array.from({ length: 6 }, (_, i) => cand(`f${i}`, { categories: ["secondi"], fish: true }))];
+    const plan = fill(recipes, { places: places(MONDAY, 14), rules: [{ slot: "dinner", weekday: 4, foods: ["pesce"] }, { slot: "lunch", weekday: null, foods: ["primi"] }] });
+    for (const p of plan) {
+      if (p.slot === "lunch") expect(p.pick!.candidate.categories).toEqual(["primi"]);
+      if (p.slot === "dinner" && ["2026-12-25", "2027-01-01"].includes(p.day)) expect(p.pick!.candidate.fish).toBe(true);
+    }
+    expect(plan.some((p) => p.slot === "dinner" && !p.pick!.candidate.fish)).toBe(true);
+  });
+
+  it("without rules proposes exactly the same", () => {
+    const recipes = catalogue("no-rules", 80);
+    const week = places(MONDAY, 7);
+    expect(fill(recipes, { places: week, rules: [] })).toEqual(fill(recipes, { places: week }));
+    expect(idsOf(fill(recipes, { places: week, rules: [{ slot: "snack", weekday: null, foods: ["dolci"] }] }))).toEqual(idsOf(fill(recipes, { places: week })));
+  });
+
+  it("too strict: the place stays empty and says whether the rule or the minutes would open it", () => {
+    const rules = [{ slot: "dinner" as const, weekday: null, foods: ["pesce" as const] }];
+    expect(only(cand("a"), { rules })).toMatchObject({ pick: null, longerExist: false, ruleExcludes: true });
+    expect(only(cand("a", { totalMinutes: 90 }), { rules, weekdayMaxMinutes: 30 })).toMatchObject({ pick: null, longerExist: false, ruleExcludes: true });
+    expect(only(cand("a", { totalMinutes: 90, fish: true }), { rules, weekdayMaxMinutes: 30 })).toMatchObject({ pick: null, longerExist: true, ruleExcludes: false });
+    // Allergies and «non rifarei» are never named as what to change.
+    expect(only(cand("a", { dietary: "incompatible" }), { rules })).toMatchObject({ pick: null, longerExist: false, ruleExcludes: false });
+    expect(fill([cand("a")], { places: monday, rules }, [person([cooked("a", 40, "never")])])[0]).toMatchObject({ pick: null, ruleExcludes: false });
   });
 });
 

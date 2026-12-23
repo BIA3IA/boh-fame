@@ -1,4 +1,4 @@
-import type { CalendarSettings, CalendarSuggestionsResponse, MealSlot, Occasion } from "@boh/contracts";
+import type { CalendarRule, CalendarSettings, CalendarSuggestionsResponse, MealSlot, Occasion } from "@boh/contracts";
 import { recipeVisibleInHouse, recipeVisibleTo, schema as s, type Database, type Tx } from "@boh/db";
 import {
   addDays,
@@ -22,6 +22,7 @@ import { baseColumns, loadExtras, toSummary, type BaseRow } from "../routes/reci
 import { seasonalProduce } from "../routes/recommendations.ts";
 import { eatenRecipeId } from "./leftovers.ts";
 import { calendarPantry } from "./pantry.ts";
+import { fishVersions } from "./rules.ts";
 import { followNeeds, readNeeds } from "./table.ts";
 
 /**
@@ -40,6 +41,7 @@ type CalendarRow = typeof s.calendars.$inferSelect;
 interface SuggestionsInput {
   calendar: CalendarRow;
   settings: CalendarSettings;
+  rules: readonly CalendarRule[];
   principalId: string;
   date: string;
   slot: MealSlot;
@@ -127,6 +129,7 @@ export function toCandidates(
   produce: Awaited<ReturnType<typeof seasonalProduce>>,
   requiredByVersion: ReadonlyMap<string, string[]>,
   dietary: ReadonlyMap<string, CompatibilityStatus>,
+  fish: ReadonlySet<string>,
 ): RowCandidate[] {
   return rows.map((row) => {
     const tags = extras.tags.get(row.versionId) ?? [];
@@ -141,13 +144,14 @@ export function toCandidates(
       dietary: dietary.get(row.versionId) ?? null,
       status: row.status,
       requiredIngredientIds: requiredByVersion.get(row.versionId),
+      fish: fish.has(row.versionId),
       row,
     };
   });
 }
 
 export async function calendarSuggestions(db: Database, input: SuggestionsInput): Promise<CalendarSuggestionsResponse> {
-  const { calendar, settings, principalId, date, slot, draw, mealId, now, atMyHouseTables } = input;
+  const { calendar, settings, rules, principalId, date, slot, draw, mealId, now, atMyHouseTables } = input;
   const today = zonedDate(now);
 
   // If `mealId` is given («Cambia»), verify it belongs to this calendar, is live, and matches `date` & `slot`.
@@ -169,7 +173,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
   const rows = await candidateRows(db, calendar, principalId);
 
   if (rows.length === 0) {
-    return { date, slot, draw, hasMore: false, poolSize: 0, items: [] };
+    return { date, slot, draw, hasMore: false, poolSize: 0, items: [], ruleExcludes: false };
   }
 
   // 2. Who is at the table: in personal only the caller; in a house, everyone in the house on
@@ -201,7 +205,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
 
   // 3. Load extras (for the caller only), season, table tastes, planned meals (date..date+2), and pantry expiries.
   const inThisCalendar = calendar.houseId ? eq(s.meals.calendarId, calendar.id) : or(eq(s.meals.calendarId, calendar.id), atMyHouseTables);
-  const [extras, produce, table, plannedRows, optionRows, pantryData] = await Promise.all([
+  const [extras, produce, table, plannedRows, optionRows, pantryData, fish] = await Promise.all([
     loadExtras(db, rows, principalId),
     seasonalProduce(db, versionIds, principalId),
     loadTable(db, tablePrincipalIds, now),
@@ -226,6 +230,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
       .innerJoin(s.calendars, eq(s.calendars.id, s.meals.calendarId))
       .where(and(inThisCalendar, isNull(s.meals.deletedAt), eq(s.meals.kind, "undecided"), eq(s.meals.date, date), eq(s.mealOptions.status, "open"), isNotNull(s.mealOptions.recipeId))),
     loadPantryExpiries(db, calendar, principalId, date, date, versionIds),
+    fishVersions(db, principalId, rules, versionIds),
   ]);
 
   const alreadyPresent = new Set<string>();
@@ -250,7 +255,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
     }
   }
 
-  const candidates = toCandidates(rows, extras, produce, pantryData.requiredByVersion, dietaryStatus);
+  const candidates = toCandidates(rows, extras, produce, pantryData.requiredByVersion, dietaryStatus, fish);
 
   const ownerId = calendar.houseId ?? calendar.ownerPrincipalId!;
   const plan = planCalendarSuggestions(candidates, {
@@ -264,6 +269,7 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
     alreadyPresent,
     plannedSoon,
     weekdayMaxMinutes: settings.weekdayMaxMinutes,
+    rules,
     expiring: pantryData.expiring,
   });
 
@@ -277,5 +283,6 @@ export async function calendarSuggestions(db: Database, input: SuggestionsInput)
       recipe: toSummary(p.candidate.row, extras, principalId),
       reason: p.reason,
     })),
+    ruleExcludes: plan.ruleExcludes,
   };
 }

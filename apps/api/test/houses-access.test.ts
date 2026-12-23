@@ -1,4 +1,4 @@
-import type { CalendarSummary, HouseDetail, HouseInviteCreated, Meal, MealComment, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeInput, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { CalendarRules, CalendarSummary, HouseDetail, HouseInviteCreated, Meal, MealComment, PantryDetail, PantrySummary, Recalculation, RecipeDetail, RecipeInput, RecipeList, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { addDays, parseIngredientsText, parseStepsText, zonedDate } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -83,6 +83,7 @@ async function world() {
   const adminComment = (await clients.admin.req("POST", `/meals/${meal.id}/comments`, { body: "Compro io il pesce" })).json as MealComment;
   const memberComment = (await clients.member.req("POST", `/meals/${meal.id}/comments`, { body: "Io torno tardi" })).json as MealComment;
   const personalMealId = await ownMeal(clients.admin);
+  const { rules } = (await clients.admin.req("PUT", `/calendars/${calendar.id}/rules`, { slot: "breakfast", weekday: null, foods: ["dolci"] })).json as CalendarRules;
   const personalCommentId = (await clients.admin.req("POST", `/meals/${personalMealId}/comments`, { body: "Appunto privato" })).json.id as string;
   return {
     personalMealId, personalCommentId,
@@ -98,6 +99,7 @@ async function world() {
     /** A link with uses left, made before «Rita» was removed. */
     oldToken: token,
     calendarId: calendar.id,
+    ruleId: rules[0]!.id,
     mealId: meal.id,
     otherMealId: other.id,
     guestId: withGuest.table!.guests[0]!.id,
@@ -324,6 +326,9 @@ const CASES: Case[] = [
     member: 201,
   },
   { method: "PATCH", route: "/calendars/:id", path: C, body: () => ({ expectedVersion: 0, pinnedSlots: ["dessert"] }), admin: 200, member: 200 },
+  // «Regole dei pasti» (calendario.md §14 step 10): of the whole house, like the rest of the calendar.
+  { method: "PUT", route: "/calendars/:id/rules", path: (w) => `${C(w)}/rules`, body: () => ({ slot: "dinner", weekday: 4, foods: ["pesce"] }), admin: 200, member: 200 },
+  { method: "DELETE", route: "/calendars/:id/rules/:ruleId", path: (w) => `${C(w)}/rules/${w.ruleId}`, admin: 200, member: 200 },
   // «Riempi i giorni vuoti» (calendario.md §4.3): anyone in the house asks for proposals and puts them.
   { method: "POST", route: "/calendars/:id/fill/preview", path: (w) => `${C(w)}/fill/preview`, body: () => ({ from: tomorrow(), to: tomorrow(), slots: ["dinner"] }), admin: 200, member: 200 },
   { method: "POST", route: "/calendars/:id/fill", path: (w) => `${C(w)}/fill`, body: () => ({ items: [{ date: tomorrow(), slot: "dinner", recipeId: ANY_ID }] }), admin: 201, member: 201 },

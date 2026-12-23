@@ -16,6 +16,29 @@ const mondayCell = (page: Page, slot: "Pranzo" | "Cena"): Locator =>
     .getByRole("cell")
     .first();
 
+/** Quick mains of one's own: starters and sides are not a meal, and the test catalogue has few others. */
+const addMains = (page: Page, count: number) =>
+  page.evaluate(async (n) => {
+    const headers = { "content-type": "application/json", accept: "application/json" };
+    const made: number[] = [];
+    for (let i = 1; i <= n; i++) {
+      const body = {
+        title: `Primo di prova ${i}`,
+        yield: { raw: "2 persone", kind: "servings", value: "2" },
+        times: { prepMinutes: 5, cookMinutes: 10, restMinutes: null, activeMinutes: null, totalMinutes: 15, totalIsDerived: false },
+        categories: ["primi"],
+        difficulty: "easy",
+        description: null,
+        occasions: [],
+        attributes: [],
+        ingredients: [{ rawText: "200 g di spaghetti", section: null, name: "spaghetti", ingredientId: null, quantityKind: "exact", quantityMin: "200", quantityMax: "200", unit: "g", unitText: null, preparationNote: null, optional: false, alternativeGroup: null, scaling: "linear" }],
+        steps: [{ text: "Cuocete e servite.", section: null, timerSeconds: null }],
+      };
+      made.push((await fetch("/api/v1/recipes", { method: "POST", headers: { ...headers, "idempotency-key": crypto.randomUUID() }, body: JSON.stringify(body) })).status);
+    }
+    return made;
+  }, count);
+
 const DAY = 86_400_000;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -23,6 +46,7 @@ test("riempi la settimana: cambia una proposta, togline una, salta il posto pres
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, "/calendario");
+  expect(await addMains(page, 8)).toEqual(Array(8).fill(201));
   await page.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   const monday = new URL(page.url()).searchParams.get("settimana")!;
