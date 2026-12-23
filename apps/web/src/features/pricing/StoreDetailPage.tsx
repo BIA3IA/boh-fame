@@ -128,7 +128,10 @@ function NewProductForm({ contextId, inUse }: { contextId: string; inUse: boolea
   const [open, setOpen] = useState(asked);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (asked) form.current?.querySelector<HTMLElement>("input")?.focus();
+    if (!asked) return;
+    form.current?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    // Only as far as the form needs: the name of the store stays in sight where there is room.
+    form.current?.scrollIntoView?.({ block: "nearest" });
   }, [asked]);
   const [ingredient, setIngredient] = useState<IngredientRef | null>(null);
   const [name, setName] = useState("");
@@ -568,8 +571,10 @@ export function StoreDetailPage() {
     return <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} />;
   }
   const c = ctx.data;
+  // A few foods, or none, do not fill the wide page: the column of «Boh, negozio e prezzi».
+  const small = (c.coverage?.pricedProducts ?? 0) <= STORE_PRODUCTS_PAGE;
   return (
-    <>
+    <Reading wide={!small}>
       <PageHeader title={contextName(c)} lead={contextDetails(c) || undefined}>
         <div className={styles.badges}>
           {currentId === c.id ? <Badge tone="success">In uso per le stime</Badge> : null}
@@ -613,6 +618,6 @@ export function StoreDetailPage() {
           Con un account aggiungi i prezzi che leggi sullo scaffale o sullo scontrino: restano tuoi e servono alle tue stime.
         </SignInPanel>
       ) : null}
-    </>
+    </Reading>
   );
 }

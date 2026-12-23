@@ -12,16 +12,16 @@ export const contextName = (ctx: Pick<SalesContext, "storeName" | "area" | "reta
   ctx.storeName ?? ctx.area ?? ctx.retailerName ?? "Negozio";
 
 /** Where it is, in a few words. A shop one walks into goes without saying: only the other kinds are named. */
-export const contextDetails = (ctx: SalesContext) =>
+export const contextPlace = (ctx: SalesContext): string[] =>
   [
     ctx.retailerName && ctx.retailerName !== contextName(ctx) ? ctx.retailerName : null,
     ctx.address,
     [ctx.postalCode, ctx.city].filter(Boolean).join(" "),
     ctx.channel === "physical" ? null : CHANNEL[ctx.channel],
     ctx.fulfillment && ctx.fulfillment !== "in_store" ? FULFILLMENT[ctx.fulfillment] : null,
-  ]
-    .filter(Boolean)
-    .join(DOT);
+  ].filter((part) => !!part) as string[];
+
+export const contextDetails = (ctx: SalesContext) => contextPlace(ctx).join(DOT);
 
 export const coverageLabel = (ctx: SalesContext) => {
   const n = ctx.coverage?.pricedProducts ?? 0;

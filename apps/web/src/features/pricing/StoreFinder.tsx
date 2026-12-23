@@ -9,7 +9,7 @@ import {
   type SalesContext,
 } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LocateFixed, Search } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -23,7 +23,7 @@ import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
-import { contextDetails, contextName, coverageLabel, distanceLabel, SHOP_KIND } from "./labels.ts";
+import { contextName, contextPlace, coverageLabel, distanceLabel, SHOP_KIND } from "./labels.ts";
 import styles from "./pricing.module.css";
 
 /** How many shops a list shows, and how many more each «Mostra altri» brings. */
@@ -109,7 +109,7 @@ function KnownStores({ items, currentId, cut, onUse }: { items: SalesContext[]; 
               </span>
             }
             facts={[
-              contextDetails(ctx) || null,
+              ...contextPlace(ctx),
               <span className={priced(ctx) ? styles.hasPrices : undefined}>{coverageLabel(ctx)}</span>,
               ctx.scope === "private" ? "Lo vedi solo tu" : null,
             ].filter(Boolean)}
@@ -248,7 +248,6 @@ export function StoreFinder({
               />
               {canSearch ? (
                 <Button type="submit" variant="secondary" disabled={busy}>
-                  <Icon as={Search} size={18} />
                   Cerca
                 </Button>
               ) : null}

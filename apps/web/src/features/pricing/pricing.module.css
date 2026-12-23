@@ -85,9 +85,11 @@
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  margin-bottom: var(--space-1);
 }
 
 .currentText > .currentPrices {
+  text-wrap: pretty;
   margin-top: var(--space-2);
 }
 
@@ -192,10 +194,12 @@
   overflow-wrap: anywhere;
 }
 
+/* 44 px to press, one line of room in the row. */
 a.storeName {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  margin-block: calc((1.5em - var(--tap)) / 2);
 }
 
 a.storeName:hover {
@@ -522,8 +526,13 @@ a.storeName:hover {
   font-size: var(--text-s);
 }
 
-.none {
-  align-self: flex-start;
+/* A new store, or none at all: two buttons in a row; the open form, or the sign-in, takes it all. */
+.otherWays {
+  --side-by-side: 30rem;
+}
+
+.otherWays > section {
+  flex: 1 0 100%;
 }
 
 /* A store found nearby: whose prices, and who to credit for its name and address. */

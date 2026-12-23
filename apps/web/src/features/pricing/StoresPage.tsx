@@ -5,6 +5,7 @@ import { useLocation } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
+import { Pieces } from "../../components/ui/Pieces.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, salesContextQuery } from "../../lib/queries.ts";
@@ -13,16 +14,16 @@ import { useAccess } from "../account/account.ts";
 import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
-import { contextDetails, contextName, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
+import { contextName, contextPlace, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
 import { StoreFinder } from "./StoreFinder.tsx";
 import styles from "./pricing.module.css";
 
 /** What the store in use is good for today, and so what to do next. */
-function pricesNow(ctx: SalesContext, canPrice: boolean, othersPriced: boolean): string {
+function pricesNow(ctx: SalesContext, canPrice: boolean): string {
   const last = ctx.coverage?.lastObservedAt;
-  if (ctx.coverage?.pricedProducts) return `${coverageLabel(ctx)}${last ? `, l'ultimo visto il ${observedLabel(last, "date")}` : ""}.`;
+  if (ctx.coverage?.pricedProducts) return `${coverageLabel(ctx)}${last ? `, l'ultimo visto il ${observedLabel(last, "date").replaceAll(" ", "\u00a0")}` : ""}.`;
   const next = canPrice ? "Inserisci quelli che vedi quando fai la spesa, anche pochi alla volta" : "Con un account li inserisci tu";
-  return `Qui non c'è ancora nessun prezzo, quindi non possiamo dirti quanto spendi. ${next}${othersPriced ? ", oppure cambia negozio: qualcuno li ha già" : ""}.`;
+  return `Qui non c'è ancora nessun prezzo, quindi non possiamo dirti quanto spendi. ${next}.`;
 }
 
 function CurrentStore({
@@ -30,7 +31,6 @@ function CurrentStore({
   section,
   suggested,
   canPrice,
-  othersPriced,
   changing,
   onChange,
 }: {
@@ -38,12 +38,11 @@ function CurrentStore({
   section: RefObject<HTMLElement | null>;
   suggested: boolean;
   canPrice: boolean;
-  othersPriced: boolean;
   changing: boolean;
   onChange: () => void;
 }) {
   const empty = !ctx.coverage?.pricedProducts;
-  const place = contextDetails(ctx);
+  const place = contextPlace(ctx);
   return (
     <section ref={section} tabIndex={-1} className={styles.current} aria-labelledby="current-store">
       <div className={styles.currentText}>
@@ -53,8 +52,8 @@ function CurrentStore({
         <p className={styles.currentName}>
           {contextName(ctx)} {ctx.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
         </p>
-        {place ? <p className={f.hint}>{place}</p> : null}
-        <p className={styles.currentPrices}>{pricesNow(ctx, canPrice, othersPriced)}</p>
+        {place.length ? <Pieces className={styles.storeFacts} parts={place} /> : null}
+        <p className={styles.currentPrices}>{pricesNow(ctx, canPrice)}</p>
         {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
       </div>
       <div className={`fill-rows ${styles.currentActions}`}>
@@ -200,7 +199,7 @@ export function StoresPage() {
 
   return (
     <Reading>
-      <PageHeader title="Boh, negozio e prezzi" lead="Dicci dove fai la spesa: con i prezzi di quel negozio calcoliamo quanto costano le ricette e le liste." />
+      <PageHeader title="Boh, negozio e prezzi" lead="Con i prezzi del negozio dove fai la spesa calcoliamo quanto costano ricette e liste." />
       <div className={styles.storesPage}>
         {waiting ? <Loading /> : null}
         {!waiting && currentId && !store && current.isError ? <ErrorState error={current.error} onRetry={() => void current.refetch()} /> : null}
@@ -210,7 +209,6 @@ export function StoresPage() {
             section={card}
             suggested={suggested}
             canPrice={access === "account"}
-            othersPriced={stores.some((c) => c.id !== store.id && !!c.coverage?.pricedProducts)}
             changing={changing}
             onChange={() => setChanging((v) => !v)}
           />
@@ -223,21 +221,23 @@ export function StoresPage() {
             </h2>
             {contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
             <StoreFinder stores={stores} currentId={currentId} canSearch={access === "account"} primary={!currentId && !adding} onUse={use} />
-            {access === "account" ? (
-              <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
-                {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
-              </OpenInPlace>
-            ) : (
-              /* Nearby stores and private stores need an account; public ones stay open to everybody. */
-              <SignInPanel title={GATES.stores.title} compact>
-                {GATES.stores.text}
-              </SignInPanel>
-            )}
-            {currentId ? (
-              <Button variant="secondary" className={`${styles.none} fill-narrow`} onClick={useNone}>
-                Non usare un negozio
-              </Button>
-            ) : null}
+            <div className={`fill-rows ${styles.otherWays}`}>
+              {access === "account" ? (
+                <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+                  {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
+                </OpenInPlace>
+              ) : (
+                /* Nearby stores and private stores need an account; public ones stay open to everybody. */
+                <SignInPanel title={GATES.stores.title} compact>
+                  {GATES.stores.text}
+                </SignInPanel>
+              )}
+              {currentId ? (
+                <Button variant="secondary" onClick={useNone}>
+                  Non usare un negozio
+                </Button>
+              ) : null}
+            </div>
           </section>
         ) : null}
 

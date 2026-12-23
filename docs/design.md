@@ -62,6 +62,7 @@ Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sin
 - **Negozio e prezzi** (deciso su delega della proprietaria, 23/12/2026, si può cambiare). Una cosa alla volta.
   - Senza un negozio la pagina fa una domanda, «Dove fai la spesa?»: un campo solo, la posizione, i negozi già nell'elenco. Con un negozio dà una risposta: quale, se ha prezzi, e il prossimo passo in zucca («Inserisci un prezzo» se non ne ha, «Vedi i prezzi» se ne ha). La ricerca torna solo con «Cambia negozio».
   - I negozi sono righe basse con filetti in un riquadro solo: nome e fatti a sinistra, «Usa» a destra anche sul telefono. Quello che è uguale per tutti («negozio fisico») non si scrive.
+  - La pagina di un negozio con al massimo 20 cibi sta nella stessa colonna di lettura, così passando dall'una all'altra niente salta di lato; da 21 in su è larga.
   - Scelto un negozio, la ricerca si chiude e il fuoco va al riquadro del negozio.
 - **Mostra altri.** Un elenco lungo mostra i primi (20 cibi, 5 negozi) e un pulsante «Mostra altri», mai lo scorrimento infinito: `More` in `components/ui/`, che dice «Ne vedi 20 su 45». Il fuoco va alla prima riga nuova (`useFirstNewRow`) e il numero si annuncia.
 - **L'importazione.** «Boh, importa ricette» (disegno approvato dalla proprietaria, 22/12/2026): il campo, poi quello che aspetta te, poi quello che hai già salvato.
