@@ -30,6 +30,10 @@ class FakeAudio {
   pause() {
     this.paused = true;
   }
+  removeAttribute(name: "src") {
+    this[name] = "";
+  }
+  load() {}
 }
 const audio = () => FakeAudio.last!;
 /** What is playing now, by the text of its file. */

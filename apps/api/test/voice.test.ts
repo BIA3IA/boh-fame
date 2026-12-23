@@ -143,6 +143,22 @@ describe("what is asked for", () => {
     expect(got).not.toContain(textsOf(far!)[1]);
   });
 
+  it("opening the kitchen again keeps a request alive; 14 days without it, it expires", async () => {
+    const c = await ctx.account();
+    const r = await recipe("carbonara");
+    await next("v1");
+    for (const day of [0, 10]) {
+      at = new Date(START.getTime() + day * DAY);
+      expect((await voices(c, r.id)).status).toBe(200);
+    }
+    at = new Date(START.getTime() + 20 * DAY);
+    await cleanVoice(ctx.db, at);
+    const texts = await next();
+    expect(texts.length).toBeGreaterThan(0);
+    at = new Date(START.getTime() + 25 * DAY);
+    expect(await next()).toEqual([]);
+  });
+
   it("a guest's favourites and calendar do not count", async () => {
     const r = await recipe("carbonara");
     await ctx.legacyGuest(async (c) => {
@@ -219,6 +235,20 @@ describe("quotas", () => {
       await ctx.db.delete(s.recipeSteps).where(eq(s.recipeSteps.recipeVersionId, version!.id!));
       await ctx.db.insert(s.recipeSteps).values(steps);
     }
+  });
+
+  it("a text that never gets an answer is given up after three times, and the ones behind it are not", async () => {
+    await love(await ctx.account(), (await recipe("carbonara")).id);
+    const [stuck, behind] = await next();
+    for (let i = 1; i <= 2; i++) {
+      at = new Date(START.getTime() + i * 61 * MINUTE);
+      expect((await next()).map((t) => t.key)).toContain(stuck!.key);
+    }
+    at = new Date(START.getTime() + 3 * 61 * MINUTE);
+    expect((await next()).map((t) => t.key)).not.toContain(stuck!.key);
+    const failures = async (key: string) => (await ctx.db.select({ n: s.voiceTexts.failures }).from(s.voiceTexts).where(eq(s.voiceTexts.key, key)))[0]!.n;
+    expect(await failures(stuck!.key)).toBe(VOICE_LIMITS.failures);
+    expect(await failures(behind!.key)).toBe(0);
   });
 
   it("after three failures a text, and the step it belongs to, is left to the device", async () => {
@@ -399,17 +429,42 @@ describe("cleaning up", () => {
     }
   });
 
-  it("an old version goes as soon as the new one says the same text", async () => {
-    await love(await ctx.account(), (await recipe("carbonara")).id);
-    const [a, b] = await next("v1");
-    await upload(a!.key);
-    await upload(b!.key);
+  it("an old version keeps a text until the new one has every step that uses it, in every recipe", async () => {
+    const [one, two] = [await recipe("carbonara"), await recipe("frittata")];
+    const shared = textsOf(one)[0]!;
+    expect(textsOf(two)).toContain(shared);
+    const c = await ctx.account();
+    await love(c, one.id);
+    await love(c, two.id);
+    const v1 = await next("v1");
+    for (const t of v1) await upload(t.key);
+    const left = async () => {
+      const keys = new Set((await ctx.db.select({ key: s.voiceAudio.key }).from(s.voiceAudio)).map((x) => x.key));
+      return v1.filter((t) => keys.has(t.key)).map((t) => t.text);
+    };
+    const only = (r: RecipeDetail, other: RecipeDetail) => textsOf(r).filter((text) => !textsOf(other).includes(text) && !text.startsWith("Passo "));
+    expect(only(one, two).length).toBeGreaterThan(0);
+    expect(only(two, one).length).toBeGreaterThan(0);
+
     at = new Date(START.getTime() + DAY);
-    const replacement = (await next("v2")).find((t) => t.text === a!.text)!;
-    await upload(replacement.key);
-    expect((await runRetention(ctx.db, ctx.config, at)).voiceTexts).toBe(1);
-    const left = (await ctx.db.select({ key: s.voiceAudio.key }).from(s.voiceAudio)).map((x) => x.key).sort();
-    expect(left).toEqual([b!.key, replacement.key].sort());
+    const v2 = await next("v2");
+    expect(v2.map((t) => t.text).sort()).toEqual(v1.map((t) => t.text).sort());
+    for (const t of v2) if (textsOf(one).includes(t.text)) await upload(t.key);
+    await runRetention(ctx.db, ctx.config, at);
+    let texts = await left();
+    for (const text of only(one, two)) expect(texts).not.toContain(text);
+    // The new voice has «Passo 1.» already, but the other recipe still needs the old one.
+    for (const text of textsOf(two)) expect(texts).toContain(text);
+
+    for (const t of v2) await upload(t.key);
+    await runRetention(ctx.db, ctx.config, at);
+    texts = await left();
+    for (const text of only(two, one)) expect(texts).not.toContain(text);
+    // The recipes nobody prepared use it too: it goes with the rest of the version.
+    expect(texts).toContain(shared);
+    at = new Date(START.getTime() + 31 * DAY);
+    await runRetention(ctx.db, ctx.config, at);
+    expect(await left()).toEqual([]);
   });
 
   it("tells how it is going, and deletes everything at once", async () => {

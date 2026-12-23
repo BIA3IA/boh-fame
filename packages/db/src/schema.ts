@@ -2500,7 +2500,10 @@ export const voiceRequests = pgTable("voice_requests", {
   recipeId: uuid("recipe_id")
     .primaryKey()
     .references(() => recipes.id, { onDelete: "cascade" }),
+  /** Its place in the queue. */
   askedAt: timestamp("asked_at", { withTimezone: true }).notNull(),
+  /** What it expires from. */
+  lastAskedAt: timestamp("last_asked_at", { withTimezone: true }).notNull(),
 });
 
 /** Seconds of audio handed out on each day of Rome: the daily quota survives a restart of either side. */

@@ -37,7 +37,7 @@ può mostrare i passaggi. **Le ricette private restano fuori**, anche in calenda
 uscirebbe dal sito. Se una ricetta pubblica diventa privata, il suo audio non si serve più da quel momento e si cancella
 come gli orfani.
 
-Una richiesta della modalità cucina vale 14 giorni. Il sito segna la ricetta e il giorno, non chi l'ha aperta.
+Una richiesta della modalità cucina vale 14 giorni dall'ultima volta che qualcuno apre la ricetta. Il sito segna la ricetta e quando, non chi l'ha aperta.
 
 ## Come parlano
 
@@ -87,7 +87,8 @@ Vincolo della proprietaria (23/12/2026). Il sito lo fa rispettare così:
 - **Un tetto**: consegna testi per 10 minuti di audio a richiesta e 20 al giorno. Il resto aspetta. Il conto lo tiene il sito,
   così chi genera non lo azzera ripartendo.
 - **Il conto è una stima**, 14 caratteri al secondo, fatta alla consegna: un testo riconsegnato conta di nuovo.
-- **Una prenotazione**: i testi consegnati restano riservati per un'ora, e nessun'altra richiesta li riceve.
+- **Una prenotazione**: i testi consegnati restano riservati per un'ora, e nessun'altra richiesta li riceve. Se scade senza
+  risposta, vale come un errore del primo di quei testi: chi genera va in ordine, quindi è lì che si è fermato.
 - **Dopo 3 errori sullo stesso testo smette di chiederlo.** Ricomincia solo se cambiano il testo o la versione della voce.
   Gli errori si contano una volta per consegna. Un passo con un pezzo rinunciato o troppo lungo non si chiede più, nemmeno
   negli altri pezzi: lo leggerebbe comunque il dispositivo.
@@ -117,7 +118,8 @@ In un uso normale quasi tutte le richieste trovano la risposta vuota: le ricette
 - A 64 kbit/s un minuto pesa circa 0,5 MB, quindi una ricetta circa 1 MB. **Tutte le 140 ricette farebbero circa 140 MB**: è
   il massimo, perché se ne genera solo una parte. Tetto complessivo: 300 MB, poi il sito non chiede altro.
 - **Orfani**: un audio che nessun passo attuale usa si cancella dopo 30 giorni, così annullare una modifica non lo rigenera.
-  Quelli di una versione vecchia della voce si cancellano quando il testo ha l'audio nuovo, o dopo 30 giorni.
+  Quelli di una versione vecchia della voce si cancellano quando tutti i passi che li usano, in ogni ricetta, hanno l'audio
+  nuovo per intero, o 30 giorni dopo l'ultima richiesta di quella versione: un passo si sente in una versione sola.
 
 ## Chi può ascoltare
 
@@ -145,8 +147,8 @@ aspetta al massimo 2 secondi. Mentre si ascolta un passo si scarica solo quello 
 
 - **Una scelta per le ricette private**: chi ne possiede una potrebbe accettare che il suo testo esca dal sito. Va deciso dove
   sta l'interruttore; spegnerlo dovrà togliere i testi dalla coda e cancellare l'audio che nessun'altra ricetta usa.
-- Provare un file su iPhone e Android veri, e un file fatto da ffmpeg contro il controllo del formato: i test usano file
-  sintetici e muti, scritti a mano.
+- Provare un file su iPhone e Android veri. Il controllo del formato ha accettato un file fatto da ffmpeg (23/12/2026); i test
+  usano file sintetici e muti, scritti a mano.
 - Misurare i testi veri: quanti caratteri al secondo, quanto pesa una ricetta.
 
 ## Comandi a voce: provati, non fatti

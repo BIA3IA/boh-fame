@@ -1,5 +1,5 @@
 {
-  "id": "f8faac48-104f-4497-a080-27e76da9d5f9",
+  "id": "255a45c5-75b8-428f-b0c6-7935e6b93102",
   "prevId": "f2196c88-5f39-4bc1-81d7-f020529a0884",
   "version": "7",
   "dialect": "postgresql",
@@ -11610,6 +11610,12 @@
         },
         "asked_at": {
           "name": "asked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_asked_at": {
+          "name": "last_asked_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true

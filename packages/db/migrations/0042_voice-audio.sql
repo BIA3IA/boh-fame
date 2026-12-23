@@ -14,7 +14,8 @@ CREATE TABLE "voice_days" (
 --> statement-breakpoint
 CREATE TABLE "voice_requests" (
 	"recipe_id" uuid PRIMARY KEY NOT NULL,
-	"asked_at" timestamp with time zone NOT NULL
+	"asked_at" timestamp with time zone NOT NULL,
+	"last_asked_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "voice_texts" (

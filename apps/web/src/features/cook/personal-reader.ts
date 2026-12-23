@@ -62,6 +62,9 @@ export function createPersonalReader(device: Reader, recordings: () => Recording
     if (audio) {
       audio.onplaying = audio.onended = audio.onerror = audio.onpause = null;
       audio.pause();
+      // Left loaded, the play button of the headphones would start it again behind the page's back.
+      audio.removeAttribute("src");
+      audio.load();
     }
     if (url) URL.revokeObjectURL(url);
     url = null;

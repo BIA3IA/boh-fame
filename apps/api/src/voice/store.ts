@@ -1,7 +1,7 @@
 import { type RecipeVoices, VOICE_LIMITS, type VoiceFailed, type VoiceText } from "@boh/contracts";
 import { type Database, publicRecipeSql, schema as s, type Tx } from "@boh/db";
 import { stepPieces, voiceKey, voiceSeconds, voiceTextHash, zonedDate } from "@boh/domain";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { readVoiceFile } from "./m4a.ts";
 
 /**
@@ -72,7 +72,7 @@ async function wantedRecipes(tx: Tx, at: Date): Promise<string[]> {
   const asked = await tx
     .select({ id: s.voiceRequests.recipeId })
     .from(s.voiceRequests)
-    .where(gt(s.voiceRequests.askedAt, new Date(at.getTime() - VOICE_LIMITS.windowDays * DAY_MS)))
+    .where(gt(s.voiceRequests.lastAskedAt, new Date(at.getTime() - VOICE_LIMITS.windowDays * DAY_MS)))
     .orderBy(asc(s.voiceRequests.askedAt), asc(s.voiceRequests.recipeId));
   const loved = await tx
     .select({ id: s.favorites.recipeId })
@@ -105,6 +105,8 @@ export async function nextTexts(db: Database, version: string, at: Date): Promis
     const chosen = new Map<string, { text: string; seconds: number }>();
     const recipes = await wantedRecipes(tx, at);
     let full = false;
+    /** The generator says one text at a time, in order: of what it never answered, only the first may be its fault. */
+    let blamed = false;
     for (let i = 0; i < recipes.length && !full; i += CHUNK) {
       const ids = recipes.slice(i, i + CHUNK);
       const steps = await loadSteps(tx, ids);
@@ -112,6 +114,12 @@ export async function nextTexts(db: Database, version: string, at: Date): Promis
       // `loadSteps` sorts by recipe: put the recipes back in the order of the queue.
       for (const step of ids.flatMap((id) => steps.filter((x) => x.recipeId === id))) {
         const pieces = step.pieces.map((text) => ({ text, key: voiceKey(text, version), seconds: voiceSeconds(text) }));
+        for (const p of pieces) {
+          const row = known.get(p.key);
+          if (blamed || !row?.lapsed) continue;
+          blamed = true;
+          row.stopped = await countFailure(tx, p.key);
+        }
         // One piece that will never have audio leaves the whole step to the device.
         if (pieces.some((p) => p.seconds > VOICE_LIMITS.fileSeconds || known.get(p.key)?.stopped)) continue;
         for (const p of pieces) {
@@ -127,6 +135,8 @@ export async function nextTexts(db: Database, version: string, at: Date): Promis
         if (full) break;
       }
     }
+    // Each lost hand-over is counted once, also when the quota leaves some of its texts for another day.
+    await tx.update(s.voiceTexts).set({ reservedUntil: null }).where(lte(s.voiceTexts.reservedUntil, at));
     if (chosen.size === 0) return [];
 
     const reservedUntil = new Date(at.getTime() + VOICE_LIMITS.reservationMinutes * 60_000);
@@ -142,7 +152,7 @@ export async function nextTexts(db: Database, version: string, at: Date): Promis
     return [...chosen].map(([key, { text }], i) => ({ key, text, order: i + 1 }));
 
     async function loadKnown(tx: Tx, keys: string[]) {
-      if (keys.length === 0) return new Map<string, { busy: boolean; stopped: boolean }>();
+      if (keys.length === 0) return new Map<string, { busy: boolean; lapsed: boolean; stopped: boolean }>();
       const rows = await tx
         .select({ key: s.voiceTexts.key, failures: s.voiceTexts.failures, reservedUntil: s.voiceTexts.reservedUntil, audio: s.voiceAudio.key })
         .from(s.voiceTexts)
@@ -151,7 +161,11 @@ export async function nextTexts(db: Database, version: string, at: Date): Promis
       return new Map(
         rows.map((r) => [
           r.key,
-          { busy: r.audio !== null || (r.reservedUntil !== null && r.reservedUntil > at), stopped: r.audio === null && r.failures >= VOICE_LIMITS.failures },
+          {
+            busy: r.audio !== null || (r.reservedUntil !== null && r.reservedUntil > at),
+            lapsed: r.audio === null && r.reservedUntil !== null && r.reservedUntil <= at,
+            stopped: r.audio === null && r.failures >= VOICE_LIMITS.failures,
+          },
         ]),
       );
     }
@@ -194,12 +208,15 @@ export async function saveAudio(db: Database, key: string, data: Buffer, at: Dat
   });
 }
 
-/** Once for each hand-over: saying it twice, or after a refused file, does not count twice. */
-const countFailure = (db: Database | Tx, key: string) =>
-  db
+/** Once for each hand-over: saying it twice, or after a refused file, does not count twice. True when it was the last allowed. */
+async function countFailure(db: Database | Tx, key: string): Promise<boolean> {
+  const [row] = await db
     .update(s.voiceTexts)
     .set({ failures: sql`${s.voiceTexts.failures} + 1`, reservedUntil: null })
-    .where(and(eq(s.voiceTexts.key, key), isNotNull(s.voiceTexts.reservedUntil)));
+    .where(and(eq(s.voiceTexts.key, key), isNotNull(s.voiceTexts.reservedUntil)))
+    .returning({ failures: s.voiceTexts.failures });
+  return row !== undefined && row.failures >= VOICE_LIMITS.failures;
+}
 
 export async function reportFailure(db: Database, key: string): Promise<VoiceFailed | null> {
   await countFailure(db, key);
@@ -232,11 +249,11 @@ export async function recipeVoices(db: Database, recipeId: string, at: Date): Pr
   }
   const current = [...byVersion.values()][0];
   if (!current || current.length < pieces.length) {
-    await db.insert(s.voiceRequests).values({ recipeId, askedAt: at }).onConflictDoUpdate({
+    const expired = new Date(at.getTime() - VOICE_LIMITS.windowDays * DAY_MS).toISOString();
+    await db.insert(s.voiceRequests).values({ recipeId, askedAt: at, lastAskedAt: at }).onConflictDoUpdate({
       target: s.voiceRequests.recipeId,
-      set: { askedAt: at },
-      // Someone asking again and again does not go to the back of the queue: only an expired request is renewed.
-      setWhere: sql`${s.voiceRequests.askedAt} <= ${new Date(at.getTime() - VOICE_LIMITS.windowDays * DAY_MS).toISOString()}::timestamptz`,
+      // Asking again keeps the request alive and its place in the queue; an expired one starts from the back.
+      set: { askedAt: sql`case when ${s.voiceRequests.lastAskedAt} <= ${expired}::timestamptz then excluded.asked_at else ${s.voiceRequests.askedAt} end`, lastAskedAt: at },
     });
   }
   return { voices: [...byVersion].filter(([, keys]) => keys.length > 0).map(([version, keys]) => ({ version, keys })) };
@@ -265,19 +282,20 @@ export const VOICE_RETENTION_DAYS = 30;
 
 /**
  * The nightly part of it (jobs/retention.ts): marks what no current step uses, and deletes what has
- * been unused for 30 days, the old versions already replaced or not asked for in 30 days, and the
- * expired requests. Returns how many texts went, their audio with them.
+ * been unused for 30 days, the old versions already replaced in every step or not asked for in
+ * 30 days, and the expired requests. Returns how many texts went, their audio with them.
  */
 export async function cleanVoice(db: Database, at: Date): Promise<number> {
   const old = new Date(at.getTime() - VOICE_RETENTION_DAYS * DAY_MS);
   return db.transaction(async (tx) => {
     await lock(tx);
-    await tx.delete(s.voiceRequests).where(sql`${s.voiceRequests.askedAt} < ${new Date(at.getTime() - VOICE_LIMITS.windowDays * DAY_MS).toISOString()}::timestamptz`);
+    await tx.delete(s.voiceRequests).where(sql`${s.voiceRequests.lastAskedAt} < ${new Date(at.getTime() - VOICE_LIMITS.windowDays * DAY_MS).toISOString()}::timestamptz`);
     await tx.delete(s.voiceDays).where(sql`${s.voiceDays.day} < ${zonedDate(old)}::date`);
     const texts = await tx.select({ key: s.voiceTexts.key, hash: s.voiceTexts.textHash, orphanSince: s.voiceTexts.orphanSince }).from(s.voiceTexts);
     let deleted = 0;
     if (texts.length > 0) {
-      const used = new Set((await loadSteps(tx, null)).flatMap((step) => step.pieces).map(voiceTextHash));
+      const steps = (await loadSteps(tx, null)).map((step) => step.pieces.map(voiceTextHash));
+      const used = new Set(steps.flat());
       const setOrphan = async (keys: string[], since: Date | null) => {
         for (let i = 0; i < keys.length; i += 500) await tx.update(s.voiceTexts).set({ orphanSince: since }).where(inArray(s.voiceTexts.key, keys.slice(i, i + 500)));
       };
@@ -288,13 +306,26 @@ export async function cleanVoice(db: Database, at: Date): Promise<number> {
         .from(s.voiceVersions)
         .orderBy(desc(s.voiceVersions.lastAskedAt), desc(s.voiceVersions.firstAskedAt), asc(s.voiceVersions.version))
         .limit(1);
+      const ready = new Set(
+        (
+          await tx
+            .select({ hash: s.voiceTexts.textHash })
+            .from(s.voiceTexts)
+            .innerJoin(s.voiceAudio, eq(s.voiceAudio.key, s.voiceTexts.key))
+            .where(eq(s.voiceTexts.version, current!.version))
+        ).map((t) => t.hash),
+      );
+      // A step is heard in one version: until the new one has all of it, the old one keeps all of it,
+      // «Passo 1.» too, which every recipe shares.
+      const waiting = new Set(steps.filter((step) => !step.every((h) => ready.has(h))).flat());
+      const replaced = [...ready].filter((h) => !waiting.has(h));
       const gone = await tx.execute(sql`
         delete from voice_texts t using voice_versions v
         where v.version = t.version and (
           t.orphan_since < ${old.toISOString()}::timestamptz
           or (v.version <> ${current!.version} and (
             v.last_asked_at < ${old.toISOString()}::timestamptz
-            or exists (select 1 from voice_texts n join voice_audio a on a.key = n.key where n.version = ${current!.version} and n.text_hash = t.text_hash))))
+            or t.text_hash in (select jsonb_array_elements_text(${JSON.stringify(replaced)}::text::jsonb)))))
         returning 1`);
       deleted = gone.length;
     }
