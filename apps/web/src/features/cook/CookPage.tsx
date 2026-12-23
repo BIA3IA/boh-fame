@@ -1,7 +1,7 @@
 import type { CookingProgress, CookingTimer, RecipeDetail } from "@boh/contracts";
 import { D, formatClock, scaleFactor, stepTimers } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw, Square, Timer, Volume2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, type LucideIcon, Moon, Pause, Play, RotateCcw, Square, Sun, Timer, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button, ButtonAnchor } from "../../components/ui/Button.tsx";
@@ -137,6 +137,35 @@ function OtherTimers({
   );
 }
 
+/** One of the two things cook mode can do for you while your hands are busy: icon, name, switch. */
+function CookSwitch({
+  icon,
+  label,
+  supported,
+  checked,
+  onChange,
+  describedBy,
+}: {
+  icon: LucideIcon;
+  label: string;
+  supported: boolean;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  describedBy: string | undefined;
+}) {
+  return (
+    <label className={styles.tool}>
+      <input type="checkbox" role="switch" checked={checked} disabled={!supported} aria-describedby={describedBy} onChange={(e) => onChange(e.target.checked)} />
+      <Icon as={icon} size={20} />
+      <span className={styles.toolName}>
+        {label}
+        {supported ? null : <span className={styles.muted}> non supportato da questo browser</span>}
+      </span>
+      <span className={styles.track} aria-hidden="true" />
+    </label>
+  );
+}
+
 export function CookPage() {
   const { recipeId = "" } = useParams();
   const [params] = useSearchParams();
@@ -181,6 +210,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const personalVoice = useQuery(meQuery).data?.personalVoice ?? false;
   const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers, personalVoice ? r.id : null, steps[index + 1] ?? null);
   const voiceNotice = useId();
+  const wakeNotice = useId();
 
   // A timer that reaches zero rings once, with a visual equivalent always.
   const { announceTimer } = voice;
@@ -218,7 +248,7 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       // On the «Com'è andata?» card the arrows do not take you back to the steps.
-      // A checkbox does nothing with the arrows: right after «Leggi i passi» they still change step.
+      // A switch does nothing with the arrows: right after «Leggi i passi» they still change step.
       if (finished || el.closest("input:not([type=checkbox]), textarea, select, [contenteditable]") || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowRight") go(index + 1);
       if (e.key === "ArrowLeft") go(index - 1);
@@ -275,6 +305,12 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
           <p className={styles.eyebrow}>Modalità cucina{servings ? ` · ${servings} ${servings === 1 ? "persona" : "persone"}` : ""}</p>
           <h1 className={styles.title}>{r.title}</h1>
         </div>
+        {steps.length === 0 || finished ? null : (
+          <div className={styles.tools}>
+            <CookSwitch icon={wake.wanted ? Sun : Moon} label="Schermo acceso" supported={wake.supported} checked={wake.wanted} onChange={wake.setWanted} describedBy={wake.error ? wakeNotice : undefined} />
+            <CookSwitch icon={voice.wanted ? Volume2 : VolumeX} label="Leggi i passi" supported={voice.supported} checked={voice.wanted} onChange={voice.setWanted} describedBy={voice.notice ? voiceNotice : undefined} />
+          </div>
+        )}
         <Link to={recipeHref} className={styles.exit}>
           Esci
         </Link>
@@ -282,35 +318,9 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
 
       {finished || steps.length === 0 ? null : (
         <>
-        <div className={styles.toolbar}>
-          <label className={styles.check} title={wake.supported ? undefined : "Il browser non lo permette"}>
-            <input type="checkbox" checked={wake.wanted} disabled={!wake.supported} onChange={(e) => wake.setWanted(e.target.checked)} />
-            <span>
-              Schermo sempre acceso
-              {wake.wanted && wake.active ? <span className={styles.on}> · attivo</span> : null}
-              {!wake.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
-            </span>
-          </label>
-          <label className={styles.check} title={voice.supported ? undefined : "Il browser non lo permette"}>
-            <input
-              type="checkbox"
-              checked={voice.wanted}
-              disabled={!voice.supported}
-              aria-describedby={voice.notice ? voiceNotice : undefined}
-              onChange={(e) => voice.setWanted(e.target.checked)}
-            />
-            <span>
-              Leggi i passi
-              {!voice.supported ? <span className={styles.muted}> · non supportato da questo browser</span> : null}
-            </span>
-          </label>
-          {wake.error ? <p className={f.hint}>{wake.error}</p> : null}
-          {/* Always here, so that a line that comes later is announced. */}
-          <p id={voiceNotice} role="status" className={`${f.hint} ${styles.notice}`}>
-            {voice.notice}
-          </p>
-        </div>
-
+        <p id={wakeNotice} role="status" className={`${f.hint} ${styles.notice}`}>
+          {wake.error}
+        </p>
         {alarm}
         <OtherTimers timers={otherTimers} steps={steps} now={now} onChange={setTimers} onGo={go} />
 
@@ -344,6 +354,10 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
                   </Button>
                 ) : null}
               </div>
+              {/* Always here, so that a line that comes later is announced. */}
+              <p id={voiceNotice} role="status" className={`${f.hint} ${styles.notice}`}>
+                {voice.notice}
+              </p>
               <p className={styles.stepText}>{step?.text}</p>
               {factor.eq(1) ? null : <p className={f.hint}>Le quantità scritte nei passaggi restano quelle originali.</p>}
 

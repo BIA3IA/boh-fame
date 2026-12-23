@@ -76,7 +76,7 @@ test("who has an account hears the recordings when they are there, and the devic
   await watchAudio(page);
   await signIn(page);
   const { id, steps } = await newRecipe(page);
-  const toggle = page.getByRole("checkbox", { name: "Leggi i passi" });
+  const toggle = page.getByRole("switch", { name: "Leggi i passi" });
 
   // The step is not recorded yet: the device reads, and the site notes that someone wanted to hear it.
   await page.goto(`/cucina/${id}`);
@@ -121,7 +121,7 @@ test("without an Italian voice on the device the page says what is missing, then
   await watchAudio(page);
   await signIn(page);
   const { id, steps } = await newRecipe(page);
-  const toggle = page.getByRole("checkbox", { name: "Leggi i passi" });
+  const toggle = page.getByRole("switch", { name: "Leggi i passi" });
   await page.goto(`/cucina/${id}`);
   expect(await page.evaluate(() => speechSynthesis.getVoices().length)).toBe(0);
   await toggle.check();
@@ -150,7 +150,7 @@ test("a guest never gets the recordings, nor asks for them", async ({ page }) =>
   await page.goto("/ricette?q=hummus");
   await page.getByRole("link", { name: "Hummus di ceci" }).click();
   await page.getByRole("link", { name: "Cucina passo passo" }).click();
-  await page.getByRole("checkbox", { name: "Leggi i passi" }).check();
+  await page.getByRole("switch", { name: "Leggi i passi" }).check();
   await expect.poll(() => spoken(page)).toEqual(["Passo 1."]);
   expect(asked).toEqual([]);
   const id = /\/cucina\/([0-9a-f-]+)/.exec(page.url())![1];

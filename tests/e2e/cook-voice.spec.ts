@@ -8,7 +8,7 @@ test("«Leggi i passi» reads each step, stops, and after a reload waits for a t
   await page.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await page.getByRole("link", { name: "Cucina passo passo" }).click();
   await expect(page.getByRole("heading", { name: /^Passo 1 di \d+/ })).toBeVisible();
-  const toggle = page.getByRole("checkbox", { name: "Leggi i passi" });
+  const toggle = page.getByRole("switch", { name: "Leggi i passi" });
   await expect(toggle).not.toBeChecked();
   expect(await spoken(page)).toEqual([]);
 
