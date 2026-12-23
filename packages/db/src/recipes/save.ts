@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { RecipeInputParsed } from "@boh/contracts";
-import { canLearnPrivateAlias, normalizeIngredientName } from "@boh/domain";
+import { aliasNameOf, canLearnPrivateAlias, normalizeIngredientName } from "@boh/domain";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { holdVocabulary, loadEffectiveIngredients } from "../ingredients.ts";
@@ -96,7 +96,7 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
       // An explicit choice becomes a private alias for the person, except after an allergen
       // warning or when the catalogue already matched it on its own (alimenti.md §3.4, §6.5, §6.7).
       if (args.principalId && picked && !(r.status === "inferred" && r.ingredient?.id === picked.id)) {
-        const aliasNormalized = normalizeIngredientName(l.name);
+        const aliasNormalized = normalizeIngredientName(aliasNameOf(l));
         const dedupeKey = `${aliasNormalized}\0${picked.id}`;
         if (
           aliasNormalized.length >= 2 &&

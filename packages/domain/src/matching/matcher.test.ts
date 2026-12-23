@@ -287,4 +287,56 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
   ])("«%s» is not read as the plain food", (text) => {
     expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" });
   });
+
+  it.each([
+    // The two shapes reported by the owner, with other words and amounts.
+    ["petto di tacchino 600 g", "petto-tacchino"],
+    ["burro 40  g", "burro"],
+    ["latte di cocco 300 ml non zuccherato", "latte-cocco"],
+    ["amido di mais 3 cucchiai", "amido-mais"],
+    ["cipolle 2", "cipolla"],
+    ["aglio 2 spicchi schiacciati", "aglio"],
+    ["peperoncini 2 freschi", "peperoncino-fresco"],
+    ["anice stellato 2 bacche", "anice-stellato"],
+    ["zenzero fresco 20 g grattugiato", "zenzero-fresco"],
+    ["lime 2 il succo", "lime"],
+    ["garam masala 2 cucchiaini", "garam-masala"],
+    ["olio d'oliva", "olio-oliva"],
+    ["olio di oliva 2 cucchiai", "olio-oliva"],
+    ["olio extravergine di oliva 3 cucchiai", "olio-evo"],
+    // Qualifiers.
+    ["Parmigiano Reggiano DOP 40 g da grattugiare", "parmigiano"],
+    ["olive verdi denocciolate 60 g", "olive-verdi"],
+    ["farina 00 W 280 400 g", "farina-00"],
+    ["cioccolato fondente al 60% 90 g", "cioccolato-fondente"],
+    ["pane raffermo 120 g", "pane-casereccio"],
+    ["spaghetti n. 5", "spaghetti"],
+    ["pasta sfoglia 1 rotolo rotondo 220 g", "pasta-sfoglia"],
+    // Singulars and foods added.
+    ["1 pistacchio", "pistacchi"],
+    ["semolino 120 g", "semolino"],
+    ["olio di semi di mais 1 cucchiaio", "olio-mais"],
+  ])("«%s» is %s, without asking", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred", ask: false });
+  });
+
+  it.each([
+    ["burro 40 g salato", "burro"],
+    ["pistacchi 40 g salati", "pistacchi"],
+    ["ricotta 40 g salata", "ricotta"],
+    ["tonno 90 g al naturale", "tonno-olio"],
+    ["latte 150 ml di cocco", "latte"],
+    ["latte di cocco 150 ml", "latte"],
+    ["crema di pistacchio 40 g", "pistacchi"],
+    ["olio di semi di mais 1 l", "olio-semi"],
+    ["ricotta di pecora 90 g", "ricotta"],
+    ["pasta 200 g fresca", "pasta"],
+    ["olio d'oliva 2 cucchiai", "olio-evo"],
+  ])("«%s» does not become %s", (text, id) => {
+    expect(read(text).ingredientId).not.toBe(id);
+  });
+
+  it("«peperoncino» alone still asks: fresh or dried is not written", () => {
+    expect(read("peperoncino")).toMatchObject({ ingredientId: null, ask: true });
+  });
 });

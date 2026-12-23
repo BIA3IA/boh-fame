@@ -6345,3 +6345,38 @@ revisione nuova. Il corpus ha 12 righe in più; la precisione resta al 100%.
 
 **Ritorno alla versione precedente.** Nessuna migrazione. Le righe già riconosciute tengono il loro alimento, ma la
 rilettura della versione vecchia le segna «da rivedere».
+
+## Più ingredienti riconosciuti (23/12/2026)
+
+La proprietaria vedeva spesso «Da controllare per le tue allergie: 4 ingredienti non sono riconosciuti» su ricette
+normali. Nelle 137 ricette pubbliche c'erano 1.567 righe, 344 non riconosciute. La rilettura della notte ne avrebbe
+sistemate 121. Ne restavano 223, in 100 ricette. Con questo lavoro ne restano 35, in 30 ricette.
+
+**Scelte** (deciso su delega della proprietaria, 23/12/2026, si può cambiare):
+
+- **La quantità dopo il nome si legge anche senza unità** («cipolle 1») e con altre parole dopo («latte di cocco 250 ml
+  non zuccherato»). Solo le parole di un elenco chiuso vanno nella nota. Le altre, dopo una misura, tornano nel nome:
+  «burro 50 g salato» è burro salato. Se il numero può far parte del nome («farina tipo 1», «spaghetti n. 5») non si
+  legge nessuna quantità. Le regole sono in `algoritmi/alimenti.md` §6.1.
+- **«Anice stellato 1 bacca» è un pezzo, con «bacca» nella nota.** Il catalogo delle unità non ha la bacca, e
+  aggiungerla avrebbe chiesto una migrazione.
+- **Le ricette già salvate riprendono la dose** con la rilettura della notte, solo se la riga è ancora come l'aveva
+  lasciata uno dei lettori di prima e nessuno l'ha confermata. Il testo originale non cambia. Il registro tiene la
+  quantità, non le parole, perché resta anche quando una ricetta viene cancellata.
+- **«Olio d'oliva» è un alimento suo**, non un sinonimo dell'extravergine: il prezzo è diverso. L'extravergine è un suo
+  figlio accettato, quindi chi ce l'ha in dispensa è coperto quando la ricetta chiede olio d'oliva. Il contrario no.
+- **Il garam masala segue il curry**: può contenere sedano e senape.
+- **Il ghiaccio è acqua**, senza costo.
+- **Gli zuccherini colorati non hanno allergeni rivisti**: cambiano troppo da una marca all'altra. L'app dice «da
+  controllare».
+- **La Nutella resta non riconosciuta.** La nostra crema di nocciole «può contenere» soia, la Nutella la contiene.
+- **Restano domande** i nomi che indicano più alimenti: «peperoncino» (fresco o secco), «olive», «panna», «pollo»,
+  «fagioli borlotti». Lo stesso vale per i tagli e i formaggi che non abbiamo, come la noce di vitello o la ricotta di
+  pecora.
+
+L'abbinatore resta alla versione 2, la stessa di «Pistacchi non salati»: escono insieme. Il corpus ha altre 24 righe e
+la precisione resta al 100%.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Le dosi recuperate restano, e la versione vecchia le legge
+come tutte le altre. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio toglie i sinonimi nuovi: la sua
+rilettura segna «da rivedere» le righe che li usano.

@@ -205,6 +205,67 @@ describe("the re-reading job (alimenti.md §6.8)", () => {
     expect(await lineOf(priv.id, "fenduglio")).toMatchObject({ ingredientId: id.fenduglio, resolutionStatus: "inferred" });
   });
 
+  /** As the reader left a line whose amount after the name it did not understand. */
+  const loseAmount = (line: string, rawText: string, ingredientId: string | null = null) => ctx.db.execute(sql`
+    update recipe_ingredients set name = ${rawText}, quantity_kind = 'unspecified', quantity_min = null, quantity_max = null, unit = null, unit_text = null,
+      preparation_note = null, scaling = 'to_taste', ingredient_id = ${ingredientId}, resolution_status = ${ingredientId ? "inferred" : "unresolved"},
+      match_method = ${ingredientId ? "alias" : null}, matcher_version = 1
+    where id = ${line}`);
+  const stored = async (line: string) => (await ctx.db.select().from(s.recipeIngredients).where(eq(s.recipeIngredients.id, line)))[0]!;
+
+  it("gives back the amount and the name a line was saved without, then matches it; the text stays", async () => {
+    recipe = await create(owner, "Rilettura dosi", "Kwarzolo 2\nfenduglio 200 ml non zuccherato\ntramosco", "public");
+    const [one, two, three] = recipe.ingredients.map((l) => l.id) as [string, string, string];
+    await loseAmount(one, "Kwarzolo 2");
+    await loseAmount(two, "fenduglio 200 ml non zuccherato");
+    await alias("kwarzolo", "kwarzolo");
+    await alias("tramosco", "tramosco");
+
+    expect(await relinkRecipeLines(ctx.db)).toMatchObject({ reread: 2, linked: 2, unchanged: 0 });
+    expect(await stored(one)).toMatchObject({ name: "Kwarzolo 2", quantityKind: "unspecified" });
+
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ lines: 3, reread: 2, linked: 2, marked: 0, unchanged: 0 });
+    expect(await stored(one)).toMatchObject({
+      rawText: "Kwarzolo 2", name: "Kwarzolo", quantityKind: "exact", quantityMin: "2.000000", quantityMax: "2.000000", unit: "piece", scaling: "linear",
+      ingredientId: id.kwarzolo, resolutionStatus: "inferred",
+    });
+    // The amount comes back even when the food is still unknown.
+    expect(await stored(two)).toMatchObject({
+      rawText: "fenduglio 200 ml non zuccherato", name: "fenduglio", quantityMin: "200.000000", unit: "ml", preparationNote: "non zuccherato", ingredientId: null, resolutionStatus: "unresolved",
+    });
+    // No amount in the text: none is made up.
+    expect(await stored(three)).toMatchObject({ quantityKind: "unspecified", quantityMin: null, ingredientId: id.tramosco });
+    const [audit] = await relinkAudits();
+    expect((audit!.diff as { reread: unknown[] }).reread).toEqual(expect.arrayContaining([
+      { line: one, was: "unspecified", quantityKind: "exact", quantityMin: "2", quantityMax: "2", unit: "piece", unitText: null },
+    ]));
+
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ reread: 0, linked: 0, unchanged: 3 });
+    expect(await relinkAudits()).toHaveLength(1);
+    expect(((await owner.req("GET", `/recipes/${recipe.id}`)).json as RecipeDetail).versions).toHaveLength(1);
+  });
+
+  it("gives back the amount of a line already recognised, without moving its ingredient", async () => {
+    await alias("kwarzolo", "kwarzolo");
+    recipe = await create(owner, "Rilettura dosi abbinate", "kwarzolo 3");
+    const line = recipe.ingredients[0]!.id;
+    await loseAmount(line, "kwarzolo 3", id.kwarzolo!);
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ reread: 1, linked: 0, marked: 0, unchanged: 0 });
+    expect(await stored(line)).toMatchObject({ name: "kwarzolo", quantityMin: "3.000000", ingredientId: id.kwarzolo, reviewCandidateIds: null });
+  });
+
+  it("never rewrites a line a person confirmed or changed", async () => {
+    recipe = await create(owner, "Rilettura dosi toccate", "kwarzolo 2\nfenduglio 4");
+    const [confirmed, changed] = recipe.ingredients.map((l) => l.id) as [string, string];
+    await loseAmount(confirmed, "kwarzolo 2", id.kwarzolo!);
+    await ctx.db.execute(sql`update recipe_ingredients set resolution_status = 'confirmed', match_method = 'person' where id = ${confirmed}`);
+    await loseAmount(changed, "fenduglio 4");
+    await ctx.db.execute(sql`update recipe_ingredients set preparation_note = 'a occhio' where id = ${changed}`);
+    const before = [await stored(confirmed), await stored(changed)];
+    expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ reread: 0, confirmed: 1, unchanged: 1 });
+    expect([await stored(confirmed), await stored(changed)]).toEqual(before);
+  });
+
   it("does not mark a public line its author's private name still reads the same", async () => {
     await alias("blivanto", "blivanto", ownerId);
     const pub = await create(owner, "Rilettura autore", "100 g di blivanto", "public");

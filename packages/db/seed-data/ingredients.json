@@ -7,7 +7,11 @@
   "aliases": [
    "acqua calda",
    "acqua fredda",
-   "acqua tiepida"
+   "acqua ghiacciata",
+   "acqua tiepida",
+   "cubetti di ghiaccio",
+   "ghiaccio",
+   "ghiaccio tritato"
   ],
   "allergens": []
  },
@@ -32,6 +36,19 @@
   "allergens": []
  },
  {
+  "key": "sale-fiocchi",
+  "name": "sale in fiocchi",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "fiocchi di sale",
+   "fior di sale",
+   "sale di maldon",
+   "sale maldon"
+  ],
+  "allergens": []
+ },
+ {
   "key": "pepe-nero",
   "name": "pepe nero",
   "dimension": "mass",
@@ -50,6 +67,7 @@
   "name": "olio extravergine d'oliva",
   "dimension": "volume",
   "department": "spezie_condimenti",
+  "parent": "olio-oliva",
   "aliases": [
    "olio",
    "olio d'oliva extravergine",
@@ -76,6 +94,34 @@
      "max": 270
     }
    }
+  },
+  "varieties": [
+   "Ligure",
+   "Toscano",
+   "Pugliese"
+  ]
+ },
+ {
+  "key": "olio-oliva",
+  "name": "olio d'oliva",
+  "dimension": "volume",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "olio di oliva"
+  ],
+  "allergens": [],
+  "shelfLife": {
+   "defaultStorage": "pantry",
+   "pantry": {
+    "closed": {
+     "min": 365,
+     "max": 540
+    },
+    "open": {
+     "min": 180,
+     "max": 270
+    }
+   }
   }
  },
  {
@@ -87,6 +133,20 @@
    "olio di girasole",
    "olio di semi di girasole",
    "olio per friggere"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "arachidi",
+   "soia"
+  ]
+ },
+ {
+  "key": "olio-mais",
+  "name": "olio di semi di mais",
+  "dimension": "volume",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "olio di mais"
   ],
   "allergens": [],
   "mayContain": [
@@ -629,7 +689,21 @@
   "aliases": [
    "semola",
    "semola di grano duro",
+   "semola di grano duro rimacinata",
    "semola rimacinata"
+  ],
+  "allergens": [
+   "glutine"
+  ]
+ },
+ {
+  "key": "semolino",
+  "name": "semolino",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "semolino di grano",
+   "semolino di grano duro"
   ],
   "allergens": [
    "glutine"
@@ -651,6 +725,14 @@
   "aliases": [
    "maizena"
   ],
+  "allergens": []
+ },
+ {
+  "key": "amido-riso",
+  "name": "amido di riso",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [],
   "allergens": []
  },
  {
@@ -745,6 +827,18 @@
   "allergens": []
  },
  {
+  "key": "ammoniaca-dolci",
+  "name": "ammoniaca per dolci",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "ammoniaca",
+   "bicarbonato di ammonio",
+   "carbonato di ammonio"
+  ],
+  "allergens": []
+ },
+ {
   "key": "cacao-amaro",
   "name": "cacao amaro in polvere",
   "dimension": "mass",
@@ -790,7 +884,10 @@
    "bacca di vaniglia",
    "vaniglia"
   ],
-  "allergens": []
+  "allergens": [],
+  "varieties": [
+   "Bourbon"
+  ]
  },
  {
   "key": "savoiardi",
@@ -798,7 +895,8 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
-   "biscotti savoiardi"
+   "biscotti savoiardi",
+   "savoiardo"
   ],
   "allergens": [
    "glutine",
@@ -861,8 +959,13 @@
    "calamarata",
    "casarecce",
    "conchiglie",
+   "conchiglie rigate",
+   "conchiglioni",
    "ditali",
+   "ditali rigati",
    "ditalini",
+   "ditaloni",
+   "ditaloni rigati",
    "farfalle",
    "fusilli",
    "fusilli integrali",
@@ -870,16 +973,23 @@
    "gramigna",
    "maccheroni",
    "mezze maniche",
+   "mezze maniche rigate",
+   "mezze penne",
+   "mezze penne rigate",
    "mezzi rigatoni",
    "orecchiette",
    "paccheri",
    "pasta corta di semola",
    "penne",
+   "penne lisce",
    "penne rigate",
    "pennette",
    "pipe rigate",
    "rigatoni",
    "sedani",
+   "sedani rigati",
+   "sedanini",
+   "sedanini rigati",
    "strozzapreti",
    "tortiglioni",
    "trofie"
@@ -925,8 +1035,13 @@
   "accepted": false,
   "aliases": [
    "lasagne",
+   "lasagne all'uovo",
+   "lasagne all'uovo fresche",
+   "lasagne fresche",
+   "lasagne fresche all'uovo",
    "lasagne secche",
    "pasta per lasagne",
+   "sfoglie di pasta all'uovo",
    "sfoglie per lasagne"
   ],
   "allergens": [
@@ -963,9 +1078,14 @@
   "dimension": "mass",
   "department": "pane_forno",
   "aliases": [
+   "mollica",
+   "mollica di pane",
+   "mollica di pane raffermo",
    "pane",
    "pane di grano duro",
+   "pane mollica",
    "pane raffermo",
+   "pane raffermo mollica",
    "pane toscano"
   ],
   "allergens": [
@@ -1031,7 +1151,8 @@
    "insalataro",
    "insalatari",
    "camone",
-   "piccadilly"
+   "piccadilly",
+   "Roma"
   ],
   "allergens": [],
   "shelfLife": {
@@ -1065,8 +1186,12 @@
   "aliases": [
    "pomodori ciliegino",
    "pomodori datterini",
+   "pomodori di pachino",
+   "pomodori pachino",
    "pomodorini ciliegino",
-   "pomodorini datterini"
+   "pomodorini datterini",
+   "pomodoro di pachino",
+   "pomodoro pachino"
   ],
   "varieties": [
    "Pachino",
@@ -1114,7 +1239,8 @@
   "department": "dispensa",
   "aliases": [
    "pelati",
-   "pomodori pelati in scatola"
+   "pomodori pelati in scatola",
+   "pomodoro pelato"
   ],
   "varieties": [
    "San Marzano",
@@ -1272,7 +1398,10 @@
    "rosse",
    "rossa",
    "di Avezzano",
-   "della Sila"
+   "della Sila",
+   "gialle",
+   "gialla",
+   "ratte"
   ],
   "allergens": []
  },
@@ -1300,7 +1429,9 @@
    "chiara",
    "chiare",
    "scura",
-   "scure"
+   "scure",
+   "bianca",
+   "bianche"
   ],
   "allergens": [],
   "shelfLife": {
@@ -1339,7 +1470,12 @@
    "lunga",
    "lunghe",
    "violetta",
-   "violette"
+   "violette",
+   "ovale",
+   "ovali",
+   "ovali nere",
+   "nera",
+   "nere"
   ],
   "allergens": []
  },
@@ -1400,7 +1536,9 @@
    8,
    9
   ],
-  "aliases": [],
+  "aliases": [
+   "fagiolino"
+  ],
   "regional": [
    "cornetti"
   ],
@@ -1457,7 +1595,10 @@
   "department": "ortofrutta",
   "aliases": [
    "champignon",
-   "funghi"
+   "funghi",
+   "funghi portobello",
+   "fungo champignon",
+   "portobello"
   ],
   "allergens": []
  },
@@ -1570,9 +1711,11 @@
    "borlotti",
    "borlotti cotti",
    "borlotti in scatola",
+   "borlotti precotti",
    "fagioli",
    "fagioli borlotti",
    "fagioli borlotti lessati",
+   "fagioli borlotti precotti",
    "fagioli cotti",
    "fagioli in scatola"
   ],
@@ -1587,8 +1730,10 @@
    "cannellini",
    "cannellini cotti",
    "cannellini in scatola",
+   "cannellini precotti",
    "fagioli",
    "fagioli cannellini",
+   "fagioli cannellini precotti",
    "fagioli cotti",
    "fagioli in scatola"
   ],
@@ -1799,8 +1944,17 @@
   "dimension": "mass",
   "department": "spezie_condimenti",
   "aliases": [
+   "origano essiccato",
    "origano secco"
   ],
+  "allergens": []
+ },
+ {
+  "key": "origano-fresco",
+  "name": "origano fresco",
+  "dimension": "mass",
+  "department": "ortofrutta",
+  "aliases": [],
   "allergens": []
  },
  {
@@ -1897,6 +2051,20 @@
   ]
  },
  {
+  "key": "paprika-piccante",
+  "name": "paprika piccante",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "paprica piccante"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "sedano",
+   "senape"
+  ]
+ },
+ {
   "key": "cannella",
   "name": "cannella in polvere",
   "dimension": "mass",
@@ -1980,6 +2148,7 @@
   "dimension": "volume",
   "department": "bevande",
   "aliases": [
+   "barolo",
    "vino rosso secco"
   ],
   "allergens": [
@@ -2039,8 +2208,11 @@
   "dimension": "mass",
   "department": "carne_pesce",
   "aliases": [
+   "carne bovina trita",
    "carne macinata",
+   "carne macinata bovina",
    "carne trita",
+   "carne trita bovina",
    "carne trita di manzo",
    "carne tritata di manzo",
    "macinato",
@@ -2088,8 +2260,10 @@
   "dimension": "mass",
   "department": "carne_pesce",
   "aliases": [
+   "luganega",
    "salsicce",
-   "salsiccia di maiale"
+   "salsiccia di maiale",
+   "salsiccia luganega"
   ],
   "allergens": [],
   "mayContain": [
@@ -2232,6 +2406,7 @@
   "department": "dispensa",
   "aliases": [
    "acciuga",
+   "acciuga sott'olio",
    "acciughe",
    "acciughe sotto sale",
    "acciughe sotto sale dissalate",
@@ -2250,7 +2425,9 @@
   "department": "carne_pesce",
   "aliases": [
    "filetto di salmone",
-   "salmone fresco"
+   "salmone fresco",
+   "tranci di salmone",
+   "trancio di salmone"
   ],
   "allergens": [
    "pesce"
@@ -2281,12 +2458,20 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "capperi di pantelleria sotto sale",
+   "capperi dissalati",
    "capperi sott'aceto",
-   "capperi sotto sale"
+   "capperi sotto sale",
+   "capperi sotto sale di pantelleria",
+   "capperi sotto sale dissalati",
+   "cappero"
   ],
   "allergens": [],
   "mayContain": [
    "solfiti"
+  ],
+  "varieties": [
+   "di Pantelleria"
   ]
  },
  {
@@ -2295,14 +2480,20 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "oliva",
+   "oliva nera",
    "olive",
+   "olive di gaeta",
+   "olive kalamata",
    "olive taggiasche"
   ],
   "varieties": [
    "di Gaeta",
    "kalamata",
    "greche",
-   "itrane"
+   "itrane",
+   "greche kalamata",
+   "greche di Kalamata"
   ],
   "allergens": [],
   "mayContain": [
@@ -2315,7 +2506,10 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
-   "olive"
+   "oliva",
+   "oliva verde",
+   "olive",
+   "olive verdi in salamoia"
   ],
   "varieties": [
    "di Cerignola",
@@ -2334,7 +2528,9 @@
   "name": "pinoli",
   "dimension": "mass",
   "department": "dispensa",
-  "aliases": [],
+  "aliases": [
+   "pinolo"
+  ],
   "allergens": [],
   "mayContain": [
    "frutta_a_guscio"
@@ -2347,6 +2543,9 @@
   "department": "dispensa",
   "aliases": [
    "gherigli di noce",
+   "gherigli di noci",
+   "gheriglio di noce",
+   "noce",
    "noci sgusciate"
   ],
   "allergens": [
@@ -2359,6 +2558,7 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "mandorla",
    "mandorle pelate"
   ],
   "allergens": [
@@ -2374,6 +2574,22 @@
    "cilantro",
    "coriandolo fresco",
    "foglie di coriandolo"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "semi-coriandolo",
+  "name": "semi di coriandolo",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "coriandolo in grani",
+   "coriandolo in polvere",
+   "coriandolo in semi",
+   "coriandolo macinato",
+   "coriandolo secco",
+   "semi di coriandolo in polvere",
+   "semi di coriandolo macinati"
   ],
   "allergens": []
  },
@@ -2403,6 +2619,20 @@
   ]
  },
  {
+  "key": "garam-masala",
+  "name": "garam masala",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "garam masala in polvere"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "senape",
+   "sedano"
+  ]
+ },
+ {
   "key": "cetriolo",
   "name": "cetriolo",
   "plural": "cetrioli",
@@ -2417,6 +2647,7 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "arachide",
    "arachidi tostate",
    "noccioline"
   ],
@@ -2443,10 +2674,16 @@
   "department": "dispensa",
   "aliases": [
    "granella di nocciole",
+   "nocciola",
+   "nocciole intere spellate di giffoni",
    "nocciole tostate"
   ],
   "allergens": [
    "frutta_a_guscio"
+  ],
+  "varieties": [
+   "di Giffoni",
+   "del Piemonte"
   ]
  },
  {
@@ -2456,7 +2693,8 @@
   "department": "dispensa",
   "aliases": [
    "granella di pistacchi",
-   "pistacchi sgusciati"
+   "pistacchi sgusciati",
+   "pistacchio"
   ],
   "allergens": [
    "frutta_a_guscio"
@@ -2467,7 +2705,9 @@
   "name": "anacardi",
   "dimension": "mass",
   "department": "dispensa",
-  "aliases": [],
+  "aliases": [
+   "anacardo"
+  ],
   "allergens": [
    "frutta_a_guscio"
   ]
@@ -2478,7 +2718,11 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
-   "sesamo"
+   "semi di sesamo bianco",
+   "semi di sesamo nero",
+   "sesamo",
+   "sesamo bianco",
+   "sesamo nero"
   ],
   "allergens": [
    "sesamo"
@@ -2527,6 +2771,7 @@
   "department": "carne_pesce",
   "aliases": [
    "gamberetti",
+   "gambero",
    "gamberoni",
    "mazzancolle"
   ],
@@ -2539,7 +2784,9 @@
   "name": "cozze",
   "dimension": "mass",
   "department": "carne_pesce",
-  "aliases": [],
+  "aliases": [
+   "cozza"
+  ],
   "allergens": [
    "molluschi"
   ]
@@ -2550,6 +2797,7 @@
   "dimension": "mass",
   "department": "carne_pesce",
   "aliases": [
+   "vongola",
    "vongole veraci"
   ],
   "allergens": [
@@ -2588,6 +2836,7 @@
   "department": "ortofrutta",
   "aliases": [
    "funghi porcini secchi",
+   "fungo porcino",
    "porcini",
    "porcini freschi",
    "porcini secchi"
@@ -2817,6 +3066,8 @@
   "aliases": [
    "fettuccine",
    "fettuccine all'uovo",
+   "garganelli",
+   "garganelli all'uovo",
    "pappardelle",
    "pasta all'uovo",
    "pasta fresca",
@@ -3355,6 +3606,15 @@
   ]
  },
  {
+  "key": "pastinaca",
+  "name": "pastinaca",
+  "plural": "pastinache",
+  "dimension": "count",
+  "department": "ortofrutta",
+  "aliases": [],
+  "allergens": []
+ },
+ {
   "key": "fiori-zucca",
   "name": "fiori di zucca",
   "dimension": "count",
@@ -3458,6 +3718,7 @@
   "dimension": "mass",
   "department": "ortofrutta",
   "aliases": [
+   "finferlo",
    "funghi finferli",
    "gallinacci"
   ],
@@ -3968,6 +4229,8 @@
   "aliases": [
    "arancia candita",
    "cedro candito",
+   "ciliegia candita",
+   "ciliegie candite",
    "cubetti di arancia candita",
    "frutta candita",
    "scorza d'arancia candita"
@@ -4055,7 +4318,24 @@
   "dimension": "mass",
   "department": "spezie_condimenti",
   "aliases": [
-   "bacche di pepe rosa"
+   "bacche di pepe rosa",
+   "grani di pepe rosa",
+   "pepe rosa in grani"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "pepe-caienna",
+  "name": "pepe di Caienna",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "pepe caienna",
+   "pepe cayenna",
+   "pepe di cayenna",
+   "pepe di cayenne",
+   "peperoncino di caienna",
+   "peperoncino di cayenna"
   ],
   "allergens": []
  },
@@ -4065,6 +4345,8 @@
   "dimension": "mass",
   "department": "spezie_condimenti",
   "aliases": [
+   "chiodi di garofano in polvere",
+   "chiodi di garofano macinati",
    "chiodo di garofano"
   ],
   "allergens": []
@@ -4446,7 +4728,8 @@
   "department": "dispensa",
   "aliases": [
    "cetriolini",
-   "cetriolini sottaceto"
+   "cetriolini sottaceto",
+   "cetriolino"
   ],
   "allergens": [],
   "mayContain": [
@@ -4628,6 +4911,21 @@
   "allergens": []
  },
  {
+  "key": "malto",
+  "name": "malto d'orzo",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "estratto di malto d'orzo",
+   "malto",
+   "malto d'orzo in polvere",
+   "malto di orzo"
+  ],
+  "allergens": [
+   "glutine"
+  ]
+ },
+ {
   "key": "zucchero-vanigliato",
   "name": "zucchero vanigliato",
   "dimension": "mass",
@@ -4648,6 +4946,23 @@
   "allergens": []
  },
  {
+  "key": "zuccherini-colorati",
+  "name": "zuccherini colorati",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "codette",
+   "codette colorate",
+   "codette di zucchero",
+   "codine di zucchero",
+   "confettini",
+   "confettini colorati",
+   "diavoletti colorati",
+   "diavolilli",
+   "zuccherini"
+  ]
+ },
+ {
   "key": "zucchero-muscovado",
   "name": "zucchero muscovado",
   "dimension": "mass",
@@ -4665,6 +4980,7 @@
   "department": "dispensa",
   "aliases": [
    "crema alla nocciola",
+   "crema di nocciole spalmabile",
    "crema spalmabile al cacao e nocciole",
    "crema spalmabile alle nocciole"
   ],
@@ -4874,6 +5190,18 @@
   ]
  },
  {
+  "key": "edamer",
+  "name": "edamer",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "edam"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
   "key": "groviera",
   "name": "groviera",
   "dimension": "mass",
@@ -4881,6 +5209,21 @@
   "aliases": [
    "gruviera",
    "gruyère"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "comte",
+  "name": "comté",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "comte",
+   "comtè",
+   "formaggio comtè",
+   "formaggio comté"
   ],
   "allergens": [
    "latte"
@@ -4902,7 +5245,9 @@
   "dimension": "mass",
   "department": "latticini_uova",
   "aliases": [
-   "caciocavallo silano"
+   "caciocavallo fresco",
+   "caciocavallo silano",
+   "caciocavallo stagionato"
   ],
   "allergens": [
    "latte"
@@ -5109,6 +5454,17 @@
   "allergens": []
  },
  {
+  "key": "faraona",
+  "name": "faraona",
+  "plural": "faraone",
+  "dimension": "count",
+  "department": "carne_pesce",
+  "aliases": [
+   "faraona intera"
+  ],
+  "allergens": []
+ },
+ {
   "key": "ali-pollo",
   "name": "ali di pollo",
   "dimension": "mass",
@@ -5225,7 +5581,9 @@
   "aliases": [
    "bistecca",
    "bistecche",
+   "bistecche di manzo",
    "controfiletto",
+   "controfiletto di manzo",
    "costata di manzo",
    "entrecôte"
   ],
@@ -5300,6 +5658,19 @@
   "allergens": []
  },
  {
+  "key": "midollo",
+  "name": "midollo",
+  "dimension": "mass",
+  "department": "carne_pesce",
+  "aliases": [
+   "midollo di bovino",
+   "midollo di bue",
+   "midollo di manzo",
+   "ossa con midollo"
+  ],
+  "allergens": []
+ },
+ {
   "key": "lonza-maiale",
   "name": "lonza di maiale",
   "dimension": "mass",
@@ -5332,6 +5703,17 @@
    "puntine di maiale",
    "ribs",
    "spuntature"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "stinco-maiale",
+  "name": "stinco di maiale",
+  "dimension": "count",
+  "department": "carne_pesce",
+  "aliases": [
+   "stinchi di maiale",
+   "stinco"
   ],
   "allergens": []
  },
@@ -5389,6 +5771,7 @@
   "department": "carne_pesce",
   "aliases": [
    "costine di agnello",
+   "costoletta di agnello",
    "costolette d'agnello",
    "scottadito"
   ],
@@ -6134,7 +6517,8 @@
   "department": "dispensa",
   "aliases": [
    "fagioli neri cotti",
-   "fagioli neri in scatola"
+   "fagioli neri in scatola",
+   "fagioli neri precotti"
   ],
   "allergens": []
  },
@@ -6146,7 +6530,8 @@
   "aliases": [
    "fagioli kidney",
    "fagioli rossi cotti",
-   "fagioli rossi in scatola"
+   "fagioli rossi in scatola",
+   "fagioli rossi precotti"
   ],
   "allergens": []
  },
@@ -6330,6 +6715,7 @@
    "fette di pancarrè",
    "pan carrè",
    "pancarré",
+   "pane bianco in cassetta",
    "pane in cassetta",
    "pane per tramezzini"
   ],
@@ -6515,7 +6901,8 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
-   "tarallini"
+   "tarallini",
+   "tarallo"
   ],
   "allergens": [
    "glutine"
@@ -6541,7 +6928,8 @@
   "department": "dispensa",
   "aliases": [
    "biscotti",
-   "biscotti per colazione"
+   "biscotti per colazione",
+   "biscotto secco"
   ],
   "allergens": [
    "glutine"
@@ -6610,6 +6998,8 @@
    "lamelle di mandorle",
    "mandorle a scaglie",
    "mandorle affettate",
+   "mandorle in lamelle",
+   "mandorle in scaglie",
    "scaglie di mandorle"
   ],
   "allergens": [
@@ -6622,6 +7012,7 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "noce pecan",
    "pecan"
   ],
   "allergens": [
@@ -6634,7 +7025,8 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
-   "macadamia"
+   "macadamia",
+   "noce macadamia"
   ],
   "allergens": [
    "frutta_a_guscio"
@@ -6717,6 +7109,22 @@
   ],
   "allergens": [
    "solfiti"
+  ]
+ },
+ {
+  "key": "vino-riso",
+  "name": "vino di riso",
+  "dimension": "volume",
+  "department": "bevande",
+  "aliases": [
+   "vino di riso cinese",
+   "vino di riso shaoxing"
+  ],
+  "allergens": [
+   "solfiti"
+  ],
+  "mayContain": [
+   "glutine"
   ]
  },
  {

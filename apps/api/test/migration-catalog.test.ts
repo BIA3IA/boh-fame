@@ -190,8 +190,8 @@ describe("migration 0015: catalogue columns", () => {
     await expect(db`update ingredients set status = 'merged', merged_into_id = id where id = ${spaghetti}`).rejects.toThrow(/ingredients_no_self_redirect/);
     await expect(db`update ingredients set status = 'merged' where id = ${spaghetti}`).rejects.toThrow(/ingredients_merged_redirect/);
     await expect(db`update ingredients set parent_id = id where id = ${spaghetti}`).rejects.toThrow(/ingredients_no_self_parent/);
-    // Spaghetti have a parent since step 7 (pasta): olive oil has none.
-    await expect(db`update ingredients set accepted_by_parent = true where key = 'olio-evo'`).rejects.toThrow(/ingredients_accepted_needs_parent/);
+    // Spaghetti and extra virgin olive oil have a parent (pasta, olive oil): butter has none.
+    await expect(db`update ingredients set accepted_by_parent = true where key = 'burro'`).rejects.toThrow(/ingredients_accepted_needs_parent/);
     const [olio] = await db`select id from ingredients where key = 'olio-evo'`;
     await db`update ingredients set status = 'merged', merged_into_id = ${olio!.id} where id = ${spaghetti}`;
     await db`update ingredients set status = 'approved', merged_into_id = null where id = ${spaghetti}`;

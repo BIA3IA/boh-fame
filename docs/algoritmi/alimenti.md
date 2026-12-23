@@ -272,6 +272,8 @@ aggiungono altri due passi, usati **solo per confrontare** (il testo originale r
 - stato: maturo, a temperatura ambiente, freddo, tiepido;
 - taglio: a cubetti, a fettine, sbucciato;
 - taglia: piccolo, medio, grande;
+- cosa resta da fare a casa: da grattugiare, da pulire, da denocciolare;
+- quanto: raso, colmo, abbondante, circa;
 - marchi di qualità: DOP, IGP, bio, biologico.
 
 Si toglie una parola neutra **solo se la frase intera non è già un sinonimo**. «Tritato» e
@@ -304,6 +306,19 @@ se quello che resta è un sinonimo:
 | non trattato | agrumi |
 | non affumicato | pancetta, scamorza, provola |
 | non piccante | salame, salsiccia, paprika |
+| fresco | erbe, verdura, frutta, formaggi freschi, uova e pesce che di solito si comprano così |
+| a fette, in un pezzo intero | salumi, salmone affumicato, formaggi da taglio |
+| in scaglie | formaggi stagionati |
+| W 260 | farina |
+| al 55% | cioccolato |
+| rigato, grosso | formati di pasta |
+| raffermo | pane |
+| denocciolato, snocciolato | olive, prugne |
+| precotto | cotechino, zampone |
+
+«Fresco» non si toglie da pasta, tonno, peperoncino, funghi porcini, fagioli, pecorino e origano: lì è un altro
+prodotto. «Per decorare» e «per guarnire» si tolgono solo da erbe, frutta, semi e frutta secca: «zucchero per
+decorare» può essere zucchero a velo, quindi chiede.
 
 Fuori da questi alimenti cambiano quello che si compra: «lenticchie al naturale» sono in scatola,
 «latte condensato non zuccherato» è un altro latte. **«Salato» da solo non si toglie mai**: «burro
@@ -461,7 +476,17 @@ privati **solo della persona per cui si legge**, mai quelli di altri.
 
 Si parte da `parseIngredientLine`, con le correzioni della tabella al §2:
 
-- la quantità dopo il nome (`aglio 10 g`);
+- la quantità dopo il nome (`aglio 10 g`), anche senza unità (`cipolle 1`, `limone ½`) e con altre parole dopo
+  (`latte di cocco 250 ml non zuccherato`). Le regole:
+  - un numero che fa parte del nome non è una quantità: «farina 00», «farina tipo 1», «W 260», «al 55%»,
+    «spaghetti n. 5»;
+  - le parole dopo la quantità vanno nella nota solo se sono in una lista chiusa (tritato, fresco, non zuccherato, il
+    succo…). Colori e «secco» tornano nel nome («cipolla 1 rossa»), e così tutto il resto dopo una misura («burro 50 g
+    salato»). Dopo un numero senza unità, una parola fuori lista ferma la lettura: «pane 5 cereali» resta un nome;
+  - l'abbinatore cerca prima il nome **insieme** a quelle parole: «pasta 250 g fresca» è pasta fresca;
+  - la parola di un pezzo che non è un'unità resta nella nota: «anice stellato 1 bacca» è 1 pezzo, nota «bacca»;
+  - un decimale senza unità («zafferano 0,3») non si conta e va nella nota;
+  - nel dubbio la quantità resta non indicata;
 - le unità del catalogo, con «testa» e «filetto». «Filetto» entra insieme al sinonimo «acciuga»;
 - «raso», «colmo», «abbondante», «scarso» nella nota;
 - «e mezzo» dopo l'unità o dopo il nome;
@@ -568,10 +593,11 @@ Quando arrivano sinonimi o alimenti nuovi, un job rilegge le righe delle ricette
 - una riga **già riconosciuta in automatico** che ora porterebbe a un **altro** alimento non
   cambia: torna «da rivedere» per chi possiede la ricetta;
 - una riga **confermata** da una persona non si tocca mai;
-- per le **ricette pubbliche** il job usa solo i sinonimi pubblici.
+- per le **ricette pubbliche** il job usa solo i sinonimi pubblici;
+- una riga **salvata senza quantità** perché il lettore non la capiva («cipolle 1») prende quantità, nome e nota dalla
+  lettura di oggi del suo testo, e poi si abbina.
 
-Cambia solo l'abbinamento, mai il testo: il testo della revisione resta immutabile, e non nasce
-una revisione nuova. Decisione 10.
+Il testo originale della riga (`raw_text`) non cambia mai, e non nasce una revisione nuova. Decisione 10.
 
 Come lo fa (passo 8, `docs/decisions.md`, «Catalogo, passo 8»):
 
@@ -585,6 +611,10 @@ Come lo fa (passo 8, `docs/decisions.md`, «Catalogo, passo 8»):
   non riconosciuta. Se il catalogo torna a dare l'alimento di prima, il segno sparisce da solo;
 - il giro di prova (`CATALOG_RELINK=count`, il default) conta soltanto; scrive solo con
   `CATALOG_RELINK=apply`, e ogni giro che scrive lascia le righe cambiate nel registro (`audit`);
+- la quantità si recupera solo se la riga è **ancora esattamente** come la lasciava uno dei lettori di prima (`rereadLine`):
+  se una persona ha confermato l'alimento o cambiato anche un solo valore, resta com'è. Per lo stesso motivo un secondo
+  giro non trova niente da fare. Nel registro vanno la riga e la quantità nuova (`reread`), non le parole: il testo è
+  già nella riga;
 - lo stesso job rilegge anche i **prodotti caricati** senza una scelta di qualcuno
   ([prodotti.md](prodotti.md) §5).
 

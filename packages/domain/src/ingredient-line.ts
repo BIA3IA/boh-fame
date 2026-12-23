@@ -76,6 +76,48 @@ const TRAILING_MEASURE_RE = new RegExp(
   "i",
 );
 const TRAILING_FRACTION_RE = new RegExp(String.raw`^${TRAILING_NAME}([½¼¾⅓⅔])${TRAILING_NOTE}`, "i");
+/** Words after the quantity: «latte di cocco 250 ml non zuccherato». No digits: a second number is another amount. */
+const TRAILING_WORDS = String.raw`\s+(?!(?:e|ed|o|oppure|più)\s)(tipo\s+(?:0?0|[12])|w\s*\d{2,3}|\p{L}[^(),+\d]*?)`;
+const TRAILING_MEASURE_WORDS_RE = new RegExp(
+  String.raw`^${TRAILING_NAME}((?:da\s+)?${NUM}(?:${RANGE_SEPARATOR}${NUM})?\s*[a-z]+\.?)${TRAILING_WORDS}${TRAILING_NOTE}`,
+  "iu",
+);
+/** «cipolle 1», «uova 2-3 medie», «limone 1/2»: at most two digits, a longer number is not a count. */
+const TRAILING_COUNT_RE = new RegExp(
+  String.raw`^${TRAILING_NAME}((?:da\s+)?(?!\d{3})${NUM}(?:${RANGE_SEPARATOR}(?!\d{3})${NUM})?)(?:${TRAILING_WORDS})?${TRAILING_NOTE}`,
+  "iu",
+);
+/**
+ * A number after these words belongs to the name: «tipo 1», «spaghetti n. 5», «W 260», «cioccolato al 55»,
+ * and a number after a flour or a pasta shape is its grade or its size («farina 1», «spaghetti 5»).
+ * «Sedani 2» may be celery or the pasta: not a count either.
+ */
+const NUMBER_OF_NAME_RE = /(?:^|\s)(?:tipo|tipi|n\.?|n°|nr\.?|num\.?|numero|cat\.?|categoria|formato|calibro|misura|taglia|grado|gradi|al|allo|alla|da|dal|di|per|con|[a-z])$/iu;
+const GRADED_FOOD_RE = /^(?:farin[ae]|semol[ae]|pasta|spaghett[io]n?i?|linguine|bucatini|penne|pennette|rigatoni|fusilli|maccheroni|tagliatelle|fettuccine|vermicelli|capellini|ditali|ditalini|sedani|coca|acqua|vino)(?=\s|$)/i;
+/**
+ * What is written after the quantity and never makes another food: how it is cut, its size, its
+ * state. It becomes the note. Anything else («burro 50 g salato», «tonno 80 g al naturale») goes
+ * back to the name, where the matcher reads it. The matcher reads these with the name too
+ * (`nameWithTextAfter`): «pasta 250 g fresca» is not dried pasta.
+ */
+const AFTER_WORD = [
+  String.raw`fresc(?:o|a|hi|he)`, String.raw`matur[oaie]`, String.raw`medi[oaei]?`, String.raw`grand[ei]`, String.raw`grosso|grossa|grossi|grosse`, String.raw`piccol[oaie]`,
+  String.raw`inter[oaie]`, String.raw`tritat[oaie]`, String.raw`grattugiat[oaie]`, String.raw`schiacciat[oaie]`, String.raw`affettat[oaie]`, String.raw`tagliat[oaie]`,
+  String.raw`spezzettat[oaie]`, String.raw`sminuzzat[oaie]`, String.raw`sbucciat[oaie]`, String.raw`pelat[oaie]`, String.raw`pulit[oaie]`, String.raw`lavat[oaie]`, String.raw`mondat[oaie]`,
+  String.raw`setacciat[oaie]`, String.raw`fus[oaie]`, String.raw`morbid[oaie]`, String.raw`ammorbidit[oaie]`, String.raw`fredd[oaie]`, String.raw`tiepid[oaie]`, String.raw`cald[oaie]`,
+  String.raw`sgocciolat[oaie]`, String.raw`ras[oaie]`, String.raw`colm[oaie]`, String.raw`abbondant[ei]`, String.raw`scars[oaie]`, "circa",
+  String.raw`non\s+(?:zuccherat|salat|trattat)[oaie]`, String.raw`a\s+temperatura\s+ambiente`,
+  String.raw`a\s+(?:cubetti|dadini|dadi|fette|fettine|rondelle|pezzetti|pezzi|listarelle|julienne|spicchi|striscioline)`, String.raw`in\s+(?:pezzi|foglie)`,
+  // «lime 1 il succo»: the part of a counted food that is used.
+  String.raw`(?:il\s+|la\s+|solo\s+(?:il\s+|la\s+)?)?(?:succo|scorza|buccia|zest)`,
+].join("|");
+const AFTER_NOTE_RE = new RegExp(String.raw`^(?:(?:finemente|molto|ben|appena|e|ed)\s+|(?:${AFTER_WORD})(?=\s|$)\s*)+$`, "iu");
+/** After a count, a colour and «secco» go back to the name: «cipolla 1 rossa» is a red onion, «peperoncino 1 secco» a dried one. */
+const AFTER_KIND_RE = /^(?:ross|giall|bianc|ner|dorat|ramat|secc)(?:o|a|i|e|hi|he)$|^(?:verd|viol)(?:e|i|a)$/i;
+/** A second amount in the name: «burro 30 g più 10 g». Which one is the dose is the cook's call. */
+const AMOUNT_IN_NAME_RE = /\d\s*(?:mg|gr?|hg|kg|ml|cl|dl|lt?)\b/i;
+/** Pieces the unit catalogue does not have: one piece, with the word kept in the note («anice stellato 1 bacca»). */
+const PIECE_WORD_RE = /^(?:bacc(?:a|he)|baccell[oi]|stecc(?:a|he)|stell(?:a|e)|gran[oi]|chicc(?:o|hi)|pallin[ae]|cuor[ei]|vaschett[ae]|bottigli[ae]|bottigliett[ae]|pacc(?:o|hi)|pacchett[oi]|tranc(?:io|i)|ciuffett[oi]|fogliolin[ae]|gheriglio|gherigli)$/i;
 
 const OPTIONAL_RE = /\(?\b(?:facoltativ[oaie]|opzional[ei])\b\)?/i;
 
@@ -98,6 +140,8 @@ interface Leading {
   unitless?: boolean;
   /** «2/3» as written: a fraction, or a range of a counted food (§6.1). */
   slash?: [number, number];
+  /** Words after a trailing quantity, for the note («peperoncino 1 fresco»). */
+  after?: string | null;
 }
 
 function readLeadingQuantity(text: string): Leading | null {
@@ -136,19 +180,82 @@ function readLeadingQuantity(text: string): Leading | null {
   return null;
 }
 
-/** A measured amount or an explicit fraction can follow the name. Bare numbers can be part of a name. */
+/** An amount in brackets is a note about the food: «carciofi (530 g puliti) 1,5 kg». */
+const withoutBrackets = (name: string) => name.replace(/\([^()]*\)/g, " ").trim();
+
+const isNumberOfName = (name: string) => NUMBER_OF_NAME_RE.test(name) || GRADED_FOOD_RE.test(name);
+
+/** «pasta sfoglia 1 rotolo rettangolare 230 g»: one package with its weight; the package goes to the note. */
+export function namePackage(name: string): { name: string; pack: string } | null {
+  const m = /^([^\d]+?)\s+(1\s+([a-z]+)(?:\s+\p{L}+)*)$/iu.exec(name);
+  return m && readableUnit(m[3]!)?.kind === "confezione" ? { name: m[1]!, pack: m[2]! } : null;
+}
+
+/** «scorza di limone 1 q.b.»: «q.b.» wins, and the count is not part of the name. */
+function withoutTrailingCount(name: string): string {
+  const m = /^([^\d]+?)\s+(?:\d{1,2}|[½¼¾⅓⅔])$/.exec(name);
+  return m && !isNumberOfName(m[1]!) ? m[1]! : name;
+}
+
+/**
+ * The quantity after the name: a measured amount («aglio 10 g»), a count («cipolle 1») or a
+ * fraction («limone ½»), with a note in brackets or words after it. A bare number is a count only
+ * when it cannot belong to the name («farina tipo 1», «spaghetti n. 5»); with words after it, only
+ * when they say how the food is or which piece («peperoncino 1 fresco», «anice stellato 1 bacca»):
+ * «pane 5 cereali» stays a name. In doubt nothing is read (§6.1).
+ */
 function readTrailingQuantity(text: string): Leading | null {
-  const measured = TRAILING_MEASURE_RE.exec(text);
+  const measured = TRAILING_MEASURE_RE.exec(text) ?? TRAILING_MEASURE_WORDS_RE.exec(text);
   if (measured) {
-    const [, name, measure, note] = measured;
-    const amount = readLeadingQuantity(measure!);
-    const def = amount && readableUnit(amount.rest.replace(/\.$/, ""));
-    if (amount && def && !def.alsoFood) return { ...amount, rest: `${amount.rest} di ${name}${note}` };
+    const words = measured.length > 4 ? measured[3]!.trim() : null;
+    const pack = namePackage(measured[1]!);
+    const name = pack?.name ?? measured[1]!;
+    const note = `${pack ? ` (${pack.pack})` : ""}${measured[measured.length - 1]!}`;
+    const amount = readLeadingQuantity(measured[2]!);
+    const written = amount?.rest.replace(/\.$/, "") ?? "";
+    const def = readableUnit(written);
+    // «brodo 1 dado» is not a measure of broth; «burro 1 noce» is one of butter.
+    // «acciughe 3 filetti»: a unit not read yet leads the name, as in «3 filetti di acciughe».
+    const known = def ? !def.alsoFood || def.key === "noce" : UNITS_NOT_YET_READ.has(findUnit(written)?.key ?? "");
+    if (amount && known && !AMOUNT_IN_NAME_RE.test(withoutBrackets(name))) {
+      const after = words !== null && AFTER_NOTE_RE.test(words) ? words : null;
+      const whole = words !== null && after === null ? `${name} ${words}` : name;
+      return { ...amount, rest: `${amount.rest} di ${whole}${note}`, after };
+    }
   }
   const fraction = TRAILING_FRACTION_RE.exec(text);
-  if (!fraction) return null;
-  const amount = parseItalianNumber(fraction[2]!);
-  return amount ? { min: amount, max: amount, rest: `${fraction[1]}${fraction[3]}`, unitless: true } : null;
+  if (fraction) {
+    const amount = parseItalianNumber(fraction[2]!);
+    if (amount) return { min: amount, max: amount, rest: `${fraction[1]}${fraction[3]}`, unitless: true };
+  }
+  const counted = TRAILING_COUNT_RE.exec(text);
+  if (!counted) return null;
+  const [, name, count, words, note] = counted;
+  if (/^0/.test(count!) && !/^0[.,]/.test(count!)) return null;
+  // «zafferano 0,3» are grams somebody forgot to write: pieces come whole, in halves or in quarters.
+  if (/[.,](?!(?:5|25|75)(?!\d))\d/.test(count!)) return null;
+  if (isNumberOfName(name!) || /\d/.test(withoutBrackets(name!))) return null;
+  const after = words?.trim() ?? null;
+  // «carote 2, sedano 1», «latte 1,5 %»: another number after the comma, so not a count with its note.
+  if (/,.*\d/.test(note!)) return null;
+  if (after !== null && AFTER_KIND_RE.test(after)) {
+    const amount = readLeadingQuantity(count!);
+    return amount && amount.rest === "" ? { ...amount, rest: `${name} ${after}${note}` } : null;
+  }
+  if (after !== null && !AFTER_NOTE_RE.test(after) && !PIECE_WORD_RE.test(after)) return null;
+  const amount = readLeadingQuantity(count!);
+  return amount && amount.rest === "" ? { ...amount, rest: `${name}${note}`, after } : null;
+}
+
+/**
+ * The name of a line together with the words written after its quantity, which the reader put in the
+ * note: «pasta fresca» for «pasta 250 g fresca». Null when there are none, or when the name is not
+ * the one read from the text (somebody rewrote it). The matcher looks for this first, and an alias
+ * learnt from the line is learnt under it, so a word that does change the food is never lost.
+ */
+export function nameWithTextAfter(line: Pick<ParsedIngredientLine, "rawText" | "name">): string | null {
+  const read = readLine(line.rawText);
+  return read.after && read.line.name === line.name ? `${line.name} ${read.after}` : null;
 }
 
 function stripOf(rest: string): string {
@@ -234,6 +341,9 @@ const NAME_HALF_RE = /^(.+?)\s+e\s+mezz[oa](?=$|\s*[,(])\s*/i;
 /** «1 confezione di mozzarella da 125 g»: the weight of each package, after the name. */
 const NAME_PACKAGE_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?=$|\s*[,(])\s*/i;
 
+/** «zafferano 0,3»: a decimal number without a unit at the end of a name. */
+const STRAY_DECIMAL_RE = /^([^\d,]+?)\s+(\d{1,3}[.,]\d{1,3})$/;
+
 /**
  * Parts of a citrus fruit (§5.4): «il succo di mezzo limone», «la scorza
  * grattugiata di 1 arancia». The food stays the fruit, the part goes to the
@@ -251,6 +361,20 @@ function readPart(text: string): { part: string; rest: string } | null {
 }
 
 export function parseIngredientLine(input: string): ParsedIngredientLine {
+  return readLine(input).line;
+}
+
+/**
+ * The line as past readers left it when they did not understand the amount after the name: the
+ * number stays in the name, or in the note after a comma. Until 20/12/2026 the reader did not know
+ * the parts of a citrus fruit either («scorza di limone 1» was the whole name). `rereadLine`
+ * compares a saved line with these.
+ */
+export function readAsBefore(input: string): ParsedIngredientLine[] {
+  return [readLine(input, { trailing: false }).line, readLine(input, { trailing: false, parts: false }).line];
+}
+
+function readLine(input: string, { trailing = true, parts = true } = {}): { line: ParsedIngredientLine; after: string | null } {
   const rawText = normalizeSpaces(input);
   let text = rawText.replace(/^[-•*·]\s*/, "");
 
@@ -271,7 +395,7 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
 
   // «il succo di mezzo limone»: the part leads, the quantity follows it.
   const partNotes: string[] = [];
-  const leadingPart = readPart(text);
+  const leadingPart = parts ? readPart(text) : null;
   if (leadingPart) {
     partNotes.push(leadingPart.part);
     text = leadingPart.rest;
@@ -284,7 +408,7 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   let unitText: string | null = null;
 
   const unitNotes: string[] = [];
-  const read = toTaste ? null : readLeadingQuantity(text) ?? readTrailingQuantity(text);
+  const read = toTaste ? null : readLeadingQuantity(text) ?? (trailing ? readTrailingQuantity(text) : null);
   if (read) {
     let rest = read.rest;
     // "3/4 di litro di latte", "mezzo bicchiere di vino": skip the "di" before a unit.
@@ -367,7 +491,7 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   }
 
   // «2 cucchiai di succo di limone appena spremuto»: the part after the unit.
-  const laterPart = leadingPart ? null : readPart(text);
+  const laterPart = leadingPart || !parts ? null : readPart(text);
   if (laterPart) {
     partNotes.push(laterPart.part);
     text = laterPart.rest;
@@ -381,21 +505,31 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
   }
 
   let name = text;
+  const after = read?.after ?? null;
+  if (after) unitNotes.push(after);
   let preparationNote: string | null = [...partNotes, ...unitNotes].join(", ") || null;
   const paren = /\s*\(([^)]*)\)\s*/.exec(name);
   if (paren) {
     preparationNote = [preparationNote, paren[1]!.trim()].filter(Boolean).join(", ") || null;
     name = normalizeSpaces(name.replace(paren[0], " "));
   }
-  const comma = name.indexOf(",");
+  // «zafferano 0,3»: the number has no unit, so it is not read, but it is not part of the name either.
+  const stray = trailing && quantityKind === "unspecified" ? STRAY_DECIMAL_RE.exec(name) : null;
+  if (stray) {
+    preparationNote = [preparationNote, stray[2]!].filter(Boolean).join(", ") || null;
+    name = stray[1]!;
+  }
+  // A comma inside a number is not the start of a note.
+  const comma = trailing ? name.search(/(?<!\d),|,(?!\d)/) : name.indexOf(",");
   if (comma >= 0) {
     const note = name.slice(comma + 1).trim();
     name = name.slice(0, comma).trim();
     preparationNote = [preparationNote, note].filter(Boolean).join(", ") || null;
   }
   name = name.replace(/[.;:]+$/, "").trim();
+  if (toTaste && trailing) name = withoutTrailingCount(name);
 
-  return {
+  const line: ParsedIngredientLine = {
     rawText,
     quantityKind,
     quantityMin: min ? toDecimalString(min) : null,
@@ -406,6 +540,7 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
     preparationNote,
     optional,
   };
+  return { line, after };
 }
 
 /** Lowercase, apostrophes and spaces normalized, leading articles dropped: the alias key. */

@@ -130,6 +130,18 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("names the allergens of the foods added on 23/12/2026, also when the line is not recognised", () => {
+    const all = (line: string) => { const r = allergensInName(line); return [r.contains, r.mayContain]; };
+    expect(has("80 g di mollica")).toEqual(["glutine"]);
+    expect(has("300 g di conchiglioni")).toEqual(["glutine"]);
+    expect(has("400 g di garganelli")).toEqual(["glutine"]);
+    expect(has("150 g di comté")).toEqual(["latte"]);
+    expect(has("80 g di edamer")).toEqual(["latte"]);
+    expect(has("6 capasante")).toEqual(["molluschi"]);
+    expect(all("1 cucchiaino di garam masala")).toEqual([[], ["sedano", "senape"]]);
+    for (const nut of ["pistacchi salati", "pistacchio in polvere", "crema di pistacchio"]) expect(has(nut), nut).toContain("frutta_a_guscio");
+  });
+
   it("nameMentions matches whole words", () => {
     expect(nameMentions("coriandolo fresco tritato", "coriandolo")).toBe(true);
     expect(nameMentions("Coriandolo", "coriandolo")).toBe(true);
