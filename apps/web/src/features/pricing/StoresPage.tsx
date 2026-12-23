@@ -1,123 +1,71 @@
-import { type ManualContextCreate, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import type { ManualContextCreate, SalesContext } from "@boh/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
-import { More, useFirstNewRow } from "../../components/ui/More.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
-import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
-import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
+import { Badge, PageHeader } from "../../components/ui/Page.tsx";
+import { Pieces } from "../../components/ui/Pieces.tsx";
+import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
-import { useDebounced } from "../../lib/hooks.ts";
-import { ensureGuestSession, queryKeys, salesContextQuery, salesContextsQuery } from "../../lib/queries.ts";
+import { useWideScreen } from "../../lib/hooks.ts";
+import { ensureGuestSession, queryKeys, salesContextQuery } from "../../lib/queries.ts";
 import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
-import { contextDetails, contextName, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
-import { NearbyStores, STORES_STEP } from "./NearbyStores.tsx";
+import { observedLabel } from "./format.ts";
+import { contextName, contextPlace, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
+import { StoreFinder } from "./StoreFinder.tsx";
 import styles from "./pricing.module.css";
 
-function ContextBadges({ ctx }: { ctx: SalesContext }) {
-  return (
-    <>
-      {ctx.dataMode === "demo" ? <Badge tone="demo">Demo</Badge> : null}
-      {ctx.osmId ? <Badge>Scelto vicino a te</Badge> : ctx.scope === "private" ? <Badge>Aggiunto da te</Badge> : null}
-      <Badge tone={ctx.coverage?.pricedProducts ? "success" : "muted"}>{coverageLabel(ctx)}</Badge>
-    </>
-  );
+/** What the store in use is good for today, and so what to do next. */
+function pricesNow(ctx: SalesContext, canPrice: boolean): string {
+  const last = ctx.coverage?.lastObservedAt;
+  if (ctx.coverage?.pricedProducts) return `${coverageLabel(ctx)}${last ? `, l'ultimo visto il ${observedLabel(last, "date").replaceAll(" ", "\u00a0")}` : ""}.`;
+  const next = canPrice ? "Inserisci quelli che vedi quando fai la spesa, anche pochi alla volta" : "Con un account li inserisci tu";
+  return `Qui non c'è ancora nessun prezzo, quindi non possiamo dirti quanto spendi. ${next}.`;
 }
 
-function CurrentStore({ id, picked, suggested, onClear }: { id: string; picked: boolean; suggested: boolean; onClear: () => void }) {
-  const ctx = useQuery(salesContextQuery(id));
-  const section = useRef<HTMLElement>(null);
-  const ready = ctx.data !== undefined;
-  // Picked from the list, where its row just went away: the focus follows the store up here.
-  useEffect(() => {
-    if (picked && ready) section.current?.focus();
-  }, [picked, ready, id]);
-  // A store that disappeared (demo off, deleted: 404) or that needs an account is forgotten.
-  // Any other error (offline in the shop, the server down) keeps it: it's still your store.
-  const gone = ctx.error instanceof ApiError && (ctx.error.status === 404 || ctx.error.code === "ACCOUNT_REQUIRED");
-  useEffect(() => {
-    if (gone) onClear();
-  }, [gone, onClear]);
-  if (!ctx.data) return ctx.isError && !gone ? <ErrorState error={ctx.error} onRetry={() => void ctx.refetch()} /> : null;
+/** Room for two columns: the store in use on one side, the others on the other. */
+const TWO_COLUMNS = "(min-width: 768px)";
+
+function CurrentStore({
+  ctx,
+  section,
+  suggested,
+  canPrice,
+  second,
+}: {
+  ctx: SalesContext;
+  section: RefObject<HTMLElement | null>;
+  suggested: boolean;
+  canPrice: boolean;
+  /** The button beside the next step. */
+  second: ReactNode;
+}) {
+  const empty = !ctx.coverage?.pricedProducts;
+  const place = contextPlace(ctx);
   return (
-    <section ref={section} tabIndex={-1} className={styles.current} aria-labelledby="current-store">
-      <p className={styles.eyebrow} id="current-store">
-        Il tuo negozio per le stime
-      </p>
-      <p className={styles.currentName}>{contextName(ctx.data)}</p>
-      <p className={f.hint}>{contextDetails(ctx.data)}</p>
-      {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
-      <div className={styles.badges}>
-        <ContextBadges ctx={ctx.data} />
-      </div>
-      <div className="fill-rows">
-        <ButtonLink to={`/negozi/${ctx.data.id}`}>Vedi e inserisci prezzi</ButtonLink>
-        <Button variant="secondary" onClick={onClear}>
-          Non usare un negozio
-        </Button>
+    <section ref={section} tabIndex={-1} className={styles.currentStore} aria-labelledby="current-store">
+      <h2 className={styles.sectionTitle} id="current-store">
+        Il tuo negozio
+      </h2>
+      <div className={styles.current}>
+        <div className={styles.currentText}>
+          <p className={styles.currentName}>
+            {contextName(ctx)} {ctx.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
+          </p>
+          {place.length ? <Pieces className={styles.storeFacts} parts={place} /> : null}
+          <p className={styles.currentPrices}>{pricesNow(ctx, canPrice)}</p>
+          {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
+        </div>
+        <div className="fill-rows">
+          {empty && canPrice ? <ButtonLink to={`/negozi/${ctx.id}#prezzo`}>Inserisci un prezzo</ButtonLink> : <ButtonLink to={`/negozi/${ctx.id}`}>Vedi i prezzi</ButtonLink>}
+          {second}
+        </div>
       </div>
     </section>
-  );
-}
-
-/** The stores of the list, a few at a time. */
-function StoreList({ items, q, currentId, onUse, busy }: { items: SalesContext[]; q: string; currentId: string | null; onUse: (id: string) => void; busy: boolean }) {
-  const [limit, setLimit] = useState(STORES_STEP);
-  // The store in use is already at the top of the page; a filter looks for it like any other.
-  const others = q ? items : items.filter((ctx) => ctx.id !== currentId);
-  const shown = others.slice(0, limit);
-  const rows = useFirstNewRow<HTMLUListElement>(shown.length, q);
-  // Past the most the server answers with, only the filter finds the others.
-  const cut = items.length >= SALES_CONTEXTS_MAX;
-  if (others.length === 0) return <p className={f.hint}>Per ora c'è solo quello che usi già.</p>;
-  return (
-    <>
-      <ul ref={rows.ref} className={styles.storeList} aria-label="Negozi" aria-busy={busy}>
-        {shown.map((ctx) => {
-          const isCurrent = ctx.id === currentId;
-          return (
-            <li key={ctx.id} tabIndex={-1} className={styles.store} data-current={isCurrent || undefined}>
-              <div className={styles.storeText}>
-                <Link to={`/negozi/${ctx.id}`} className={styles.storeName}>
-                  {contextName(ctx)}
-                </Link>
-                <p className={f.hint}>{contextDetails(ctx)}</p>
-                <div className={styles.badges}>
-                  <ContextBadges ctx={ctx} />
-                </div>
-              </div>
-              <div className={styles.storeActions}>
-                {isCurrent ? (
-                  <Badge tone="success">In uso</Badge>
-                ) : (
-                  <Button variant="secondary" onClick={() => onUse(ctx.id)} aria-label={`Usa ${contextName(ctx)} per le stime`}>
-                    Usa questo
-                  </Button>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <More
-        shown={shown.length}
-        total={others.length}
-        atLeast={cut}
-        what="negozi"
-        onMore={() => {
-          rows.mark();
-          setLimit((l) => l + STORES_STEP);
-        }}
-      />
-      {cut && shown.length === others.length ? <p className={f.hint}>Qui ne arrivano al massimo {SALES_CONTEXTS_MAX}: gli altri li trovi con il filtro.</p> : null}
-      <p className="visually-hidden" role="status">
-        {`Ne vedi ${shown.length} su ${cut ? "almeno " : ""}${others.length}`}
-      </p>
-    </>
   );
 }
 
@@ -191,93 +139,147 @@ function AddStoreForm({ onCreated, onCancel }: { onCreated: (ctx: SalesContext) 
   );
 }
 
+/**
+ * «Boh, negozio e prezzi» asks one thing at a time (docs/decisions.md, «Negozio e prezzi, da
+ * capo»): without a store, where one shops; with a store, what it is good for and what to do next,
+ * beside it the other stores; on a phone those come only when «Cambia negozio» asks for them.
+ */
 export function StoresPage() {
-  const [params, setParams] = useSearchParams();
-  const [text, setText] = useState(params.get("q") ?? "");
-  const q = useDebounced(text.trim(), 300);
-  const inputId = useId();
-  const { contextId: currentId, suggested, setContextId: setCurrentId } = useStoreChoice();
+  const { contexts, contextId: currentId, suggested, setContextId } = useStoreChoice();
   const access = useAccess();
-  useEffect(() => {
-    setParams(q ? { q } : {}, { replace: true, preventScrollReset: true });
-  }, [q, setParams]);
-  const contexts = useQuery({ ...salesContextsQuery(q), placeholderData: keepPreviousData });
-  const [picked, setPicked] = useState<string | null>(null);
-  // "" and not null: «none» is a choice, while null is who never chose (lib/preferences.ts).
-  const clear = () => setCurrentId("");
-  const use = (id: string) => {
-    setPicked(id);
-    setCurrentId(id);
-  };
+  const qc = useQueryClient();
+  const { hash } = useLocation();
+  const twoColumns = useWideScreen(TWO_COLUMNS);
+  // «Trova un negozio vicino», from /scegli or the cost, comes here to look for one.
+  const [changing, setChanging] = useState(hash === "#vicini");
   // One primary action per view (docs/design.md): the open form's «Aggiungi negozio» wins.
   const [adding, setAdding] = useState(false);
+  const current = useQuery({ ...salesContextQuery(currentId ?? ""), enabled: !!currentId });
+  const store = currentId ? current.data : undefined;
+
+  // A store that disappeared (demo off, deleted: 404) or that needs an account is forgotten.
+  // Any other error (offline in the shop, the server down) keeps it: it's still your store.
+  const gone = !!currentId && current.error instanceof ApiError && (current.error.status === 404 || current.error.code === "ACCOUNT_REQUIRED");
+  useEffect(() => {
+    if (gone) setContextId("");
+  }, [gone, setContextId]);
+
+  // What was pressed goes away with the choice: the focus goes to what took its place.
+  const card = useRef<HTMLElement>(null);
+  const finder = useRef<HTMLElement>(null);
+  const [moved, setMoved] = useState<"card" | "finder" | null>(null);
+  const storeId = store?.id;
+  useEffect(() => {
+    const target = moved === "card" ? card.current : moved === "finder" ? finder.current : null;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+    setMoved(null);
+  }, [moved, storeId]);
+
+  const use = (ctx: SalesContext) => {
+    qc.setQueryData(queryKeys.salesContext(ctx.id), ctx);
+    setContextId(ctx.id);
+    setChanging(false);
+    setAdding(false);
+    setMoved("card");
+  };
+  // "" and not null: «none» is a choice, while null is who never chose (lib/preferences.ts).
+  const useNone = () => {
+    setContextId("");
+    setChanging(false);
+    setMoved("finder");
+  };
+
+  // Until it is known whether there is a store, neither half: one would take the place of the other.
+  const waiting = access === "loading" || (currentId ? current.isPending || gone : contexts.isPending);
+  const looking = !waiting && (!currentId || changing || twoColumns || (!store && current.isError));
+  const stores = contexts.data?.items ?? [];
+
+  // The finder appears too late for the router's own scroll to the hash.
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!looking || hash !== "#vicini" || scrolled.current) return;
+    scrolled.current = true;
+    finder.current?.scrollIntoView?.({ block: "start" });
+  }, [looking, hash]);
+
+  // Once used, it stays open when the screen gets narrow (a turned tablet): what is typed or found is not lost.
+  const keepOpen = () => setChanging(true);
+
+  const canSearch = access === "account";
+  const none = (
+    <Button variant="secondary" onClick={useNone}>
+      Non usare un negozio
+    </Button>
+  );
 
   return (
-    <Reading>
-      <PageHeader
-        title="Boh, negozio e prezzi"
-        lead="Scegli dove fai la spesa: il costo delle ricette lo calcoliamo con i prezzi di quel negozio. Un prezzo vale solo dove l'hai visto."
-      />
-      {currentId ? <CurrentStore id={currentId} picked={picked === currentId} suggested={suggested} onClear={clear} /> : null}
+    <>
+      <PageHeader title="Boh, negozio e prezzi" lead="Con i prezzi del negozio dove fai la spesa calcoliamo quanto costano ricette e liste." />
+      <div className={styles.storesPage}>
+        {waiting ? <Loading /> : null}
+        {!waiting && currentId && !store && current.isError ? <ErrorState error={current.error} onRetry={() => void current.refetch()} /> : null}
+        <div className={store && looking ? styles.sideBySide : undefined}>
+          {!waiting && store ? (
+            <CurrentStore
+              ctx={store}
+              section={card}
+              suggested={suggested}
+              canPrice={canSearch}
+              second={
+                twoColumns ? (
+                  none
+                ) : (
+                  <Button variant="secondary" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                    Cambia negozio
+                  </Button>
+                )
+              }
+            />
+          ) : null}
 
-      {/* Nearby stores and private stores need an account; public ones stay open to everybody. */}
-      {access === "account" ? (
-        <NearbyStores currentId={currentId} onChosen={(ctx) => setCurrentId(ctx.id)} primary={!currentId && !adding} />
-      ) : access === "visitor" ? (
-        <div className={styles.nearby}>
-          <SignInPanel title={GATES.stores.title} compact>
-            {GATES.stores.text}
-          </SignInPanel>
+          {looking ? (
+            <section ref={finder} tabIndex={-1} id="vicini" className={`${styles.findStore} ${store ? "" : canSearch ? styles.sideBySide : styles.visitor}`} aria-labelledby="find-store" onClickCapture={keepOpen} onChangeCapture={keepOpen}>
+              <StoreFinder
+                // A choice made: the search starts afresh.
+                key={currentId ?? ""}
+                stores={stores}
+                listed={contexts.isSuccess}
+                currentId={currentId}
+                canSearch={canSearch}
+                primary={!currentId && !adding}
+                onUse={use}
+                notice={contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
+                title={
+                  <h2 id="find-store" className={styles.sectionTitle}>
+                    {currentId ? "Scegli un altro negozio" : "Dove fai la spesa?"}
+                  </h2>
+                }
+              >
+                {canSearch ? (
+                  <OpenInPlace label="Non c'è? Aggiungilo tu" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+                    {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
+                  </OpenInPlace>
+                ) : (
+                  /* Nearby stores and private stores need an account; public ones stay open to everybody. */
+                  <SignInPanel title={GATES.stores.title} compact>
+                    {GATES.stores.text}
+                  </SignInPanel>
+                )}
+                {currentId && !(store && twoColumns) ? none : null}
+              </StoreFinder>
+            </section>
+          ) : null}
         </div>
-      ) : null}
 
-      <section className={styles.allStores} aria-labelledby="all-stores-title">
-        <h2 id="all-stores-title" className={styles.sectionTitle}>
-          I negozi nell'elenco
-        </h2>
-        <div className={f.form} role="search" aria-label="Filtra i negozi nell'elenco">
-          <div className={f.field}>
-            <label htmlFor={inputId} className={f.label}>
-              Filtra per nome, comune o CAP
-            </label>
-            <input id={inputId} className={f.input} type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="es. Milano, 20121 o Bottega" />
-          </div>
+        <div className={styles.sources}>
+          <p className={f.hint}>I prezzi vengono da cataloghi ancora da verificare, oppure li inserisci tu. Nessuno si aggiorna da solo.</p>
+          <ButtonLink variant="secondary" className="fill-narrow" to="/fonti">
+            Da dove vengono i dati
+          </ButtonLink>
         </div>
-        {contexts.isPending ? (
-          <Loading />
-        ) : contexts.isError ? (
-          <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} />
-        ) : contexts.data.items.length === 0 ? (
-          <Empty title={q ? "Nessun negozio trovato" : "Nessun negozio per ora"} art={q ? "search" : "store"}>
-            {access === "account"
-              ? "Trova un negozio vicino qui sopra, oppure aggiungine uno a mano. I prezzi dei negozi che aggiungi li inserisci tu."
-              : "Con un account trovi i negozi vicini e inserisci i prezzi a mano."}
-          </Empty>
-        ) : (
-          <StoreList key={q} items={contexts.data.items} q={q} currentId={currentId} onUse={use} busy={contexts.isFetching} />
-        )}
-        {access === "account" ? (
-          <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
-            {(close) => (
-              <AddStoreForm
-                onCreated={(ctx) => {
-                  setCurrentId(ctx.id);
-                  close();
-                }}
-                onCancel={close}
-              />
-            )}
-          </OpenInPlace>
-        ) : null}
-      </section>
-      <div className={styles.sources}>
-        <p className={f.notice}>
-          Alcuni prezzi vengono da cataloghi caricati e ancora da verificare, altri li inserisci tu. Nessuno si aggiorna da solo. Quelli dei negozi demo sono inventati.
-        </p>
-        <ButtonLink variant="secondary" className="fill-narrow" to="/fonti">
-          Da dove vengono i dati
-        </ButtonLink>
       </div>
-    </Reading>
+    </>
   );
 }
