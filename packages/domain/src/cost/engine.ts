@@ -795,13 +795,11 @@ class Selector {
     let usable = withPrice.filter((c) => c.priced!.obs.availability !== "unavailable");
     if (usable.length === 0) return { ok: false, reason: "unavailable" };
     const override = this.input.productOverrides[req.id];
-    if (override) {
-      const forced = usable.filter((c) => c.product.productId === override);
-      if (forced.length) usable = forced;
-    }
+    const forced = override ? usable.filter((c) => c.product.productId === override) : [];
+    if (forced.length) usable = forced;
     const cheapest = this.cheapest(usable, need);
     // What was asked for this one computation wins over what is remembered.
-    const preferred = override ? null : this.preferred(req, usable);
+    const preferred = forced.length ? null : this.preferred(req, usable);
     if (!preferred) return { ok: true, candidate: cheapest, choice: null };
     const candidate = this.cheapest(preferred.pool, need);
     const comparable = isIndicative(candidate.product, candidate.priced.obs) === isIndicative(cheapest.product, cheapest.priced.obs);

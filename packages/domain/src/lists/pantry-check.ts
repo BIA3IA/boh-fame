@@ -132,6 +132,10 @@ export function settlePackages<T extends Row>(rows: readonly T[]): T[] {
   });
 }
 
+/** One package serves this row and another: neither can become another product on its own. */
+export const sharesPackage = (item: ProposedItem, rows: readonly { content: ProposedItem | null }[]): boolean =>
+  !!item.pantryCheck?.ifBought.inPackageOf || rows.some((r) => r.content?.pantryCheck?.ifBought.inPackageOf === item.key);
+
 /** The row once answered. `answeredFor`: the need the answer was given for. The other answer is still one tap away. */
 export function answerPantry(item: ProposedItem, answer: PantryAnswer, answeredFor: Quantity | null = item.required): ProposedItem {
   const check = item.pantryCheck;

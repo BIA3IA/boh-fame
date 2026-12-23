@@ -51,6 +51,19 @@ export async function loadChoices(db: Db, owner: PreferenceOwner, ctx: ContextRo
   return out;
 }
 
+/** A person's own choices, for their export; a house's are the house's. */
+export async function exportChoices(db: Db, principalId: string) {
+  return db
+    .select({ ingredient: s.ingredients.canonicalName, product: s.products.name, brand: s.products.brand, retailerName: s.retailers.name, storeName: s.stores.name, updatedAt: s.productPreferences.updatedAt })
+    .from(s.productPreferences)
+    .innerJoin(s.ingredients, eq(s.ingredients.id, s.productPreferences.ingredientId))
+    .innerJoin(s.products, eq(s.products.id, s.productPreferences.productId))
+    .leftJoin(s.retailers, eq(s.retailers.id, s.productPreferences.retailerId))
+    .leftJoin(s.stores, eq(s.stores.id, s.productPreferences.storeId))
+    .where(eq(s.productPreferences.ownerPrincipalId, principalId))
+    .orderBy(desc(s.productPreferences.updatedAt), desc(s.productPreferences.id));
+}
+
 /** The same, as the engine takes them. */
 export async function loadPreferences(db: Db, owner: PreferenceOwner, ctx: ContextRow, ingredientIds: readonly string[], reader: string): Promise<Record<string, ProductPreference>> {
   const choices = await loadChoices(db, owner, ctx, ingredientIds, reader);

@@ -6824,7 +6824,8 @@ per le liste dopo. **Deciso su delega della proprietaria, 23/12/2026, si può ca
 - **La scelta cambia subito tutte le righe di quell'alimento ancora da comprare nella lista aperta**; le altre liste la prendono al
   prossimo ricalcolo. Due righe che finiscono sullo stesso prodotto restano separate fino ad allora.
 - **«Torna al più economico» toglie la scelta in tutte le catene**, altrimenti la sua marca continuerebbe a contare.
-- **Non si cambia** una riga nel carrello, scritta a mano, già in dispensa, da integrare o senza prezzo.
+- **Non si cambia** una riga nel carrello, scritta a mano, già in dispensa, da integrare o senza prezzo, né una la cui confezione
+  serve anche per un'altra riga. Un prodotto che finisce per servire due alimenti diventa una riga sola, che non dice di chi era la scelta.
 - **Si vedono i primi 5 prodotti**, dal più economico per la quantità che serve, poi «Mostra tutti».
 
 **Ritorno alla versione precedente.** La migrazione 0043 aggiunge solo una tabella, che la versione di prima ignora.

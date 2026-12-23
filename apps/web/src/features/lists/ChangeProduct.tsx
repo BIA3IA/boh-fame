@@ -49,6 +49,8 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
       // Every price for this person or house is of what they buy.
       void qc.invalidateQueries({ queryKey: queryKeys.quotes });
       void qc.invalidateQueries({ queryKey: queryKeys.recipes });
+      void qc.invalidateQueries({ queryKey: queryKeys.search });
+      void qc.invalidateQueries({ queryKey: queryKeys.estimates });
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status !== 422) void qc.invalidateQueries({ queryKey: queryKeys.list(listId), exact: true });

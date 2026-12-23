@@ -51,6 +51,10 @@ describe("a remembered product (S5)", () => {
     expect(bought(shelf(x150, plain))).toEqual({ productId: "plain", choice: undefined });
     expect(bought(shelf(x150, plain), chosen, { productOverrides: { [`ing:${G}:mass`]: "plain" } })).toEqual({ productId: "plain", choice: undefined });
   });
+
+  it("another product asked for this once but not sold here: the remembered one still counts", () => {
+    expect(bought(shelf(x150, plain), chosen, { productOverrides: { [`ing:${G}:mass`]: "elsewhere" } }).productId).toBe("x150");
+  });
 });
 
 describe("«Cambia prodotto»: what a row could be", () => {

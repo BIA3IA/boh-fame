@@ -148,6 +148,31 @@ describe("«Cambia prodotto» (S5)", () => {
   });
 });
 
+describe("two at once, and shared packages", () => {
+  it("two lists of one person choosing together: both go through, one choice is left", async () => {
+    const c = await ctx.account();
+    const r = await dish(c);
+    const lists = [await listOf(c, r, "A"), await listOf(c, r, "A"), await listOf(c, r, "A")];
+    const answers = await Promise.all(lists.map((l, i) => c.req("PUT", url(l, "product"), { productId: i % 2 ? p.plain : p.x150 })));
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    const [me] = await ctx.db.select({ owner: s.shoppingLists.ownerPrincipalId }).from(s.shoppingLists).where(eq(s.shoppingLists.id, lists[0]!.id));
+    expect(await ctx.db.select().from(s.productPreferences).where(eq(s.productPreferences.ownerPrincipalId, me!.owner!))).toHaveLength(1);
+    const exported = (await c.req("GET", "/me/export")).json as { chosenProducts: unknown[] };
+    expect(exported.chosenProducts).toMatchObject([{ ingredient: "lampinozza", retailerName: "Catena Uno" }]);
+  });
+
+  it("a package that serves another row too does not change", async () => {
+    const c = await ctx.account();
+    const list = await listOf(c, await dish(c), "A");
+    const { id, content } = row(list, "lampinozza");
+    const other = { ...content!, key: "other", product: null, uncertainty: "in_other_package" as const, pantryCheck: { reason: "unknown_quantity" as const, ifBought: { missing: null, product: null, uncertainty: "in_other_package" as const, inPackageOf: content!.key } } };
+    await ctx.db.insert(s.shoppingItems).values({ listId: list.id, origin: "recipe", itemKey: other.key, name: "altra", content: other });
+    for (const [method, end] of [["GET", "products"], ["PUT", "product"], ["DELETE", "product"]] as const) {
+      expect((await c.req(method, `/shopping-lists/${list.id}/items/${id}/${end}`, method === "PUT" ? { productId: p.x150 } : undefined)).status).toBe(422);
+    }
+  });
+});
+
 describe("whose choice it is", () => {
   it("a house has its own: anyone in it changes it, and it says who did", async () => {
     const h = await houseOf(await ctx.account(), await ctx.account());
@@ -203,6 +228,10 @@ describe("whose choice it is", () => {
     const after = (await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: at.A })).json as ShoppingList;
     const item = after.items.find((i) => i.content?.product)!;
     expect(item.content!.product).toMatchObject({ productId: p.x150, choice: { outcome: "product" } });
+    // The old row still opens, with the choice.
+    const opened = await offered(c, await get(c, list.id));
+    expect(opened.chosen).toMatchObject({ productId: p.x150 });
+    expect(opened.options).toHaveLength(2);
     // Taken back on the new food, and on a row still written with the old one.
     expect((await c.req("PUT", `/shopping-lists/${after.id}/items/${item.id}/product`, { productId: p.plain })).status).toBe(200);
     const old = await c.req("DELETE", url(await get(c, list.id), "product"));

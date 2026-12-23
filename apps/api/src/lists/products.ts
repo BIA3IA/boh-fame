@@ -1,7 +1,7 @@
 import type { ItemAuthor, ItemProduct, ItemProducts, ProposedItem } from "@boh/contracts";
-import { holdEffectiveIngredients, ingredientOrMergedInto, schema as s, type Database, type Tx } from "@boh/db";
-import { dimensionOf, productsFor, type ProductsFor } from "@boh/domain";
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { dimensionOf, productsFor, sharesPackage, type ProductsFor } from "@boh/domain";
+import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { houseAccess } from "../houses/access.ts";
 import { AppError, notFound } from "../http/errors.ts";
@@ -24,12 +24,15 @@ function buyable(row: ItemRow): Buyable | null {
   return content?.ingredientId && content.product ? (content as Buyable) : null;
 }
 
-function requireBuyable(row: ItemRow): Buyable {
+function requireBuyable(row: ItemRow, rows: readonly ItemRow[]): Buyable {
   const content = buyable(row);
   if (!content) throw refused("Il prodotto si cambia solo nelle righe ancora da comprare che hanno un prezzo.");
+  if (sharesPackage(content, contentsOf(rows))) throw refused("Questa confezione serve anche per un'altra riga: qui il prodotto non si cambia.");
   return content;
 }
 
+const contentsOf = (rows: readonly ItemRow[]) => rows.map((r) => ({ content: r.content as ProposedItem | null }));
+const goneFood = () => refused("Questo alimento non è più nel catalogo. Ricalcola la lista.");
 const ownerOf = (list: ListRow, me: string): PreferenceOwner => (list.houseId ? { houseId: list.houseId } : { principalId: me });
 
 interface Shelf {
@@ -86,8 +89,12 @@ export async function forgetChoices(tx: Tx, listId: string): Promise<void> {
 
 /** «Cambia prodotto» of one row (docs/algoritmi/spesa.md A.4). */
 export async function itemProducts(db: Db, config: Config, me: string, list: ListRow, row: ItemRow, now: Date): Promise<ItemProducts> {
-  const content = requireBuyable(row);
-  const shelf = await shelfOf(db, config, me, list, await storeOf(db, config, me, list), content.ingredientId, now);
+  const content = requireBuyable(row, await db.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, list.id)));
+  const ctx = await storeOf(db, config, me, list);
+  // The food as it reads today: a row may still be on one merged since.
+  const food = (await loadEffectiveIngredients(db, [content.ingredientId], me)).get(content.ingredientId);
+  if (!food) throw goneFood();
+  const shelf = await shelfOf(db, config, me, list, ctx, food.id, now);
   let by: ItemAuthor | null = null;
   if (list.houseId && shelf.choice?.chosenBy) by = (await houseNames(db, list.houseId)).get(shelf.choice.chosenBy) ?? null;
   return {
@@ -112,34 +119,36 @@ export async function chooseProduct(db: Database, config: Config, me: string, li
     const rows = await tx.select().from(s.shoppingItems).where(eq(s.shoppingItems.listId, listId)).orderBy(asc(s.shoppingItems.id)).for("update");
     const row = rows.find((r) => r.id === itemId);
     if (!row) throw notFound();
-    const { ingredientId } = requireBuyable(row);
+    const target = requireBuyable(row, rows);
     const ctx = await storeOf(tx, config, me, list);
-    // The food as it reads today: a row may still be on one merged since.
-    const food = (await holdEffectiveIngredients(tx, [ingredientId], me)).get(ingredientId);
-    if (!food) throw refused("Questo alimento non è più nel catalogo. Ricalcola la lista.");
+    const foods = await holdEffectiveIngredients(tx, rows.flatMap((r) => buyable(r)?.ingredientId ?? []), me);
+    const food = foods.get(target.ingredientId);
+    if (!food) throw goneFood();
     const owner = ownerOf(list, me);
     const place = preferencePlace(ctx);
     if (!place) throw refused("In questo negozio non si può ricordare un prodotto.");
     const ofFood = and(preferencesOf(owner), ingredientOrMergedInto(s.productPreferences.ingredientId, [food.id]));
     if (productId) {
       const shelf = await shelfOf(tx, config, me, list, ctx, food.id, now);
-      if (!shelf.of(requireBuyable(row)).options.some((o) => o.productId === productId)) throw refused("Questo prodotto qui non c'è più, o non ha più un prezzo. Guarda di nuovo.");
+      if (!shelf.of(target).options.some((o) => o.productId === productId)) throw refused("Questo prodotto qui non c'è più, o non ha più un prezzo. Guarda di nuovo.");
       const here = place.retailerId ? eq(s.productPreferences.retailerId, place.retailerId) : eq(s.productPreferences.storeId, place.storeId!);
-      await tx.delete(s.productPreferences).where(and(ofFood, here));
-      await tx.insert(s.productPreferences).values({
-        ...("houseId" in owner ? { houseId: owner.houseId } : { ownerPrincipalId: owner.principalId }),
-        ingredientId: food.id,
-        ...place,
-        productId,
-        chosenByPrincipalId: me,
-        updatedAt: now,
-      });
+      // One left on a food merged into this one gives way.
+      await tx.delete(s.productPreferences).where(and(ofFood, here, ne(s.productPreferences.ingredientId, food.id)));
+      const chosen = { productId, chosenByPrincipalId: me, updatedAt: now };
+      // Nothing holds a person's choices: from two of their lists at once, the last one counts.
+      await tx
+        .insert(s.productPreferences)
+        .values({ ...("houseId" in owner ? { houseId: owner.houseId } : { ownerPrincipalId: owner.principalId }), ingredientId: food.id, ...place, ...chosen })
+        .onConflictDoUpdate({
+          target: [s.productPreferences.ownerPrincipalId, s.productPreferences.houseId, s.productPreferences.ingredientId, s.productPreferences.retailerId, s.productPreferences.storeId],
+          set: chosen,
+        });
     } else await tx.delete(s.productPreferences).where(ofFood);
 
     const shelf = await shelfOf(tx, config, me, list, ctx, food.id, now);
     for (const r of rows) {
       const content = buyable(r);
-      if (!content || content.ingredientId !== ingredientId) continue;
+      if (!content || foods.get(content.ingredientId)?.id !== food.id || sharesPackage(content, contentsOf(rows))) continue;
       const { options, picked } = shelf.of(content);
       const option = options.find((o) => o.productId === picked?.productId);
       if (!option) continue;

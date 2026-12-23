@@ -1,4 +1,4 @@
-import type { ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
+import type { ItemProduct, ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 import { answerPantry, stateOfItem } from "./pantry-check.ts";
@@ -78,8 +78,10 @@ function sameQuantity(a: Quantity | null, b: Quantity | null): boolean {
 }
 
 /** Same product, but a choice was made or taken back since: the row says so, nothing to buy changes. */
-const sameChoice = (a: ProposedItem, b: ProposedItem): boolean =>
-  a.product?.choice?.outcome === b.product?.choice?.outcome && a.product?.choice?.extraCents === b.product?.choice?.extraCents;
+const sameChoice = (a: ProposedItem, b: ProposedItem): boolean => {
+  const same = (x?: ItemProduct | null, y?: ItemProduct | null) => x?.choice?.outcome === y?.choice?.outcome && x?.choice?.extraCents === y?.choice?.extraCents;
+  return same(a.product, b.product) && same(a.pantryCheck?.ifBought.product, b.pantryCheck?.ifBought.product);
+};
 
 function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   return (
