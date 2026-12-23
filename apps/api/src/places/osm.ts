@@ -17,9 +17,10 @@ export const OVERPASS_RADIUS_M = Math.max(...NEARBY_RADII_KM) * 1000 + AREA_CELL
 
 /**
  * What an Overpass answer holds; part of its cache key, so asking for other kinds or a
- * wider circle never serves an old, narrower answer.
+ * wider circle never serves an old, narrower answer. The number changes with the chains we
+ * recognise, whose name is inside the answer.
  */
-export const OVERPASS_QUERY_VERSION = `v1-${SHOP_KINDS.join(".")}-${OVERPASS_RADIUS_M}`;
+export const OVERPASS_QUERY_VERSION = `v2-${SHOP_KINDS.join(".")}-${OVERPASS_RADIUS_M}`;
 
 /** A shop as we keep it in the cache: tags already read, nothing personal. */
 export interface OsmShop {

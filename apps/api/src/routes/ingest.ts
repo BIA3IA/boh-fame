@@ -28,8 +28,9 @@ import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody } from "../http/validate.ts";
 import type { Logger } from "../log.ts";
-import { packageLabel } from "../pricing/package-label.ts";
 import { upsertPlace } from "../providers/refresh.ts";
+import { chainIngestRoutes } from "./ingest-chains.ts";
+import { loadedProductValues, matcherInput } from "./ingest-product.ts";
 
 /**
  * Hidden bulk load of stores and prices (docs/decisions.md, «Caricamento di negozi e
@@ -123,6 +124,8 @@ export function ingestRoutes(log: Logger) {
   return (
     new Hono<AppEnv>()
       .use("*", requireIngestToken)
+      /** The price lists of the chains (docs/decisions.md, «Un listino per catena»). */
+      .route("/chains", chainIngestRoutes(log))
       /** The stores loaded so far, with how many prices each has. */
       .get("/stores", async (c) => {
         const { db } = c.get("deps");
@@ -233,24 +236,7 @@ export function ingestRoutes(log: Logger) {
             }
 
             const usable = p.usableQuantity ?? p.packageQuantity;
-            const values = {
-              gtin: p.gtin,
-              name: p.name,
-              // Like every optional field, what this load doesn't say is forgotten: no earlier brand stays.
-              brand: p.brand ?? null,
-              noBrand: p.brand === null,
-              packageLabel: packageLabel(p),
-              netQuantity: p.packageQuantity.value,
-              netUnit: p.packageQuantity.unit,
-              drainedQuantity: p.usableQuantity?.value ?? null,
-              drainedUnit: p.usableQuantity?.unit ?? null,
-              usableQuantity: usable.value,
-              usableUnit: usable.unit,
-              multipackCount: p.multipackCount,
-              variableWeight: p.variableWeight,
-              // Beside the match mark, which stays: a product that exists already keeps the rest.
-              attributes: sql`${s.products.attributes} || ${JSON.stringify({ category: p.category })}::jsonb`,
-            };
+            const values = loadedProductValues(p);
             const [product] = await tx
               .insert(s.products)
               .values({ ...values, attributes: { category: p.category }, providerId: provider.id, externalId: p.externalId, scope: "public", ownerPrincipalId: null })
@@ -266,15 +252,7 @@ export function ingestRoutes(log: Logger) {
               if (product!.inserted) result.products.created++;
               else result.products.updated++;
             }
-            const match = matcher.match({
-              name: p.name,
-              brand: p.brand,
-              amount: Number(p.packageQuantity.value),
-              unit: p.packageQuantity.unit,
-              multipack: p.multipackCount,
-              variableWeight: p.variableWeight,
-              category: p.category,
-            });
+            const match = matcher.match(matcherInput(p));
             productIndex.push({ index, externalId: p.externalId, productId, ingredientKey: p.ingredientKey, match });
 
             const before = linkOf.get(productId) ?? (await loadProductLinks(tx, [productId])).get(productId)!;

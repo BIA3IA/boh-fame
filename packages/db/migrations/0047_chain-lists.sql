@@ -1,0 +1,6 @@
+ALTER TABLE "sales_contexts" DROP CONSTRAINT "sales_contexts_store_or_area";--> statement-breakpoint
+ALTER TABLE "sales_contexts" ADD COLUMN "retailer_id" uuid;--> statement-breakpoint
+ALTER TABLE "sales_contexts" ADD CONSTRAINT "sales_contexts_retailer_id_retailers_id_fk" FOREIGN KEY ("retailer_id") REFERENCES "public"."retailers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "sales_contexts_retailer_uq" ON "sales_contexts" USING btree ("retailer_id") WHERE "sales_contexts"."retailer_id" is not null;--> statement-breakpoint
+ALTER TABLE "sales_contexts" ADD CONSTRAINT "sales_contexts_chain_list" CHECK ("sales_contexts"."retailer_id" is null or ("sales_contexts"."store_id" is null and "sales_contexts"."scope" = 'public'));--> statement-breakpoint
+ALTER TABLE "sales_contexts" ADD CONSTRAINT "sales_contexts_store_or_area" CHECK ("sales_contexts"."store_id" is not null or "sales_contexts"."area" is not null or "sales_contexts"."retailer_id" is not null);

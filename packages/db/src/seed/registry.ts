@@ -267,6 +267,20 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     notes: "Negozi e prezzi caricati in blocco da un catalogo esterno. Non li abbiamo ancora confrontati con i negozi: alla cassa il prezzo può essere diverso.",
   },
   {
+    key: "chain-lists",
+    name: "Listini delle catene",
+    adapter: "chain-lists",
+    // Prices and offers of a whole chain, read from its public pages by the owner's own reader and pushed
+    // to the hidden /api/v1/ingest/chains endpoints (docs/sources.md#chain-lists). Turned on by the owner
+    // on 23/12/2026, only for people with an account. No `refresh`: Boh Fame never reads the chains.
+    status: "enabled",
+    isDemo: false,
+    capabilities: ["contexts", "products", "observations"],
+    // Read once a week: nine days leave room for a late reading, then a price no longer proves a budget.
+    policy: { freshnessMaxAgeHours: 24 * 9, accountOnly: true },
+    notes: "Prezzi e offerte delle catene, letti una volta a settimana dalle loro pagine pubbliche. Valgono per tutti i negozi della catena. Li vede solo chi ha un account.",
+  },
+  {
     key: "open-food-facts",
     name: "Open Food Facts (prodotti)",
     adapter: "open-food-facts",

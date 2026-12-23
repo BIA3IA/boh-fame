@@ -4,7 +4,7 @@ import { compareStores, distanceMeters, pricedElsewhere, readRows, recognizeChai
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { evaluateAt, loadNeeds } from "../pricing/quote-service.ts";
-import { contextVisible, loadContexts, loadVisibleContext, matchVisible, observationVisible, priceRoleIs, productVisible, toSalesContext, type ContextRow } from "../pricing/visibility.ts";
+import { contextVisible, loadContexts, loadVisibleContext, matchVisible, observationVisible, pricePayable, priceSources, productVisible, toSalesContext, type ContextRow } from "../pricing/visibility.ts";
 import { twoStoresOf } from "../pricing/two-stores.ts";
 import { existingOf, foodsNow, requestOf, rowsOf, type ListRow } from "./service.ts";
 import { storedRecipes, withCalendar } from "./week-meals.ts";
@@ -14,27 +14,28 @@ import { asStored, stillToCook } from "./week.ts";
 const STORES_MAX = 8;
 
 /** The stores with a price for most of those foods. Demo and real prices are never compared (AC-53). */
-async function storesWith(db: Database, config: Config, principalId: string, foods: string[], current: ContextRow | null): Promise<ContextRow[]> {
+async function storesWith(db: Database, config: Config, principalId: string, foods: string[], current: ContextRow | null, now: Date): Promise<ContextRow[]> {
   if (foods.length === 0) return [];
   const foodsPriced = sql<number>`count(distinct ${s.productMatches.ingredientId})::int`;
   const isDemo = sql<boolean>`${s.salesContexts.dataMode} = 'demo'`;
+  const sources = priceSources(sql`select ${s.salesContexts.id} from ${s.salesContexts} where ${contextVisible(config, principalId)}`);
   const find = async (demo: boolean) =>
     db
       .select({ id: s.salesContexts.id, n: foodsPriced })
       .from(s.priceObservations)
-      .innerJoin(s.salesContexts, eq(s.salesContexts.id, s.priceObservations.contextId))
+      .innerJoin(sql`${sources} sources`, sql`sources.source_id = ${s.priceObservations.contextId}`)
+      .innerJoin(s.salesContexts, sql`${s.salesContexts.id} = sources.context_id`)
       .innerJoin(s.products, eq(s.products.id, s.priceObservations.productId))
       .innerJoin(s.productMatches, eq(s.productMatches.productId, s.products.id))
       .where(
         and(
-          contextVisible(config, principalId),
           demo ? isDemo : sql`not ${isDemo}`,
           ingredientOrMergedInto(s.productMatches.ingredientId, foods),
           eq(s.productMatches.status, "approved"),
           matchVisible(principalId),
           productVisible(principalId, demo),
           observationVisible(principalId),
-          priceRoleIs("full"),
+          pricePayable(now),
         ),
       )
       .groupBy(s.salesContexts.id)
@@ -96,7 +97,7 @@ export async function compareListStores(db: Database, config: Config, principalI
   let settled: SettledNeeds | null = null;
   let toCheck = 0;
   // One at a time: a comparison never takes every connection.
-  for (const ctx of await storesWith(db, config, principalId, needs.ingredientIds, current)) {
+  for (const ctx of await storesWith(db, config, principalId, needs.ingredientIds, current, now)) {
     const built = await rowsOf(db, await evaluateAt(db, config, principalId, request, needs, ctx, now));
     // The same needs in every store: a row written before a merge of foods is read once.
     settled ??= settledBy(readRows(items.map((i) => existingOf(i)), built.items, await foodsNow(db, items, { items: built.items })));

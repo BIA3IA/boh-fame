@@ -404,7 +404,6 @@ function NearbyList({
         </Empty>
       ) : (
         <>
-          <p className={f.hint}>I prezzi di questi negozi non sono automatici: li inserisci tu quando fai la spesa.</p>
           <ul ref={rows.ref} className={styles.storeList} aria-label="Negozi vicini">
             {shown.map((s) => (
               <StoreRow
@@ -421,9 +420,14 @@ function NearbyList({
                   s.city,
                 ].filter(Boolean)}
                 action={
-                  <Button variant="secondary" onClick={() => onPick(s)} disabled={!!picking} aria-label={`Usa ${s.name}${s.address ? `, ${s.address}` : ""} per le stime`}>
-                    {picking === s.osmId ? "Un attimo…" : "Usa"}
-                  </Button>
+                  // A shop we have no prices for only says that it exists (docs/decisions.md, «Un listino per catena»).
+                  !s.hasPrices && s.contextId === null ? (
+                    <span className={f.hint}>Nessun prezzo</span>
+                  ) : (
+                    <Button variant="secondary" onClick={() => onPick(s)} disabled={!!picking} aria-label={`Usa ${s.name}${s.address ? `, ${s.address}` : ""} per le stime`}>
+                      {picking === s.osmId ? "Un attimo…" : "Usa"}
+                    </Button>
+                  )
                 }
               />
             ))}

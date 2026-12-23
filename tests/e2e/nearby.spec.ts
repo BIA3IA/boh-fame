@@ -28,6 +28,9 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
   await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(list).toContainText("Lidl");
 
+  // Only the chain whose price list we have can be used; the others just exist.
+  await expect(list.getByRole("button")).toHaveCount(1);
+  await expect(list.getByText("Nessun prezzo")).toHaveCount(4);
   await page.getByRole("button", { name: "Usa Esselunga, Via Finta 1 per le stime" }).click();
   const current = page.getByRole("region", { name: "Il tuo negozio" });
   await expect(current).toContainText("Esselunga");
@@ -49,10 +52,12 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
 
   // Its page takes the prices you see, and credits OpenStreetMap for the name and address.
   await page.goto("/negozi");
-  await page.getByRole("region", { name: "Il tuo negozio" }).getByRole("link", { name: "Inserisci un prezzo" }).click();
+  await page.getByRole("region", { name: "Il tuo negozio" }).getByRole("link", { name: "Vedi i prezzi" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Esselunga" })).toBeVisible();
   await expect(page.getByText("Scelto vicino a te")).toBeVisible();
-  await expect(page.getByText("I prezzi di questo negozio non sono automatici")).toBeVisible();
+  // The prices are the chain's, offers included.
+  await expect(page.getByText("Spaghetti 500 g")).toBeVisible();
+  await expect(page.getByText(/In offerta a 1,99\s€/)).toBeVisible();
   await expect(page.getByRole("link", { name: "© OpenStreetMap contributors" })).toBeVisible();
 });
 

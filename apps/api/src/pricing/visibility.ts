@@ -49,15 +49,32 @@ function providerActive(providerId: Column, principalId: string | null, shared: 
 /**
  * A context is visible when its source is active (spesa.md §10) and it is public
  * (and not demo outside DEMO_MODE) or private and owned by the caller (spec §11.6,
- * AC-27, AC-53).
+ * AC-27, AC-53). A chain's price list is never one of them: nobody shops in it, the
+ * stores of the chain read it (`pricesOf`).
  */
 export function contextVisible(config: Pick<Config, "DEMO_MODE">, principalId: string | null, shared = false): SQL {
   const scope = principalId
     ? or(eq(s.salesContexts.scope, "public"), eq(s.salesContexts.ownerPrincipalId, principalId))!
     : eq(s.salesContexts.scope, "public");
-  const visible = and(scope, providerActive(s.salesContexts.providerId, principalId, shared))!;
+  const visible = and(scope, isNull(s.salesContexts.retailerId), providerActive(s.salesContexts.providerId, principalId, shared))!;
   return config.DEMO_MODE ? visible : and(visible, sql`${s.salesContexts.dataMode} <> 'demo'`)!;
 }
+
+/**
+ * Whose prices each of these stores has: its own, and the list of its chain when a person added the
+ * store (docs/algoritmi/spesa.md §6.1). Public stores come from a source that already has their
+ * prices, the chain's list would only repeat them. One rule for the costs, the lists and the counts.
+ */
+export const priceSources = (contexts: SQL): SQL => sql`(
+  select c.id as context_id, c.id as source_id from sales_contexts c where c.id in (${contexts})
+  union all
+  select c.id, list.id from sales_contexts c
+  inner join stores st on st.id = c.store_id
+  inner join sales_contexts list on list.retailer_id = st.retailer_id
+  where c.id in (${contexts}) and c.scope = 'private' and c.data_mode <> 'demo')`;
+
+/** The price counts in this store. `observationVisible` still decides who may read it. */
+export const pricesOf = (contextId: string): SQL => sql`${s.priceObservations.contextId} in (select source_id from ${priceSources(sql`${contextId}::uuid`)} sources)`;
 
 /**
  * Observations the caller may use: public ones and their own manual prices, from
@@ -72,9 +89,8 @@ export function observationVisible(principalId: string | null, shared = false): 
 
 /**
  * What a stored price is, as its adapter wrote it in `provenance.priceRole`
- * (docs/algoritmi/spesa.md A.5): a full price, or only an offer (Penny, Eurospin,
- * Lidl leaflets) that is never a base price. Without the key it is a full price:
- * every source so far gives full prices. A price taken out of use has the role
+ * (docs/algoritmi/spesa.md A.5): a full price, or only an offer (a flyer) that is
+ * never a base price. Without the key it is a full price. A price taken out of use has the role
  * "withdrawn" (`withdrawPrices`), which is neither: no reader asks for it.
  */
 export type PriceRole = "full" | "offer_only";
@@ -82,6 +98,16 @@ export type PriceRole = "full" | "offer_only";
 export function priceRoleIs(role: PriceRole): SQL {
   const value = sql`${s.priceObservations.provenance} ->> 'priceRole'`;
   return role === "full" ? sql`(${value} is null or ${value} = 'full')` : sql`${value} = 'offer_only'`;
+}
+
+/**
+ * A price somebody can pay: a full one, or an offer that says how much and until when. With `at`,
+ * an offer already over is left out too: for the lists; a cost asks on the day of the shopping.
+ */
+export function pricePayable(at?: Date): SQL {
+  const promo = (key: string) => sql`${s.priceObservations.promotion} ->> ${sql.raw(`'${key}'`)}`;
+  const running = at ? sql`and (${promo("validUntil")})::timestamptz >= ${at.toISOString()}::timestamptz` : sql``;
+  return sql`(${priceRoleIs("full")} or (${priceRoleIs("offer_only")} and ${promo("priceCents")} is not null and ${promo("validUntil")} is not null ${running}))`;
 }
 
 /**
@@ -193,30 +219,31 @@ export async function loadContextForSession(
 }
 
 /** How many foods have a usable price for the caller in each context, and the latest date: what the store's page lists. */
-export async function contextCoverage(db: Db, contextIds: string[], principalId: string | null): Promise<Map<string, ContextCoverage>> {
+export async function contextCoverage(db: Db, contextIds: string[], principalId: string | null, now = new Date()): Promise<Map<string, ContextCoverage>> {
   const out = new Map<string, ContextCoverage>();
   for (const id of contextIds) out.set(id, { pricedProducts: 0, lastObservedAt: null });
   if (contextIds.length === 0) return out;
+  const sources = priceSources(sql.join(contextIds.map((id) => sql`${id}::uuid`), sql`, `));
   const rows = await db
     .select({
-      contextId: s.priceObservations.contextId,
+      contextId: s.salesContexts.id,
       n: sql<number>`count(distinct ${s.priceObservations.productId})::int`,
       last: sql<Date | null>`max(${s.priceObservations.observedAt})`,
     })
     .from(s.priceObservations)
-    .innerJoin(s.salesContexts, eq(s.salesContexts.id, s.priceObservations.contextId))
+    .innerJoin(sql`${sources} sources`, sql`sources.source_id = ${s.priceObservations.contextId}`)
+    .innerJoin(s.salesContexts, sql`${s.salesContexts.id} = sources.context_id`)
     .innerJoin(s.products, eq(s.products.id, s.priceObservations.productId))
     .where(
       and(
-        inArray(s.priceObservations.contextId, contextIds),
         observationVisible(principalId),
-        priceRoleIs("full"),
+        pricePayable(now),
         // Demo products count only in demo stores.
         or(productVisible(principalId, false), and(eq(s.salesContexts.dataMode, "demo"), productVisible(principalId, true))),
         productIsFood(principalId),
       ),
     )
-    .groupBy(s.priceObservations.contextId);
+    .groupBy(s.salesContexts.id);
   for (const r of rows) {
     out.set(r.contextId, { pricedProducts: r.n, lastObservedAt: r.last ? new Date(r.last).toISOString() : null });
   }
@@ -231,6 +258,8 @@ export async function providerKeys(db: Db): Promise<Map<string, string>> {
   const rows = await db.select({ id: s.priceProviders.id, key: s.priceProviders.key }).from(s.priceProviders);
   return new Map(rows.map((r) => [r.id, r.key]));
 }
+
+export const isOfferOnly = (o: Pick<ObservationRow, "provenance">): boolean => (o.provenance as { priceRole?: string } | null)?.priceRole === "offer_only";
 
 export function toObservation(o: ObservationRow, keys?: Map<string, string>): PriceObservation {
   return {
@@ -249,6 +278,7 @@ export function toObservation(o: ObservationRow, keys?: Map<string, string>): Pr
     sourceUrl: o.sourceUrl,
     providerId: o.providerId,
     promotion: (o.promotion as Promotion | null) ?? null,
+    ...(isOfferOnly(o) ? { offerOnly: true as const } : {}),
     availability: o.availability,
     // Only provider prices carry a credit line; manual and demo never do.
     attribution: o.sourceType === "provider" && o.providerId ? attributionFor(keys?.get(o.providerId)) : null,
@@ -272,9 +302,9 @@ export function toProduct(p: ProductRow, ingredientIds: string[]): Product {
 }
 
 /**
- * Latest visible observation per product in one context (DISTINCT ON), of one
- * role: full prices by default, the base of every cost; offer-only prices apart,
- * never as a base price (spesa.md A.5). On the same day the caller's own price wins: it has no time,
+ * Latest visible observation per product in one store (DISTINCT ON), its chain's list
+ * included. By default the prices somebody can pay (`pricePayable`), without the offers
+ * already over when `at` is given; or those of one role (spesa.md A.5). On the same day the caller's own price wins: it has no time,
  * so it is dated at midnight and any catalogue price of that day would hide it.
  */
 export async function latestObservations(
@@ -282,8 +312,7 @@ export async function latestObservations(
   contextId: string,
   productIds: string[],
   principalId: string | null,
-  role: PriceRole = "full",
-  shared = false,
+  { role, at, shared = false }: { role?: PriceRole; at?: Date; shared?: boolean } = {},
 ): Promise<Map<string, ObservationRow>> {
   const out = new Map<string, ObservationRow>();
   if (productIds.length === 0) return out;
@@ -292,10 +321,10 @@ export async function latestObservations(
     .from(s.priceObservations)
     .where(
       and(
-        eq(s.priceObservations.contextId, contextId),
+        pricesOf(contextId),
         inArray(s.priceObservations.productId, productIds),
         observationVisible(principalId, shared),
-        priceRoleIs(role),
+        role ? priceRoleIs(role) : pricePayable(at),
       ),
     )
     .orderBy(
@@ -329,9 +358,9 @@ export async function productIngredients(db: Db, productIds: string[], principal
   return out;
 }
 
-export async function withPrices(db: Db, products: ProductRow[], contextId: string, principalId: string | null): Promise<ProductWithPrice[]> {
+export async function withPrices(db: Db, products: ProductRow[], contextId: string, principalId: string | null, now = new Date()): Promise<ProductWithPrice[]> {
   const ids = products.map((p) => p.id);
-  const [ings, obs, keys] = await Promise.all([productIngredients(db, ids, principalId), latestObservations(db, contextId, ids, principalId), providerKeys(db)]);
+  const [ings, obs, keys] = await Promise.all([productIngredients(db, ids, principalId), latestObservations(db, contextId, ids, principalId, { at: now }), providerKeys(db)]);
   return products.map((p) => {
     const o = obs.get(p.id);
     return { ...toProduct(p, ings.get(p.id) ?? []), observation: o ? toObservation(o, keys) : null };

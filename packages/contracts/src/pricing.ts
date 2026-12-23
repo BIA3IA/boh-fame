@@ -142,6 +142,12 @@ export const PRICE_ATTRIBUTIONS: Record<string, PriceAttribution> = {
     licence: null,
     url: null,
   },
+  "chain-lists": {
+    providerKey: "chain-lists",
+    label: "sito o volantino della catena",
+    licence: null,
+    url: null,
+  },
 };
 
 export const attributionFor = (providerKey: string | null | undefined): PriceAttribution | null =>
@@ -164,6 +170,8 @@ export const PriceObservation = z.object({
   sourceUrl: z.string().nullable(),
   providerId: Id.nullable(),
   promotion: Promotion.nullable(),
+  /** The source gave only the offer: `price` is the offer's, and once it ends there is no price (docs/algoritmi/spesa.md A.5). */
+  offerOnly: z.literal(true).optional(),
   availability: Availability,
   /** Credit for prices from a real provider (source, licence, link); null for manual and demo. */
   attribution: PriceAttribution.nullable().default(null),

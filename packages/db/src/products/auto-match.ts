@@ -38,8 +38,12 @@ export function productMarkOf(attributes: unknown): ProductMark | null {
 
 const markBy = sql<ProductMatchBy | null>`${s.products.attributes} -> 'match' ->> 'by'`;
 const markOutcome = sql<ProductMatchOutcome | null>`${s.products.attributes} -> 'match' ->> 'outcome'`;
-/** Loaded products waiting for a person: the review queue. */
-const productInDoubt = and(eq(s.products.scope, "public"), sql`${markOutcome} = 'doubt'`)!;
+/** Loaded products waiting for a person: the review queue. One that no store sells any more has nothing to decide. */
+const productInDoubt = and(
+  eq(s.products.scope, "public"),
+  sql`${markOutcome} = 'doubt'`,
+  sql`exists (select 1 from ${s.priceObservations} where ${s.priceObservations.productId} = ${s.products.id})`,
+)!;
 
 /** How the products are linked now. Lock their rows first when the answer decides a write. */
 export async function loadProductLinks(db: Db, productIds: readonly string[]): Promise<Map<string, ProductLink>> {
@@ -203,7 +207,7 @@ export async function relinkProducts(db: Database, options: { apply?: boolean; p
       .innerJoin(s.priceProviders, eq(s.priceProviders.id, s.products.providerId))
       .where(
         and(
-          eq(s.priceProviders.key, "ingest"),
+          inArray(s.priceProviders.key, ["ingest", "chain-lists"]),
           eq(s.products.scope, "public"),
           sql`(coalesce(${markBy}, 'auto') = 'auto' or ${markOutcome} = 'linked')`,
           from ? gt(s.products.id, from) : undefined,

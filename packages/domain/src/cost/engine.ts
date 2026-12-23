@@ -125,6 +125,8 @@ export interface EngineObservation {
   sourceType: DataSourceType;
   availability: Availability;
   promotion: Promotion | null;
+  /** Only the offer is known: `priceCents` is the offer's, and outside it there is no price at all (docs/algoritmi/spesa.md A.5). */
+  offerOnly?: true;
   validUntil: string | null;
   /** Freshness limit of the provider (spec §11.7). */
   maxAgeHours: number;
@@ -151,7 +153,7 @@ export interface EngineInput {
   /** null: no pantry chosen. */
   lots: EngineLot[] | null;
   products: EngineProduct[];
-  /** At most one per product: the one the caller selected for this context. */
+  /** The caller's for this context, the preferred first: after an offer alone, the full price for when the offer does not apply. */
   observations: EngineObservation[];
   conversions: EngineConversion[];
   excludedIngredients: Array<{ ingredientId: string; reason: "tap_water" }>;
@@ -670,7 +672,7 @@ export function applyPromotion(obs: EngineObservation, now: Date, loyalty: boole
   if (p.validUntil && now.getTime() > Date.parse(p.validUntil)) return { applied: base, status: "expired" };
   if (p.validFrom && now.getTime() < Date.parse(p.validFrom)) return { applied: base, status: "not_started" };
   if ((p.requiresLoyaltyCard || p.kind === "loyalty_price") && !loyalty) return { applied: base, status: "not_eligible" };
-  if (p.priceCents >= base) return { applied: base, status: "not_cheaper" };
+  if (p.priceCents >= base && !obs.offerOnly) return { applied: base, status: "not_cheaper" };
   return { applied: p.priceCents, status: "applied" };
 }
 
@@ -765,6 +767,7 @@ class Selector {
     const shoppingAt = input.shoppingAt ? new Date(input.shoppingAt) : this.now;
     for (const o of input.observations) {
       const { applied, status } = applyPromotion(o, shoppingAt, input.loyaltyEligibility);
+      if (this.priced.has(o.productId) || (o.offerOnly && status !== "applied")) continue;
       const offerDay = offerDayOf(o, this.now, shoppingAt, input.loyaltyEligibility, input.timeZone);
       this.priced.set(o.productId, { obs: o, basePrice: o.priceCents, applied, promoStatus: status, offerDay, fresh: isFresh(o, this.now) });
     }
