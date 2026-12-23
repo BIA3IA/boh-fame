@@ -6959,7 +6959,8 @@ La proprietaria, 23/12/2026: «allarga anche le pagine Case e Storico». **Decis
 - **«Boh, casa»** (disposizione chiesta dalla proprietaria): da 768 px in su due colonne uguali, con le case e «Crea un'altra casa»
   della stessa dimensione. Chi resta da solo sull'ultima riga la prende tutta. Il modulo si apre al posto della sua scheda. Senza case,
   un riquadro largo: a sinistra cos'è una casa, a destra i due campi.
-- **«Boh, storico»**: da 900 px in su il giorno sta a sinistra, le sue ricette accanto, e il giudizio in fondo alla riga invece che sotto.
+- **«Boh, storico»**: da 900 px in su il giorno sta a sinistra e le sue ricette accanto; da 1100 px il giudizio va in fondo alla riga
+  invece che sotto (prima toglierebbe spazio al nome).
   Non due colonne di giorni: quasi sempre un giorno ha una ricetta sola, e l'ordine nel tempo si legge meglio dall'alto in basso.
 - Sul telefono cambia solo «Crea un'altra casa», che ora è una scheda come le case. Chi non ha fatto l'accesso vede il
   pannello di prima.

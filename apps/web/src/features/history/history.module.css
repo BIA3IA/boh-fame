@@ -139,7 +139,7 @@ a.link:hover {
   }
 }
 
-/* Wide: the day on the left, its recipes beside it, the verdict at the end of each row. */
+/* Wide: the day on the left, its recipes beside it. */
 @media (min-width: 900px) {
   .group {
     display: grid;
@@ -156,7 +156,10 @@ a.link:hover {
   .records {
     padding: 0 var(--space-5);
   }
+}
 
+/* Wider: the verdict at the end of the row. Before that the name would have no room left. */
+@media (min-width: 1100px) {
   .record {
     grid-template-columns: 64px minmax(0, 1fr) minmax(0, 22rem) auto;
     column-gap: var(--space-4);
