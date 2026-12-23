@@ -200,6 +200,12 @@ it("a 404 means never again on this page; a dead connection means at the next st
   expect(a.clips(["Uno."])).toBe("refused");
   expect(refused).toHaveLength(1);
 
+  const expired = site(() => new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "" } }), { status: 401 }));
+  const c = createRecordings("r");
+  expect(await c.clips(["Uno."])).toBe("connection");
+  expect(await c.clips(["Uno."])).toBe("connection");
+  expect(expired).toHaveLength(2);
+
   const dead = site(() => Promise.reject(new TypeError("network")));
   const b = createRecordings("r");
   expect(await b.clips(["Uno."])).toBe("connection");
@@ -340,6 +346,31 @@ describe("where the device cannot read Italian", () => {
     speech.start();
     speech.voicesArrive([ENGLISH]);
     expect(r.snapshot()).toEqual({ voice: "none", reading: false, problem: "missing" });
+  });
+
+  it("a voice that takes a late step and is lost does not leave the page waiting for the file", async () => {
+    vi.useFakeTimers();
+    const { source, answer } = later();
+    const r = reader(source);
+    r.read(["Uno."]);
+    await vi.advanceTimersByTimeAsync(2_100);
+    speech.voicesArrive([ITALIAN]);
+    speech.start();
+    speech.voicesArrive([ENGLISH]);
+    answer([new File(["x"], "Uno.")]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(r.snapshot()).toEqual({ voice: "none", reading: false, problem: "failed" });
+  });
+
+  it("a step the device failed to read does not start by itself when the voices change", () => {
+    const r = reader(recordings(["Uno."]));
+    r.read(["Uno."]);
+    speech.voicesArrive([ITALIAN]);
+    speech.start();
+    speech.fail("synthesis-failed");
+    speech.voicesArrive([ENGLISH]);
+    speech.voicesArrive([ITALIAN]);
+    expect(speech.texts()).toEqual(["Uno."]);
   });
 
   it("while the voices are not known yet it says nothing, then reads or explains", async () => {

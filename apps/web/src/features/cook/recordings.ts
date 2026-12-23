@@ -35,7 +35,7 @@ export function createRecordings(recipeId: string): Recordings {
       },
       (err: unknown) => {
         // The site says there is nothing for this recipe or this person: no more asking.
-        if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429) {
+        if (err instanceof ApiError && err.status === 404) {
           voices = [];
           refused = true;
         }

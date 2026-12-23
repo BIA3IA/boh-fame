@@ -59,8 +59,11 @@ export function createPersonalReader(device: Reader, recordings: () => Recording
     if (problem !== last.problem) solved = false;
     // Finished or silenced: either way it has nothing left to say.
     if ((last.reading && !reading) || problem) handed.clear();
+    // The device was heard to stop, or the page already says that it did not start: that step is not owed any more.
+    if (voice === "ready" && ((last.reading && !reading) || (problem && problem !== last.problem))) left = null;
     last = device.snapshot();
-    if (lost && left) told = left.why;
+    // The late file was given up when the device took the step: it is not coming any more.
+    if (lost && left) told = left.why === "late" ? "failed" : left.why;
     if (voice === "ready" && told) {
       told = null;
       if (left) return toDevice(left.job);
