@@ -259,6 +259,6 @@ describe("the chosen store on «Boh, negozio e prezzi»", () => {
   it("is forgotten when it no longer exists", async () => {
     renderStores(() => apiError(404, "NOT_FOUND", "Non trovato."));
     await screen.findByRole("heading", { name: "Boh, negozio e prezzi" }, { timeout: 8000 });
-    await waitFor(() => expect(localStorage.getItem("bohfame.salesContextId")).toBeNull());
+    await waitFor(() => expect(localStorage.getItem("bohfame.salesContextId")).toBe(""));
   });
 });

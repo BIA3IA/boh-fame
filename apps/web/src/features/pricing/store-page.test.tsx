@@ -48,6 +48,14 @@ const food = (n: number, name = `Cibo ${n}`): ProductWithPrice =>
     },
   }) as unknown as ProductWithPrice;
 
+const account = {
+  principalId: uuid(1),
+  kind: "account",
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  account: { provider: "pocketid", email: "persona@example.com" },
+  preferences: { locale: "it-IT", theme: "system", version: 0 },
+};
+
 const foods = Array.from({ length: 45 }, (_, i) => food(i + 1));
 
 /** The 45 foods in pages of 20; a search answers with the first three. */
@@ -98,6 +106,29 @@ describe("the page of a store", () => {
     await userEvent.click(screen.getByRole("button", { name: "Mostra altri cibi" }));
     await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(45));
     expect(screen.queryByRole("button", { name: "Mostra altri cibi" })).toBeNull();
+    expect(screen.getByText("Li vedi tutti: 45")).toHaveAttribute("role", "status");
+  });
+
+  it("a price half written survives closing the department and a search; once saved it says so", async () => {
+    const saved = vi.fn(() => json({ context: store(0), product: { ...food(1), observation: { ...food(1).observation, sourceType: "manual", price: { amountCents: 199, currency: "EUR" } } } }, 201));
+    open({ "GET /me": () => json(account), "POST /price-observations/manual": saved });
+    const row = await screen.findByText("Ortofrutta", {}, { timeout: 5000 });
+    await userEvent.click(row);
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiorna il prezzo di Cibo 1" }, { timeout: 5000 }));
+    const price = screen.getByLabelText("Prezzo della confezione (€)");
+    await userEvent.clear(price);
+    await userEvent.type(price, "1,99");
+    await userEvent.click(row);
+    await userEvent.type(screen.getByRole("searchbox"), "cibo");
+    await screen.findByRole("list", { name: "Cibi trovati" }, { timeout: 5000 });
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Cibi trovati" })).toBeNull());
+    await userEvent.click(row);
+    expect(screen.getByLabelText("Prezzo della confezione (€)")).toHaveValue("1,99");
+    await userEvent.click(screen.getByRole("button", { name: "Salva prezzo" }));
+    expect(await screen.findByText("Prezzo salvato.")).toHaveAttribute("role", "status");
+    expect(saved).toHaveBeenCalledOnce();
+    expect(screen.queryByLabelText("Prezzo della confezione (€)")).toBeNull();
   });
 
   it("a search takes the place of the departments and says how many", async () => {
@@ -106,12 +137,12 @@ describe("the page of a store", () => {
     await userEvent.type(field, "cibo");
     expect(await screen.findByRole("list", { name: "Cibi trovati" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText("3 cibi trovati")).toHaveAttribute("role", "status");
-    expect(screen.queryByText("Ortofrutta")).toBeNull();
+    expect(screen.getByText("Ortofrutta")).not.toBeVisible();
     await userEvent.clear(field);
     await userEvent.type(field, "niente");
     expect(await screen.findByText("Prova con un altro nome.", {}, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.clear(field);
-    expect(await screen.findByText("Ortofrutta")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Ortofrutta")).toBeVisible());
   });
 
   it("20 foods or fewer are shown straight away, without a search or departments", async () => {
@@ -122,6 +153,40 @@ describe("the page of a store", () => {
     expect(within(await screen.findByRole("list", { name: "Cibi e prezzi" }, { timeout: 5000 })).getAllByRole("listitem")).toHaveLength(20);
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.queryByText("Dispensa")).toBeNull();
+  });
+
+  it("a row says its date only when it isn't the latest one, already on top", async () => {
+    const older = food(2);
+    older.observation!.observedAt = "2026-12-11T10:00:00.000Z";
+    open({
+      [`GET /sales-contexts/${ID}`]: () => json(store(0, { coverage: { pricedProducts: 2, lastObservedAt: "2026-12-20T16:00:00.000Z" } })),
+      [`GET /sales-contexts/${ID}/departments`]: () => json({ departments: [{ department: "dispensa", count: 2 }], total: 2 }),
+      [`GET /sales-contexts/${ID}/products`]: () => json({ items: [food(1), older], total: 2, nextCursor: null }),
+    });
+    const rows = within(await screen.findByRole("list", { name: "Cibi e prezzi" }, { timeout: 5000 })).getAllByRole("listitem");
+    expect(screen.getByText("Ultimo prezzo: 20 dic 2026")).toBeInTheDocument();
+    expect(rows[0]).not.toHaveTextContent("visto il");
+    expect(rows[1]).toHaveTextContent("visto il 11 dic 2026");
+  });
+
+  it("an open form takes the whole line, with the row it would leave alone, and the order stays", async () => {
+    open({
+      "GET /me": () => json(account),
+      [`GET /sales-contexts/${ID}/departments`]: () => json({ departments: [{ department: "dispensa", count: 6 }], total: 6 }),
+      [`GET /sales-contexts/${ID}/products`]: () => json({ items: foods.slice(0, 6), total: 6, nextCursor: null }),
+    });
+    const list = await screen.findByRole("list", { name: "Cibi e prezzi" }, { timeout: 5000 });
+    const wide = () => within(list).getAllByRole("listitem").flatMap((row, i) => (row.hasAttribute("data-wide") ? [i + 1] : []));
+    const pencil = async (n: number) => userEvent.click(await within(list).findByRole("button", { name: `Aggiorna il prezzo di Cibo ${n}` }));
+    await pencil(4);
+    expect(wide()).toEqual([3, 4]);
+    expect(within(list).getByLabelText("Prezzo della confezione (€)")).toHaveFocus();
+    await pencil(1);
+    expect(wide()).toEqual([1, 4]);
+    await pencil(4);
+    expect(wide()).toEqual([1]);
+    expect(within(list).getByRole("button", { name: "Aggiorna il prezzo di Cibo 4" })).toHaveFocus();
+    expect(within(list).getAllByRole("listitem").map((row) => row.textContent?.match(/Cibo \d/)?.[0])).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Cibo ${n}`));
   });
 
   it("no foods: one sentence and no search", async () => {
@@ -161,14 +226,7 @@ it("the nearby shops are five at a time, and another search starts again from fi
   }));
   open(
     {
-      "GET /me": () =>
-        json({
-          principalId: uuid(1),
-          kind: "account",
-          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
-          account: { provider: "pocketid", email: "persona@example.com" },
-          preferences: { locale: "it-IT", theme: "system", version: 0 },
-        }),
+      "GET /me": () => json(account),
       "GET /sales-contexts": () => json({ items: [] }),
       "POST /nearby-stores/search": () =>
         json({

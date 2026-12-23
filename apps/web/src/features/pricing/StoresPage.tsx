@@ -204,7 +204,8 @@ export function StoresPage() {
   }, [q, setParams]);
   const contexts = useQuery({ ...salesContextsQuery(q), placeholderData: keepPreviousData });
   const [picked, setPicked] = useState<string | null>(null);
-  const clear = () => setCurrentId(null);
+  // "" and not null: «none» is a choice, while null is who never chose (lib/preferences.ts).
+  const clear = () => setCurrentId("");
   const use = (id: string) => {
     setPicked(id);
     setCurrentId(id);

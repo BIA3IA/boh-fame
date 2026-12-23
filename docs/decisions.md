@@ -6340,11 +6340,11 @@ guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo deci
 - «45 cibi con prezzo» (`coverage.pricedProducts`) conta la stessa cosa in ogni pagina: cibi abbinati con almeno un prezzo
   intero in quel negozio. Il numero grezzo resta solo nell'API di caricamento dei cataloghi, per chi li carica.
 - La ricerca guarda nome e marca del prodotto e anche il nome del cibo, i suoi sinonimi e la sua famiglia: «pasta» trova gli
-  spaghetti, non «Adesivo in pasta per protesi». In un sinonimo ciò che segue «a» descrive e basta: «patate a pasta
-  gialla» non escono cercando «pasta».
+  spaghetti, non «Adesivo in pasta per protesi».
 - Un negozio senza abbinamenti dice una frase sola, senza un campo di ricerca che non può trovare niente.
 - I prodotti scritti a mano hanno già il loro alimento: chi li ha inseriti li vede, gli altri no.
-- `GET /products` e le pagine dell'operatore vedono ancora tutto: gli abbinamenti si correggono lì.
+- Le pagine dell'operatore vedono ancora tutto: gli abbinamenti si correggono lì. Anche `GET /products` vede tutto, ma il
+  sito non la usa più: resta solo per le pagine già aperte con la versione di prima.
 
 **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
 
@@ -6353,11 +6353,20 @@ guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo deci
 - **Reparti e parole della lista della spesa**: «Ortofrutta», non «Frutta e verdura». Un prodotto abbinato a cibi di due
   reparti sta nel primo dei due, così i numeri sommati fanno il totale. Un alimento senza reparto sta in «Altro».
 - **L'ordine è per nome, quantità e identificativo**, e la pagina dopo parte dall'ultimo visto: nessun cibo salta o si ripete.
+- **Come si cerca.** Ogni parola scritta deve stare all'inizio di una parola del nome, della marca o del cibo, senza badare ad
+  accenti, apostrofi e maiuscole: «caffe» trova «CAFFE' MACINATO», «spaghetti barilla» trova gli spaghetti di quella marca.
+  Almeno una parola deve dire che cos'è: ciò che segue «a», «al», «alla», «con» descrive e basta, nei prodotti come nei cibi.
+  Così «pasta» non trova «Patate a pasta gialla» e «latte» non trova «cioccolato al latte». «Di» invece nomina («trancio di
+  tonno» è tonno), tranne dopo un cibo fatto con un altro: «farina di riso» non è riso, «olio di oliva» non è olive. L'elenco è
+  in `apps/api/src/pricing/store-products.ts`. Chi scrive il nome intero trova comunque il prodotto.
+- **Due prezzi nello stesso giorno**: vince quello scritto da chi guarda, che non ha un'ora e perciò perderebbe sempre; poi il
+  più recente. Vale anche per il costo delle ricette (`latestObservations`). Un prezzo di un giorno dopo vince come prima.
+- **«Non usare un negozio» resta una scelta**: si salva vuota, non cancellata, così nessuna pagina ne propone uno da sola.
 - **Negozi: i primi 5**, poi «Mostra altri» ne aggiunge 5, sia per quelli vicini sia per l'elenco. Quello in uso sta in cima e
   non si ripete nell'elenco, tranne quando lo cerca il filtro. L'API ne manda al massimo 50: a 50 la pagina lo dice.
 - **«Inserisci un prezzo» sta dopo i cibi**: la pagina si apre più spesso per guardare che per scrivere.
 - **L'avviso in fondo** dice com'è oggi: alcuni prezzi vengono da cataloghi caricati e ancora da verificare, altri li inserisce
   chi usa il sito, nessuno si aggiorna da solo.
 
-**Ritorno alla versione precedente.** Nessuna migrazione. Con 5.000 prodotti sintetici in un negozio ogni lettura sta sotto i 60 ms
-sulla macchina di sviluppo: nessun indice nuovo.
+**Ritorno alla versione precedente.** Nessuna migrazione. Con 5.000 prodotti sintetici in un negozio la prima versione di
+queste letture stava sotto i 60 ms sulla macchina di sviluppo: nessun indice nuovo. La ricerca è cambiata dopo quella misura.

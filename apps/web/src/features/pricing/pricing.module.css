@@ -100,6 +100,10 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
+.product[data-wide] {
+  grid-column: 1 / -1;
+}
+
 .store {
   background: var(--surface);
   border: 1px solid var(--border);
