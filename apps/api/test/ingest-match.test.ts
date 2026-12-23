@@ -88,6 +88,21 @@ async function newFood(key: string, name: string) {
   return row!.id;
 }
 
+it("the shop's category decides what the name leaves out, and a relink reads it again", async () => {
+  const tin = { name: "Fagioli borlotti 400 g", brand: "Marca Prova", packageQuantity: { value: "400", unit: "g" } };
+  await send(tin);
+  expect(await linkOf()).toEqual([]);
+  await send({ ...tin, category: "Legumi in scatola" });
+  expect(await linkOf()).toEqual(["borlotti-cotti"]);
+  const { attributes } = await productRow();
+  expect(attributes).toMatchObject({ category: "Legumi in scatola", match: { by: "auto", outcome: "linked" } });
+  await relinkProducts(ctx.db);
+  expect(await linkOf()).toEqual(["borlotti-cotti"]);
+  // Like every optional field, a load without it forgets it.
+  await send(tin);
+  expect(await linkOf()).toEqual([]);
+});
+
 describe("a product without a key", () => {
   it("is linked when its name is sure, and says to which food; the same block again changes nothing", async () => {
     const first = await send(FARINA, { ...FARINA, storeExternalId: "match-store-2" });

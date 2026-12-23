@@ -135,3 +135,49 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+
+/* What was read (codice-a-barre.md §1): one quiet block above the food it proposes. */
+.product {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.product:focus {
+  outline: none;
+}
+
+.productName,
+.productSub,
+.productText {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.productName {
+  font-size: 1.125rem;
+}
+
+.productSub {
+  color: var(--text-muted);
+}
+
+.productText {
+  font-size: 0.9375rem;
+}
+
+.candidates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* On its own line, or the buttons that wrap start further left than the first. */
+.candidates > span {
+  flex-basis: 100%;
+}

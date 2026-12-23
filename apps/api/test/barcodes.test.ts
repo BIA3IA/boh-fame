@@ -1,4 +1,4 @@
-import type { BarcodeFood, BarcodeLookup, BarcodeProposals, RecipeDetail, RecipeList } from "@boh/contracts";
+import type { BarcodeFood, BarcodeLookup, BarcodeProposals, PantryDetail, RecipeDetail, RecipeList } from "@boh/contracts";
 import { DEMO_IDS, ProviderMappingFile, schema as s } from "@boh/db";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -435,6 +435,70 @@ describe("codes a shop prints itself (§3.1)", () => {
     expect(await lookup(a, { code: sold, salesContextId: DEMO_IDS.contextBeta })).toMatchObject({ product: { name: "Pane del banco" }, prices: [] });
     expect(await lookup(a, { code: sold, salesContextId: elsewhere!.id })).toMatchObject({ outcome: "not_found" });
     expect(net.calls).toHaveLength(0);
+  });
+});
+
+describe("a lot with its code (§4.1, §H step 5)", () => {
+  const newPantry = async (c: Client) => (await c.req("POST", "/pantries", { name: "Dispensa di prova" })).json as PantryDetail;
+  const milk = { contains: ["latte"], mayContain: ["soia"], incomplete: false };
+  const lotsIn = (pantryId: string) => ctx.db.select().from(s.pantryLots).where(eq(s.pantryLots.pantryId, pantryId)).orderBy(s.pantryLots.createdAt);
+
+  it("keeps the code and what the server knows of the label, not what the phone says", async () => {
+    const a = await ctx.account();
+    const p = await newPantry(a);
+    const riso = await idOf("riso");
+    await ctx.db.insert(s.offProducts).values({ gtin: code, outcome: "found", name: "Riso di prova", allergens: ["en:milk"], traces: ["en:soybeans"], checkedAt: new Date(clock) });
+    const res = await a.req("POST", `/pantries/${p.id}/lots`, { ingredientId: riso, quantityState: "known", quantity: { value: "500", unit: "g" }, gtin: ` ${code}`, declaredAllergens: { contains: [], mayContain: [], incomplete: false } });
+    expect(res.status).toBe(201);
+    expect((res.json as PantryDetail).lots[0]!).toMatchObject({ declaredAllergens: milk, allergensAttribution: { licence: "ODbL", url: `https://world.openfoodfacts.org/product/${code}` } });
+    expect(await lotsIn(p.id)).toMatchObject([{ gtin: code, declaredAllergens: milk }]);
+
+    // A code nobody knows, a shop's own, and no code: nobody told us, which is not «senza».
+    for (const gtin of [testGtin(++n), testShopCode(++n), null]) {
+      const q = await newPantry(a);
+      const added = (await a.req("POST", `/pantries/${q.id}/lots`, { ingredientId: riso, quantityState: "present_unknown", gtin })).json as PantryDetail;
+      expect(added.lots[0]!).toMatchObject({ declaredAllergens: null, allergensAttribution: null });
+      expect((await lotsIn(q.id))[0]!.gtin).toBe(gtin);
+    }
+    expect(net.calls).toHaveLength(0);
+  });
+
+  it("refuses a wrong code and a book", async () => {
+    const a = await ctx.account();
+    const p = await newPantry(a);
+    const wrong = code.slice(0, 12) + ((Number(code[12]) + 1) % 10);
+    for (const gtin of [wrong, "9780000000002"]) {
+      expect((await a.req("POST", `/pantries/${p.id}/lots`, { ingredientId: await idOf("riso"), quantityState: "present_unknown", gtin })).status).toBe(422);
+    }
+    expect(await lotsIn(p.id)).toEqual([]);
+  });
+
+  it("follows the food into a copy and an opened pack, and never covers another purchase", async () => {
+    const a = await ctx.account();
+    const p = await newPantry(a);
+    const riso = await idOf("riso");
+    await ctx.db.insert(s.offProducts).values({ gtin: code, outcome: "found", name: "Riso di prova", allergens: ["en:milk"], traces: ["en:soybeans"], checkedAt: new Date(clock) });
+    const pack = { value: "500", unit: "g" };
+    const added = (await a.req("POST", `/pantries/${p.id}/lots`, { ingredientId: riso, quantityState: "known", quantity: { value: "1000", unit: "g" }, packageQuantity: pack, gtin: code })).json as PantryDetail;
+    const copy = await a.req("POST", `/pantries/${p.id}/copy`, {});
+    expect(copy.status).toBe(201);
+    expect((copy.json as PantryDetail).lots[0]!.declaredAllergens).toEqual(milk);
+
+    const opened = await a.req("POST", `/pantries/${p.id}/lots/${added.lots[0]!.id}/open`, { expectedVersion: added.lots[0]!.version });
+    expect(opened.status).toBeLessThan(300);
+    expect(await lotsIn(p.id)).toMatchObject([{ gtin: code, declaredAllergens: milk }, { gtin: code, declaredAllergens: milk }]);
+
+    // Bought without a code: a lot of its own.
+    const buy = () => a.req("POST", `/pantries/${p.id}/inventory-events`, { operationId: crypto.randomUUID(), type: "purchase", adjustments: [{ ingredientId: riso, quantity: pack }] });
+    const bought = await buy();
+    expect(bought.status, JSON.stringify(bought.json)).toBeLessThan(300);
+    expect((await lotsIn(p.id)).map((l) => l.gtin)).toEqual([code, code, null]);
+
+    // A finished row used again starts from nothing.
+    await ctx.db.delete(s.pantryLots).where(and(eq(s.pantryLots.pantryId, p.id), sql`gtin is null`));
+    await ctx.db.update(s.pantryLots).set({ quantityState: "absent", quantity: null, unit: null, packageQuantity: null }).where(eq(s.pantryLots.pantryId, p.id));
+    expect((await buy()).status).toBeLessThan(300);
+    expect((await lotsIn(p.id)).filter((l) => l.quantityState === "known")).toMatchObject([{ gtin: null, declaredAllergens: null }]);
   });
 });
 

@@ -11,6 +11,7 @@ import {
   matchName,
 } from "./matcher.ts";
 import { brandFoods } from "./product-brands.ts";
+import { CHANGING_STEMS, LINK_WORDS, NEUTRAL_PHRASES, NEUTRAL_STEMS, type Shelf, STAND_IN_BRANDS, shelfOf, wordStem } from "./product-shelves.ts";
 
 /**
  * From the name of a shop product to its catalogue ingredient (docs/algoritmi/prodotti.md).
@@ -26,7 +27,7 @@ import { brandFoods } from "./product-brands.ts";
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 4;
+export const PRODUCT_MATCHER_VERSION = 5;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -47,6 +48,8 @@ export interface ProductInput {
   /** How many pieces the package holds, when it is a multipack. */
   multipack: number | null;
   variableWeight: boolean;
+  /** Where the shop keeps it, in its own words («Dispensa > Legumi in scatola»). Null when it doesn't say. */
+  category?: string | null;
 }
 
 export interface ProductCandidate {
@@ -351,6 +354,9 @@ const covers = (alias: string, food: ProductFood) => {
   return [food.name, ...(food.plural ? [food.plural] : [])].some((n) => stems(n).every((t) => said.has(t)));
 };
 
+const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}%]+/u).filter((w) => w && !LINK_WORDS.has(w));
+const stemsOf = (text: string): ReadonlySet<string> => new Set(wordsOf(text).map(wordStem));
+
 interface NameEntry {
   id: string;
   sure: boolean;
@@ -361,6 +367,11 @@ export interface ProductIndex {
   readonly names: ReadonlyMap<string, readonly NameEntry[]>;
   /** The foods each known brand is known for, by its `nameKey`; `"any"` for a shop's own label. */
   readonly brands: ReadonlyMap<string, ReadonlySet<string> | "any">;
+  /** The sure names of each food, as sets of stems: on a shelf the order of the words doesn't matter. */
+  readonly stems: ReadonlyMap<string, readonly ReadonlySet<string>[]>;
+  readonly byKey: ReadonlyMap<string, ProductFood>;
+  /** Every word that is a food by itself: left over next to another food, it is a flavour. */
+  readonly foodWords: ReadonlySet<string>;
 }
 
 export function buildProductIndex(catalog: ProductCatalog): ProductIndex {
@@ -384,7 +395,9 @@ export function buildProductIndex(catalog: ProductCatalog): ProductIndex {
     const f = foods.get(a.ingredientId);
     if (f) add(a.alias, f.id, covers(a.alias, f));
   }
-  return { matcher: buildMatcherIndex(catalog), foods, names, brands: brandFoods(nameKey) };
+  const stems = new Map(catalog.ingredients.map((f) => [f.key, [f.name, ...(f.plural ? [f.plural] : []), ...(PRODUCT_NAMES[f.key] ?? [])].map(stemsOf)]));
+  const foodWords = new Set([...stems.values()].flatMap((list) => list.filter((s) => s.size === 1).flatMap((s) => [...s])));
+  return { matcher: buildMatcherIndex(catalog), foods, names, brands: brandFoods(nameKey), stems, byKey: new Map(catalog.ingredients.map((f) => [f.key, f])), foodWords };
 }
 
 const varietyKey = (v: string) => nameKey(matchKey(v).replace(/^(?:di|del|della|dello|dei|delle|d')\s*/, ""));
@@ -494,28 +507,39 @@ function surelyFresh(food: ProductFood, text: string, name: string, pack: Pack):
   return pack.total >= FRESH_BIG_G && !FRESH_OR_NOT.has(food.key) && !isSingular(food, text);
 }
 
+/** The words name an allergen the food does not have, or declare one absent. */
+function strangeAllergens(food: ProductFood, words: string): boolean {
+  // Without the brands: «Rigoni di Asiago» is not a cheese.
+  const said = allergensInName(words);
+  const has = new Set([...(food.allergens ?? []), ...(food.mayContain ?? [])]);
+  const ownFree = allergensInName(food.name).declaredFree;
+  return said.contains.some((a) => !has.has(a)) || said.declaredFree.some((a) => !ownFree.includes(a));
+}
+
+/** Measured in a way this food is not sold. */
+function strangeUnit(food: ProductFood, name: string, pack: Pack): boolean {
+  if (pack.in === "ml") return food.dimension !== "volume" && !ALSO_BY_VOLUME.has(food.key);
+  if (pack.in === "g") return neverByWeight(food) || (food.key === "uovo" && name.search(EGG_WORDS) < 0);
+  return pack.in === "piece" && food.dimension !== "count" && food.department !== "ortofrutta";
+}
+
+const packFits = (food: ProductFood, pack: Pack) =>
+  PACKS.every((p) => !p.foods.has(food.key) || (pack.in !== null && p.in !== pack.in) || (pack.each >= (p.min ?? 0) && pack.each <= (p.max ?? Infinity)));
+
 /** What still speaks against a food whose name is the product's. */
 function objection(index: ProductIndex, food: ProductFood, text: string, whole: string, input: ProductInput, brands: readonly string[]): ProductCandidate["why"] | null {
   if (NEVER_SURE.has(food.key)) return "generic_name";
-  // Without the brands: «Rigoni di Asiago» is not a cheese.
-  const words = allergensInName(whole);
-  const has = new Set([...(food.allergens ?? []), ...(food.mayContain ?? [])]);
-  const ownFree = allergensInName(food.name).declaredFree;
-  if (words.contains.some((a) => !has.has(a)) || words.declaredFree.some((a) => !ownFree.includes(a))) return "allergens";
+  if (strangeAllergens(food, whole)) return "allergens";
 
   const name = input.name.toLowerCase();
   const pack = packOf(input);
   const produce = food.department === "ortofrutta";
-  if (pack.in === "ml" && food.dimension !== "volume" && !ALSO_BY_VOLUME.has(food.key)) return "unit";
-  if (pack.in === "g" && neverByWeight(food)) return "unit";
-  if (pack.in === "g" && food.key === "uovo" && name.search(EGG_WORDS) < 0) return "unit";
-  if (pack.in === "piece" && food.dimension !== "count" && !produce) return "unit";
+  if (strangeUnit(food, name, pack)) return "unit";
   if (produce && DOSES.test(name)) return "form_unknown";
   if (!input.variableWeight) {
     if (produce ? !surelyFresh(food, text, name, pack) : FRESH_OR_NOT.has(food.key) && !FRESH_WORDS.test(name)) return "form_unknown";
-    const fits = PACKS.every((p) => !p.foods.has(food.key) || (pack.in !== null && p.in !== pack.in) || (pack.each >= (p.min ?? 0) && pack.each <= (p.max ?? Infinity)));
     // One chocolate egg, or a box of them, is «uovo»; hens' eggs are «uova».
-    if (!fits || (food.key === "uovo" && pack.in === "piece" && isSingular(food, text))) return "pack_size";
+    if (!packFits(food, pack) || (food.key === "uovo" && pack.in === "piece" && isSingular(food, text))) return "pack_size";
   } else if (pack.in !== "piece") {
     // An unknown weight is no proof for meat; a pinch of a vegetable is its seeds, or dried.
     const min = LOOSE_MIN_G.get(food.key);
@@ -526,6 +550,58 @@ function objection(index: ProductIndex, food: ProductFood, text: string, whole: 
   // Last: when it is the only thing left, the brand is all a person has to judge.
   if (!brands.every((b) => madeBy(index, b, food))) return "brand_unknown";
   return input.brand || input.brand === null ? null : "brand_missing";
+}
+
+// ---------------------------------------------------------------------------
+// The shelf
+
+/** The generic food of a shelf gives way to the one the name says too: «Pasta spaghetti» is spaghetti. */
+const GENERIC: ReadonlySet<string> = new Set(["pasta", "riso", "farina", "latte"]);
+/** For these a word that is harmless elsewhere is another food: «Farina tipo 1», «Farina di riso». */
+const STRICT = /^(?:farina|latte|riso)/;
+
+/** The food another one is made into: «Farina di castagne», «Pasta di acciughe», «Insalata di mare». */
+const KIND_STEMS = stemsOf("farina pasta insalata olio latte riso macinato burger hamburger");
+
+/** What the shelf says of a product: one of its foods, none of them, or a doubt only the name can settle. */
+function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): ProductMatch {
+  const none: ProductMatch = { ingredientId: null, candidates: [] };
+  const full = readName(input.name);
+  const brand = input.brand ? readName(input.brand) : "";
+  const inside = brandInName(index, full);
+  const bare = [brand, inside?.brand ?? ""].filter(Boolean).reduce((text, b) => tidy(` ${text} `.replace(` ${b} `, " ")) || text, full);
+  const said = stemsOf(bare);
+  if (STAND_IN_BRANDS.test(brand.trim()) || stemsOf(brand).has("veg") || (/(?<!\p{L})senza(?!\p{L})/u.test(brand) && !/lattosio/.test(brand))) return none;
+
+  const found = shelf.foods.flatMap((key) => {
+    const food = index.byKey.get(key);
+    if (!food) return [];
+    const names = [...(index.stems.get(key) ?? []), ...(shelf.names?.[key] ?? []).map(stemsOf), ...(food.varieties ?? []).map((v) => stemsOf(`${food.name} ${v}`))];
+    const best = names.filter((n) => n.size > 0 && [...n].every((w) => said.has(w))).sort((a, b) => b.size - a.size)[0];
+    return best ? [{ food, best }] : [];
+  });
+  const specific = found.some((f) => !GENERIC.has(f.food.key)) ? found.filter((f) => !GENERIC.has(f.food.key) || f.best.size > 1) : found;
+  const longest = Math.max(...specific.map((f) => f.best.size));
+  const winners = specific.filter((f) => f.best.size === longest);
+  if (!winners.length) return none;
+  const doubt = (why: ProductCandidate["why"]): ProductMatch => ({ ingredientId: null, candidates: candidates(winners.map((w) => w.food.id), why) });
+  if (winners.length > 1) return doubt("several_foods");
+
+  const { food, best } = winners[0]!;
+  const strict = STRICT.test(food.key);
+  const plain = stemsOf(shelf.plain ?? "");
+  const not = stemsOf(shelf.not ?? "");
+  const varieties = new Set((food.varieties ?? []).flatMap((v) => [...stemsOf(v)]));
+  const left = [...stemsOf(bare.replace(NEUTRAL_PHRASES, " "))].filter((w) => !best.has(w) && !varieties.has(w) && !plain.has(w) && !NEUTRAL_STEMS.has(w) && !(/^\d+%?$|^%$/.test(w) && !(strict && /^\d{1,2}$/.test(w))));
+  // A word that makes it something else, or another food beside this one: «Yogurt fragola».
+  if (left.some((w) => CHANGING_STEMS.has(w) || not.has(w) || KIND_STEMS.has(w) || index.foodWords.has(w))) return none;
+  if (left.length && !shelf.open) return doubt("extra_words");
+  if (strangeAllergens(food, bare)) return doubt("allergens");
+  const pack = packOf(input);
+  if (strangeUnit(food, input.name.toLowerCase(), pack)) return doubt("unit");
+  if (!input.variableWeight && !packFits(food, pack)) return doubt("pack_size");
+  if (IN_SHELL_OR_NOT.has(food.key) && !SHELLED_WORDS.test(input.name.toLowerCase())) return doubt("form_unknown");
+  return { ingredientId: food.id, candidates: [] };
 }
 
 /** The longest start of the name the catalogue knows: «biscotti al burro» → biscotti, never burro. */
@@ -541,6 +617,8 @@ function startOf(index: ProductIndex, text: string): string[] {
 export function matchProduct(index: ProductIndex, input: ProductInput): ProductMatch {
   const none: ProductMatch = { ingredientId: null, candidates: [] };
   if (NOT_FOOD.test(input.name.toLowerCase())) return none;
+  const shelf = shelfOf(input.category);
+  if (shelf) return onShelf(index, shelf, input);
   // «Senza marca», «N/D» or «-» is a brand like any other we don't know: no way to tell what it hides.
   const brand = input.brand || null;
   const full = readName(input.name);

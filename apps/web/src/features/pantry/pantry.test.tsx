@@ -1,4 +1,4 @@
-import type { PantryDetail, PantryLot } from "@boh/contracts";
+import type { BarcodeLookup, PantryDetail, PantryLot } from "@boh/contracts";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,7 @@ const lot = (id: string, name: string, over: Partial<PantryLot> = {}): PantryLot
   packageQuantity: null,
   expired: false,
   note: null,
+  declaredAllergens: null, allergensAttribution: null,
   lastEvent: null,
   version: 1,
   createdAt: NOW,
@@ -217,30 +218,177 @@ describe("pantry focus", { timeout: 20_000 }, () => {
   });
 });
 
-describe("«Aggiungi con il codice» (codice-a-barre.md §1, reader step)", { timeout: 20_000 }, () => {
-  it("reads a typed code, says so, adds nothing and sends you to pick the food", async () => {
+describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000 }, () => {
+  const RISO = { ingredientId: LOTS[1]!.ingredient.id, name: "riso" };
+  const off = (n: number) => ({ providerKey: "open-food-facts", label: "Open Food Facts", licence: "ODbL", url: `https://world.openfoodfacts.org/product/${syntheticCode(n)}` });
+  const answer = (n: number, over: Partial<BarcodeLookup> = {}): BarcodeLookup => ({
+    code: syntheticCode(n),
+    kind: "gtin",
+    outcome: "found",
+    product: {
+      productId: null,
+      name: "riso di prova",
+      brand: "Marca Finta",
+      packageLabel: "1 kg",
+      netQuantity: { value: "1", unit: "kg" },
+      source: "open_food_facts",
+      providerKey: null,
+      attribution: off(n),
+      declaredAllergens: { contains: ["latte"], mayContain: ["soia"], incomplete: false },
+      allergensAttribution: off(n),
+      fetchedAt: NOW,
+    },
+    food: { proposal: { ...RISO, reason: "name" }, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [] },
+    prices: [],
+    ...over,
+  });
+  const unknown = (n: number, over: Partial<BarcodeLookup> = {}) =>
+    answer(n, { outcome: "not_found", product: null, food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: null, candidates: [] }, ...over });
+
+  /** The pantry with its reader open; what is sent to the server is kept in `sent`. */
+  async function openReader(lookup: () => Response | Promise<Response>, remember: () => Response = () => json({})) {
     const user = userEvent.setup();
-    // No camera API in jsdom: only the field.
-    const { fetchMock } = renderPantry();
-    const toggle = await screen.findByRole("button", { name: "Aggiungi con il codice" }, LAZY);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.queryByRole("button", { name: "Scansiona" })).toBeNull();
-    const before = fetchMock.mock.calls.length;
+    const sent: Array<{ what: string; body: Record<string, unknown> }> = [];
+    const keep = (what: string, reply: () => Response | Promise<Response>) => (init?: RequestInit) => {
+      sent.push({ what, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return reply();
+    };
+    const utils = renderPantry({
+      "POST /barcode-lookups": keep("lookup", lookup),
+      "PUT /barcode-foods": keep("remember", remember),
+      [`POST /pantries/${PANTRY}/lots`]: keep("lot", () => json(pantry())),
+      "GET /ingredients/suggest": () => json({ items: [{ id: RISO.ingredientId, name: "riso" }] }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Aggiungi con il codice" }, LAZY));
+    const type = async (code: string) => {
+      const field = screen.getByLabelText("Numero del codice a barre");
+      await user.clear(field);
+      await user.type(field, code);
+      await user.keyboard("{Enter}");
+    };
+    return { ...utils, user, sent, type };
+  }
 
-    await user.type(screen.getByLabelText("Numero del codice a barre"), wrongCheck(syntheticCode(1)));
-    await user.keyboard("{Enter}");
+  it("shows the product, fills the form in, and saves the lot with its code and the choice", async () => {
+    const { user, sent, type } = await openReader(() => json(answer(1)));
+    await type(wrongCheck(syntheticCode(1)));
     expect(screen.getByRole("alert")).toHaveTextContent("L'ultima cifra non torna: ricontrolla il numero.");
+    expect(sent).toEqual([]);
 
-    await user.clear(screen.getByLabelText("Numero del codice a barre"));
-    await user.type(screen.getByLabelText("Numero del codice a barre"), spacedCode(syntheticCode(1)));
-    await user.keyboard("{Enter}");
-    const said = screen.getAllByRole("status").find((s) => s.textContent?.includes("Codice"));
-    expect(said).toHaveTextContent("Codice 9 520000 000011 letto.");
-    expect(said).toHaveTextContent("per ora scegli tu l'ingrediente qui sopra");
-    expect(screen.getByRole("combobox", { name: "Aggiungi un ingrediente" })).toHaveFocus();
-    // Nothing went to the server: no lookup exists yet, and the pantry did not change.
-    expect(fetchMock.mock.calls.slice(before).filter(([, init]) => (init as RequestInit | undefined)?.method && (init as RequestInit).method !== "GET")).toEqual([]);
+    await type(spacedCode(syntheticCode(1)));
+    const card = await screen.findByRole("region", { name: "Riso di prova" });
+    expect(card).toHaveFocus();
+    expect(card).toHaveTextContent("Marca Finta");
+    expect(card).toHaveTextContent("Secondo Open Food Facts dichiara latte e derivati; può contenere soia.");
+    expect(within(card).getByRole("link", { name: "Open Food Facts" })).toHaveAttribute("href", off(1).url);
+    expect(screen.getByLabelText("Quantità")).toHaveValue("1");
+    expect(sent.map((s) => s.what)).toEqual(["lookup"]);
+
+    await user.click(screen.getByRole("button", { name: "Aggiungi riso" }));
+    // The reader is back, ready for the next one.
+    await waitFor(() => expect(screen.getByRole("group", { name: "Aggiungi con il codice" })).toHaveFocus());
+    expect(screen.getByText("Riso: aggiunto.")).toBeVisible();
+    await waitFor(() => expect(sent.map((s) => s.what)).toEqual(["lookup", "lot", "remember"]));
+    expect(sent[1]!.body).toMatchObject({ ingredientId: RISO.ingredientId, gtin: syntheticCode(1), quantity: { value: "1", unit: "kg" }, packageQuantity: { value: "1", unit: "kg" } });
+    expect(sent[2]!.body).toEqual({ code: syntheticCode(1), ingredientId: RISO.ingredientId });
+  });
+
+  it("does not save again a choice already made, and never makes up a size", async () => {
+    const known = answer(2);
+    const { user, sent, type } = await openReader(() => json({ ...known, product: { ...known.product!, netQuantity: null, packageLabel: null }, food: { ...known.food, needsConfirmation: false } }));
+    await type(syntheticCode(2));
+    await screen.findByRole("region", { name: "Riso di prova" });
+    expect(screen.queryByLabelText("Quantità")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Aggiungi riso" }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "Aggiungi con il codice" })).toHaveFocus());
+    expect(sent.map((s) => s.what)).toEqual(["lookup", "lot"]);
+    expect(sent[1]!.body).toMatchObject({ quantityState: "present_unknown", quantity: null, gtin: syntheticCode(2) });
+    expect(sent[1]!.body).not.toHaveProperty("packageQuantity");
+  });
+
+  it("a code nobody knows: you pick the food and may write its name", async () => {
+    const { user, sent, type } = await openReader(() => json(unknown(3)));
+    await type(syntheticCode(3));
+    const card = await screen.findByRole("region", { name: `Codice ${spacedCode(syntheticCode(3))}` });
+    expect(card).toHaveTextContent("Non lo conosciamo ancora.");
+    const search = screen.getByRole("combobox", { name: "Aggiungi un ingrediente" });
+    expect(search).toHaveFocus();
+    await user.type(search, "riso");
+    await user.click(await screen.findByRole("option", { name: "riso" }));
+    await user.type(screen.getByLabelText("Quantità"), "500");
+    await user.type(screen.getByLabelText(/Nome sulla confezione/), "Riso del mercato");
+    await user.click(screen.getByRole("button", { name: "Aggiungi riso" }));
+    await waitFor(() => expect(sent.map((s) => s.what)).toEqual(["lookup", "lot", "remember"]));
+    expect(sent[2]!.body).toEqual({ code: syntheticCode(3), ingredientId: RISO.ingredientId, name: "Riso del mercato", quantity: { value: "500", unit: "g" } });
+  });
+
+  it("a food without a label's allergen is still added; only that «no» is silent", async () => {
+    const warned = answer(4, {
+      food: { proposal: null, isFood: null, needsConfirmation: true, allergenWarning: { allergens: ["latte"], mayContain: [], incomplete: false, ingredientName: "riso", attribution: off(4) }, candidates: [RISO] },
+    });
+    let reply = () => apiError(422, "VALIDATION_FAILED", "No");
+    const { user, sent, type } = await openReader(() => json(warned), () => reply());
+    const addIt = async () => {
+      await type(syntheticCode(4));
+      const card = await screen.findByRole("region", { name: "Riso di prova" });
+      expect(card).toHaveTextContent("Questo prodotto dichiara latte e derivati, «riso» no.");
+      await user.click(within(card).getByRole("button", { name: "Riso" }));
+      expect(screen.getByRole("combobox", { name: "Aggiungi un ingrediente" })).toHaveValue("riso");
+      await user.click(screen.getByRole("button", { name: "Aggiungi riso" }));
+      await screen.findByRole("group", { name: "Aggiungi con il codice" });
+    };
+    await addIt();
+    await waitFor(() => expect(sent.at(-1)!.what).toBe("remember"));
+    expect(screen.queryByText(/La scelta per il codice/)).toBeNull();
+    reply = () => apiError(500, "INTERNAL", "Rotto");
+    await addIt();
+    expect(await screen.findByText(/La scelta per il codice/)).toBeVisible();
+  });
+
+  it("when it cannot ask, you go on by hand; «Non è un alimento» and «Togli il codice» add nothing", async () => {
+    let reply = () => apiError(500, "INTERNAL", "Rotto");
+    const { user, sent, type } = await openReader(() => reply());
+    await type(syntheticCode(5));
+    expect(await screen.findByText(/Non siamo riusciti a cercarlo/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Togli il codice" }));
+    expect(screen.getByRole("group", { name: "Aggiungi con il codice" })).toHaveFocus();
+
+    reply = () => json(unknown(6));
+    await type(syntheticCode(6));
+    await user.click(await screen.findByRole("button", { name: "Non è un alimento" }));
+    expect(await screen.findByText(/Segnato: non è un alimento/)).toBeVisible();
+    expect(sent.filter((s) => s.what !== "lookup")).toEqual([{ what: "remember", body: { code: syntheticCode(6), isFood: false } }]);
+  });
+
+  it("going on by hand while the code is looked for keeps what you write", async () => {
+    let arrive = (_: Response) => {};
+    const { user, sent, type } = await openReader(() => new Promise<Response>((resolve) => (arrive = resolve)));
+    await type(syntheticCode(7));
+    const said = await screen.findByText(/Cerco il codice/);
+    const search = screen.getByRole("combobox", { name: "Aggiungi un ingrediente" });
+    await user.type(search, "ri");
+    // The same line all along, or it would not be read out.
+    expect(said).toHaveTextContent(/Hai continuato a mano/);
+    await act(async () => arrive(json(answer(7))));
+    await user.type(search, "so");
+    expect(search).toHaveValue("riso");
+    expect(screen.queryByRole("region", { name: "Riso di prova" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "riso" }));
+    await user.type(screen.getByLabelText("Quantità"), "500");
+    await user.click(screen.getByRole("button", { name: "Aggiungi riso" }));
+    await waitFor(() => expect(sent.at(-1)!.what).toBe("lot"));
+    expect(sent.at(-1)!.body).not.toHaveProperty("gtin");
+  });
+
+  it("the label's allergens stay with the food in the pantry", async () => {
+    const user = userEvent.setup();
+    const { setPantry, client } = renderPantry();
+    await screen.findByRole("button", { name: "Correggi riso" }, LAZY);
+    setPantry(pantry({ version: 2, lots: [lot("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "riso", { declaredAllergens: { contains: [], mayContain: [], incomplete: false }, allergensAttribution: off(8) })] }));
+    await act(() => client.refetchQueries({ queryKey: ["pantries", PANTRY] }));
+    await user.click(screen.getByRole("button", { name: "Correggi riso" }));
+    expect(screen.getByText(/^Open Food Facts non dichiara allergeni: controlla l'etichetta. Letto quando è entrato in dispensa./)).toHaveTextContent("Fonte: Open Food Facts, licenza ODbL");
+    // ODbL: the credit, with its link, stays beside the data.
+    expect(screen.getByRole("link", { name: "Open Food Facts" })).toHaveAttribute("href", off(8).url);
   });
 });
