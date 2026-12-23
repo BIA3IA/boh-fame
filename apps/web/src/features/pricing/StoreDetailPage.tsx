@@ -35,6 +35,7 @@ import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_OPTIONS } from "./format.ts";
 import { contextDetails, contextName, coverageLabel, NEARBY_PRICES_NOTE, ONLY_STORE_HINT } from "./labels.ts";
+import { LoyaltyCheck } from "./LoyaltyCheck.tsx";
 import styles from "./pricing.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -587,6 +588,8 @@ export function StoreDetailPage() {
             Altri negozi
           </ButtonLink>
         </div>
+        {/* A visitor's switch is one for every store: it stays with the cost of a recipe. */}
+        {access === "account" ? <LoyaltyCheck store={c} /> : null}
       </PageHeader>
 
       <section aria-labelledby="products-title" className={styles.productsSection}>

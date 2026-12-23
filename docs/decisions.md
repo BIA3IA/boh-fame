@@ -6829,3 +6829,22 @@ per le liste dopo. **Deciso su delega della proprietaria, 23/12/2026, si può ca
 - **Si vedono i primi 5 prodotti**, dal più economico per la quantità che serve, poi «Mostra tutti».
 
 **Ritorno alla versione precedente.** La migrazione 0043 aggiunge solo una tabella, che la versione di prima ignora.
+
+## La spesa: carte per catena (23/12/2026)
+
+La prima metà del passo 4 di `docs/algoritmi/spesa.md` §11 (S8, issue #40). **Deciso su delega della proprietaria, 23/12/2026,
+si può cambiare:**
+
+- **«Ho la carta fedeltà di …» si dice da un negozio e vale per tutta la sua catena**, nella pagina del negozio e nel costo di
+  una ricetta. Si salva solo la catena, mai il numero. Un negozio senza catena non ha la domanda.
+- **Il motore non cambia** (A.5 prevedeva un elenco di catene): un calcolo è di un negozio solo, quindi il server guarda se chi
+  calcola ha la carta di quella catena. Il confronto tra negozi farà un calcolo per negozio.
+- **Vale nei costi, nelle proposte e nelle liste**, anche in quelle di casa: lì conta la carta di chi crea o ricalcola la lista.
+  Prima le proposte non la guardavano mai. Nei gruppi no: lo direbbe agli altri.
+- **Una lista già fatta non cambia da sola** quando si segna una carta: i prezzi nuovi arrivano la prossima volta che si
+  ricalcola. Oggi succede cambiando ricette, dosi, negozio o dispensa, o i pasti; aggiornare i soli prezzi è il passo 7 (S13).
+- **L'interruttore di prima**, uno solo nel browser, resta per chi non ha un account. Per chi ce l'ha non conta più, nemmeno nelle
+  liste che lo ricordano: la carta va segnata una volta per catena. A.5 lo teneva come riserva per un rilascio, ma avrebbe
+  mostrato la casella accesa con le proposte a prezzo pieno, e in casa avrebbe dato la carta di uno a tutti.
+
+**Ritorno alla versione precedente.** La migrazione 0044 aggiunge solo una tabella, che la versione di prima ignora.

@@ -25,6 +25,7 @@ import type { QuoteRecipeInput as QuoteRecipeInputSchema } from "@boh/contracts"
 import type { Config } from "../config.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { pantryVisible } from "../houses/access.ts";
+import { hasCard } from "./loyalty.ts";
 import { loadPreferences } from "./preferences.ts";
 import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
 
@@ -456,7 +457,8 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     observations: market.observations,
     conversions: await loadConversions(db, ingredientIds),
     excludedIngredients: await loadExclusions(db),
-    loyaltyEligibility: body.loyaltyEligibility,
+    // A table has nobody's card.
+    loyaltyEligibility: room ? false : await hasCard(db, principalId, ctx, body.loyaltyEligibility),
     productOverrides: Object.fromEntries(body.productOverrides.map((o) => [o.requirementId, o.productId])),
     ...(Object.keys(preferences).length ? { preferences } : {}),
     confirmations: body.sufficiencyConfirmations,

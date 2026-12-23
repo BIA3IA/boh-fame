@@ -19,7 +19,7 @@ export function PrivacyPage() {
         </p>
         <h2>Con un account</h2>
         <p>
-          Dispense, liste della spesa, prodotti scelti, negozi e prezzi tuoi, ricette tue, preferiti, storico e calendario servono un account, che crea solo
+          Dispense, liste della spesa, prodotti scelti, catene di cui hai la carta fedeltà (mai il numero), negozi e prezzi tuoi, ricette tue, preferiti, storico e calendario servono un account, che crea solo
           chi gestisce Boh, fame. Teniamo l'indirizzo email verificato, se c'è, per mostrarti con chi sei entrato.
         </p>
         <h2>Cosa resta solo tuo</h2>

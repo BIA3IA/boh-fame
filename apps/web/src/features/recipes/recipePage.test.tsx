@@ -75,7 +75,7 @@ const store: SalesContext = {
   id: STORE,
   providerId: null,
   storeId: null,
-  retailerName: null,
+  retailerId: null, retailerName: null,
   storeName: "Bottega di prova",
   address: null,
   city: "Borgo Finto",

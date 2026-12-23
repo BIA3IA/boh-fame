@@ -2462,6 +2462,21 @@ export const productPreferences = pgTable(
   ],
 );
 
+/** «Ho la carta» of a chain (docs/algoritmi/spesa.md A.5). Only that: never its number. */
+export const loyaltyCards = pgTable(
+  "loyalty_cards",
+  {
+    principalId: uuid("principal_id")
+      .notNull()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    retailerId: uuid("retailer_id")
+      .notNull()
+      .references(() => retailers.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.principalId, t.retailerId] }), index("loyalty_cards_retailer_idx").on(t.retailerId)],
+);
+
 /** An Open Food Facts category that is one food of ours, from a reviewed file (codice-a-barre.md §4, step 3). */
 export const offCategoryIngredients = pgTable("off_category_ingredients", {
   category: text("category").primaryKey(),

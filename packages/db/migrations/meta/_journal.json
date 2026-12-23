@@ -309,6 +309,13 @@
       "when": 1798026810808,
       "tag": "0043_product-preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798028708904,
+      "tag": "0044_loyalty-cards",
+      "breakpoints": true
     }
   ]
 }

@@ -731,7 +731,8 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
    codice elencate in A.10.
 2. **Domande sulla dispensa** e prenotazioni del calendario (S3, S12).
 3. **Scelte di marca ricordate** (S5). **Fatto** (`decisions.md`, «La spesa: prodotti ricordati»).
-4. **Carte per catena e giorno della spesa** (S8).
+4. **Carte per catena e giorno della spesa** (S8). Carte: **fatte** (`decisions.md`, «La spesa: carte per catena»); il giorno
+   della spesa è la PR dopo.
 5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7).
 6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11).
 7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13).
@@ -865,11 +866,11 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
 
 ### A.5 Carte per catena, giorno della spesa, fonti di sole offerte
 
-- **Carte**: tabella `loyalty_cards (principal_id, retailer_id)`, nessun numero. `loyaltyEligibility:
-  boolean` diventa `loyaltyRetailerIds: string[]`; l'osservazione porta il `retailerId` del suo
-  contesto. `shopping_lists.loyalty_eligibility` resta per le liste vecchie; le nuove leggono le
-  carte di chi calcola. Il preferito del browser `loyalty` resta per un rilascio come riserva, poi
-  sparisce.
+- **Carte** (**fatto**, `decisions.md`, «La spesa: carte per catena»): tabella `loyalty_cards
+  (principal_id, retailer_id)`, nessun numero. Un calcolo è di un negozio solo, quindi il motore
+  tiene `loyaltyEligibility: boolean` e lo decide il server, dalla carta di chi calcola per la
+  catena di quel negozio. `shopping_lists.loyalty_eligibility` e il
+  preferito del browser `loyalty` non contano più per chi ha un account.
 - **Catena del contesto**: `sales_contexts` oggi ha `store_id` o `area`. I contesti di catena
   (Esselunga online, Penny nazionale) non hanno un negozio: colonna nuova, nullable,
   `sales_contexts.retailer_id`.

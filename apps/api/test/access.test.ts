@@ -73,6 +73,8 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", `/shopping-lists/${ID}/recalculate-from-calendar`],
   // Private stores and manual prices
   ["POST", "/sales-contexts/manual", {}],
+  ["GET", "/me/loyalty-cards"],
+  ["PUT", `/sales-contexts/${ID}/loyalty-card`, { has: true }],
   ["POST", "/price-observations/manual", {}],
   // Own recipes and favorites
   ["GET", "/recipes?mine=true"],

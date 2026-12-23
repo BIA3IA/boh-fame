@@ -13,7 +13,7 @@ const store = (n: number, over: Partial<SalesContext> = {}): SalesContext => ({
   id: n === 0 ? ID : uuid(n),
   providerId: null,
   storeId: null,
-  retailerName: null,
+  retailerId: null, retailerName: null,
   storeName: n === 0 ? "Bottega di prova" : `Negozio ${n}`,
   address: null,
   city: "Borgo Finto",
@@ -87,6 +87,34 @@ afterEach(() => {
 });
 
 describe("the page of a store", () => {
+  it("«Ho la carta» is said for the chain, kept on the server; the visitor's switch of this browser does not count", async () => {
+    const chain = () => json(store(0, { retailerId: uuid(9), retailerName: "Catena Finta" }));
+    const save = vi.fn((init?: RequestInit) => json({ retailerIds: JSON.parse(String(init?.body)).has ? [uuid(9)] : [] }));
+    writePreference("loyalty", "1");
+    open({
+      "GET /me": () => json(account),
+      "GET /me/loyalty-cards": () => json({ retailerIds: [] }),
+      [`GET /sales-contexts/${ID}`]: chain,
+      [`PUT /sales-contexts/${ID}/loyalty-card`]: save,
+    });
+    const check = await screen.findByRole("checkbox", { name: "Ho la carta fedeltà di Catena Finta" }, { timeout: 5000 });
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(check).not.toBeChecked();
+    await userEvent.click(check);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(check).toBeChecked());
+    await userEvent.click(check);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(check).not.toBeChecked());
+  });
+
+  it("no card to say in a store without a chain", async () => {
+    open({ "GET /me": () => json(account), "GET /me/loyalty-cards": () => json({ retailerIds: [] }) });
+    await screen.findByText("Ortofrutta", {}, { timeout: 5000 });
+    await screen.findByRole("button", { name: "Inserisci un prezzo" }, { timeout: 5000 });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("closed departments with their counts; a department reads 20 foods when it opens, then more", async () => {
     const { reads } = open({});
     const row = await screen.findByText("Ortofrutta", {}, { timeout: 5000 });

@@ -4,6 +4,7 @@ import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { zonedDate } from "@boh/domain";
 import { exportBarcodeFoods } from "../barcodes/service.ts";
+import { exportCards } from "../pricing/loyalty.ts";
 import { exportChoices } from "../pricing/preferences.ts";
 import { syncHouseTable } from "../calendar/table.ts";
 import { forgetAudioOf, transcriberFor } from "../import/transcript.ts";
@@ -275,6 +276,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       recipes,
       bookmarks,
       barcodes,
+      loyaltyCards: await exportCards(db, session.principalId),
       chosenProducts: await exportChoices(db, session.principalId),
       favorites,
       calendar,

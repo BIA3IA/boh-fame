@@ -226,7 +226,10 @@ describe("quotes (spec §12, §20.6)", () => {
     expect(beta.context.salesContextId).toBe(DEMO_IDS.contextBeta);
     // Beta: loyalty promo only with the card (AC-25); the sold-out 300 g guanciale is never chosen.
     expect(price(beta, "Spaghetti").promotion!.status).toBe("not_eligible");
-    const card = await quote(DEMO_IDS.contextBeta, true);
+    // For an account the card is the one it said it has, not what the request asks.
+    expect(price(await quote(DEMO_IDS.contextBeta, true), "Spaghetti").appliedPriceCents).toBe(109);
+    expect((await a.req("PUT", `/sales-contexts/${DEMO_IDS.contextBeta}/loyalty-card`, { has: true })).status).toBe(200);
+    const card = await quote(DEMO_IDS.contextBeta);
     expect(price(card, "Spaghetti").appliedPriceCents).toBe(87);
     expect(price(beta, "Guanciale").packageLabel).toBe("150 g");
   });
