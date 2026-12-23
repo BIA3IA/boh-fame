@@ -7115,3 +7115,16 @@ messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propong
 - **«Aggiungi un altro pasto»** ora dice anche dove («a cena»), per non sembrare una proposta.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## I due interruttori della modalità cucina (23/12/2026)
+
+La proprietaria: «i due checkbox del sempre acceso (funziona?) e della voce si possono mettere in un punto diverso e rendere più
+bellini».
+
+**Deciso su delega della proprietaria, 23/12/2026, si può cambiare:**
+
+- **«Schermo acceso» e «Leggi i passi»** stanno in alto, accanto a «Esci»; sul telefono sono due tessere uguali sotto il titolo. Icona,
+  nome e interruttore: l'icona cambia con lo stato, così non lo dice solo il colore.
+- **La riga che spiega perché non si sente niente** sta nella scheda del passo, sopra il testo che dovrebbe essere letto.
+- **Lo schermo acceso** si chiede di nuovo quando si torna sulla pagina. Se il sistema lo toglie mentre si guarda (batteria scarica,
+  risparmio energetico) la pagina lo dice; spento mentre il browser sta ancora rispondendo, resta spento.
