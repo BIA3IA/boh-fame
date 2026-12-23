@@ -157,6 +157,15 @@ export class OpenFoodFacts {
     return { on: (await this.status()) !== null, row: await this.copy(gtin) };
   }
 
+  /**
+   * For the owner's trial by hand before switching it on (docs/sources.md): one request, within the same limits,
+   * whatever the switches say. The answer is not kept. Null when they can't be asked or don't answer.
+   */
+  async trial(gtin: string): Promise<OffRow | null> {
+    const facts = await this.ask(gtin);
+    return facts && { gtin, ...facts, checkedAt: dayOf(this.now()) };
+  }
+
   private async copy(gtin: string): Promise<OffRow | null> {
     const [row] = await this.db.select().from(s.offProducts).where(eq(s.offProducts.gtin, gtin));
     return row ?? null;
