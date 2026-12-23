@@ -104,3 +104,59 @@ test("calendario e «Da ricomprare» già scelti: si toglie una cosa e si crea c
   await expect(page.getByRole("checkbox", { name: /^Latte intero/ })).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Le ricette di/ })).toHaveCount(0);
 });
+
+/** The public demo store (`DEMO_IDS.contextAlfa` in packages/db): there guanciale is sold in two packages. */
+const DEMO_STORE = "00000000-0000-4000-8000-0000000000c1";
+
+test("«Cambia prodotto»: la scelta resta dopo una ricarica e nella lista dopo, e si può togliere", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "/liste");
+  const found = await call<{ items: Array<{ id: string; title: string }> }>(page, "GET", "/recipes?q=carbonara");
+  const carbonara = found.items.find((r) => r.title === "Spaghetti alla carbonara")!;
+  const { shownVersion } = await call<{ shownVersion: { id: string } }>(page, "GET", `/recipes/${carbonara.id}`);
+  const newList = async () => {
+    const list = await call<{ id: string }>(page, "POST", "/shopping-lists", { recipes: [{ recipeVersionId: shownVersion.id }], salesContextId: DEMO_STORE });
+    await page.goto(`/liste/${list.id}`);
+  };
+  const row = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: /^Guanciale/ }) });
+  const edit = row.getByRole("button", { name: /^Modifica guanciale$/i });
+  const change = row.getByRole("button", { name: "Cambia prodotto" });
+  const cubes = row.getByRole("button", { name: /^Guanciale a cubetti/ });
+  const piece = row.getByRole("button", { name: /^Guanciale stagionato, trancio/ });
+  const cheapest = row.getByRole("button", { name: "Torna al più economico" });
+  const choice = row.getByText("La tua scelta: +2,61 € rispetto al più economico");
+
+  await newList();
+  await expect(row).toContainText("3,29 €");
+  await expect(choice).toHaveCount(0);
+  await edit.click();
+  await change.click();
+  await expect(cubes).toHaveAttribute("aria-pressed", "true");
+  await expect(piece).toHaveAttribute("aria-pressed", "false");
+  await expect(cheapest).toHaveCount(0);
+  await piece.click();
+
+  // The panel closes and the row has the other product, with its price.
+  await expect(piece).toHaveCount(0);
+  await expect(change).toBeFocused();
+  await expect(choice).toBeVisible();
+  await expect(row).toContainText("5,90 €");
+  await page.reload();
+  await expect(choice).toBeVisible();
+  await expect(row).toContainText("5,90 €");
+
+  // The next list starts from the choice.
+  await newList();
+  await expect(choice).toBeVisible();
+  await expect(row).toContainText("5,90 €");
+  await edit.click();
+  await change.click();
+  await expect(piece).toHaveAttribute("aria-pressed", "true");
+  await cheapest.click();
+  await expect(choice).toHaveCount(0);
+  await expect(row).toContainText("3,29 €");
+  await page.reload();
+  await expect(row).toContainText("3,29 €");
+  await expect(choice).toHaveCount(0);
+});
