@@ -34,6 +34,7 @@ export async function offTrial(
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const totals: TrialTotals = { asked: 0, found: 0, withQuantity: 0, withFood: 0, unanswered: 0 };
   let failures = 0;
+  const seen = new Set<string>();
   for (const raw of codes) {
     const code = parseBarcode(raw);
     // Like the site: a wrong number or a shop's own code never leaves.
@@ -41,17 +42,23 @@ export async function offTrial(
       print(`${raw}: ${code.ok ? "non è il codice di un prodotto confezionato" : "numero sbagliato, ricontrollalo"}. Non chiesto.`);
       continue;
     }
+    // The same product, with or without the zeros in front.
+    const same = code.gtin.replace(/^0+/, "");
+    if (seen.has(same)) continue;
+    seen.add(same);
     if (totals.asked > 0) await sleep(PACE_MS);
     totals.asked++;
-    const row = await deps.off.trial(code.gtin);
-    if (!row) {
+    const answer = await deps.off.trial(code.gtin);
+    if ("failure" in answer) {
       totals.unanswered++;
-      print(`${raw}: nessuna risposta.`);
-      if (++failures < 2) continue;
-      print("Due volte di fila senza risposta: mi fermo. Riprova tra almeno un'ora.");
+      print(`${raw}: nessuna risposta (${answer.failure}).`);
+      if (answer.stop) print("Ci hanno detto di fermarci: mi fermo. Se è 401 o 403 non riprovare; altrimenti riprova tra almeno un'ora.");
+      else if (++failures >= 2) print("Due volte di fila senza risposta: mi fermo. Riprova tra almeno un'ora.");
+      else continue;
       break;
     }
     failures = 0;
+    const { row } = answer;
     if (row.outcome !== "found") {
       print(`${raw}: non ce l'hanno.`);
       continue;

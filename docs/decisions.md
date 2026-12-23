@@ -7182,5 +7182,5 @@ massimo propone un alimento più largo, da confermare.
 **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:** la prova di `docs/sources.md` si fa con un comando sul
 server (`ops.js off-trial <codici>`), non accendendo la fonte per tutti. Mostra solo quello che direbbe Open Food Facts a chi non
 ha mai visto il prodotto: i codici già ricordati e i listini delle catene non contano, o la prova sembrerebbe più bella. Non
-salva niente, né i codici né le risposte; nel registro della fonte resta solo il giorno dell'ultima risposta. Dopo due codici
-di fila senza risposta si ferma.
+salva niente: né i codici, né le risposte, né l'esito nel registro della fonte. Si ferma subito se rispondono `429`, `503`,
+`401` o `403`, e dopo due codici di fila senza risposta.
