@@ -30,9 +30,28 @@ describe("the step's round clock", () => {
     expect(h.onStart).toHaveBeenLastCalledWith("Passo 2 · 12 min", 720);
   });
 
-  it("cannot start without minutes", () => {
+  it("without a duration asks for the minutes, with no empty clock, and cannot start before", () => {
     render(<StepClock stepNumber={1} timer={undefined} now={NOW} suggestions={[]} {...handlers()} />);
+    expect(screen.getByRole("region", { name: "Timer del passo" })).not.toHaveTextContent(/:|pronto/);
     expect(screen.getByRole("button", { name: "Avvia" })).toBeDisabled();
+  });
+
+  it("starts with quick minutes or with typed ones, never both", async () => {
+    const h = handlers();
+    render(<StepClock stepNumber={1} timer={undefined} now={NOW} suggestions={[]} {...h} />);
+    const ten = within(screen.getByRole("group", { name: "Quanti minuti?" })).getByRole("button", { name: "10" });
+    await userEvent.click(ten);
+    expect(ten).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Avvia" }));
+    expect(h.onStart).toHaveBeenLastCalledWith("Passo 1 · 10 min", 600);
+    const field = screen.getByLabelText(/Altri minuti/);
+    await userEvent.type(field, "12");
+    expect(ten).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Avvia" }));
+    expect(h.onStart).toHaveBeenLastCalledWith("Passo 1 · 12 min", 720);
+    await userEvent.click(ten);
+    expect(field).toHaveValue("");
+    expect(ten).toHaveAttribute("aria-pressed", "true");
   });
 
   it("running: shows what is left of the total, pauses and resets", async () => {
@@ -51,6 +70,24 @@ describe("the step's round clock", () => {
     expect(h.onReset).toHaveBeenCalled();
   });
 
+  it("fills the bar with the time that has passed", () => {
+    const props = { stepNumber: 2, now: NOW, suggestions: [{ seconds: 480, label: "8 min" }], ...handlers() };
+    const { container, rerender } = render(<StepClock {...props} timer={undefined} />);
+    const bar = () => container.querySelector<HTMLElement>("[data-state][aria-hidden]")!;
+    const fill = () => (bar().firstElementChild as HTMLElement).style.transform;
+    expect(fill()).toBe("translateX(-100%)");
+    // 5 of 8 minutes left; paused with 2 left; over.
+    rerender(<StepClock {...props} timer={timer({})} />);
+    expect(bar()).toHaveAttribute("data-state", "running");
+    expect(fill()).toBe("translateX(-62.5%)");
+    rerender(<StepClock {...props} timer={timer({ endsAt: null, pausedRemainingSeconds: 120 })} />);
+    expect(bar()).toHaveAttribute("data-state", "paused");
+    expect(fill()).toBe("translateX(-25%)");
+    rerender(<StepClock {...props} timer={timer({ endsAt: new Date(NOW - 1000).toISOString() })} />);
+    expect(bar()).toHaveAttribute("data-state", "done");
+    expect(fill()).toBe("translateX(0%)");
+  });
+
   it("says when it is over", () => {
     render(<StepClock stepNumber={2} timer={timer({ endsAt: new Date(NOW - 1000).toISOString() })} now={NOW} suggestions={[]} {...handlers()} />);
     expect(screen.getByRole("region", { name: "Timer del passo" })).toHaveTextContent("Finito!");
@@ -67,6 +104,9 @@ describe("the step's round clock", () => {
       expect(screen.getByRole("button", { name: "Avvia" })).toBeDisabled();
       expect(field).toHaveAttribute("aria-invalid", "true");
       expect(field).toHaveAccessibleDescription("Da 1 a 600 minuti");
+      // No time is not zero minutes.
+      expect(screen.getByRole("region", { name: "Timer del passo" })).toHaveTextContent("–:––");
+      expect(screen.getByRole("region", { name: "Timer del passo" })).not.toHaveTextContent("pronto");
     }
     expect(h.onStart).not.toHaveBeenCalled();
     // Emptied, the step's duration is back.

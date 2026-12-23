@@ -165,11 +165,11 @@ describe("the step's timer, only when there is something to wait for", () => {
     expect(screen.queryByRole("button", { name: "Aggiungi un timer" })).toBeNull();
   });
 
-  it("has no clock for an action, but one tap gives it with the minutes field focused", async () => {
+  it("has no clock for an action, but one tap gives it with the quick minutes focused", async () => {
     renderCook([], undefined, "Tritate i pistacchi in 2 minuti con il mixer.");
     await userEvent.click(await screen.findByRole("button", { name: "Aggiungi un timer" }));
     const clock = screen.getByRole("region", { name: "Timer del passo" });
-    expect(within(clock).getByLabelText(/Minuti/)).toHaveFocus();
+    expect(within(clock).getByRole("button", { name: "5" })).toHaveFocus();
     expect(within(clock).getByRole("button", { name: "Avvia" })).toBeDisabled();
   });
 
@@ -179,7 +179,17 @@ describe("the step's timer, only when there is something to wait for", () => {
     expect(within(clock).getByRole("button", { name: /Pausa/ })).toBeInTheDocument();
     await userEvent.click(within(clock).getByRole("button", { name: "Azzera" }));
     const again = screen.getByRole("region", { name: "Timer del passo" });
-    expect(within(again).getByLabelText(/Minuti/)).toHaveFocus();
+    expect(within(again).getByRole("button", { name: "5" })).toHaveFocus();
+  });
+
+  it("is ready to start again after «Azzera» when the minutes were chosen here", async () => {
+    renderCook([], undefined, "Tritate i pistacchi in 2 minuti con il mixer.");
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi un timer" }));
+    await userEvent.click(screen.getByRole("button", { name: "10" }));
+    await userEvent.click(screen.getByRole("button", { name: "Avvia" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Azzera" }));
+    expect(screen.getByRole("button", { name: "10" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Avvia" })).toHaveFocus();
   });
 });
 

@@ -23,6 +23,8 @@
   --on-accent-fill: #1f0e03;
   /* Where the home's «Troviamo qualcosa» gradient ends: a lilac that keeps --on-accent-fill readable. */
   --lilac-fill: #dcaaea;
+  /* The purple stripes of the cooking timer's bar, next to --accent-fill. Same in both themes. */
+  --timer-stripe: #8a3fa3;
   /* Plum blocks: the hero band, the group feature, the winner card. */
   --brand: #3d1a4a;
   --on-brand: #f6efe6;

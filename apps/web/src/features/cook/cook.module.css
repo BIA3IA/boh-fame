@@ -391,25 +391,27 @@
   font-weight: 550;
 }
 
-/* The step's clock: a round face with a ring that empties, buttons beside it. */
+/* The step's clock. On a phone a round face with a ring that empties, its buttons in a column
+   beside it; from 641 px the time and the buttons on one row, and under them a striped bar that
+   fills (the owner, 23/12/2026). No panel of its own: the card is the box. */
 .clock {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4) var(--space-5);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface-raised);
+  justify-content: center;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
 }
 
 .clockFace {
   position: relative;
   flex: none;
-  width: 148px;
-  height: 148px;
+  /* No bigger: «Avanti» has to stay on a phone's screen under a step with a timer. */
+  width: 128px;
+  height: 128px;
 }
 
 .clockFace svg {
+  display: block;
   width: 100%;
   height: 100%;
   transform: rotate(-90deg);
@@ -418,11 +420,11 @@
 .clockTrack,
 .clockRing {
   fill: none;
-  stroke-width: 8;
+  stroke-width: 6;
 }
 
 .clockTrack {
-  stroke: var(--border);
+  stroke: var(--border-soft);
 }
 
 .clockRing {
@@ -437,7 +439,9 @@
   stroke: var(--text-muted);
 }
 
+/* Over: the face fills up, so from afar it is not taken for a full ring still to start. */
 .clockFace[data-state="done"] .clockTrack {
+  fill: var(--accent-soft);
   stroke: var(--accent-fill);
 }
 
@@ -448,16 +452,18 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   text-align: center;
 }
 
+/* Read from the stove, not from the chair: as big as there is room for. */
 .clockTime {
   font-family: var(--font-display);
   font-size: 2rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  line-height: 1.1;
+  line-height: 1;
 }
 
 .clockTime[data-size="hours"] {
@@ -465,11 +471,11 @@
 }
 
 .clockTime[data-size="hours-long"] {
-  font-size: 1.3125rem;
+  font-size: 1.25rem;
 }
 
 .clockFace[data-state="done"] .clockTime {
-  font-size: 1.5rem;
+  font-size: 1.4375rem;
   color: var(--accent);
 }
 
@@ -481,6 +487,7 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Reduced motion: no ring at all, just the numbers (the owner, 18/12/2026). */
@@ -490,8 +497,9 @@
   }
 }
 
+/* Everything in the column has the same edges. */
 .clockSide {
-  flex: 1 1 200px;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -504,20 +512,21 @@
   gap: var(--space-2);
 }
 
+.clockChoices > button {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-inline: var(--space-3);
+}
+
 .clockCustom {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .clockCustom input {
-  width: 9ch;
-}
-
-/* Outline buttons, so «Avanti» stays the one filled button of the card; on the clock's
-   panel they get the card's surface to stand out as buttons. */
-.clockButtons > button {
-  background: var(--surface);
+  width: 100%;
 }
 
 .customLabel {
@@ -526,43 +535,188 @@
   font-weight: 600;
 }
 
-.clockButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+/* No duration yet: the minutes, one row across the card. */
+.clockPick {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem 8rem;
+  align-items: end;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
-/* On a phone the face is smaller and the controls stay beside it, so «Avanti» is still on
-   screen under a step with a timer. */
+.clockQuick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* As tall as the segments beside them (44 px plus their frame). */
+.clockPick > button,
+.clockPick input {
+  min-height: calc(var(--tap) + 8px);
+}
+
+.clockPick > p {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 640px) {
+  .clockPick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .clockQuick {
+    grid-column: 1 / -1;
+  }
+}
+
+.clockBar {
+  display: none;
+}
+
+@media (min-width: 641px) {
   .clock {
-    gap: var(--space-4);
-    padding: var(--space-3);
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-4) var(--space-5);
+    padding-top: var(--space-4);
   }
 
   .clockFace {
-    width: 112px;
-    height: 112px;
+    width: auto;
+    height: auto;
   }
 
-  .clockTime {
-    font-size: 1.5rem;
+  .clockFace svg {
+    display: none;
   }
 
-  .clockTime[data-size="hours"] {
-    font-size: 1.125rem;
+  .clockNumbers {
+    position: static;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-3);
   }
 
-  .clockTime[data-size="hours-long"] {
+  .clockFace .clockTime,
+  .clockFace[data-state="done"] .clockTime {
+    font-size: 3.5rem;
+  }
+
+  .clockFace .clockState {
     font-size: 1rem;
   }
 
-  .clockFace[data-state="done"] .clockTime {
-    font-size: 1.125rem;
+  .clockSide {
+    flex-flow: row wrap;
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+
+  .clockSide > button {
+    min-width: 8rem;
+  }
+
+  .clockSide .clockCustom {
+    width: 8rem;
+  }
+
+  /* Under the row, not between the field and «Avvia». */
+  .clockSide > p {
+    order: 1;
+    flex-basis: 100%;
+    text-align: right;
+  }
+
+  .clockBar {
+    display: block;
+    flex: 1 0 100%;
+    height: 24px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--border-soft);
+  }
+
+  .clockFill {
+    height: 100%;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    transition: transform 1s linear;
+  }
+
+  /* One tile wider than the bar and moved by exactly one tile, so the loop has no seam. */
+  .clockStripes {
+    display: block;
+    width: calc(100% + 48px);
+    height: 100%;
+    margin-left: -48px;
+    background-image: linear-gradient(
+      -45deg,
+      var(--accent-fill) 25%,
+      var(--timer-stripe) 25% 50%,
+      var(--accent-fill) 50% 75%,
+      var(--timer-stripe) 75%
+    );
+    background-size: 48px 48px;
+  }
+
+  .clockBar:is([data-state="running"], [data-state="paused"]) .clockStripes {
+    animation: barber 1.6s linear infinite;
+  }
+
+  /* Paused: the pole stands still and fades. */
+  .clockBar[data-state="paused"] .clockStripes {
+    animation-play-state: paused;
+    opacity: 0.5;
+  }
+
+  .clockBar[data-state="done"] .clockStripes {
+    background: var(--accent-fill);
+  }
+}
+
+@keyframes barber {
+  to {
+    transform: translateX(48px);
+  }
+}
+
+/* Reduced motion: the stripes stand still and the bar moves on with the numbers. */
+@media (prefers-reduced-motion: reduce) {
+  .clockFill {
+    transition: none;
+  }
+
+  .clockBar[data-state] .clockStripes {
+    animation: none;
+  }
+}
+
+/* No room beside it: the clock on top, its controls in one row under it. */
+@media (max-width: 350px) {
+  .clock {
+    flex-wrap: wrap;
   }
 
   .clockSide {
-    flex-basis: 140px;
+    flex: 1 0 100%;
+    flex-flow: row wrap;
+    align-items: flex-end;
+  }
+
+  .clockSide > :is(button, .clockCustom) {
+    flex: 1 1 0;
+  }
+
+  .clockChoices,
+  .clockSide > p {
+    flex: 1 0 100%;
+  }
+
+  .clockSide > p {
+    order: 1;
   }
 }
 
