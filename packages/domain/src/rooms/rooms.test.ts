@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALLERGEN_LABELS, type Allergen } from "@boh/contracts";
-import { recipeCompatibility, sameConstraints, unionConstraints, violatesDiet, type CompatibilityLine } from "./constraints.ts";
+import { compatibilityNotes, recipeCompatibility, sameConstraints, unionConstraints, violatesDiet, type CompatibilityLine } from "./constraints.ts";
 import { deriveRoundResults, memberProgress, outcomeOf, selectableIds, type RoundVote, type VoteValue } from "./results.ts";
 
 describe("fixture F (spec §25.6): three included members A, B, C", () => {
@@ -139,7 +139,26 @@ describe("room constraints (spec §9.7, §14.2)", () => {
     expect(r.contains).toEqual(["latte e derivati"]);
     expect(r.notes[0]).toBe("Contiene «parmigiano» (latte e derivati).");
     const ok = recipeCompatibility({ attributes: [], lines: [line("spaghetti", { allergens: ["glutine"] }), line("olio", { allergens: [] })] }, c);
-    expect(ok).toEqual({ status: "compatible", notes: [], contains: [] });
+    expect(ok).toEqual({ status: "compatible", notes: [], contains: [], unrecognised: [] });
+  });
+
+  it("names every unrecognised line once, also next to a certain «no», and only when there is something to check", () => {
+    const c = { diet: null, excludedIngredientIds: [], allergens: ["latte" as const] };
+    const unknown = (name: string) => line(name, { ingredientId: null, ingredientKey: null });
+    const lines = [unknown("shichimi"), unknown("shichimi"), unknown("garam masala")];
+    const r = recipeCompatibility({ attributes: [], lines }, c);
+    expect(r).toMatchObject({ status: "unverified", unrecognised: ["shichimi", "garam masala"] });
+    expect(recipeCompatibility({ attributes: [], lines: [line("parmigiano", { allergens: ["latte"] }), ...lines] }, c)).toMatchObject({ status: "incompatible", unrecognised: ["shichimi", "garam masala"] });
+    expect(recipeCompatibility({ attributes: [], lines }, { diet: null, excludedIngredientIds: [] })).toMatchObject({ status: "compatible", unrecognised: [] });
+  });
+
+  it("a room reads the names as one sentence, a long list cut with its count", () => {
+    const base = { status: "unverified" as const, notes: ["Altro."], contains: [] };
+    expect(compatibilityNotes({ ...base, unrecognised: [] })).toEqual(["Altro."]);
+    expect(compatibilityNotes({ ...base, unrecognised: ["a"] })).toEqual(["Non riconosciamo un ingrediente: «a».", "Altro."]);
+    expect(compatibilityNotes({ ...base, unrecognised: ["a", "b", "c", "d"] })[0]).toBe("Non riconosciamo 4 ingredienti: «a», «b», «c», «d».");
+    expect(compatibilityNotes({ ...base, unrecognised: ["a", "b", "c", "d", "e"] })[0]).toBe("Non riconosciamo 5 ingredienti: «a», «b», «c» e altri 2.");
+    expect(compatibilityNotes({ ...base, status: "incompatible", unrecognised: ["a"] })).toEqual(["Altro."]);
   });
 
   it("milk: «senza lattosio» is still milk, resolved or not (Reg. UE 1169/2011, allegato II, 7)", () => {
@@ -254,7 +273,7 @@ describe("«Pistacchi non salati» and allergies (docs/decisions.md, «Pistacchi
   });
 
   it("says nothing to someone with other allergies once the food is known", () => {
-    expect(recipeCompatibility(known, allergicTo("crostacei", "latte"))).toEqual({ status: "compatible", notes: [], contains: [] });
+    expect(recipeCompatibility(known, allergicTo("crostacei", "latte"))).toEqual({ status: "compatible", notes: [], contains: [], unrecognised: [] });
   });
 
   it("names the nuts on an optional line too", () => {

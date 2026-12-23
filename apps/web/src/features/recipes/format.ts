@@ -8,10 +8,28 @@ export function formatMinutes(min: number): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
-/** Total time label: unknown stays unknown, derived is said (spec §7.5). */
+/** Total time label: unknown stays unknown, derived is said (spec §7.5). Some sites write «PT0M» for unknown. */
 export function totalTimeLabel(times: RecipeTimes): string {
-  if (times.totalMinutes === null) return "Tempo da verificare";
+  if (!times.totalMinutes) return "Tempo da verificare";
   return `${formatMinutes(times.totalMinutes)}${times.totalIsDerived ? " (stimato)" : ""}`;
+}
+
+/**
+ * The total on the recipe page. Many sources leave the rest out of it («35 min» with 30 of rest):
+ * when the total is less than its own phases the page says so, and how. `restSaid`: the rest is
+ * already in the words.
+ */
+export function totalTime(times: RecipeTimes): { text: string; restSaid: boolean } {
+  const { totalMinutes: total, prepMinutes: prep, cookMinutes: cook, restMinutes: rest } = times;
+  if (!total) return { text: "da verificare", restSaid: false };
+  const work = (prep ?? 0) + (cook ?? 0);
+  const known = work + (rest ?? 0);
+  if (total >= known) return { text: `${formatMinutes(total)}${times.totalIsDerived ? " (stimato)" : ""}`, restSaid: false };
+  const allPhases = prep !== null && cook !== null;
+  // Surely left out: the total is shorter than the rest alone, or it is exactly the other phases.
+  const restLeftOut = !!rest && total >= work && (total < rest || (allPhases && total === work));
+  if (restLeftOut) return { text: `${formatMinutes(total)}, più ${formatMinutes(rest)} di riposo`, restSaid: true };
+  return { text: `${formatMinutes(total)}, ma le fasi insieme fanno ${allPhases ? "" : "almeno "}${formatMinutes(known)}`, restSaid: false };
 }
 
 export function yieldLabel(y: RecipeYield): string {

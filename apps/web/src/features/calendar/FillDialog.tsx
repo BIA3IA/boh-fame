@@ -335,7 +335,7 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
 function Place({ calendarId, row, numbered, busy, searching, onAgain, onRuling, onRule, onToggle }: { calendarId: string; row: FillRow; numbered: boolean; busy: boolean; searching: boolean; onAgain: (anyTime: boolean) => void; onRuling: (on: boolean) => void; onRule: (changed: Pick<CalendarRule, "slot" | "weekday">, rules: CalendarRule[]) => void; onToggle: () => void }) {
   const when = mealWhen(row, numbered);
   const recipe = row.suggestion?.recipe;
-  const minutes = recipe?.times.totalMinutes ?? null;
+  const minutes = recipe?.times.totalMinutes || null;
   const muted = row.off || row.taken;
   const item = useRef<HTMLLIElement>(null);
   // The button that asked may be gone with the answer.

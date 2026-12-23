@@ -11,6 +11,7 @@ import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { type IngredientChoices, IngredientList } from "../recipes/IngredientList.tsx";
 import { Attribution, Times } from "../recipes/RecipeDetailPage.tsx";
+import { RecipeTop } from "../recipes/RecipeTop.tsx";
 import ds from "../recipes/detail.module.css";
 import { roomKeys } from "./data.ts";
 import styles from "./rooms.module.css";
@@ -41,12 +42,13 @@ export function RoomRecipePage() {
           Torna alla stanza
         </ButtonLink>
       </p>
-      <PageHeader title={r.title} lead={r.description ?? undefined}>
-        {r.imageUrl && r.capabilities.canShowImage ? <img className={ds.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" /> : null}
-        {r.isOwn || r.attribution.sourceKey !== "own" ? <Attribution r={r} /> : null}
-        {!r.isOwn && !isPublicVisibility(r.visibility) ? <p className={ds.attribution}>Condivisa nella stanza · la leggono solo i presenti</p> : null}
-      </PageHeader>
-      <Times r={r} />
+      <RecipeTop r={r}>
+        <PageHeader title={r.title} lead={r.description ?? undefined}>
+          {r.isOwn || r.attribution.sourceKey !== "own" ? <Attribution r={r} /> : null}
+          {!r.isOwn && !isPublicVisibility(r.visibility) ? <p className={ds.attribution}>Condivisa nella stanza · la leggono solo i presenti</p> : null}
+        </PageHeader>
+        <Times r={r} />
+      </RecipeTop>
       <div className={ds.layout}>
         <section aria-labelledby="ingredients-title" className={ds.ingredientsCol}>
           <h2 id="ingredients-title">Ingredienti</h2>

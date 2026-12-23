@@ -1,10 +1,10 @@
 import type { CostGaps, CostMetric } from "@boh/contracts";
 import { euro } from "./format.ts";
 
-/** What keeps a cost from being complete, in words: «manca 1 prezzo · 2 ingredienti da confermare». */
-export function gapsText({ prices, toConfirm }: CostGaps): string {
+/** What keeps a cost from being complete, in words: «manca 1 prezzo · 2 ingredienti da confermare». `of`: also out of how many. */
+export function gapsText({ prices, toConfirm }: CostGaps, of?: number): string {
   return [
-    prices > 0 ? (prices === 1 ? "manca 1 prezzo" : `mancano ${prices} prezzi`) : null,
+    prices > 0 ? `${prices === 1 ? "manca 1 prezzo" : `mancano ${prices} prezzi`}${of ? ` su ${of}` : ""}` : null,
     toConfirm > 0 ? (toConfirm === 1 ? "1 ingrediente da confermare" : `${toConfirm} ingredienti da confermare`) : null,
   ]
     .filter(Boolean)

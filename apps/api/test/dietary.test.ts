@@ -80,11 +80,51 @@ describe("recipes that contain them are never proposed", () => {
     expect(carbonara.dietary!.notes.join(" ")).toContain("pecorino romano");
     const list = (await a.req("GET", "/recipes?q=carbonara")).json as RecipeList;
     expect(list.items[0]!.dietary?.status).toBe("incompatible");
-    expect((await recipe(a, "aglio, olio")).dietary).toEqual({ status: "compatible", contains: [], notes: [] });
+    expect((await recipe(a, "aglio, olio")).dietary).toEqual({ status: "compatible", contains: [], notes: [], unrecognised: [] });
 
     // A guest has no profile: nothing to say.
     const guest = new Client(ctx.app);
     expect((await recipe(guest, "carbonara")).dietary).toBeNull();
+  });
+
+  it("names the lines nobody recognised, only to who has a profile", async () => {
+    const a = await ctx.account();
+    const line = (name: string) => ({
+      rawText: name,
+      section: null,
+      name,
+      ingredientId: null,
+      quantityKind: "unspecified",
+      quantityMin: null,
+      quantityMax: null,
+      unit: null,
+      unitText: null,
+      preparationNote: null,
+      optional: false,
+      alternativeGroup: null,
+      scaling: "manual",
+    });
+    const made = await a.req("POST", "/recipes", {
+      title: "Zuppa inventata",
+      description: null,
+      yield: { raw: null, kind: "servings", value: "2" },
+      times: { prepMinutes: null, cookMinutes: null, restMinutes: null, activeMinutes: null, totalMinutes: null, totalIsDerived: false },
+      difficulty: "unknown",
+      categories: ["primi"],
+      occasions: [],
+      attributes: [],
+      ingredients: [line("Salsa Zorbax"), line("sale"), line("Foglie di Quolp"), line("Salsa Zorbax")],
+      steps: [],
+    });
+    expect(made.status).toBe(201);
+    const read = async () => ((await a.req("GET", `/recipes/${made.json.id}`)).json as RecipeDetail).dietary;
+    expect(await read()).toBeNull();
+    await a.req("PUT", "/me/dietary", { allergens: ["latte"] });
+    expect(await read()).toMatchObject({ status: "unverified", unrecognised: ["Salsa Zorbax", "Foglie di Quolp"] });
+    // «Boh, scegli tu» gives the reason in words, with the names.
+    const found = (await a.req("POST", "/recipe-search", { mode: "catalog", limit: 48 })).json as RecipeSearchResponse;
+    const zuppa = found.indicative.find((r) => r.recipe.title === "Zuppa inventata")!;
+    expect(zuppa.uncertainties[0]).toMatch(/^Da controllare per le tue allergie: Non riconosciamo 2 ingredienti: .*Salsa Zorbax.*Foglie di Quolp/);
   });
 
   it("a single avoided ingredient is enough", async () => {

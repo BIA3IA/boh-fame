@@ -5956,6 +5956,28 @@ proprietaria, 22/12/2026, si può cambiare*:
   riga, e sotto i 360 px il terzo va a capo.
 - **«Fermata» non torna nell'elenco**: chi ferma una pagina ha già risposto.
 
+## La pagina della ricetta (23/12/2026)
+
+Chiesto dalla proprietaria guardando una ricetta importata sul computer: la foto occupava mezzo schermo con il vuoto
+accanto, il costo era un blocco enorme, l'avviso delle allergie diceva quanti ingredienti non erano riconosciuti ma non
+quali, il totale diceva 35 minuti con 30 di riposo a parte, e ogni riga senza dose occupava due righe. Le scelte qui
+sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**; le regole sono in `design.md`, «La
+pagina di una ricetta».
+
+- **Il costo sta tra il blocco in alto e gli ingredienti**, come riga chiusa. Sotto gli ingredienti si troverebbe solo
+  scorrendo; accanto alla foto toglierebbe posto a quello che si guarda prima. Niente è stato tolto: conferme, dettaglio,
+  «Aggiorna stima», dispensa, carta fedeltà e budget sono dentro.
+- **La riga chiusa dice «Circa» anche quando ci sono tutti i prezzi**: è una stima. Con dei prezzi che mancano dice «Almeno»
+  e quanti ne mancano; se non ne sa nessuno non dice una cifra. Un ingrediente senza dose o non riconosciuto non è un
+  prezzo che manca: è «da confermare», come nel pannello.
+- **«Calcola il costo» non è più il pulsante pieno**: quello della pagina è «Cucina passo passo».
+- **Il totale non si corregge, si spiega.** Il dato della fonte resta quello, nel database e nei filtri; cambiano solo le
+  parole sulla pagina della ricetta. Schede, filtri per tempo e suggerimenti usano ancora il totale della fonte.
+- **`unrecognised` nell'API** (`DietaryCheck`): i nomi, come li scrive la ricetta, delle righe che non riconosciamo. Li vede solo
+  chi può già leggere la ricetta, e solo se ha allergie o cibi che non mangia. Nei gruppi la frase resta tra le note, con i nomi.
+
+**Ritorno alla versione precedente.** Nessuna migrazione: il campo in più nella risposta si può togliere e rimettere.
+
 ## I prezzi caricati si vedono (22/12/2026)
 
 La proprietaria ha chiesto di mostrare i prezzi veri. La fonte `ingest` passa da «in valutazione» ad «attiva».

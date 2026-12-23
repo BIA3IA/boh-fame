@@ -204,6 +204,19 @@ describe("draft normalization", () => {
     expect(bad.notes.some((n) => /più corto/.test(n.message))).toBe(true);
   });
 
+  it("a total of zero minutes is unknown, not a time", () => {
+    const d = buildDraft({ ...extracted(), totalTime: "PT0M" });
+    expect(d.recipe.times).toMatchObject({ prepMinutes: 30, cookMinutes: 45, totalMinutes: null });
+    expect(d.resolutions.times!.status).toBe("unresolved");
+    expect(d.notes.some((n) => n.field === "times" && /la somma la proponiamo soltanto/.test(n.message))).toBe(true);
+    // The phases at zero too: there is no sum to propose.
+    const none = buildDraft({ ...extracted(), prepTime: "PT0M", cookTime: "PT0M", totalTime: "PT0M" });
+    expect(none.recipe.times.totalMinutes).toBeNull();
+    expect(none.notes.some((n) => /la somma la proponiamo soltanto/.test(n.message))).toBe(false);
+    // Reading it better is our doing, not a change of the source.
+    expect(d.sourceContentHash).not.toBe(buildDraft(extracted()).sourceContentHash);
+  });
+
   it("gives the same hash for the same content and a different one when it changes", () => {
     expect(buildDraft(extracted()).sourceContentHash).toBe(buildDraft(extracted()).sourceContentHash);
     expect(buildDraft({ ...extracted(), title: "Altro" }).sourceContentHash).not.toBe(buildDraft(extracted()).sourceContentHash);

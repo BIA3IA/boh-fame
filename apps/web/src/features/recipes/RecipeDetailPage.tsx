@@ -9,7 +9,6 @@ import { Button, ButtonAnchor, ButtonLink } from "../../components/ui/Button.tsx
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader, Reading } from "../../components/ui/Page.tsx";
-import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { ensureGuestSession, queryKeys, recipeQuery } from "../../lib/queries.ts";
@@ -21,10 +20,11 @@ import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
 import { houseLabel, housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
-import { formatMinutes, yieldLabel } from "./format.ts";
+import { formatMinutes, totalTime, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
 import { LineReviews } from "./LineReviews.tsx";
 import { RecipeActions } from "./RecipeActions.tsx";
+import { RecipeTop } from "./RecipeTop.tsx";
 import { type RecipeTags, TagPicker } from "./TagPicker.tsx";
 import styles from "./detail.module.css";
 
@@ -73,17 +73,18 @@ export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boo
 
 export function Times({ r }: { r: RecipeDetail }) {
   const t = r.times;
+  const total = totalTime(t);
   const rows: Array<[string, number | null]> = [
     ["Preparazione", t.prepMinutes],
     ["Cottura", t.cookMinutes],
-    ["Riposo", t.restMinutes],
+    ["Riposo", total.restSaid ? null : t.restMinutes],
     ["Lavoro attivo", t.activeMinutes],
   ];
   return (
     <dl className={styles.facts}>
       <div>
         <dt>Totale</dt>
-        <dd>{t.totalMinutes === null ? "da verificare" : `${formatMinutes(t.totalMinutes)}${t.totalIsDerived ? " (stimato)" : ""}`}</dd>
+        <dd>{total.text}</dd>
       </div>
       {rows
         .filter(([, v]) => v !== null && v > 0)
@@ -538,8 +539,8 @@ function Credits({ r }: { r: RecipeDetail }) {
 
 /**
  * Recipe page (spec §5.3), in the order the owner asked for on 18/12/2026: title and
- * facts, the main actions, ingredients, steps, cost, then source and credits. The heart
- * and «Gestisci» sit on the title's line; nothing is left in a row of buttons at the end.
+ * facts and the main actions beside the picture; the cost as one closed row (23/12/2026);
+ * ingredients, steps, then source and credits. The heart and «Gestisci» sit on the title's line; nothing is left in a row of buttons at the end.
  */
 export function RecipeDetailPage() {
   const { recipeId = "", versionId } = useParams();
@@ -591,30 +592,25 @@ export function RecipeDetailPage() {
 
   return (
     <article className={styles.page}>
-      {r.imageUrl && r.capabilities.canShowImage ? null : <RecipeArt categories={r.categories} className={styles.heroArt} size="large" seed={r.id} />}
-      <PageHeader title={r.title} lead={r.description ?? undefined} actions={titleActions}>
-        {r.imageUrl && r.capabilities.canShowImage ? (
-          // Linked from the source, never copied (spec §8.3): no referrer leaks to it.
-          <img className={styles.photo} src={r.imageUrl} alt={r.imageAlt ?? ""} referrerPolicy="no-referrer" loading="lazy" />
+      <RecipeTop r={r}>
+        <PageHeader title={r.title} lead={r.description ?? undefined} actions={titleActions}>
+          <Attribution r={r} short />
+          <TagsRow r={r} editable={r.capabilities.canEdit && !isOld} />
+        </PageHeader>
+        {isOld ? (
+          <div className={styles.versionNotice} role="note">
+            <p>Stai guardando la versione {r.shownVersion.revision}.</p>
+            <ButtonLink variant="secondary" to={`/ricette/${r.id}/${r.slug}`}>
+              Vai alla versione attuale ({r.currentVersion.revision})
+            </ButtonLink>
+          </div>
         ) : null}
-        <Attribution r={r} short />
-        <TagsRow r={r} editable={r.capabilities.canEdit && !isOld} />
-      </PageHeader>
+        <Times r={r} />
+        <DietaryNotice key={r.shownVersion.id} check={r.dietary} />
+        <RecipeActions key={r.id} recipe={r} target={target} choices={choices} cookHref={cookHref} isOld={isOld} />
+      </RecipeTop>
 
-      {isOld ? (
-        <div className={styles.versionNotice} role="note">
-          <p>Stai guardando la versione {r.shownVersion.revision}.</p>
-          <ButtonLink variant="secondary" to={`/ricette/${r.id}/${r.slug}`}>
-            Vai alla versione attuale ({r.currentVersion.revision})
-          </ButtonLink>
-        </div>
-      ) : null}
-
-      <Times r={r} />
-
-      <DietaryNotice check={r.dietary} />
-
-      <RecipeActions key={r.id} recipe={r} target={target} choices={choices} cookHref={cookHref} isOld={isOld} />
+      <CostPanel recipe={r} target={target} choices={choices} />
 
       <div className={styles.layout}>
         <section aria-labelledby="ingredients-title" className={styles.ingredientsCol}>
@@ -627,7 +623,7 @@ export function RecipeDetailPage() {
             </p>
           ) : null}
           {isOld ? null : <LineReviews r={r} />}
-          <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} />
+          <IngredientList lines={r.ingredients} factor={factor} choices={choices} onChange={setChoices} toCheck={new Set(r.dietary?.unrecognised)} />
         </section>
 
         <section aria-labelledby="steps-title" className={styles.stepsCol}>
@@ -657,13 +653,6 @@ export function RecipeDetailPage() {
             </>
           )}
         </section>
-
-        {/* The cost: after the steps in the page (and in the reading and tab order, on every
-            screen), a full row under both columns on desktop, so neither column runs on
-            alone (docs/design.md, Impaginazione). */}
-        <div className={styles.buyCol}>
-          <CostPanel recipe={r} target={target} choices={choices} />
-        </div>
       </div>
 
       <Credits r={r} />

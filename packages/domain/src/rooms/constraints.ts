@@ -110,6 +110,8 @@ export interface Compatibility {
   notes: string[];
   /** What was found, for a «Contiene: …» badge: allergen labels and avoided ingredients, no duplicates. */
   contains: string[];
+  /** The lines the catalogue doesn't recognise, by name, no duplicates: nobody can say what is in them. */
+  unrecognised: string[];
 }
 
 export interface CompatibilityOptions {
@@ -138,8 +140,7 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
   };
   let incompatible = false;
   let unverified = false;
-  let unknownLines = 0;
-  let firstUnknown = "";
+  const unrecognised: string[] = [];
   let unreviewed: string | null = null;
 
   for (const line of recipe.lines) {
@@ -194,23 +195,19 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
       continue;
     }
     if (!resolved) {
-      unknownLines++;
-      if (unknownLines === 1) firstUnknown = line.name;
+      if (!unrecognised.includes(line.name)) unrecognised.push(line.name);
     } else if (banned.size > 0 && (line.allergens === null || line.allergens === undefined)) {
       unreviewed ??= line.name;
     }
   }
 
+  const active = excluded.size > 0 || banned.size > 0 || c.diet !== null;
   if (!incompatible) {
-    const active = excluded.size > 0 || banned.size > 0 || c.diet !== null;
     if (active && recipe.lines.length === 0) {
       unverified = true;
       notes.push("La ricetta non ha ingredienti da controllare.");
     }
-    if (active && unknownLines > 0) {
-      unverified = true;
-      notes.push(unknownLines === 1 ? `Un ingrediente non è riconosciuto: «${firstUnknown}».` : `${unknownLines} ingredienti non sono riconosciuti.`);
-    }
+    if (active && unrecognised.length > 0) unverified = true;
     if (unreviewed !== null) {
       unverified = true;
       notes.push(`Non sappiamo ancora gli allergeni di «${unreviewed}».`);
@@ -223,5 +220,14 @@ export function recipeCompatibility(recipe: CompatibilityRecipe, c: RoomConstrai
       notes.push("La ricetta non dice di essere vegetariana.");
     }
   }
-  return { status: incompatible ? "incompatible" : unverified ? "unverified" : "compatible", notes, contains };
+  return { status: incompatible ? "incompatible" : unverified ? "unverified" : "compatible", notes, contains, unrecognised: active ? unrecognised : [] };
+}
+
+/** Everything as sentences, for a room: there the names are not shown apart, so a long list is cut. */
+export function compatibilityNotes(c: Compatibility): string[] {
+  const names = c.unrecognised.map((n) => `«${n}»`);
+  if (names.length === 0 || c.status === "incompatible") return c.notes;
+  if (names.length === 1) return [`Non riconosciamo un ingrediente: ${names[0]}.`, ...c.notes];
+  const shown = names.length > 4 ? `${names.slice(0, 3).join(", ")} e altri ${names.length - 3}` : names.join(", ");
+  return [`Non riconosciamo ${names.length} ingredienti: ${shown}.`, ...c.notes];
 }

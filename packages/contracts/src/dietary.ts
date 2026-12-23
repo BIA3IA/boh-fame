@@ -86,11 +86,13 @@ export type DietaryProfilePut = z.input<typeof DietaryProfilePut>;
  * A recipe against the signed-in person's profile. `incompatible`: a required
  * ingredient contains something they don't eat; `unverified`: an optional or
  * alternative one does, or an ingredient is unknown, or it "may contain".
- * `contains` names what was found, for the «Contiene: …» badge.
+ * `contains` names what was found, for the «Contiene: …» badge; `unrecognised` the recipe's own
+ * lines the catalogue doesn't know, which only who can read the recipe gets.
  */
 export const DietaryCheck = z.object({
   status: z.enum(["compatible", "unverified", "incompatible"]),
   contains: z.array(z.string()),
   notes: z.array(z.string()),
+  unrecognised: z.array(z.string()),
 });
 export type DietaryCheck = z.infer<typeof DietaryCheck>;

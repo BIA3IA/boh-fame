@@ -141,7 +141,7 @@ describe("the re-reading job (alimenti.md §6.8)", () => {
 
     expect(await relinkRecipeLines(ctx.db, { apply: true })).toMatchObject({ linked: 1, marked: 0 });
     expect(await lineOf(recipe.id, "Pistacchi non salati")).toMatchObject({ resolutionStatus: "inferred", matchMethod: "alias", matcherVersion: MATCHER_VERSION });
-    expect(await dietary("crostacei")).toEqual({ status: "compatible", contains: [], notes: [] });
+    expect(await dietary("crostacei")).toEqual({ status: "compatible", contains: [], unrecognised: [], notes: [] });
     expect(await dietary("frutta_a_guscio")).toMatchObject({ status: "incompatible", contains: ["frutta a guscio"] });
     await ctx.db.execute(sql`delete from recipes where id = ${recipe.id}`);
   });

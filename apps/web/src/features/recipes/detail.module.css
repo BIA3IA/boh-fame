@@ -136,13 +136,16 @@
   color: var(--text);
 }
 
-/* On a phone the title needs the room: the gear alone, still named for screen readers. */
+/* «Modifica i tag» is a button: a full tap target on a phone. */
 @media (max-width: 640px) {
-  /* «Modifica i tag» is a button: a full tap target on a phone. */
   .quietButton {
     min-height: var(--tap);
   }
+}
 
+/* On a phone, and beside the photo on a tablet, the title needs the room: the gear alone, still
+   named for screen readers. */
+@media (max-width: 899px) {
   .manageButton {
     width: var(--tap);
     padding: 0;
@@ -322,7 +325,7 @@
   flex-direction: column;
   gap: var(--space-3);
   max-width: 36rem;
-  margin: 0 0 var(--space-6);
+  width: 100%;
 }
 
 .mainActions > :global(p) {
@@ -380,7 +383,6 @@
   gap: var(--space-2) var(--space-3);
   background: var(--surface-raised);
   border-radius: var(--radius-m);
-  margin-bottom: var(--space-4);
   padding: var(--space-3);
 }
 
@@ -388,26 +390,16 @@
   margin: 0;
 }
 
-.heroArt {
-  display: grid;
-  width: 100%;
-  aspect-ratio: 4 / 1;
-  max-height: 160px;
-  margin-bottom: var(--space-5);
-  border-radius: var(--radius-m);
-  border: 1px solid var(--border);
+/* The facts on one or two lines of the top block, without a box: they are part of it. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
 }
 
-.facts {
-  display: grid;
-  /* auto-fit, not auto-fill: the facts share the whole row instead of leaving empty tracks on the right. */
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  gap: var(--space-3) var(--space-4);
-  margin: 0 0 var(--space-6);
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
+.facts > div {
+  min-width: 0;
 }
 
 .facts dt {
@@ -418,6 +410,7 @@
 .facts dd {
   margin: 0;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .layout {
@@ -432,13 +425,6 @@
     align-items: start;
   }
 
-  /* The cost row exists only on the recipe page, not on a room's copy of it. */
-  .layout:has(> .buyCol) {
-    grid-template-areas:
-      "ingredients steps"
-      "buy buy";
-  }
-
   .ingredientsCol {
     grid-area: ingredients;
   }
@@ -446,15 +432,10 @@
   .stepsCol {
     grid-area: steps;
   }
-
-  .buyCol {
-    grid-area: buy;
-  }
 }
 
 .ingredientsCol,
-.stepsCol,
-.buyCol {
+.stepsCol {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -577,6 +558,10 @@
   color: var(--text-muted);
 }
 
+.lineToCheck {
+  color: var(--warning);
+}
+
 .name {
   min-width: 0;
   overflow-wrap: break-word;
@@ -697,18 +682,6 @@
   max-width: 70ch;
   line-height: 1.6;
 }
-
-.photo {
-  display: block;
-  width: 100%;
-  max-width: 640px;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--radius-m);
-  background: var(--surface-raised);
-  margin: var(--space-3) 0;
-}
-
 
 /* «Da rivedere» (alimenti.md §6.8): the owner's lines the catalogue would now read otherwise,
    above the list like the lines to confirm in the form. The warning tone of the dietary notice,

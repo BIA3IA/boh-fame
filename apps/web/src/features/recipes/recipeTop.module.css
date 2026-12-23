@@ -1,0 +1,98 @@
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.picture {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 560px;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+
+.picture > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.picture > .art {
+  position: absolute;
+  inset: 0;
+}
+
+.text h1 {
+  overflow-wrap: break-word;
+}
+
+/* Without a photo there is little to look at: a low band on a phone, a small tile beside the text. */
+.top[data-picture="art"] > .picture {
+  aspect-ratio: 4 / 1;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Notice and buttons end on the same line, also where the column is very wide. */
+.top > .text > section {
+  max-width: 43rem;
+}
+
+/* The gap spaces them: these pieces bring their own margins for the pages where they stand alone. */
+.top > .text > * {
+  margin: 0;
+}
+
+@media (min-width: 700px) {
+  .top {
+    --title-size: clamp(1.75rem, 3.2vw, 2.5rem);
+    grid-template-columns: 2fr 3fr;
+    gap: var(--space-5);
+  }
+
+  /* As tall as the text beside it, up to a limit: a photo is cut to fit, whatever its shape. */
+  .picture {
+    align-self: stretch;
+    height: 100%;
+    min-height: 240px;
+    aspect-ratio: auto;
+  }
+
+  .top[data-picture="art"] {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .top[data-picture="art"] > .picture {
+    align-self: start;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 1;
+  }
+}
+
+@media (min-width: 900px) {
+  /* The same two columns as ingredients and steps below, so the edges line up. */
+  .top {
+    grid-template-columns: minmax(300px, 5fr) 7fr;
+    gap: var(--space-6);
+  }
+
+  .picture {
+    min-height: 320px;
+  }
+
+  .top[data-picture="art"] {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
