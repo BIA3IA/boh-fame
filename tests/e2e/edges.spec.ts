@@ -27,7 +27,8 @@ test("stacked boxes share their edges, on a phone and on a desktop", async ({ pa
     await page.goto("/negozi");
     await expect(page.getByRole("list", { name: "Negozi", exact: true }).getByRole("listitem").first()).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Aggiungi un tuo negozio" }).click();
-    const stores = await crookedBoxes(page);
+    // Two columns from 768px: the list and the open form share the second one.
+    const stores = await crookedBoxes(page, page.getByRole("region", { name: "Tutti i negozi" }).locator(".."));
     expect(stores.crooked).toEqual([]);
     expect(stores.boxes).toBeGreaterThanOrEqual(2);
   }

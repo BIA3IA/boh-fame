@@ -169,6 +169,7 @@ export function StoreFinder({
   primary,
   onUse,
   title,
+  notice,
   children,
 }: {
   stores: readonly SalesContext[];
@@ -180,6 +181,9 @@ export function StoreFinder({
   /** The question, over the field. */
   title: ReactNode;
   /** What else one can do, under the list. */
+  /** Something to say above the last buttons, e.g. that the list could not be read. */
+  notice: ReactNode;
+  /** Other ways to have a store: buttons in one row. */
   children: ReactNode;
 }) {
   const qc = useQueryClient();
@@ -337,19 +341,6 @@ export function StoreFinder({
               />
             ) : null}
             {choose.isError ? <ErrorState error={choose.error} /> : null}
-            {stores.length > 0 ? (
-              <Button
-                variant="secondary"
-                className={`${styles.back} fill-narrow`}
-                onClick={() => {
-                  forget();
-                  setText("");
-                  setReturned(true);
-                }}
-              >
-                Torna a tutti i negozi
-              </Button>
-            ) : null}
           </section>
         ) : known.length > 0 ? (
           <KnownStores key={typed} items={known} currentId={currentId} cut={cut} focus={returned && !typed} onUse={onUse} />
@@ -362,7 +353,22 @@ export function StoreFinder({
             Con un account trovi i negozi vicini e inserisci i prezzi a mano.
           </Empty>
         ) : null}
-        {children}
+        {notice}
+        <div className={`fill-rows ${styles.otherWays}`}>
+          {origin && stores.length > 0 ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                forget();
+                setText("");
+                setReturned(true);
+              }}
+            >
+              Torna a tutti i negozi
+            </Button>
+          ) : null}
+          {children}
+        </div>
       </div>
     </>
   );

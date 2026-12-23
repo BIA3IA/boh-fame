@@ -69,6 +69,15 @@
     align-items: start;
   }
 
+  /* The list's title stands level with the question beside it, whatever is on its right. */
+  .sideBySide > .answers .resultsTitle {
+    font-size: 1.25rem;
+  }
+
+  .sideBySide > .answers .resultsHead {
+    align-items: flex-start;
+  }
+
   /* A visitor has nothing to search with: the list, and beside it what an account adds. */
   .visitor .answers {
     display: grid;
@@ -107,7 +116,8 @@
   min-width: 0;
 }
 
-.currentText > * {
+/* Not the facts: their dots hang in a negative margin of their own (Pieces). */
+.currentText > p {
   margin: 0;
 }
 
@@ -544,10 +554,6 @@ a.storeName:hover {
 /* A new store, or none at all: two buttons in a row; the open form, or the sign-in, takes it all. */
 .otherWays {
   --side-by-side: 30rem;
-}
-
-.back {
-  align-self: flex-start;
 }
 
 .otherWays > section {

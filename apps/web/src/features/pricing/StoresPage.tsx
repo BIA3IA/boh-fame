@@ -243,26 +243,24 @@ export function StoresPage() {
                 canSearch={canSearch}
                 primary={!currentId && !adding}
                 onUse={use}
+                notice={contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
                 title={
                   <h2 id="find-store" className={styles.sectionTitle}>
                     {currentId ? "Scegli un altro negozio" : "Dove fai la spesa?"}
                   </h2>
                 }
               >
-                {contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
-                <div className={`fill-rows ${styles.otherWays}`}>
-                  {canSearch ? (
-                    <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
-                      {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
-                    </OpenInPlace>
-                  ) : (
-                    /* Nearby stores and private stores need an account; public ones stay open to everybody. */
-                    <SignInPanel title={GATES.stores.title} compact>
-                      {GATES.stores.text}
-                    </SignInPanel>
-                  )}
-                  {currentId && !(store && twoColumns) ? none : null}
-                </div>
+                {canSearch ? (
+                  <OpenInPlace label="Aggiungi un tuo negozio" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+                    {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
+                  </OpenInPlace>
+                ) : (
+                  /* Nearby stores and private stores need an account; public ones stay open to everybody. */
+                  <SignInPanel title={GATES.stores.title} compact>
+                    {GATES.stores.text}
+                  </SignInPanel>
+                )}
+                {currentId && !(store && twoColumns) ? none : null}
               </StoreFinder>
             </section>
           ) : null}
