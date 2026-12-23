@@ -85,6 +85,12 @@ export function PrivacyPage() {
           gli ultimi 4 caratteri; non sta nell'esportazione dei tuoi dati. La togli quando vuoi dalle Impostazioni, e se cancelli
           l'account sparisce con lui.
         </p>
+        <h2>I passi letti a voce</h2>
+        <p>
+          Con «Leggi i passi» legge la voce del tuo dispositivo. Se hai un account, per alcune ricette senti invece una voce
+          registrata. Per prepararla, il testo dei passi esce da Boh, fame: solo quello delle ricette pubbliche, senza dire chi le
+          cucina o le ha in calendario. Le ricette private restano fuori.
+        </p>
         <h2>La tua posizione</h2>
         <p>
           «Usa la mia posizione», in Negozio e prezzi, la chiede al browser solo quando premi il pulsante. Serve a calcolare la

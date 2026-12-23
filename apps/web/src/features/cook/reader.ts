@@ -1,9 +1,8 @@
 import { speechSentences } from "@boh/domain";
 
 /**
- * Whatever can say the steps aloud. Today the device's own voice (`createDeviceReader`); a reader
- * that plays recorded files (docs/algoritmi/voce-cucina.md) only has to follow this interface, and
- * `useStepVoice` picks it: the page does not change.
+ * Whatever can say the steps aloud: the device's own voice (`createDeviceReader`), or recorded files
+ * with the device behind them (`createPersonalReader`, docs/algoritmi/voce-cucina.md).
  *
  * Texts come as pieces already in words (`speakableText`): «Passo 3.», the section, the step. The
  * step is a piece of its own so that a recording can be looked up by its text alone.
@@ -14,8 +13,8 @@ export interface Reader {
    * `onHeard` gets the index of each piece once it has been said to its end.
    */
   read(pieces: string[], onHeard?: (piece: number) => void): void;
-  /** Says this once what is being read is over, without cutting it. `id` is for `forget`. */
-  announce(pieces: string[], id: string): void;
+  /** Says this once what is being read is over, without cutting it. `id` is for `forget`, `onHeard` as in `read`. */
+  announce(pieces: string[], id: string, onHeard?: (piece: number) => void): void;
   /** Drops the announcement with this id, unless it is already being said. */
   forget(id: string): void;
   /** Silence, and nothing left to say. */
@@ -57,6 +56,9 @@ interface Sentence {
   /** Said to its end. */
   heard?: () => void;
 }
+
+/** False only when the browser says that nobody has touched the page yet. */
+export const touched = () => navigator.userActivation?.hasBeenActive ?? true;
 
 export function createDeviceReader(): Reader {
   const synth = typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? window.speechSynthesis : null;
@@ -165,8 +167,6 @@ export function createDeviceReader(): Reader {
     pieces.flatMap((piece, i) =>
       speechSentences(piece).map((text, j, all): Sentence => ({ text, announcement, heard: j === all.length - 1 ? () => onHeard?.(i) : undefined })),
     );
-  /** False only when the browser says that nobody has touched the page yet. */
-  const touched = () => navigator.userActivation?.hasBeenActive ?? true;
   const canSpeak = () => listeners.size > 0 && voice !== null && document.visibilityState !== "hidden";
 
   // A hidden page goes quiet and stays quiet: coming back, «Rileggi» is there.
@@ -212,9 +212,9 @@ export function createDeviceReader(): Reader {
       set({ problem: null });
       next();
     },
-    announce(pieces, id) {
+    announce(pieces, id, onHeard) {
       if (!canSpeak() || !touched()) return;
-      queue.push(...sentences(pieces, id));
+      queue.push(...sentences(pieces, id, onHeard));
       if (!current) next();
     },
     forget(id) {

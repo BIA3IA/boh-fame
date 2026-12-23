@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { VOICE_TOKEN } from "./tests/e2e/voice-token.ts";
 
 /**
  * Browser tests run against the production build (API serving the web app on one
@@ -66,6 +67,8 @@ export default defineConfig({
             // Personal AI keys (docs/algoritmi/chiavi-ai.md): a test value, and a fake provider.
             AI_KEYS_SECRET: "e2e-ai-keys-secret-0123456789abcdef",
             AI_TEST_UPSTREAM: `http://127.0.0.1:${fixturePort}`,
+            // «Una voce personale» (docs/algoritmi/voce-cucina.md): the test plays the generator.
+            VOICE_TOKEN,
             // "Accedi con PocketID" goes to the local fake provider (test values, not secrets;
             // http is accepted because NODE_ENV is not production).
             OIDC_ISSUER: `http://127.0.0.1:${oidcPort}`,
