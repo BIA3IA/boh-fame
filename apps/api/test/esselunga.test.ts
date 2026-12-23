@@ -387,6 +387,7 @@ const sharedCache = new EsselungaCache();
 
 const TEST_POLICY = {
   freshnessMaxAgeHours: 24,
+  accountOnly: true,
   indicative: true,
   refresh: {
     enabled: true,
@@ -465,6 +466,8 @@ describe("Esselunga refresh (integration)", () => {
   it("is off: the seeded registry keeps it evaluating, with refresh disabled", async () => {
     const [row] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.id, providerId));
     expect(row!.status).toBe("evaluating");
+    // Ready for the day it is turned on: only for accounts, and only as an estimate.
+    expect(row!.policy).toMatchObject({ accountOnly: true, indicative: true });
     expect(refreshGate(ctx.config, row!)).toEqual({ open: false, reason: "registry_off" });
     const scheduled = await scheduleDailyJobs(ctx.db, ctx.config, clock);
     expect(scheduled.some((k) => k.includes("esselunga"))).toBe(false);
@@ -553,6 +556,7 @@ describe("Esselunga refresh (integration)", () => {
     await ctx.account(c);
     const recipe = (
       await c.req("POST", "/recipes", {
+        visibility: "public",
         title: "Riso in bianco",
         description: null,
         yield: { raw: "2 persone", kind: "servings", value: "2" },
@@ -582,6 +586,20 @@ describe("Esselunga refresh (integration)", () => {
     expect(good.purchaseLines[0]).toMatchObject({ indicativeSource: true, variableWeight: false, costCents: null, estimatedCostCents: 499 });
     const stored = (await rows()).length;
     const everything = await priced();
+
+    // Read from the chain's own site: whoever has no account sees neither the store nor a price.
+    const g = new Client(ctx.app);
+    await g.guest();
+    for (const who of [g, new Client(ctx.app)]) {
+      expect(((await who.req("GET", "/sales-contexts")).json.items as SalesContext[]).some((x) => x.id === place!.id)).toBe(false);
+      expect((await who.req("GET", `/sales-contexts/${place!.id}`)).status).toBe(404);
+      expect((await who.req("GET", `/products?contextId=${place!.id}`)).status).toBe(404);
+    }
+    // The recipe is public, so the refusal is about the store.
+    const asked = { recipes: [{ recipeVersionId: recipe.shownVersion.id }] };
+    expect((await g.req("POST", "/quotes", asked)).status).toBe(201);
+    expect((await g.req("POST", "/quotes", { ...asked, salesContextId: place!.id })).status).toBe(404);
+    expect(((await c.req("GET", `/sales-contexts/${place!.id}`)).json as SalesContext).accountOnly).toBe(true);
 
     const bad: [string, string, (body: { displayableProduct: EsselungaProductJson }) => Route][] = [
       ["package", "package_changed", (body) => ({ status: 200, body: { displayableProduct: { ...body.displayableProduct, unitText: "g", unitValue: "900" } } })],

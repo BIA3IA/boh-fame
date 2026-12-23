@@ -234,6 +234,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     capabilities: ["contexts", "observations", "promotions"],
     policy: {
       freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS,
+      accountOnly: true,
       indicative: true,
       refresh: {
         enabled: false,
@@ -247,7 +248,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
         areas: [{ key: "spesaonline", label: "Esselunga Spesa Online", kind: "online" }],
       },
     },
-    notes: "Prezzi indicativi, letti dal sito della spesa online. Il sito non dice di quale negozio sono: nel tuo possono essere diversi, e nessuno li ha confrontati con un negozio. Collegata ma non ancora attiva.",
+    notes: "Prezzi indicativi, letti dal sito della spesa online. Il sito non dice di quale negozio sono: nel tuo possono essere diversi, e nessuno li ha confrontati con un negozio. Li vede solo chi ha un account. Collegata ma non ancora attiva.",
   },
   {
     key: "ingest",
