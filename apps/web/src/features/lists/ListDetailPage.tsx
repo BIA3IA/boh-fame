@@ -1,5 +1,5 @@
 import { type Department, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { isAtHome } from "@boh/domain";
+import { isAtHome, sharesPackage } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -218,6 +218,8 @@ function ListDetailPageContent() {
         checked={isChecked(i)}
         pending={i.id in queue}
         showRecipes={multi}
+        house={house !== null}
+        productsOf={l.context.salesContextId && l.context.storeUsable && i.content && !sharesPackage(i.content, l.items) ? listId : null}
         busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
         onCheck={(v) => check(i, v)}
         onPatch={patchRow(i)}

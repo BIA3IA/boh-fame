@@ -44,7 +44,7 @@ export const guidedListRoutes = new Hono<AppEnv>().post("/shopping-lists/guided"
     await assertPantry(db, me, { houseId }, body.pantryId);
     const req: WeekRequest | null = body.calendar ? { from: body.calendar.from, to: body.calendar.to, include: [] } : null;
     const week: WeekPlan | null = calendar && req ? await weekPlan(db, calendar, null, req, "Le ricette di questi giorni sono già in un'altra lista, o non ci sono più. Guarda di nuovo cosa entra.") : null;
-    const context = { pantryId: body.pantryId, salesContextId: body.salesContextId, loyaltyEligibility: body.loyaltyEligibility, sufficiencyConfirmations: [] };
+    const context = { pantryId: body.pantryId, salesContextId: body.salesContextId, loyaltyEligibility: body.loyaltyEligibility, sufficiencyConfirmations: [], houseId };
     const proposal: Proposal = week ? await proposeWeek(db, config, me, week, null, context, now) : (await computeProposal(db, config, me, { ...context, recipes: [] }, now)).proposal;
     const chosen = new Set(body.restockIngredientIds);
 

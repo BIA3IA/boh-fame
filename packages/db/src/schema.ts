@@ -2428,6 +2428,40 @@ export const barcodeFoods = pgTable(
   ],
 );
 
+/**
+ * «Cambia prodotto» (docs/algoritmi/spesa.md A.4): the product a person, or a house for its lists, buys
+ * for a food in one chain; in a store of no chain, in that store. The brand is the product's own.
+ */
+export const productPreferences = pgTable(
+  "product_preferences",
+  {
+    id: id(),
+    ownerPrincipalId: uuid("owner_principal_id").references(() => principals.id, { onDelete: "cascade" }),
+    houseId: uuid("house_id").references(() => houses.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    retailerId: uuid("retailer_id").references(() => retailers.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id").references(() => stores.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    /** Who chose, for a house; null when they are gone. */
+    chosenByPrincipalId: uuid("chosen_by_principal_id").references(() => principals.id, { onDelete: "set null" }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("product_preferences_uq").on(t.ownerPrincipalId, t.houseId, t.ingredientId, t.retailerId, t.storeId).nullsNotDistinct(),
+    index("product_preferences_house_idx").on(t.houseId),
+    index("product_preferences_ingredient_idx").on(t.ingredientId),
+    index("product_preferences_product_idx").on(t.productId),
+    index("product_preferences_store_idx").on(t.storeId),
+    index("product_preferences_chosen_by_idx").on(t.chosenByPrincipalId),
+    check("product_preferences_one_owner", sql`num_nonnulls(${t.ownerPrincipalId}, ${t.houseId}) = 1`),
+    check("product_preferences_one_place", sql`num_nonnulls(${t.retailerId}, ${t.storeId}) = 1`),
+  ],
+);
+
 /** An Open Food Facts category that is one food of ours, from a reviewed file (codice-a-barre.md §4, step 3). */
 export const offCategoryIngredients = pgTable("off_category_ingredients", {
   category: text("category").primaryKey(),

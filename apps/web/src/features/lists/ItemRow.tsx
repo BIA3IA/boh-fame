@@ -10,8 +10,9 @@ import f from "../forms.module.css";
 import { euro, parseEuroToCents, qtyLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
+import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
-import { asksPantry, costText, DEPARTMENT_OPTIONS, needText, productText, restockText, UNCERTAINTY } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, productText, restockText, UNCERTAINTY } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -26,6 +27,8 @@ export function ItemRow({
   canEditDepartment = true,
   locked = false,
   shared = false,
+  house = false,
+  productsOf = null,
   notice = null,
 }: {
   item: ShoppingItem;
@@ -43,6 +46,10 @@ export function ItemRow({
   locked?: boolean;
   /** A room's list: made of what everybody brings, not of one pantry. */
   shared?: boolean;
+  /** A house's list: its choices of products are of everybody in it. */
+  house?: boolean;
+  /** The list whose store says what else this row could be; null where products can't be changed. */
+  productsOf?: string | null;
   /** What happened to this row's tick (`RowNotice`), under its text. */
   notice?: ReactNode;
 }) {
@@ -75,6 +82,7 @@ export function ItemRow({
   const product = productText(item);
   const need = needText(item);
   const cost = costText(item);
+  const choice = choiceText(item, house);
   const restock = restockText(item);
   const uncertainty = item.content?.uncertainty;
   const notNeeded = item.state === "not_needed";
@@ -131,6 +139,7 @@ export function ItemRow({
             ) : null}
             {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
             {need ? <span className={styles.muted}>{keepDots(need)}</span> : null}
+            {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
@@ -214,6 +223,7 @@ export function ItemRow({
             save();
           }}
         >
+          {productsOf && canChangeProduct(item, checked) ? <ChangeProduct item={item} listId={productsOf} house={house} disabled={busy || saving} /> : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-note`}>
               Nota

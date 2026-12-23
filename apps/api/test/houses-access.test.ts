@@ -264,6 +264,10 @@ const CASES: Case[] = [
   { method: "POST", route: "/shopping-lists/:id/items", path: (w) => `${L(w)}/items`, body: () => ({ name: "Pane" }), admin: 201, member: 201 },
   { method: "PATCH", route: "/shopping-lists/:id/items/:itemId", path: (w) => `${L(w)}/items/${w.itemId}`, body: () => ({ expectedVersion: 0, note: "Integrale" }), admin: 200, member: 200 },
   { method: "PUT", route: "/shopping-lists/:id/items/:itemId/check", path: (w) => `${L(w)}/items/${w.itemId}/check`, body: () => ({ checked: true }), admin: 200, member: 200 },
+  // «Tovaglioli» was typed by hand: it has no product to choose, and only who can see it is told so.
+  { method: "GET", route: "/shopping-lists/:id/items/:itemId/products", path: (w) => `${L(w)}/items/${w.itemId}/products`, admin: 422, member: 422 },
+  { method: "PUT", route: "/shopping-lists/:id/items/:itemId/product", path: (w) => `${L(w)}/items/${w.itemId}/product`, body: () => ({ productId: crypto.randomUUID() }), admin: 422, member: 422 },
+  { method: "DELETE", route: "/shopping-lists/:id/items/:itemId/product", path: (w) => `${L(w)}/items/${w.itemId}/product`, admin: 422, member: 422 },
   { method: "DELETE", route: "/shopping-lists/:id/items/:itemId", path: (w) => `${L(w)}/items/${w.itemId}`, admin: 204, member: 204 },
   { method: "POST", route: "/shopping-lists/:id/recalculate", path: (w) => `${L(w)}/recalculate`, body: () => ({ recipes: [{ recipeVersionId: versionId, targetYield: { kind: "servings", value: "6" } }] }), admin: 201, member: 201 },
   {

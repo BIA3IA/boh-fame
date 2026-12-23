@@ -3,6 +3,7 @@ import type { Database } from "@boh/db";
 import { computeQuote, costGaps, scaleFactor, toDecimalString, type EngineInput, type EngineLot, type EngineRecipe } from "@boh/domain";
 import type { Config } from "../config.ts";
 import type { ContextRow } from "../pricing/visibility.ts";
+import { loadPreferences } from "../pricing/preferences.ts";
 import { ingredientIdsOfLines, loadConversions, loadEngineLines, loadExclusions, loadMarket, loadPantryLots, type PantryRef } from "../pricing/quote-service.ts";
 import type { BaseRow } from "../routes/recipes.ts";
 
@@ -39,6 +40,8 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
   }
   const ingredientIds = ingredientIdsOfLines([...lines.values()].flat());
   const market = o.ctx ? await loadMarket(db, config, o.ctx, o.principalId, ingredientIds, o.shared) : { products: [], observations: [] };
+  // Like a quote: one's own choices, never in a room.
+  const preferences = o.ctx && o.principalId && !o.shared && !o.lots ? await loadPreferences(db, { principalId: o.principalId }, o.ctx, ingredientIds, o.principalId) : {};
   const conversions = await loadConversions(db, ingredientIds);
   const excludedIngredients = await loadExclusions(db);
 
@@ -75,6 +78,7 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
       excludedIngredients,
       loyaltyEligibility: false,
       productOverrides: {},
+      preferences,
       confirmations: [],
       budget: o.ctx ? o.budget : null,
       people: o.people ?? servings,

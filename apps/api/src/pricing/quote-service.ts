@@ -25,6 +25,7 @@ import type { QuoteRecipeInput as QuoteRecipeInputSchema } from "@boh/contracts"
 import type { Config } from "../config.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { pantryVisible } from "../houses/access.ts";
+import { loadPreferences } from "./preferences.ts";
 import { dec, latestObservations, loadVisibleContext, matchVisible, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
 
 type Db = Database | Tx;
@@ -394,6 +395,8 @@ export interface EvaluationRequest {
   sufficiencyConfirmations: SufficiencyConfirmation[];
   budget: Budget | null;
   people: number | null;
+  /** The house a list is of: its choices of products count, not those of who computes it. */
+  houseId?: string | null;
   /**
    * Revisions the list being computed already holds: a recipe no longer shared with the house
    * keeps its rows instead of answering 404 (docs/algoritmi/condivisione.md §6.2).
@@ -443,6 +446,8 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
   const pastLotIds = (body.doubtOldFood && pantryData?.pastLotIds) || new Set<string>();
   const ingredientIds = ingredientIdsOf(recipes.map((r) => r.engine));
   const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds, !!room) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
+  // Not in a room: what one person buys is not what the table buys, and it would tell the others.
+  const preferences = ctx && principalId && !room ? await loadPreferences(db, body.houseId ? { houseId: body.houseId } : { principalId }, ctx, ingredientIds, principalId) : {};
   const written: EngineInput = {
     now: now.toISOString(),
     recipes: recipes.map((r) => r.engine),
@@ -453,6 +458,7 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
     excludedIngredients: await loadExclusions(db),
     loyaltyEligibility: body.loyaltyEligibility,
     productOverrides: Object.fromEntries(body.productOverrides.map((o) => [o.requirementId, o.productId])),
+    ...(Object.keys(preferences).length ? { preferences } : {}),
     confirmations: body.sufficiencyConfirmations,
     budget: ctx ? body.budget : null,
     people: body.people ?? (recipes.length === 1 ? recipes[0]!.servings : null),

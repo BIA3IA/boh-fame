@@ -404,6 +404,20 @@ export type Requirement = z.infer<typeof Requirement>;
 export const PromotionStatus = z.enum(["applied", "expired", "not_started", "not_eligible", "not_modeled", "not_cheaper"]);
 export type PromotionStatus = z.infer<typeof PromotionStatus>;
 
+/**
+ * What a choice remembered for a food did here (docs/algoritmi/spesa.md A.4): the product chosen in this
+ * chain, another one of the same brand, or the cheapest because this store has no price for either.
+ */
+export const ChoiceOutcome = z.enum(["product", "brand", "brand_missing", "product_missing"]);
+export type ChoiceOutcome = z.infer<typeof ChoiceOutcome>;
+
+export const ProductChoice = z.object({
+  outcome: ChoiceOutcome,
+  /** How much more than the cheapest, for this need; null when the two prices are not equally certain. */
+  extraCents: z.int().nonnegative().nullable(),
+});
+export type ProductChoice = z.infer<typeof ProductChoice>;
+
 export const PurchaseLine = z.object({
   metric: z.enum(["full_purchase", "missing_purchase"]),
   productId: Id,
@@ -434,6 +448,8 @@ export const PurchaseLine = z.object({
   availability: Availability,
   /** Cost of the product split over the requirements it serves; sums to the cost. */
   shares: z.array(z.object({ requirementId: z.string(), cents: z.int().nonnegative() })),
+  /** Only on a line bought for one need, when a choice is remembered for its food. */
+  choice: ProductChoice.optional(),
   /** Credit for a price from a real provider; absent or null for manual and demo prices. */
   attribution: PriceAttribution.nullable().optional(),
 });

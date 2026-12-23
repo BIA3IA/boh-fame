@@ -23,6 +23,8 @@ export interface ListInputs {
   salesContextId: string | null;
   loyaltyEligibility: boolean;
   sufficiencyConfirmations: SufficiencyConfirmation[];
+  /** Whose list it is, for the products chosen before; null: of who computes it. */
+  houseId: string | null;
   /** Revisions already in the list: readable for its recalculation even if no longer shared. */
   allowedVersionIds?: ReadonlySet<string>;
 }
@@ -122,6 +124,7 @@ const requestOf = (inputs: ListInputs) => ({
   loyaltyEligibility: inputs.loyaltyEligibility,
   productOverrides: [],
   sufficiencyConfirmations: inputs.sufficiencyConfirmations,
+  houseId: inputs.houseId,
   budget: null,
   people: null,
   allowedVersionIds: inputs.allowedVersionIds,

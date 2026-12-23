@@ -53,6 +53,15 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     expect(item!.pantryCheck!.ifBought).toEqual({ missing: { value: "300", unit: "g" }, product: null, uncertainty: "no_store" });
   });
 
+  it("a remembered product under an open question is written too", () => {
+    const item = row("300");
+    const { ifBought } = item.pantryCheck!;
+    const remembered: ProposedItem = { ...item, pantryCheck: { ...item.pantryCheck!, ifBought: { ...ifBought, product: { ...ifBought.product!, choice: { outcome: "product", extraCents: 0 } } } } };
+    const ops = (now: ProposedItem) => planRecalculation([{ id: "i", origin: "recipe", content: item, checked: false, state: "needed", topUp: null }], [now]).ops;
+    expect(ops(item)).toEqual([]);
+    expect(ops(remembered)).toMatchObject([{ op: "update" }]);
+  });
+
   it("the answers go back and forth, and lose nothing", () => {
     const item = row("300");
     const buy = answerPantry(item, "buy");

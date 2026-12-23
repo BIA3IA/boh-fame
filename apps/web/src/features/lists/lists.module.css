@@ -447,8 +447,87 @@
   padding: 0 0 var(--space-4) 40px;
 }
 
-.itemEdit > :last-child {
+.itemEdit > :last-child,
+.itemEdit > .change {
   grid-column: 1 / -1;
+}
+
+.changePanel {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.products {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.products > li {
+  border-bottom: 1px solid var(--border);
+}
+
+.product {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.product:hover {
+  background: var(--surface-raised);
+}
+
+.product[aria-pressed="true"] {
+  background: var(--primary-soft);
+}
+
+.product[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.productWhat,
+.productPrice {
+  display: grid;
+  gap: 2px;
+}
+
+.productWhat {
+  min-width: 0;
+}
+
+.productName {
+  font-weight: 650;
+}
+
+.productCheck {
+  margin-right: var(--space-1);
+  vertical-align: -3px;
+  color: var(--primary);
+}
+
+.productPrice {
+  flex: none;
+  justify-items: end;
+}
+
+.productCredit {
+  display: block;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: 0.875rem;
 }
 
 .allSet {

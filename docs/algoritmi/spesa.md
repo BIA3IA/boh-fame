@@ -730,7 +730,7 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
    lista, voci libere in «Non nella spesa», la stessa ricetta più volte (S1, S2). Correzioni del
    codice elencate in A.10.
 2. **Domande sulla dispensa** e prenotazioni del calendario (S3, S12).
-3. **Scelte di marca ricordate** (S5).
+3. **Scelte di marca ricordate** (S5). **Fatto** (`decisions.md`, «La spesa: prodotti ricordati»).
 4. **Carte per catena e giorno della spesa** (S8).
 5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7).
 6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11).
@@ -854,16 +854,13 @@ e il budget le tratta come stime (`alimenti.md` §5.2).
   `ingredient_id`, `retailer_id` **oppure** `store_id` (la «catena» di un negozio a mano senza
   catena), `product_id`, `chosen_by`, `updated_at`. Unica su (padrone, alimento, catena o
   negozio), con `NULLS NOT DISTINCT`.
-- Tabella nuova `ingredient_preferences`: stesso padrone, `ingredient_id`, `brand` (nullable),
-  `prefer_attributes` (jsonb, per «bio»), `updated_at`. Unica su (padrone, alimento). La marca si
-  aggiorna a ogni scelta di prodotto.
-- Nel motore: `EngineInput.preferences: Record<requirementId, { productId?: string; brand?: string;
-  preferAttributes?: string[] }>`. In `Selector.select`, dopo i filtri di disponibilità e prima del
-  costo (spec §9.6, punti 5 e 6): prima il prodotto preferito se è tra i candidati con prezzo; poi i
-  candidati di quella marca; poi quelli con le caratteristiche preferite; poi tutti. Il risultato
-  dice quale caso è successo, per la riga «La tua marca qui non c'è». Con questo filtro lo
-  spareggio per marca della spec §12.3 non serve più: le preferenze esplicite stanno tutte nel
-  filtro.
+- La marca è quella dell'ultima scelta fatta per quell'alimento, in qualunque catena: non ha una
+  tabella sua, né una preferenza per «bio» (`decisions.md`, «La spesa: prodotti ricordati»).
+- Nel motore: `EngineInput.preferences: Record<ingredientId, { productId, brand }>`. In
+  `Selector.pick`, dopo i filtri di disponibilità e prima del costo (spec §9.6, punti 5 e 6): prima
+  il prodotto scelto se è tra i candidati con prezzo; poi i candidati di quella marca; poi tutti. Il
+  risultato (`PurchaseLine.choice`) dice quale caso è successo e quanto costa in più. Con questo
+  filtro lo spareggio per marca della spec §12.3 non serve più.
 - `productOverrides` per richiesta resta, per «prova questo prodotto» senza salvarlo.
 
 ### A.5 Carte per catena, giorno della spesa, fonti di sole offerte
@@ -1005,7 +1002,7 @@ Stato (19/12/2026): corretti 1, 2, 5, 6 e 7, con un test ciascuno; scelte e scos
 
 Tutte additive, con colonne nullable (o con un default) e tabelle nuove:
 
-- tabelle `product_preferences`, `ingredient_preferences`, `loyalty_cards`;
+- tabelle `product_preferences`, `loyalty_cards`;
 - `sales_contexts.retailer_id`;
 - su `shopping_lists`: `shopping_date` (giorno della spesa), `free_entries` (jsonb, «Non nella
   spesa»; c'è dal passo 1), `released_meal_ids` (prenotazioni tolte);

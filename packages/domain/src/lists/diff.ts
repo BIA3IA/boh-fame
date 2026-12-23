@@ -1,4 +1,4 @@
-import type { ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
+import type { ItemProduct, ItemSeen, ItemState, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D } from "../decimal.ts";
 import { fromBase, toBase } from "../quantity.ts";
 import { answerPantry, stateOfItem } from "./pantry-check.ts";
@@ -76,6 +76,12 @@ function sameQuantity(a: Quantity | null, b: Quantity | null): boolean {
   if (a === null || b === null) return a === b;
   return a.unit === b.unit && new D(a.value).eq(b.value);
 }
+
+/** Same product, but a choice was made or taken back since: the row says so, nothing to buy changes. */
+const sameChoice = (a: ProposedItem, b: ProposedItem): boolean => {
+  const same = (x?: ItemProduct | null, y?: ItemProduct | null) => x?.choice?.outcome === y?.choice?.outcome && x?.choice?.extraCents === y?.choice?.extraCents;
+  return same(a.product, b.product) && same(a.pantryCheck?.ifBought.product, b.pantryCheck?.ifBought.product);
+};
 
 function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   return (
@@ -413,7 +419,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     if (!atHome && (e.state !== stateOfItem(next) || !sameContent(e.content!, next))) {
       ops.push({ op: "update", itemId: e.id, item: next });
       changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(next) });
-    } else if (!sameContent(e.content!, next) || !sameCheck(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameCheck(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
       // The same to buy, for other meals: from now on the row counts from today. Or of a food that
       // has another name now. Or only what the question is about moved. Nothing to say.
       ops.push({ op: "update", itemId: e.id, item: next });
