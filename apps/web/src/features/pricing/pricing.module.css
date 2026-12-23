@@ -66,8 +66,13 @@
   margin: 0;
 }
 
-.storeList,
 .products {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.storeList {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -76,27 +81,34 @@
   gap: var(--space-2);
 }
 
-/* Wide screens: the products of a store fill the row in columns instead of one long
-   column of cards with the price far from its name. */
+/* Low rows with a thin line between them, two columns where there is room: the price stays near
+   its name. */
+.products {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-7);
+}
+
 @media (min-width: 900px) {
   .products {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  }
-
-  /* The price stays beside its product; long names wrap instead. */
-  .products .productMain {
-    flex-wrap: nowrap;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.store,
 .product {
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.product[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.store {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
   padding: var(--space-3) var(--space-4);
-  box-shadow: var(--shadow-s);
 }
 
 /* The action on the right, whatever the length of the name. */
@@ -296,36 +308,84 @@
 .productsSection {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.productList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.productList > * {
+  margin: 0;
 }
 
 .productMain {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+
+.productMain > .productText {
+  flex: 1;
 }
 
 .productName {
-  font-weight: 700;
+  font-weight: 650;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .brand {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-muted);
 }
 
-.productPrice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-left: auto;
+.productFacts {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.soldOut {
+  color: var(--danger);
+}
+
+.offer {
+  color: var(--success);
+}
+
+.pencil {
+  flex: none;
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+}
+
+.pencil[aria-expanded="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.departmentCount {
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.noFoods {
+  margin: 0;
+}
+
+.headActions {
+  margin-top: var(--space-3);
 }
 
 .price {
-  font-size: 1.25rem;
+  white-space: nowrap;
+  font-size: 1.0625rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
@@ -482,6 +542,18 @@
 }
 
 /* A store found nearby: whose prices, and who to credit for its name and address. */
-.osmNote {
+.headNote {
   margin: var(--space-2) 0 0;
+}
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.sources > * {
+  margin: 0;
 }

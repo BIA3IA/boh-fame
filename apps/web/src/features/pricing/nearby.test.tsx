@@ -256,9 +256,17 @@ describe("the chosen store on «Boh, negozio e prezzi»", () => {
     expect(localStorage.getItem("bohfame.salesContextId")).toBe(CHOSEN.id);
   });
 
+  it("«Non usare un negozio» saves «none», which is not the same as never having chosen", async () => {
+    const user = userEvent.setup();
+    renderStores(() => jsonResponse(CHOSEN));
+    await user.click(await screen.findByRole("button", { name: "Non usare un negozio" }, { timeout: 8000 }));
+    expect(localStorage.getItem("bohfame.salesContextId")).toBe("");
+    expect(screen.queryByText("Il tuo negozio per le stime")).not.toBeInTheDocument();
+  });
+
   it("is forgotten when it no longer exists", async () => {
     renderStores(() => apiError(404, "NOT_FOUND", "Non trovato."));
     await screen.findByRole("heading", { name: "Boh, negozio e prezzi" }, { timeout: 8000 });
-    await waitFor(() => expect(localStorage.getItem("bohfame.salesContextId")).toBeNull());
+    await waitFor(() => expect(localStorage.getItem("bohfame.salesContextId")).toBe(""));
   });
 });

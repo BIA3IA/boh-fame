@@ -33,7 +33,6 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
   const current = page.getByRole("region", { name: "Il tuo negozio per le stime" });
   await expect(current).toContainText("Esselunga");
   await expect(current).toContainText("Via Finta 1");
-  await expect(current).toContainText("I prezzi di questo negozio non sono automatici");
   await expect(list.getByRole("listitem").first()).toContainText("In uso");
 
   // It is now a store like the others: in /scegli «Negozio», already chosen.
@@ -45,6 +44,7 @@ test("find the shops near me, choose one, use it in /scegli and open its page", 
   await page.getByRole("region", { name: "Il tuo negozio per le stime" }).getByRole("link", { name: "Vedi e inserisci prezzi" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Esselunga" })).toBeVisible();
   await expect(page.getByText("Scelto vicino a te")).toBeVisible();
+  await expect(page.getByText("I prezzi di questo negozio non sono automatici")).toBeVisible();
   await expect(page.getByRole("link", { name: "© OpenStreetMap contributors" })).toBeVisible();
 });
 

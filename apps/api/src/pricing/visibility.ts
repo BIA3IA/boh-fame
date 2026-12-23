@@ -1,5 +1,6 @@
 import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
-import { loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { DEFAULT_TIME_ZONE } from "@boh/domain";
 import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
@@ -106,6 +107,20 @@ export function matchVisible(principalId: string | null): SQL {
     : isNull(s.productMatches.ownerPrincipalId);
 }
 
+/**
+ * The match makes its product a food for the caller: approved, public or their own, to an ingredient
+ * they can see. `eff` is joined here. The one rule for a store's page and its count
+ * (docs/decisions.md, «La pagina di un negozio»); the operator's pages, where matches are made, don't use it.
+ */
+export function foodMatch(eff: ReturnType<typeof effectiveIngredients>, principalId: string | null): SQL {
+  return and(eq(eff.sourceId, s.productMatches.ingredientId), eq(s.productMatches.status, "approved"), matchVisible(principalId))!;
+}
+
+export function productIsFood(principalId: string | null): SQL {
+  const eff = effectiveIngredients(principalId, "food_eff");
+  return sql`${s.products.id} in (select ${s.productMatches.productId} from ${s.productMatches} inner join ${eff} on ${foodMatch(eff, principalId)})`;
+}
+
 export type ContextRow = {
   ctx: typeof s.salesContexts.$inferSelect;
   store: typeof s.stores.$inferSelect | null;
@@ -176,7 +191,7 @@ export async function loadContextForSession(
   return null;
 }
 
-/** How many products have a usable price for the caller in each context, and the latest date. */
+/** How many foods have a usable price for the caller in each context, and the latest date: what the store's page lists. */
 export async function contextCoverage(db: Db, contextIds: string[], principalId: string | null): Promise<Map<string, ContextCoverage>> {
   const out = new Map<string, ContextCoverage>();
   for (const id of contextIds) out.set(id, { pricedProducts: 0, lastObservedAt: null });
@@ -188,7 +203,18 @@ export async function contextCoverage(db: Db, contextIds: string[], principalId:
       last: sql<Date | null>`max(${s.priceObservations.observedAt})`,
     })
     .from(s.priceObservations)
-    .where(and(inArray(s.priceObservations.contextId, contextIds), observationVisible(principalId), priceRoleIs("full")))
+    .innerJoin(s.salesContexts, eq(s.salesContexts.id, s.priceObservations.contextId))
+    .innerJoin(s.products, eq(s.products.id, s.priceObservations.productId))
+    .where(
+      and(
+        inArray(s.priceObservations.contextId, contextIds),
+        observationVisible(principalId),
+        priceRoleIs("full"),
+        // Demo products count only in demo stores.
+        or(productVisible(principalId, false), and(eq(s.salesContexts.dataMode, "demo"), productVisible(principalId, true))),
+        productIsFood(principalId),
+      ),
+    )
     .groupBy(s.priceObservations.contextId);
   for (const r of rows) {
     out.set(r.contextId, { pricedProducts: r.n, lastObservedAt: r.last ? new Date(r.last).toISOString() : null });
@@ -247,7 +273,8 @@ export function toProduct(p: ProductRow, ingredientIds: string[]): Product {
 /**
  * Latest visible observation per product in one context (DISTINCT ON), of one
  * role: full prices by default, the base of every cost; offer-only prices apart,
- * never as a base price (spesa.md A.5).
+ * never as a base price (spesa.md A.5). On the same day the caller's own price wins: it has no time,
+ * so it is dated at midnight and any catalogue price of that day would hide it.
  */
 export async function latestObservations(
   db: Db,
@@ -270,7 +297,13 @@ export async function latestObservations(
         priceRoleIs(role),
       ),
     )
-    .orderBy(s.priceObservations.productId, sql`${s.priceObservations.observedAt} desc`, sql`${s.priceObservations.createdAt} desc`);
+    .orderBy(
+      s.priceObservations.productId,
+      sql`(${s.priceObservations.observedAt} at time zone ${sql.raw(`'${DEFAULT_TIME_ZONE}'`)})::date desc`,
+      sql`(${s.priceObservations.ownerPrincipalId} is not null) desc`,
+      sql`${s.priceObservations.observedAt} desc`,
+      sql`${s.priceObservations.createdAt} desc`,
+    );
   for (const r of rows) out.set(r.productId, r);
   return out;
 }

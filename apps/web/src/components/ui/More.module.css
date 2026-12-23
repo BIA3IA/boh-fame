@@ -1,0 +1,21 @@
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.count {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* On a phone the button takes the row, like the other stacked controls. */
+@media (max-width: 479px) {
+  .more > button {
+    flex-basis: 100%;
+  }
+}

@@ -27,7 +27,7 @@ import { api } from "../../lib/api.ts";
 import { mergePreviewQuery, operatorDuplicatesQuery, operatorMergesQuery, queryKeys, unmergePreviewQuery } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import styles from "./OperatorCatalog.module.css";
-import { More } from "./More.tsx";
+import { More } from "../../components/ui/More.tsx";
 import { Outcome, OutcomeRows, useOpener, type RowOutcome } from "./Outcome.tsx";
 import { isStale, RowError } from "./RowError.tsx";
 

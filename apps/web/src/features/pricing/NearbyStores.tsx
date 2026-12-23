@@ -6,6 +6,7 @@ import { useLocation } from "react-router";
 import { Chip } from "../../components/ui/Controls.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { More, useFirstNewRow } from "../../components/ui/More.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
 import { Empty, ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
@@ -15,6 +16,9 @@ import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
 import { distanceLabel, NEARBY_PRICES_NOTE, SHOP_KIND } from "./labels.ts";
 import styles from "./pricing.module.css";
+
+/** How many shops a list shows, and how many more each «Mostra altri» brings. */
+export const STORES_STEP = 5;
 
 /** Where the last search was centred: kept in memory only, to search again with another radius. */
 type Origin = { position: Coordinates; label: string | null } | { place: string };
@@ -174,6 +178,8 @@ export function NearbyStores({ currentId, onChosen, primary }: { currentId: stri
           <ErrorState error={search.error} onRetry={origin ? () => run(origin) : undefined} />
         ) : result ? (
           <NearbyList
+            // Another search starts again from its first shops.
+            key={search.submittedAt}
             result={result}
             currentId={currentId}
             contextOf={contextOf}
@@ -213,6 +219,9 @@ function NearbyList({
 }) {
   const where = result.origin.label ? `Vicino a ${result.origin.label}` : "Vicino a te";
   const n = result.items.length;
+  const [limit, setLimit] = useState(STORES_STEP);
+  const shown = result.items.slice(0, limit);
+  const rows = useFirstNewRow<HTMLUListElement>(shown.length, "");
   return (
     <>
       <div className={styles.nearbyHead}>
@@ -238,33 +247,44 @@ function NearbyList({
           oppure aggiungi il negozio a mano qui sotto.
         </Empty>
       ) : (
-        <ul className={styles.storeList} aria-label="Negozi vicini">
-          {result.items.map((s) => {
-            const mine = contextOf(s);
-            const inUse = mine !== null && mine === currentId;
-            const who = `${s.name}${s.address ? `, ${s.address}` : ""}`;
-            return (
-              <li key={s.osmId} className={styles.store} data-current={inUse || undefined}>
-                <div className={styles.storeText}>
-                  <p className={styles.nearbyName}>{s.name}</p>
-                  <p className={f.hint}>{storeLine(s)}</p>
-                </div>
-                <div className={styles.nearbyEnd}>
-                  <data className={`num ${styles.distance}`} value={s.distanceMeters}>
-                    {distanceLabel(s.distanceMeters)}
-                  </data>
-                  {inUse ? (
-                    <Badge tone="success">In uso</Badge>
-                  ) : (
-                    <Button variant="secondary" onClick={() => onPick(s)} disabled={!!picking} aria-label={`Usa ${who} per le stime`}>
-                      {picking === s.osmId ? "Un attimo…" : "Usa questo"}
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <ul ref={rows.ref} className={styles.storeList} aria-label="Negozi vicini">
+            {shown.map((s) => {
+              const mine = contextOf(s);
+              const inUse = mine !== null && mine === currentId;
+              const who = `${s.name}${s.address ? `, ${s.address}` : ""}`;
+              return (
+                <li key={s.osmId} tabIndex={-1} className={styles.store} data-current={inUse || undefined}>
+                  <div className={styles.storeText}>
+                    <p className={styles.nearbyName}>{s.name}</p>
+                    <p className={f.hint}>{storeLine(s)}</p>
+                  </div>
+                  <div className={styles.nearbyEnd}>
+                    <data className={`num ${styles.distance}`} value={s.distanceMeters}>
+                      {distanceLabel(s.distanceMeters)}
+                    </data>
+                    {inUse ? (
+                      <Badge tone="success">In uso</Badge>
+                    ) : (
+                      <Button variant="secondary" onClick={() => onPick(s)} disabled={!!picking} aria-label={`Usa ${who} per le stime`}>
+                        {picking === s.osmId ? "Un attimo…" : "Usa questo"}
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <More
+            shown={shown.length}
+            total={n}
+            what="negozi vicini"
+            onMore={() => {
+              rows.mark();
+              setLimit((l) => l + STORES_STEP);
+            }}
+          />
+        </>
       )}
       <p className={f.notice}>
         {NEARBY_PRICES_NOTE} Negozi da{" "}

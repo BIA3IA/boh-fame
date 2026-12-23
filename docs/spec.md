@@ -1484,6 +1484,8 @@ La risposta contiene risultati, motivazioni strutturate, conteggi/limiti di extr
 | GET `/sales-contexts` | Ricerca supportata per comune/CAP/nome; coordinate facoltative |
 | GET `/sales-contexts/:id` | Canale, origine dati e copertura disponibile |
 | POST `/sales-contexts/manual` | Contesto privato dell'utente |
+| GET `/sales-contexts/:id/departments` | Quanti cibi con un prezzo ha il negozio, reparto per reparto; solo prodotti abbinati a un alimento |
+| GET `/sales-contexts/:id/products` | Gli stessi cibi, 20 alla volta (`department`, `q`, `cursor`), con il totale; un negozio non visibile risponde 404 |
 | GET `/products` | Prodotti compatibili filtrati per ingrediente/contesto |
 | POST `/price-observations/manual` | Prezzo privato con productId accessibile oppure newProduct, confezione, contesto e data; crea prodotto/abbinamento privati e osservazione in una transazione |
 | POST `/quotes` | Calcolo con snapshot, nessun accesso live obbligatorio ai provider |

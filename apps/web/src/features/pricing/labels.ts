@@ -26,7 +26,7 @@ export const contextDetails = (ctx: SalesContext) =>
 export const coverageLabel = (ctx: SalesContext) => {
   const n = ctx.coverage?.pricedProducts ?? 0;
   if (n === 0) return "Nessun prezzo disponibile";
-  return n === 1 ? "1 prodotto con prezzo" : `${n} prodotti con prezzo`;
+  return n === 1 ? "1 cibo con prezzo" : `${n} cibi con prezzo`;
 };
 
 export const ONLY_STORE_HINT = "Per ora è l'unico negozio con i prezzi: lo usiamo finché non ne scegli un altro.";

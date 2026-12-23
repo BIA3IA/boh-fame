@@ -12,7 +12,7 @@ export type Scope = z.infer<typeof Scope>;
 
 /** Price coverage of a context for the person asking (spec §11.2, §5.4). */
 export const ContextCoverage = z.object({
-  /** Products with at least one price visible to the caller in this context. */
+  /** Products linked to a food, with at least one price visible to the caller in this context. */
   pricedProducts: z.int().nonnegative(),
   lastObservedAt: Timestamp.nullable(),
 });
@@ -186,10 +186,17 @@ export const ProductWithPrice = Product.extend({
 });
 export type ProductWithPrice = z.infer<typeof ProductWithPrice>;
 
+/** What a person types to search. Postgres can't store a NUL, so it can't look for one either. */
+export const SearchText = z
+  .string()
+  .trim()
+  .max(80)
+  .refine((v) => !v.includes("\0"), "Testo non valido");
+
 export const ProductQuery = z.object({
   contextId: Id,
   ingredientId: Id.optional(),
-  q: z.string().trim().max(80).optional(),
+  q: SearchText.optional(),
 });
 
 const isoDate = z.iso.date();

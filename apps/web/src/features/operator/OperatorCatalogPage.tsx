@@ -36,7 +36,7 @@ import { api, ApiError } from "../../lib/api.ts";
 import { meQuery, operatorCatalogQueueQuery, queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { DuplicatesSection, MergeInto } from "./Duplicates.tsx";
-import { More } from "./More.tsx";
+import { More } from "../../components/ui/More.tsx";
 import { OutcomeRows, useOpener, type RowOutcome } from "./Outcome.tsx";
 import { ProductLinksSection, ProductReviewRow } from "./Products.tsx";
 import { RowError } from "./RowError.tsx";
