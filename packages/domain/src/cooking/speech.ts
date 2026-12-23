@@ -64,7 +64,7 @@ const NUM = String.raw`\d+(?:[.,]\d+)?`;
 const BEFORE = String.raw`(?<![\p{L}\p{N}.,/–—-])`;
 const ABBR = String.raw`(?:mg|kg|gr|g|ml|cl|dl|mm|cm|min|h|l(?!['’])|°\s?C|°)(?![\p{L}\p{N}/])`;
 /** The full stop of «10 min. a fuoco basso», not the one that closes a sentence. (No «i» flag: it would make \p{Ll} match capitals.) */
-const ABBR_STOP = /(\d\s?)(\p{L}{1,3}|°\s?[Cc]?)\.(?=\s*[\p{Ll},;:)])/gu;
+const ABBR_STOP = /(\p{N}\s?)(\p{L}{1,3}|°\s?[Cc]?)\.(?=\s*[\p{Ll},;:)])/gu;
 
 const unitKey = (written: string) => written.toLowerCase().replace(/\s/g, "");
 const decimal = (n: string) => Number(n.replace(",", "."));
@@ -83,36 +83,56 @@ function quantity(n: string, key: string): string | null {
   return said === "1" ? u.one : `${said} ${u.many}`;
 }
 
+/** The words around a match decide what it means, and here most of them are prepositions. */
+const words = (list: string) => `(?:${list.replaceAll(" ", "|")})(?!\\p{L})`;
+
 const GLYPHS: Record<string, string> = { "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅛": "1/8" };
-const PARTS: Record<string, string> = { "1/3": "un terzo", "2/3": "due terzi", "1/4": "un quarto", "3/4": "tre quarti", "1/8": "un ottavo" };
+const PARTS: Record<string, string> = { "1/2": "mezzo", "1/3": "un terzo", "2/3": "due terzi", "1/4": "un quarto", "3/4": "tre quarti", "1/8": "un ottavo" };
 
-/** «3/4 cucchiai» and «2/3 minuti» often mean «3 or 4»: three quarters only where nothing else fits. */
-const SURELY_PART = /^(?:$|[^\p{L}\s]|\s(?:[^\p{L}]|(?:di|del|dello|della|dei|degli|delle|e|o|con|in|a|per)(?!\p{L})|dell['’]))/iu;
+/** «per 3/4 con l'impasto», «1/3 della farina»: a part of something, with no measure after it. */
+const SURELY_PART = new RegExp(String.raw`^(?:$|[^\p{L}\s]|\s(?:[^\p{L}]|${words("di del dello della dei degli delle e o con in a per")}|dell['’]))`, "iu");
+/** «Parte 1/2: impasto» counts the parts. */
+const COUNTED = /(?:^|[^\p{L}])(?:parte|passo|passaggio|fase|step|giorno|foto|pagina|ricetta|turno)\s$/iu;
+/** «1/2 cipolla», «1/2 limone»: only -a and -o tell the gender (and a few usual words in -e). «1/2 uova» is one or two, «1/2 alla volta» is neither. */
+const HALF_OF = new RegExp(String.raw`^\s(?!${words("a da la alla dalla della nella sulla una sopra senza ancora prima o lo allo dallo dello nello sullo uno sotto dopo quando uova dita paia")})(?:\p{L}+([ao])|(limone|melone|peperone)|(dose))(?!\p{L})`, "iu");
 
-const FRACTION = new RegExp(String.raw`${BEFORE}(?:(\d+)\s)?([1-3]/[2348])(?![\p{N}/–—-])(?:\s?(${ABBR})|\s(${Object.keys(MEASURES).join("|")})(?![\p{L}\p{N}]))?`, "giu");
+const FRACTION = new RegExp(
+  String.raw`${BEFORE}(?:(\d+)(?:\s|(?=[½⅓⅔¼¾⅛])))?([1-3]/[2348]|[½⅓⅔¼¾⅛])(?![\p{N}/–—-])(?:\s?(${ABBR})|\s?(${Object.keys(MEASURES).join("|")})(?![\p{L}\p{N}]))?`,
+  "giu",
+);
 
 function fractions(text: string): string {
-  return text.replace(FRACTION, (all: string, whole: string | undefined, part: string, abbr: string | undefined, word: string | undefined, at: number) => {
+  return text.replace(FRACTION, (all: string, whole: string | undefined, written: string, abbr: string | undefined, word: string | undefined, at: number) => {
     const u = abbr ? UNITS[unitKey(abbr)]! : word ? MEASURES[word.toLowerCase()]! : null;
+    const part = GLYPHS[written] ?? written;
+    const said = PARTS[part];
+    if (!said || COUNTED.test(text.slice(0, at))) return all;
     const half = part === "1/2";
-    if (!half && !PARTS[part]) return all;
-    if (whole === undefined && (part === "2/3" || part === "3/4")) {
-      const plural = word !== undefined && u!.one.split(/[ ']/)[1] !== word.toLowerCase();
-      if (plural || u === MINUTE || (!u && !SURELY_PART.test(text.slice(at + all.length)))) return all;
-    }
     if (whole !== undefined) {
-      const count = u ? (whole === "1" ? u.one : `${whole} ${u.many}`) : whole;
-      return `${count} e ${half ? (u?.feminine ? "mezza" : "mezzo") : PARTS[part]}`;
+      // «1½ cipolla» would need the gender and the plural of any noun.
+      if (!u) return all;
+      return `${whole === "1" ? u.one : `${whole} ${u.many}`} e ${half && u.feminine ? "mezza" : said}`;
     }
-    if (u) return half ? u.half : `${PARTS[part]} ${u.of}`;
-    // «1/2 cipolla»: the ending of the next word is the only hint of the gender.
-    return half ? (/^\s\p{L}+a(?!\p{L})/u.test(text.slice(at + all.length)) ? "mezza" : "mezzo") : PARTS[part]!;
+    if (u) {
+      // «1/2 cucchiai», «3/4 minuti», «1/2 min» often mean «1 or 2», «3 or 4». A «½» cannot.
+      const plural = word !== undefined && u.one.split(/[ ']/)[1] !== word.toLowerCase();
+      if (written === part && (plural || u === MINUTE)) return all;
+      return half ? u.half : `${said} ${u.of}`;
+    }
+    const rest = text.slice(at + all.length);
+    if (!half) return SURELY_PART.test(rest) ? said : all;
+    const next = HALF_OF.exec(rest);
+    if (!next) return all;
+    return next[1]?.toLowerCase() === "a" || next[3] ? "mezza" : "mezzo";
   });
 }
 
 const RANGE = new RegExp(String.raw`${BEFORE}(${NUM})(?:\s?(${ABBR}))?(\s?)[-–—](\s?)(${NUM})(?![\p{N}/–—-]|[.,]\p{N})(?:\s?(${ABBR}))?`, "giu");
-/** After these «da 10 a 15» is not Italian («per da 10 a 15 minuti»): «per 10 o 15 minuti». */
-const PREPOSITION = /(?:^|[^\p{L}])(?:a|ai|di|da|in|per|con|su|circa|altri|altre|ogni|i|gli|le|dopo)\s$/iu;
+/** After these «da 10 a 15» is not Italian («per da 10 a 15 minuti»): «per 10, fino a 15 minuti». */
+const PREPOSITION = /(?:^|[^\p{L}])(?:a|ai|alle|di|dei|delle|in|nei|nelle|per|con|su|sui|sulle|circa|altri|altre|ogni|i|gli|le|dopo|oltre|almeno)\s$/iu;
+/** These already open the interval: «da 10-15» → «da 10 a 15», «tra i 10-15» → «tra i 10 e i 15». */
+const OPENED = /(?:^|[^\p{L}])(?:(da|dai|dalle)|(?:tra|fra)(?:\s(i|le|gli))?)\s$/iu;
+const CLOSES: Record<string, string> = { da: "a", dai: "ai", dalle: "alle" };
 
 function ranges(text: string): string {
   return text.replace(RANGE, (all: string, from: string, unit1: string | undefined, gap1: string, gap2: string, to: string, unit2: string | undefined, at: number) => {
@@ -120,18 +140,30 @@ function ranges(text: string): string {
     // «180°-200°C» is a range; «250 g - 3 uova» and «passo 2 - 3 uova» are not.
     if (unit1 && (!key || (unitKey(unit1) !== key && !(unitKey(unit1) === "°" && key === "°c")))) return all;
     if (!key && (gap1 || gap2)) return all;
-    if (key === "°" && !isTemperature(to)) return all;
-    if (!(decimal(from) < decimal(to))) return all;
-    const first = key ? spokenNumber(from, key) : from;
-    const last = key ? quantity(to, key) : to;
-    if (first === null || last === null) return all;
-    const either = decimal(to) - decimal(from) === 1 || PREPOSITION.test(text.slice(0, at));
-    return either ? `${first} o ${last}` : `da ${first} a ${last}`;
+    if (key === "°" && !isTemperature(to, text, at, at + all.length)) return all;
+    const first = spokenNumber(from, key ?? "");
+    const end = spokenNumber(to, key ?? "");
+    if (first === null || end === null || !(decimal(first) < decimal(end))) return all;
+    const last = key ? quantity(to, key)! : end;
+    const before = text.slice(0, at);
+    const opened = OPENED.exec(before);
+    if (opened) return `${first} ${opened[1] ? CLOSES[opened[1].toLowerCase()] : opened[2] ? `e ${opened[2].toLowerCase()}` : "e"} ${last}`;
+    // «3 o 4», but never «20 o 40»: what lies between would be lost.
+    if (/^\d+$/.test(first) && /^\d+$/.test(end) && Number(end) - Number(first) === 1) return `${first} o ${last}`;
+    if (/(?:^|[^\p{L}])fino a\s$/iu.test(before)) return all;
+    return PREPOSITION.test(before) ? `${first}, fino a ${last}` : `da ${first} a ${last}`;
   });
 }
 
-/** «1° impasto» is «primo»: a bare ° is a temperature only from 20 up. */
-const isTemperature = (n: string) => decimal(n) >= 20;
+const AFTER_DEGREES = new RegExp(
+  String.raw`^\s?(?:$|[^\p{L}\p{N}\s]|${words("e ed o a ad in con per da di su fino finché poi quindi circa ma mentre quando dopo se senza nel nella sul sulla ventilato ventilata statico statica")})`,
+  "iu",
+);
+const ORDINAL = /(?:^|[^\p{L}])(?:(?:il|al|del|dal|nel|sul|lo|la|alla|ogni)\s|l['’])$/iu;
+/** A bare ° also writes «1° impasto» and «al 25° minuto»: a temperature starts at 20, and no noun follows it. */
+function isTemperature(n: string, text: string, start: number, end: number): boolean {
+  return decimal(n) >= 20 && !ORDINAL.test(text.slice(0, start)) && AFTER_DEGREES.test(text.slice(end));
+}
 
 /** «1 h 30 min», «1 h e 30 minuti», and «1h30» without a space («1 h 30 g» is something else). */
 const HOURS_MINUTES = new RegExp(String.raw`${BEFORE}(\d{1,2})(?:\s?h\s?(?:e\s)?(\d{1,2})\s?min(?:ut[oi])?(?!\p{L})|h([0-5]\d)(?![\p{L}\p{N}/°–—-]|[.,]\p{N}))`, "giu");
@@ -147,7 +179,7 @@ const tidy = (text: string) =>
 
 /** The text to say for a step, a section or a timer. Pure: same text in, same text out. */
 export function speakableText(text: string): string {
-  let out = tidy(text).replace(/(\d?)([½⅓⅔¼¾⅛])/g, (_, n: string, glyph: string) => `${n}${n ? " " : ""}${GLYPHS[glyph]}`);
+  let out = tidy(text);
   out = out.replace(TO_TASTE, (all: string, dot: string | undefined, at: number) => {
     const closes = dot !== undefined && /^(?:$|\s+[^\p{Ll}\s])/u.test(out.slice(at + all.length));
     return `quanto basta${closes ? "." : ""}`;
@@ -159,9 +191,9 @@ export function speakableText(text: string): string {
     const minutes = Number(spaced ?? glued);
     return `${quantity(h, "h")}${minutes ? ` e ${quantity(String(minutes), "min")}` : ""}`;
   });
-  return out.replace(QUANTITY, (all: string, n: string, written: string) => {
+  return out.replace(QUANTITY, (all: string, n: string, written: string, at: number, whole: string) => {
     const key = unitKey(written);
-    if (key === "°" && !isTemperature(n)) return all;
+    if (key === "°" && !isTemperature(n, whole, at, at + all.length)) return all;
     return quantity(n, key) ?? all;
   });
 }
