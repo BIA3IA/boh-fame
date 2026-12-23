@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { zonedDate } from "@boh/domain";
 import { exportBarcodeFoods } from "../barcodes/service.ts";
 import { exportCards } from "../pricing/loyalty.ts";
+import { twoStoresOf } from "../pricing/two-stores.ts";
 import { exportChoices } from "../pricing/preferences.ts";
 import { syncHouseTable } from "../calendar/table.ts";
 import { forgetAudioOf, transcriberFor } from "../import/transcript.ts";
@@ -277,6 +278,7 @@ export const sessionRoutes = new Hono<AppEnv>()
       bookmarks,
       barcodes,
       loyaltyCards: await exportCards(db, session.principalId),
+      twoStores: await twoStoresOf(db, session.principalId),
       chosenProducts: await exportChoices(db, session.principalId),
       favorites,
       calendar,

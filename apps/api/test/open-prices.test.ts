@@ -102,8 +102,10 @@ describe("Open Prices mapping (unit)", () => {
       city: "Città Prova",
       postalCode: "20100",
       countryCode: "IT",
+      position: { lat: 45, lon: 9 },
       priceCount: 12,
     });
+    expect(mapLocation({ ...items[0], osm_lat: undefined })?.position ?? null).toBeNull();
     expect(mapLocation(items[2])).toBeNull();
   });
 

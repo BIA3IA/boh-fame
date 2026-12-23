@@ -733,8 +733,8 @@ automatico alla versione precedente funziona, `docs/deploy.md`).
 3. **Scelte di marca ricordate** (S5). **Fatto** (`decisions.md`, «La spesa: prodotti ricordati»).
 4. **Carte per catena e giorno della spesa** (S8). **Fatto** (`decisions.md`, «La spesa: carte per
    catena» e «La spesa: il giorno della spesa»).
-5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7). **Confronto
-   fatto** (`decisions.md`, «La spesa: il confronto tra negozi»); mancano i due negozi e le distanze.
+5. **Confronto tra negozi** e proposta dei due negozi, dopo #27 per le distanze (S6, S7). **Fatto**
+   (`decisions.md`, «La spesa: il confronto tra negozi» e «La spesa: due negozi»).
 6. **Avanzi in dispensa** con «Aggiungi gli acquisti», insieme al frigo (#41) (S11).
 7. **Ricalcolo** con i nuovi inneschi e il blocco durante la spesa (S13).
 8. **Fonti di sole offerte**, quando arriva Penny o Lidl (S9).
