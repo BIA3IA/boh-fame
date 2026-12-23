@@ -13,7 +13,7 @@ export function estimateLabel(e: CardEstimate | null): { value: string; note: st
     if (e.totalGroups === 0) return { value: "Hai già tutto", note: "niente da comprare", tone: "good" };
     return { value: euro(e.totalCents), note: null, tone: "neutral" };
   }
-  if (e.estimatedTotalCents !== null) return { value: `circa ${euro(e.estimatedTotalCents)}`, note: "peso variabile", tone: "neutral" };
+  if (e.estimatedTotalCents !== null) return { value: `circa ${euro(e.estimatedTotalCents)}`, note: "prezzi indicativi", tone: "neutral" };
   if (e.coveredGroups > 0) return { value: `${euro(e.knownSubtotalCents)} + ?`, note: prices(missing), tone: "warning" };
   return { value: "Non calcolabile", note: prices(e.totalGroups), tone: "warning" };
 }

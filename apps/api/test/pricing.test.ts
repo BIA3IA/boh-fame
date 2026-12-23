@@ -183,7 +183,7 @@ describe("quotes (spec §12, §20.6)", () => {
     expect(res.status).toBe(201);
     const q = res.json as Quote;
     expect(q.dataMode).toBe("demo");
-    expect(q.engineVersion).toBe("2");
+    expect(q.engineVersion).toBe("3");
     // pepe e sale q.b. stay unresolved: never zero (AC-15).
     expect(q.costs.fullPurchase.totalCents).toBeNull();
     expect(q.costs.fullPurchase.knownSubtotalCents).toBe(119 + 329 + 259 + 399);

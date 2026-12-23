@@ -297,6 +297,8 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
     .select({ id: s.priceProviders.id, key: s.priceProviders.key, policy: s.priceProviders.policy, isDemo: s.priceProviders.isDemo, status: s.priceProviders.status })
     .from(s.priceProviders);
   const maxAge = new Map(providers.map((p) => [p.id, (p.policy as { freshnessMaxAgeHours?: number }).freshnessMaxAgeHours ?? config.PRICE_MAX_AGE_HOURS]));
+  // A source whose prices nobody can tie to the caller's store: an estimate, never a proof (spesa.md §4).
+  const indicativeProviders = new Set(providers.filter((p) => (p.policy as { indicative?: boolean }).indicative === true).map((p) => p.id));
   const demoProviders = new Set(providers.filter((p) => p.isDemo).map((p) => p.id));
   const inactiveProviders = new Set(providers.filter((p) => !providerReadable(p.status)).map((p) => p.id));
   // A store of a source that is not active is never priced (spesa.md §10), even when the caller already holds it.
@@ -323,6 +325,7 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
       promotion: (o.promotion as EngineObservation["promotion"]) ?? null,
       validUntil: o.validUntil?.toISOString() ?? null,
       maxAgeHours: (o.providerId && maxAge.get(o.providerId)) || config.PRICE_MAX_AGE_HOURS,
+      ...(o.providerId && indicativeProviders.has(o.providerId) ? { indicative: true } : {}),
     });
   }
   observations.sort((a, b) => a.productId.localeCompare(b.productId));

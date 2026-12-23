@@ -121,7 +121,12 @@ export interface PriceProviderSeed {
   isDemo: boolean;
   capabilities: string[];
   /** Freshness limit for "entro il budget stimato" (spec §11.7: configurable per provider). */
-  policy: { freshnessMaxAgeHours: number; refresh?: ProviderRefreshPolicy };
+  policy: {
+    freshnessMaxAgeHours: number;
+    /** Its prices are not known to be those of the user's store: they estimate a cost, never prove a budget. */
+    indicative?: boolean;
+    refresh?: ProviderRefreshPolicy;
+  };
   notes: string;
 }
 
@@ -208,7 +213,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
   },
   {
     key: "esselunga",
-    name: "Esselunga Spesa Online",
+    name: "Esselunga online, prezzi indicativi",
     adapter: "esselunga",
     // Owner's decision of 18/12/2026 (docs/decisions.md, docs/sources.md#esselunga): the shop's
     // internal anonymous API may be used for this private app, accepting the terms-of-use risk.
@@ -221,6 +226,7 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     capabilities: ["contexts", "observations", "promotions"],
     policy: {
       freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS,
+      indicative: true,
       refresh: {
         enabled: false,
         // One product page every 2 s within a job, a daily run, approved codes only.

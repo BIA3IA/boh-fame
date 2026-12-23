@@ -390,6 +390,8 @@ export const PurchaseLine = z.object({
   packageLabel: z.string(),
   usable: Quantity,
   variableWeight: z.boolean(),
+  /** Set when the price comes from a source whose prices are only indicative (Esselunga online). */
+  indicativeSource: z.boolean().optional(),
   requirementIds: z.array(z.string()),
   needed: Quantity,
   packages: z.int().positive(),
@@ -404,7 +406,7 @@ export const PurchaseLine = z.object({
   basePriceCents: z.int().nonnegative(),
   appliedPriceCents: z.int().nonnegative(),
   promotion: z.object({ description: z.string().nullable(), status: PromotionStatus }).nullable(),
-  /** null when indicative (variable weight): it cannot prove a budget. */
+  /** null when indicative (variable weight, or an indicative source): it cannot prove a budget. */
   costCents: z.int().nonnegative().nullable(),
   estimatedCostCents: z.int().nonnegative(),
   availability: Availability,
