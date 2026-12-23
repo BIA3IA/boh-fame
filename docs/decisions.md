@@ -6413,4 +6413,5 @@ Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si p
   diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
   minuti»).
 - **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
-- **Il riconoscimento vocale** (dire «avanti») non c'è.
+- **Il riconoscimento vocale** (dire «avanti») non c'è. Provato il 23/12/2026: troppi falsi «avanti»
+  (`docs/algoritmi/voce-cucina.md`, «Comandi a voce»).

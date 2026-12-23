@@ -3,7 +3,7 @@
 Progetto della parte 2 di «Leggi i passi». La parte 1 c'è già: in modalità cucina i passi si sentono con la
 voce del dispositivo. Qui si descrive come sentirli con **una voce personale**: l'audio si genera altrove e si
 carica sul sito. **Niente di questa pagina è ancora costruito.** I numeri sono proposte, salvo dove c'è scritto
-che ha deciso la proprietaria.
+che ha deciso la proprietaria. In fondo c'è la prova dei comandi a voce, che non sono stati fatti.
 
 ## In breve
 
@@ -100,3 +100,55 @@ Il passo dopo si può scaricare mentre si ascolta questo.
 ## Prima di costruire
 
 Misurare i testi veri; provare un file su iPhone e Android; decidere dove sta l'interruttore per le ricette private.
+
+## Comandi a voce: provati, non fatti
+
+Prova del 23/12/2026: dire «avanti», «indietro», «ripeti» e «ferma» in modalità cucina, senza che l'audio lasci il
+telefono. **Non supera il criterio, quindi l'interfaccia non c'è.** Il punto debole sono i falsi «avanti», peggiori di un
+comando mancato.
+
+### Le vie
+
+| Via | Esito |
+| --- | --- |
+| Riconoscimento del browser sul dispositivo (`processLocally`) | Secondo i dati di MDN c'è su Chrome, Edge e Firefox da computer, non sui telefoni |
+| Riconoscimento del browser normale | Su alcuni browser manda l'audio a un servizio esterno: non provato, lo decide la proprietaria |
+| sherpa-onnx, parole chiave | Nessun modello italiano fra quelli pubblicati |
+| **Vosk nel browser** (`vosk-browser` 0.0.8, `vosk-model-small-it-0.22`) | L'unica provata |
+
+Motore e modello di Vosk hanno licenza Apache 2.0. L'ultima versione del pacchetto su npm è del 2022.
+
+### Come
+
+Audio sintetico, due voci italiane, in Chromium su un computer: pulito e con rumore di cucina finto, a 15 dB e a 5 dB
+sotto la voce. Il motore conosce i quattro comandi e un centinaio di parole «esca», che assorbono quelle simili. Un comando
+vale solo se è una parola sola con silenzio prima e dopo. Senza le esche circa metà delle frasi comuni diventava un comando.
+
+Regola e criterio sono stati fissati prima dell'ultima prova, fatta su parole e frasi nuove. Il criterio: almeno il 90% dei
+comandi riconosciuti, pulito e a 15 dB, e al massimo un falso «avanti».
+
+### Risultati dell'ultima prova
+
+| | Pulito | Rumore a 15 dB | Rumore a 5 dB |
+| --- | --- | --- | --- |
+| Comandi riconosciuti | 127 su 128 | 117 su 128 | 91 su 128 |
+| Comandi scambiati fra loro | 0 | 0 | 0 |
+| Falsi comandi, 100 parole isolate | 3, di cui 2 «avanti» | 2, di cui 2 «avanti» | 4, di cui 2 «avanti» |
+| Falsi comandi, 160 frasi di cucina | 1, di cui 1 «avanti» | 1, di cui 1 «avanti» | 3, di cui 2 «avanti» |
+
+- **10 falsi «avanti» in circa 37 minuti di audio con parole e frasi**, pause comprese: 6 dalla parola «Amanti», 3 da «Avanti, entra pure, è aperto» e 1 da
+  «Avanti e indietro tutto il giorno». Una parola quasi uguale si può aggiungere alle esche; un «avanti» vero detto a
+  un'altra persona, seguito da una pausa, non si distingue.
+- Nessun falso comando in 6 minuti di solo rumore e, in una prova precedente, in 78 passi di ricette letti ad alta voce.
+- **Peso**: circa 50 MB da scaricare e circa 500 MB di memoria per la pagina.
+- **Tempi**: la risposta arriva circa 0,8 secondi dopo la parola. Il processore lavora per il 16% del tempo dell'audio, su
+  un computer: su un telefono di più, per tutta la ricetta.
+
+### Non provato
+
+Un telefono vero, Safari, una cucina vera, voci vere, l'altoparlante che legge mentre il microfono ascolta.
+
+### Se si riprova
+
+Un comando di due parole, per esempio una parola di richiamo prima di «avanti», dovrebbe ridurre i falsi: è un'ipotesi, non
+misurata. Prima dell'interfaccia va comunque provata la memoria su un telefono medio.
