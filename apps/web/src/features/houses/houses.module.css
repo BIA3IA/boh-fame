@@ -82,7 +82,8 @@
 }
 
 .create form {
-  max-width: 32rem;
+  /* Half a row at the widest: there the fields reach the card's edge. */
+  max-width: 34rem;
 }
 
 @media (min-width: 768px) {

@@ -180,8 +180,8 @@ a.link:hover {
     grid-column: 4;
     /* Both rows: in the first alone, its height would push the details away from the name. */
     grid-row: 1 / span 2;
-    /* Level with the verdict beside it, which is as tall as a finger. */
-    margin-block: 0;
+    /* Centred on the verdict beside it, 8px taller. */
+    margin-block: 4px;
   }
 
   .noteForm {
