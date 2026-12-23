@@ -253,9 +253,8 @@ campione e motivo, poi accende i tre interruttori descritti in `docs/deploy.md`.
   e un dataset su Hugging Face; l'ambiente di prova è `prices.openfoodfacts.net`. Non c'è un
   limite di richieste documentato; le scritture richiedono un token (non ci servono).
 - Attribuzione: ogni prezzo Open Prices porta `attribution` (nome, licenza ODbL, link) e si
-  mostra sempre con fonte e data nel costo della ricetta e nella pagina del negozio; `/fonti`
-  ha la riga «Dati di Open Prices (Open Food Facts), licenza ODbL» con la data dell'ultimo
-  aggiornamento. Ogni osservazione ha anche `source_url` verso la pagina del prezzo.
+  mostra sempre con fonte e data nel costo della ricetta e nella pagina del negozio.
+  Ogni osservazione ha anche `source_url` verso la pagina del prezzo.
 - Separazione: osservazioni, contesti e prodotti Open Prices sono righe del provider
   `open-prices` (`provider_id`, `external_id`), distinte dai prezzi manuali privati e mai
   mescolate con essi nel database. Non ripubblichiamo il database.
@@ -749,8 +748,8 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
 - Prodotto ↔ ingrediente: solo le righe `approved` di
   `packages/db/seed-data/provider-mappings/esselunga.json` (con `externalCode`, il codice
   Esselunga). Oggi 19 `approved` e 1 `candidate`.
-- Cosa legge chi usa il sito: il nome «Esselunga online, prezzi indicativi» e, nella pagina Fonti, che il
-  sito non dice di quale negozio sono i prezzi e che nel proprio possono essere diversi.
+- Cosa legge chi usa il sito: il nome «Esselunga online, prezzi indicativi», accanto ai prezzi. Il sito
+  non dice di quale negozio sono, e nel proprio possono essere diversi.
 - Test: fixture **sintetiche** (`apps/api/test/fixtures/esselunga/`, codici `9000xx`, barcode
   `20…`, nomi «prova»), con la forma delle risposte vere; nessun test chiama il sito.
 
@@ -789,7 +788,7 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
 - Stato: **attiva** dal 22/12/2026, per decisione della proprietaria («fai vedere i prezzi veri»), **prima**
   del controllo della spec §11.8 (`docs/decisions.md`, «I prezzi caricati si vedono»). Negozi e prezzi mandati in blocco da uno script alle API nascoste
   `/api/v1/ingest/*` (`docs/ingest.md`; decisione in `docs/decisions.md`, «Caricamento di negozi e
-  prezzi»). La pagina Fonti dice che non sono ancora confrontati con i negozi. Per nasconderli:
+  prezzi»). Accanto ai prezzi si legge «catalogo caricato, da verificare». Per nasconderli:
   `ops provider-status ingest evaluating` (`docs/algoritmi/spesa.md` §10).
 - **Evidenze: mancano ancora.** Il primo carico previsto (19/12/2026) è il catalogo alimentare che ha un
   amico della proprietaria; lei non sa da quale sito o sistema venga. Qui va scritto da dove
@@ -816,7 +815,7 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
   `NomeApp/Versione (contatto)` richiesto; server di prova `world.openfoodfacts.net`; «1 API call = 1 real scan
   by a user». Indirizzi in `docs/algoritmi/codice-a-barre.md` §11.
 - Licenza: ODbL (database), DbCL (contenuti), CC BY-SA (foto, che non chiediamo né usiamo). Ogni prodotto, e ogni
-  elenco di allergeni, porta la fonte con il link alla sua pagina; la fonte è anche in /fonti. I dati stanno in una
+  elenco di allergeni, porta la fonte con il link alla sua pagina. I dati stanno in una
   tabella loro (`off_products`), mai mescolati ai nostri prodotti. A fonte spenta la copia serve solo per gli allergeni. Lettura: «Produced Work»; la copia non si
   ridistribuisce, e se si pubblicasse come database uscirebbe sotto ODbL (decisione su delega della proprietaria del
   18/12/2026, `docs/decisions.md`).
@@ -919,7 +918,7 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
   propone di aggiungere il negozio a mano), come chiedono le regole di Nominatim. Gli indirizzi
   dei servizi si cambiano con `OSM_OVERPASS_URLS` e `OSM_NOMINATIM_URL` senza toccare il codice.
 - **Attribuzione**: «© OpenStreetMap contributors» con il link sotto ogni elenco di negozi
-  vicini, nella pagina di un negozio trovato così e in `/fonti`.
+  vicini, nella pagina di un negozio trovato così e in Privacy.
 - **Cosa teniamo**: della risposta di Overpass solo id OSM, nome, marca, catena riconosciuta,
   tipo, via e numero, comune, CAP e coordinate del negozio (niente telefono, orari, siti). Del
   negozio scelto, una riga pubblica di `stores` con nome, indirizzo e id OSM (`stores.osm_id`);

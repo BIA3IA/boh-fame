@@ -270,14 +270,9 @@ export function StoresPage() {
           </OpenInPlace>
         ) : null}
       </section>
-      <div className={styles.sources}>
-        <p className={f.notice}>
-          Alcuni prezzi vengono da cataloghi caricati e ancora da verificare, altri li inserisci tu. Nessuno si aggiorna da solo. Quelli dei negozi demo sono inventati.
-        </p>
-        <ButtonLink variant="secondary" className="fill-narrow" to="/fonti">
-          Da dove vengono i dati
-        </ButtonLink>
-      </div>
+      <p className={`${f.notice} ${styles.sources}`}>
+        Alcuni prezzi vengono da cataloghi caricati e ancora da verificare, altri li inserisci tu. Nessuno si aggiorna da solo. Quelli dei negozi demo sono inventati.
+      </p>
     </Reading>
   );
 }

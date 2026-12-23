@@ -546,14 +546,6 @@
   margin: var(--space-2) 0 0;
 }
 
-.sources {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-}
-
-.sources > * {
-  margin: 0;
+p.sources {
+  margin: var(--space-6) 0 0;
 }
