@@ -415,10 +415,7 @@ function ListDetailPageContent() {
 
           <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
 
-          <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
-
           <NotInShopping list={l} />
-
         </div>
 
         {/* Everything that is not buying, in closed rows (spesa.md §3.6): beside the list on a wide screen, under it on a phone. */}
