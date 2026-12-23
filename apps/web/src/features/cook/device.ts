@@ -16,7 +16,10 @@ export function useWakeLock() {
     let over = false;
     let asking = false;
     let held: WakeLockSentinel | null = null;
+    let again = false;
     const acquire = async () => {
+      // Back on the page before the browser answered: that answer may be a no for a hidden page.
+      if (asking) again = true;
       if (asking || (held && !held.released) || document.visibilityState !== "visible") return;
       asking = true;
       try {
@@ -34,6 +37,10 @@ export function useWakeLock() {
         if (!over && document.visibilityState === "visible") setError(REFUSED);
       } finally {
         asking = false;
+      }
+      if (again && !over) {
+        again = false;
+        await acquire();
       }
     };
     const onVisible = () => void acquire();

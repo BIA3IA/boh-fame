@@ -54,6 +54,12 @@
   border-color: var(--primary);
 }
 
+/* No steps, or the cooking is over: no empty place for the switches. */
+.top:not(:has(.tools)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title exit";
+}
+
 .tools {
   grid-area: tools;
   display: grid;
@@ -99,6 +105,11 @@
   grid-row: 2;
   grid-column: 1 / -1;
   line-height: 1.25;
+}
+
+.toolName .muted {
+  display: block;
+  font-size: var(--text-s);
 }
 
 .track {
@@ -189,15 +200,29 @@
   margin: 0;
 }
 
+/* The boxes of «Com'è andata?». */
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
 /* Out of the row, not `display: none`: a live region must exist before its text. */
 .notice:empty {
   position: absolute;
 }
 
 .muted {
-  display: block;
   color: var(--text-muted);
-  font-size: var(--text-s);
   font-weight: 500;
 }
 

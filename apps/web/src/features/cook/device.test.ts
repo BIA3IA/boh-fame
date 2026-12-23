@@ -73,6 +73,19 @@ describe("useWakeLock", () => {
     expect(late.released).toBe(true);
   });
 
+  it("asks again when the page went and came back before the answer", async () => {
+    let refuse = () => {};
+    request.mockImplementationOnce(() => new Promise((_, no) => (refuse = () => no(new DOMException("hidden", "NotAllowedError")))));
+    const { result } = renderHook(() => useWakeLock());
+    await act(async () => result.current.setWanted(true));
+    await show("hidden");
+    await show("visible");
+    await act(async () => refuse());
+    expect(locks).toHaveLength(1);
+    expect(locks[0]!.released).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
   it("says so when the browser refuses, or takes it back in sight", async () => {
     request.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
     const { result } = renderHook(() => useWakeLock());
