@@ -1,7 +1,7 @@
 import type { CookingProgress, CookingTimer, RecipeDetail } from "@boh/contracts";
 import { D, formatClock, scaleFactor, stepTimers } from "@boh/domain";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, type LucideIcon, Moon, Pause, Play, RotateCcw, Square, Sun, Timer, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ArrowRight, type LucideIcon, Monitor, MonitorOff, Pause, Play, RotateCcw, Square, Timer, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button, ButtonAnchor } from "../../components/ui/Button.tsx";
@@ -137,7 +137,14 @@ function OtherTimers({
   );
 }
 
-/** One of the two things cook mode can do for you while your hands are busy: icon, name, switch. */
+/** How long the words stay after a press. */
+const SAID_MS = 2500;
+
+/**
+ * One of the two things cook mode can do for you while your hands are busy. Only the icon
+ * (the owner, 23/12/2026): the words come on hover, and for a moment after each press (`Cook`
+ * shows them, one line for both switches).
+ */
 function CookSwitch({
   icon,
   label,
@@ -153,15 +160,19 @@ function CookSwitch({
   onChange: (next: boolean) => void;
   describedBy: string | undefined;
 }) {
+  const name = supported ? label : `${label}: non supportato da questo browser`;
   return (
-    <label className={styles.tool}>
-      <input type="checkbox" role="switch" checked={checked} disabled={!supported} aria-describedby={describedBy} onChange={(e) => onChange(e.target.checked)} />
-      <Icon as={icon} size={20} />
-      <span className={styles.toolName}>
-        {label}
-        {supported ? null : <span className={styles.muted}> non supportato da questo browser</span>}
-      </span>
-      <span className={styles.track} aria-hidden="true" />
+    <label className={styles.tool} title={name}>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={name}
+        checked={checked}
+        disabled={!supported}
+        aria-describedby={describedBy}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <Icon as={icon} size={22} />
     </label>
   );
 }
@@ -211,6 +222,21 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
   const voice = useStepVoice(progress && !finished ? (step ?? null) : null, index + 1, progress?.timers, personalVoice ? r.id : null, steps[index + 1] ?? null);
   const voiceNotice = useId();
   const wakeNotice = useId();
+  // The switch pressed last: a new object at each press, so the words stay their full time.
+  const [pressed, setPressed] = useState<{ tool: "wake" | "voice" } | null>(null);
+  useEffect(() => {
+    if (!pressed) return;
+    const t = window.setTimeout(() => setPressed(null), SAID_MS);
+    return () => window.clearTimeout(t);
+  }, [pressed]);
+  const press = (tool: "wake" | "voice", setWanted: (on: boolean) => void) => (on: boolean) => {
+    setWanted(on);
+    setPressed({ tool });
+  };
+  // Nothing when a line on the page already says it did not work.
+  let said: string | null = null;
+  if (pressed?.tool === "wake" && !wake.error) said = wake.wanted ? "Lo schermo resta acceso" : "Lo schermo può spegnersi";
+  if (pressed?.tool === "voice" && !voice.notice) said = voice.wanted ? "Leggo i passi" : "Non leggo più i passi";
 
   // A timer that reaches zero rings once, with a visual equivalent always.
   const { announceTimer } = voice;
@@ -301,14 +327,18 @@ function Cook({ r, dosi }: { r: RecipeDetail; dosi: string | null }) {
     <div className={styles.page}>
       <ConnectionBanner />
       <header className={styles.top}>
-        <div>
-          <p className={styles.eyebrow}>Modalità cucina{servings ? ` · ${servings} ${servings === 1 ? "persona" : "persone"}` : ""}</p>
-          <h1 className={styles.title}>{r.title}</h1>
-        </div>
+        <p className={styles.eyebrow}>Modalità cucina{servings ? ` · ${servings} ${servings === 1 ? "persona" : "persone"}` : ""}</p>
+        <h1 className={styles.title}>{r.title}</h1>
         {steps.length === 0 || finished ? null : (
           <div className={styles.tools}>
-            <CookSwitch icon={wake.wanted ? Sun : Moon} label="Schermo acceso" supported={wake.supported} checked={wake.wanted} onChange={wake.setWanted} describedBy={wake.error ? wakeNotice : undefined} />
-            <CookSwitch icon={voice.wanted ? Volume2 : VolumeX} label="Leggi i passi" supported={voice.supported} checked={voice.wanted} onChange={voice.setWanted} describedBy={voice.notice ? voiceNotice : undefined} />
+            <CookSwitch icon={wake.wanted ? Monitor : MonitorOff} label="Schermo acceso" supported={wake.supported} checked={wake.wanted} onChange={press("wake", wake.setWanted)} describedBy={wake.error ? wakeNotice : undefined} />
+            <CookSwitch icon={voice.wanted ? Volume2 : VolumeX} label="Leggi i passi" supported={voice.supported} checked={voice.wanted} onChange={press("voice", voice.setWanted)} describedBy={voice.notice ? voiceNotice : undefined} />
+            {/* A screen reader already hears the switch change. */}
+            {said ? (
+              <span className={styles.said} aria-hidden="true">
+                {said}
+              </span>
+            ) : null}
           </div>
         )}
         <Link to={recipeHref} className={styles.exit}>
