@@ -104,7 +104,8 @@
   font-size: var(--text-s);
 }
 
-.openHouse {
+.openHouse,
+.toComments {
   margin-top: var(--space-2);
 }
 
@@ -192,6 +193,13 @@
 .drawer {
   --panel-header: calc(var(--tap) + var(--space-4) + var(--space-3) + var(--space-1));
   --panel-foot: var(--space-7);
+}
+
+/* Writing in the field of the comments, already at the bottom: any room asked under it would scroll
+   the panel at every letter, and mark as read what nobody looked at. */
+.sheet:has(.composer[data-pinned] textarea:focus),
+.drawer:has(.composer[data-pinned] textarea:focus) {
+  --panel-foot: 0px;
 }
 
 .backdrop {
@@ -622,7 +630,29 @@ textarea.textarea {
   outline: none;
 }
 
-/* The comments of a meal (calendario.md §13.4), inside their row: hairlines, not cards. */
+/* «Proponi un altro piatto», with what comes after it said next to it. */
+.propose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.propose p {
+  margin: 0;
+}
+
+/* In the panel: a section of its own between the dish and the rows. */
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-inline: calc(-1 * var(--pad, 0px));
+  padding: var(--space-4) var(--pad, 0px) 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* The comments of a meal (calendario.md §13.4): the others' on the left, one's own on the right. */
 .comments {
   display: flex;
   flex-direction: column;
@@ -641,38 +671,86 @@ textarea.textarea {
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
 }
 
 .comment {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) 0 var(--space-3) var(--space-3);
-  border-left: 3px solid transparent;
-  border-bottom: 1px solid var(--border-soft);
+  gap: var(--space-2);
 }
 
-/* New for me when the row opened: a plum rule on the left until it closes. */
-.comment[data-fresh] {
-  border-left-color: var(--primary);
+.comment[data-side="middle"] {
+  align-items: center;
+  text-align: center;
+  font-size: var(--text-s);
 }
 
 .newFrom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
   margin: 0;
   color: var(--primary);
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
 }
 
+.newFrom::before,
+.newFrom::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid currentColor;
+}
+
 .commentText {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-3);
+  display: flex;
+  gap: var(--space-2);
+}
+
+.comment[data-side="mine"] .commentText {
+  justify-content: flex-end;
+}
+
+.comment[data-side] .commentMain {
+  max-width: min(88%, 32rem);
+}
+
+.comment[data-side="mine"] .commentMain:not([data-wide]) {
+  align-items: flex-end;
+}
+
+.comment .commentMain[data-wide] {
+  flex: 1;
+  max-width: 100%;
+}
+
+/* Where the messages end: on screen, they have been read. */
+.commentEnd {
+  height: 1px;
+  margin-top: -1px;
+}
+
+/* What gets the focus, or is brought on screen, stops above the field at the bottom, at its tallest. */
+.conversation .talk :is(button, textarea, [tabindex]),
+.conversation .commentEnd {
+  scroll-margin-bottom: 8rem;
+}
+
+.newFrom {
+  scroll-margin-top: var(--space-4);
+}
+
+.newFrom:focus {
+  outline: none;
 }
 
 .commentMain {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
   gap: var(--space-1);
 }
 
@@ -726,15 +804,33 @@ textarea.textarea {
 }
 
 .commentBody {
+  max-width: 100%;
   margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.comment[data-side="mine"] .commentBody {
+  background: color-mix(in srgb, var(--primary) 24%, var(--surface));
+}
+
+/* New for me when it was shown: a plum rule on the left until the comments close. */
+.comment[data-fresh] .commentBody {
+  border-left: 3px solid var(--primary);
 }
 
 .commentSystem {
   margin: 0;
   font-style: italic;
   color: var(--text-muted);
+}
+
+.commentSystem .commentTime {
+  font-style: inherit;
 }
 
 .commentActions {
@@ -755,6 +851,48 @@ textarea.textarea {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/* The field and «Invia» side by side, at hand while the messages scroll under them. */
+.composer {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: 38rem;
+}
+
+.composer > button {
+  flex: none;
+}
+
+.composer .commentField.commentField {
+  /* Beside «Invia»: what is left of the row, not all of it. */
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* One line that grows with what is written. */
+.composer[data-compact] textarea {
+  min-height: var(--tap);
+  max-height: 6rem;
+  field-sizing: content;
+  resize: none;
+}
+
+.composer[data-compact] textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Down to the edge of the panel, over its bottom padding: nothing shows under it. */
+.composer[data-pinned] {
+  position: sticky;
+  bottom: calc(-1 * (var(--space-5) + env(safe-area-inset-bottom)));
+  z-index: 1;
+  padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border-soft);
 }
 
 /* A message is a few lines: a wide panel keeps its fields at 32rem at most (design, «Campi larghi quanto il contenuto»). */

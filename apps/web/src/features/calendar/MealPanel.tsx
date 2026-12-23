@@ -62,8 +62,10 @@ type Row = "cook" | "another" | "table" | "comments" | "edit";
 
 /**
  * A meal, the same in the day (`inline`, a card with its photo) and in the week (a panel, without):
- * on top what it is, always in sight; below, rows that open on one thing each, all closed at the
- * start (docs/algoritmi/calendario-giornaliero.md §4). The rows stay mounted when closed, and an
+ * on top what it is and how to propose another dish, always in sight; below, rows that open on one
+ * thing each, all closed at the start (docs/algoritmi/calendario-giornaliero.md §4). In the panel,
+ * opened on one meal on purpose, the conversation is in sight too; in a card of the day it is the
+ * first row, closed, because whoever scrolls the day hasn't read it (§6.1). The rows stay mounted when closed, and an
  * edit not saved yet stays with them; a comment, a note and a free text stay also when the panel
  * itself closes (`useMealDrafts`).
  */
@@ -114,7 +116,7 @@ export function MealPanel({
   photo?: (meal: Meal) => ReactNode;
   /** While choosing what to swap with: the button that chooses this one. */
   headAction?: ReactNode;
-  /** «Vedi» asked for the comments: a new number opens their row and goes there. */
+  /** «Vedi» asked for the comments: a new number goes there, and in a card of the day opens their row. */
   showComments?: number | undefined;
   /** The same for «Sì» to «L'hai cucinato?». */
   showCook?: number | undefined;
@@ -150,11 +152,17 @@ export function MealPanel({
   // Half done in a row and not saved: a guest, a day to move to.
   const [guestDraft, setGuestDraft] = useState(false);
   const [moveDraft, setMoveDraft] = useState(false);
+  const [proposing, setProposing] = useState(false);
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const cookToggle = useRef<HTMLButtonElement>(null);
   const tableToggle = useRef<HTMLButtonElement>(null);
   const commentsToggle = useRef<HTMLButtonElement>(null);
+  const commentsTitle = useRef<HTMLHeadingElement>(null);
+  const newFrom = useRef<HTMLParagraphElement>(null);
+  const proposeButton = useRef<HTMLButtonElement>(null);
+  const commentsId = useId();
+  const proposeId = useId();
   const editToggle = useRef<HTMLButtonElement>(null);
   // After the form that had the focus is gone from the page, not before.
   const [toTitle, setToTitle] = useState(false);
@@ -182,7 +190,7 @@ export function MealPanel({
   useEffect(() => {
     if (!showComments) return;
     setOpen((prev) => new Set(prev).add("comments"));
-    commentsToggle.current?.focus();
+    (commentsToggle.current ?? commentsTitle.current)?.focus();
   }, [showComments]);
   useEffect(() => {
     if (!showCook) return;
@@ -214,6 +222,7 @@ export function MealPanel({
     if (kind.current === meal.kind) return;
     kind.current = meal.kind;
     setAction(null);
+    setProposing(false);
   }, [meal.kind]);
 
   const patch = (body: { servings?: number; followTable?: boolean; text?: string; note?: string | null }) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } });
@@ -267,6 +276,7 @@ export function MealPanel({
   // «Salva» goes once saved: the row it was in takes the focus it had.
   useFocusWhenGone(servingsDirty, tableToggle);
   useFocusWhenGone(textDirty || noteDirty, editToggle);
+  useFocusWhenGone(proposing, proposeButton);
 
   const warnings = warningLines(meal);
   const facts = [
@@ -280,7 +290,7 @@ export function MealPanel({
   ].filter((x) => x !== null);
   // What was cooked stays as it was (calendario.md §4.4).
   const cooked = !!meal.cooked;
-  const alternative = canProposeAlternative(meal, today) && writable && !cooked ? (meal.houseId ? "Proponi un'alternativa" : "Aggiungi un'alternativa") : null;
+  const alternative = canProposeAlternative(meal, today) && writable && !cooked ? (meal.houseId ? "Proponi un altro piatto" : "Aggiungi un'alternativa") : null;
   const Title = inline ? "h4" : "h3";
   const name = undecided ? "Da decidere" : meal.title;
   const portions = writable && hasPeople && !cooked;
@@ -295,6 +305,18 @@ export function MealPanel({
     const at = document.activeElement;
     if (at === document.body || cookToggle.current?.closest("div")?.contains(at)) cookToggle.current?.focus({ preventScroll: true });
     setOpen((prev) => new Set([...prev].filter((r) => r !== "cook")));
+  };
+
+  // Private notes on one's own meals; a house meal's comments are read in the house calendar, not in «Mie» (§7.1).
+  const comments = meal.readOnly ? undefined : meal.comments;
+  const commentsName = comments && comments.count > 0 ? `Commenti (${comments.count})` : "Commenti";
+
+  // Once there it stays while the panel is open: gone when they are read, it would move what one reads.
+  const toComments = useRef(false);
+  toComments.current = !!comments && !inline && (toComments.current || comments.unread > 0 || undecided);
+  const goTo = (el: HTMLElement | null) => {
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: "start" });
   };
 
   const portionRows = portions ? (
@@ -378,6 +400,12 @@ export function MealPanel({
           ) : !writable ? (
             <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
           ) : null}
+          {/* Long options, or old messages, can keep the conversation or what is new in it off screen. */}
+          {toComments.current ? (
+            <Button variant="secondary" className={`${styles.toComments} fill-narrow`} onClick={() => goTo(newFrom.current ?? commentsTitle.current)}>
+              Vai ai commenti{comments && comments.unread > 0 ? ` (${newLabel(comments)})` : ""}
+            </Button>
+          ) : null}
           {headAction}
         </div>
       </div>
@@ -394,17 +422,53 @@ export function MealPanel({
           onNotice={onNotice}
           onChanged={() => void onChanged()}
           alternative={{
-            open: action === "alternative",
+            open: proposing,
             slot: pickerSlot,
-            onClose: () => setAction(null),
+            onClose: () => setProposing(false),
             onProposed: () => {
-              setAction(null);
+              setProposing(false);
               setToTitle(true);
             },
           }}
         />
+        {/* The form takes the place of the button, right under the dish it is an alternative to. */}
+        {proposing ? (
+          <div ref={setPickerSlot} />
+        ) : alternative ? (
+          <div className={styles.propose}>
+            <Button ref={proposeButton} variant="secondary" className="fill-narrow" aria-describedby={proposeId} onClick={() => setProposing(true)}>
+              {alternative}
+            </Button>
+            <p id={proposeId} className={f.hint}>
+              {meal.houseId ? "Poi ognuno vota i piatti che gli vanno." : "Così scegli dopo tra più piatti."}
+            </p>
+          </div>
+        ) : null}
       </div>
+      {comments && !inline ? (
+        <section className={styles.conversation} aria-labelledby={commentsId}>
+          <h4 ref={commentsTitle} id={commentsId} tabIndex={-1} className={styles.sectionTitle}>
+            {commentsName}
+          </h4>
+          <MealComments meal={meal} today={today} active pinned newFrom={newFrom} onChanged={() => void onChanged()} />
+        </section>
+      ) : null}
       <div className={styles.rows}>
+        {comments && inline ? (
+          <MealRow
+            level={5}
+            title={commentsName}
+            pill={comments.unread > 0 ? newLabel(comments) : null}
+            unsaved={commentDirty}
+            // Open, the last comment is in the list right below.
+            summary={open.has("comments") ? null : lastCommentLabel(comments)}
+            open={open.has("comments")}
+            onToggle={() => toggle("comments")}
+            toggleRef={commentsToggle}
+          >
+            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} />
+          </MealRow>
+        ) : null}
         {cookRow ? (
           <MealRow
             level={inline ? 5 : 4}
@@ -459,22 +523,6 @@ export function MealPanel({
             {portionRows}
           </MealRow>
         ) : null}
-        {/* Private notes on one's own meals; a house meal's comments are read in the house calendar, not in «Mie» (§7.1). */}
-        {meal.comments && !meal.readOnly ? (
-          <MealRow
-            level={inline ? 5 : 4}
-            title={meal.comments.count > 0 ? `Commenti (${meal.comments.count})` : "Commenti"}
-            pill={meal.comments.unread > 0 ? newLabel(meal.comments) : null}
-            unsaved={commentDirty}
-            // Open, the last comment is in the list right below.
-            summary={open.has("comments") ? null : lastCommentLabel(meal.comments)}
-            open={open.has("comments")}
-            onToggle={() => toggle("comments")}
-            toggleRef={commentsToggle}
-          >
-            <MealComments meal={meal} today={today} active={open.has("comments")} onChanged={() => void onChanged()} />
-          </MealRow>
-        ) : null}
         {writable ? (
           <MealRow
             level={inline ? 5 : 4}
@@ -508,10 +556,8 @@ export function MealPanel({
               slotSize={slotSize}
               window={window}
               today={today}
-              alternative={alternative}
               action={action}
               onAction={setAction}
-              pickerRef={setPickerSlot}
               onNotice={onNotice}
               onChanged={onChanged}
               onDeleted={onDeleted}
@@ -522,9 +568,9 @@ export function MealPanel({
         ) : null}
       </div>
       {onAddAnother ? (
-        <Button variant="secondary" className={`${styles.addAnother} fill-narrow`} aria-label={`Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`} onClick={onAddAnother}>
+        <Button variant="secondary" className={`${styles.addAnother} fill-narrow`} onClick={onAddAnother}>
           <Icon as={Plus} size={18} />
-          Aggiungi un altro pasto
+          Aggiungi un altro pasto {SLOT_IN_SENTENCE[meal.slot]}
         </Button>
       ) : null}
     </>

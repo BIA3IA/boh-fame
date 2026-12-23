@@ -70,7 +70,7 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
   level: 4 | 5;
   onNotice: (n: PanelNotice | null) => void;
   onChanged: () => void;
-  /** «Proponi un'alternativa» is asked in «Modifica» (`MealActions`): its form is drawn in `slot`. */
+  /** «Proponi un altro piatto» is asked under the dish (`MealPanel`): its form is drawn in `slot`. */
   alternative: { open: boolean; slot: HTMLElement | null; onClose: () => void; onProposed: () => void };
 }) {
   const qc = useQueryClient();
@@ -374,7 +374,7 @@ export function MealChoice({ meal, wheel, wide, writable, today, inline = false,
         mode={undecided ? "option" : "alternative"}
         place={{ calendarId: meal.calendarId, date: meal.date, slot: meal.slot, mealId: meal.id }}
         house={house}
-        title={undecided ? "Aggiungi un'opzione" : house ? "Proponi un'alternativa" : "Aggiungi un'alternativa"}
+        title={undecided ? "Aggiungi un'opzione" : house ? "Proponi un altro piatto" : "Aggiungi un'alternativa"}
         level={level}
         open={options}
         room={roomForOptions(meal)}

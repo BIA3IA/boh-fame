@@ -57,7 +57,7 @@ export function roomForOptions(meal: Meal): number {
   return Math.max(0, meal.houseId ? Math.min(all, CALENDAR_LIMITS.openOptionsPerPerson - options.filter((o) => o.mine).length) : all);
 }
 
-/** «Proponi un'alternativa» (§3.4): on a recipe or a free text, until the end of its day. */
+/** «Proponi un altro piatto» (§3.4): on a recipe or a free text, until the end of its day. */
 export const canProposeAlternative = (meal: Meal, today: string) => (meal.kind === "recipe" || meal.kind === "free") && meal.date >= today;
 
 /**
