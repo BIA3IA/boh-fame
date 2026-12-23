@@ -41,10 +41,10 @@ export function onlyPricedStore(stores: readonly SalesContext[]): SalesContext |
 
 export const SHOP_KIND: Record<NearbyStore["kind"], string> = { supermarket: "Supermercato", convenience: "Alimentari" };
 
-/** "350 m", "1,2 km": metres to the nearest 10 under a kilometre, then one decimal. */
+/** "350 m", "1,2 km": metres to the nearest 10 under a kilometre, then one decimal. The unit never wraps alone. */
 export function distanceLabel(meters: number): string {
-  if (meters < 995) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
-  return `${(Math.round(meters / 100) / 10).toLocaleString("it-IT", { maximumFractionDigits: 1 })} km`;
+  if (meters < 995) return `${Math.max(10, Math.round(meters / 10) * 10)}\u00a0m`;
+  return `${(Math.round(meters / 100) / 10).toLocaleString("it-IT", { maximumFractionDigits: 1 })}\u00a0km`;
 }
 
 /** A store found nearby has the person's own prices only (no chain source is active). */

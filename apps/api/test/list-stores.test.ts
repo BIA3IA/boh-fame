@@ -51,7 +51,7 @@ describe("the list in other stores (S6)", () => {
     expect(seen.stores.map((x) => [x.rows, x.unpricedRows])).toEqual([[1, 0], [1, 0]]);
     expect(seen.stores[0]!.estimatedCents!).toBeLessThanOrEqual(seen.stores[1]!.estimatedCents!);
     await tick("spaghetti");
-    expect(await stores(a, list.id)).toEqual({ stores: [], toCheck: 0 });
+    expect(await stores(a, list.id)).toMatchObject({ stores: [], toCheck: 0, split: null, elsewhere: [] });
   });
 
   it("each store with its own card, and a list with no store too", async () => {
@@ -73,6 +73,32 @@ describe("the list in other stores (S6)", () => {
     } finally {
       await ctx.db.update(s.salesContexts).set({ channel: "physical", fulfillment: "in_store" }).where(eq(s.salesContexts.id, DEMO_IDS.contextBeta));
     }
+  });
+
+  it("two stores, when the person asks for so little: what to buy where, and how far (S7)", async () => {
+    const a = await ctx.operator();
+    const list = await listOf(a, "200 g di spaghetti\n0,1 g di zafferano", DEMO_IDS.contextBeta);
+    const seen = await stores(a, list.id);
+    // 10 cents are not worth a second shop.
+    expect(seen).toMatchObject({ split: null, twoStores: { enabled: true, minSavingCents: 500, maxDistanceMeters: 1000 } });
+    expect(seen.stores.map((x) => x.distanceMeters)).toEqual([600, null]);
+    const alfa = seen.stores[0]!;
+    expect(seen.elsewhere).toEqual([{ name: expect.stringMatching(/zafferano/i), contextId: DEMO_IDS.contextAlfa, estimatedCents: alfa.estimatedCents! - 119, exact: true }]);
+
+    const save = (body: unknown) => a.req("PUT", "/me/two-stores", body);
+    expect((await save({ enabled: true, minSavingCents: -1, maxDistanceMeters: 1000 })).status).toBe(422);
+    expect((await save({ enabled: true, minSavingCents: 0, maxDistanceMeters: 1000 })).status).toBe(200);
+    const split = (await stores(a, list.id)).split!;
+    expect(split).toMatchObject({ savingCents: 10, distanceMeters: 600, bestContextId: DEMO_IDS.contextAlfa });
+    expect(split.parts.map((p) => [p.contextId, p.totalCents, p.rows.length])).toEqual([[DEMO_IDS.contextAlfa, alfa.estimatedCents! - 119, 1], [DEMO_IDS.contextBeta, 109, 1]]);
+
+    await save({ enabled: true, minSavingCents: 0, maxDistanceMeters: 500 });
+    expect((await stores(a, list.id)).split).toBeNull();
+    await save({ enabled: false, minSavingCents: 0, maxDistanceMeters: 1000 });
+    expect(await stores(a, list.id)).toMatchObject({ split: null, twoStores: { enabled: false } });
+    // Somebody else's choice is their own.
+    const b = await ctx.operator();
+    expect((await stores(b, (await listOf(b, "200 g di spaghetti", DEMO_IDS.contextBeta)).id)).twoStores).toEqual({ enabled: true, minSavingCents: 500, maxDistanceMeters: 1000 });
   });
 
   it("is only of who sees the list", async () => {

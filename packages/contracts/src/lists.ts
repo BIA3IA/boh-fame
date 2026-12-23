@@ -472,8 +472,30 @@ export const StoreTotal = z.object({
   oldestObservedAt: Timestamp.nullable(),
   /** Credit for the prices from real providers (ODbL). */
   credits: z.array(PriceAttribution),
+  /** From the store of the list, as the crow flies; null when one of the two places is not known. */
+  distanceMeters: z.int().nonnegative().nullable(),
 });
 export type StoreTotal = z.infer<typeof StoreTotal>;
+
+/** «Proponimi due negozi» (docs/algoritmi/spesa.md §7.2). PUT /me/two-stores saves it for the person. */
+export const TwoStoresPolicy = z.strictObject({
+  enabled: z.boolean(),
+  /** 0: any saving. */
+  minSavingCents: z.int().min(0).max(100_00),
+  maxDistanceMeters: z.int().min(100).max(20_000),
+});
+export type TwoStoresPolicy = z.infer<typeof TwoStoresPolicy>;
+export const TWO_STORES_DEFAULT: TwoStoresPolicy = { enabled: true, minSavingCents: 500, maxDistanceMeters: 1000 };
+
+/** What to buy where, when two near stores cost enough less than the best one alone. */
+export const StoreSplit = z.object({
+  savingCents: z.int().positive(),
+  distanceMeters: z.int().nonnegative(),
+  /** The best store alone, the one the saving is measured against. */
+  bestContextId: Id,
+  parts: z.array(z.object({ contextId: Id, totalCents: z.int().nonnegative(), rows: z.array(z.string()).min(1) })).length(2),
+});
+export type StoreSplit = z.infer<typeof StoreSplit>;
 
 /** GET /shopping-lists/:id/stores: the same list in the stores that have its foods, the best first. */
 export const StoreComparison = z.object({
@@ -481,6 +503,11 @@ export const StoreComparison = z.object({
   stores: z.array(StoreTotal),
   /** Rows left out in every store: maybe they are at home, and nobody has said yet. */
   toCheck: z.int().nonnegative(),
+  /** Null: not worth it, or not sure enough to say. */
+  split: StoreSplit.nullable(),
+  twoStores: TwoStoresPolicy,
+  /** Rows without a price in the store of the list, and the physical store where it is lowest (§7.3). */
+  elsewhere: z.array(z.object({ name: z.string(), contextId: Id, estimatedCents: z.int().nonnegative(), exact: z.boolean() })),
 });
 export type StoreComparison = z.infer<typeof StoreComparison>;
 

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { type NearbyResult, NearbySearch, type NearbyStore, OSM_ATTRIBUTION, type PlaceCandidate } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { areaCell, distanceMeters, type LatLon } from "@boh/domain";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { AppError } from "../http/errors.ts";
 import { assertRoomForPrivateStore, lockPrivateStores } from "../pricing/private-stores.ts";
@@ -117,6 +117,7 @@ export class PlacesService {
       .sort((a, b) => a.distance - b.distance || a.shop.name.localeCompare(b.shop.name, "it") || a.shop.osmId.localeCompare(b.shop.osmId));
     const shown = near.slice(0, MAX_NEARBY_STORES);
     const mine = await this.myContexts(shown.map((x) => x.shop.osmId), principalId);
+    await this.fillPositions(shown.flatMap((x) => (mine.has(x.shop.osmId) ? [x.shop] : [])));
 
     return {
       origin,
@@ -198,13 +199,26 @@ export class PlacesService {
       const [r] = await tx.select({ id: s.retailers.id }).from(s.retailers).where(eq(s.retailers.name, retailerName)).limit(1);
       retailerId = r?.id ?? (await tx.insert(s.retailers).values({ name: retailerName }).returning({ id: s.retailers.id }))[0]!.id;
     }
-    const values = { name: shop.name, address: shop.address, city: shop.city, postalCode: shop.postalCode, retailerId };
+    const values = { name: shop.name, address: shop.address, city: shop.city, postalCode: shop.postalCode, retailerId, latitude: shop.lat, longitude: shop.lon };
     const [row] = await tx
       .insert(s.stores)
       .values({ ...values, osmId: shop.osmId })
       .onConflictDoUpdate({ target: s.stores.osmId, targetWhere: isNotNull(s.stores.osmId), set: { ...values, updatedAt: this.now() } })
       .returning({ id: s.stores.id });
     return row!.id;
+  }
+
+  /** Shops chosen before we kept where they are. */
+  private async fillPositions(shops: OsmShop[]): Promise<void> {
+    if (shops.length === 0) return;
+    const missing = await this.db
+      .select({ id: s.stores.id, osmId: s.stores.osmId })
+      .from(s.stores)
+      .where(and(inArray(s.stores.osmId, shops.map((x) => x.osmId)), isNull(s.stores.latitude)));
+    for (const { id, osmId } of missing) {
+      const shop = shops.find((x) => x.osmId === osmId)!;
+      await this.db.update(s.stores).set({ latitude: shop.lat, longitude: shop.lon }).where(eq(s.stores.id, id));
+    }
   }
 
   /** The caller's own contexts for these shops, by OSM id. */

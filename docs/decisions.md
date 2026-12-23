@@ -6883,7 +6883,30 @@ si può cambiare:**
 - **Un negozio con due fonti di prezzi compare due volte**, una per fonte: unirle (A.7) chiede di scegliere quale prezzo vale.
 - **L'anteprima dice anche i prezzi che prima mancavano** («Zafferano in polvere: 2,99 €, prima senza prezzo»), o che mancano ora.
 - **Niente si salva**: nessuna migrazione, e il confronto si rifà a ogni apertura, un negozio alla volta.
-- Mancano la proposta dei due negozi, la distanza e «chi ce l'ha» sulle righe senza prezzo (S7, §7.3).
+- La proposta dei due negozi, la distanza e «chi ce l'ha» sulle righe senza prezzo (S7, §7.3) sono nella sezione qui sotto.
+
+## La spesa: due negozi (23/12/2026)
+
+La seconda metà del passo 5 di `docs/algoritmi/spesa.md` §11 (S7, issue #40). **Deciso su delega della proprietaria, 23/12/2026,
+si può cambiare:**
+
+- **La proposta informa e basta**: sta in cima ad «Altri negozi», dice cosa prendere in ciascuno, quanto si risparmia, rispetto a
+  quale negozio e quanto distano. La lista resta di un negozio solo, e non c'è un pulsante per dividerla.
+- **Il risparmio si dice solo se è sicuro**: un prezzo recente ed esatto per ogni riga, anche nel miglior negozio da solo. Se manca,
+  non si propone niente e non si dice perché. Quello che sta nella stessa confezione non si divide.
+- **Solo negozi fisici**, con la posizione nota, e non due fonti dello stesso negozio (stessa catena a meno di 100 m).
+- **Sotto la soglia si tace**: la riga «da B risparmieresti 2,60 €» di §7.2 non c'è, i totali si leggono già uno sotto l'altro.
+- **«Quando proporti due negozi» sta in fondo allo stesso pannello**, non in una pagina di impostazioni: acceso, almeno 5 € in meno,
+  entro 1 km. È di ogni persona e vale per tutte le sue liste.
+- **«Chi ce l'ha» si legge sotto il negozio della lista** («Da Mercato: pepe nero 1,29 €»), non sulle righe della lista: lì
+  chiederebbe un calcolo per negozio a ogni apertura.
+- **La distanza si legge, ma non cambia l'ordine** dei negozi. È in linea d'aria.
+- **La soglia fa da costo dello spostamento**, uguale per tutti: la spec (§17.2) ne chiede uno esplicito, che non sappiamo misurare.
+- **La posizione è quella del negozio**, presa da OpenStreetMap o da Open Prices, mai quella di chi cerca. I negozi scritti a mano
+  non ce l'hanno e restano fuori dalla proposta.
+
+**Ritorno alla versione precedente.** La migrazione 0046 aggiunge due colonne vuote e una tabella, che la versione di prima ignora;
+ai negozi già scelti mette la posizione, se è ancora tra le ricerche tenute da parte.
 
 ## Negozio e prezzi, da capo (23/12/2026)
 

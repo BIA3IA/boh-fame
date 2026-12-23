@@ -126,11 +126,11 @@ afterEach(() => {
 
 describe("distanceLabel", () => {
   it("writes metres to the ten, then kilometres with a comma", () => {
-    expect(distanceLabel(4)).toBe("10 m");
-    expect(distanceLabel(101)).toBe("100 m");
-    expect(distanceLabel(994)).toBe("990 m");
-    expect(distanceLabel(996)).toBe("1 km");
-    expect(distanceLabel(1468)).toBe("1,5 km");
+    expect(distanceLabel(4)).toBe("10\u00a0m");
+    expect(distanceLabel(101)).toBe("100\u00a0m");
+    expect(distanceLabel(994)).toBe("990\u00a0m");
+    expect(distanceLabel(996)).toBe("1\u00a0km");
+    expect(distanceLabel(1468)).toBe("1,5\u00a0km");
   });
 });
 

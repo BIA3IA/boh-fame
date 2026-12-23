@@ -35,7 +35,7 @@ describe("the same list in one store (spesa.md §6.2)", () => {
 });
 
 describe("the best store (spesa.md §7.1)", () => {
-  const store = (id: string, over: Partial<StoreFigures>) => ({ id, rows: 5, unpricedRows: 0, estimatedCents: 1000, exact: true, freshness: "fresh" as const, oldestObservedAt: null, credits: [], ...over });
+  const store = (id: string, over: Partial<StoreFigures>) => ({ id, rows: 5, unpricedRows: 0, estimatedCents: 1000, exact: true, freshness: "fresh" as const, oldestObservedAt: null, credits: [], open: [], ...over });
   const order = (...all: Array<ReturnType<typeof store>>) => all.sort(compareStores).map((x) => x.id);
   it("a lower subtotal with a hole never wins (§7.4: A, 17,52 €, before B, 14,09 € and a row without a price)", () => {
     expect(order(store("b", { estimatedCents: 1409, unpricedRows: 1 }), store("a", { estimatedCents: 1752 }))).toEqual(["a", "b"]);

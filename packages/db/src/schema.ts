@@ -6,6 +6,7 @@ import {
   check,
   customType,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -186,6 +187,9 @@ export const stores = pgTable(
      * shared by everybody who chose it nearby (docs/decisions.md, «Negozi vicini»).
      */
     osmId: text("osm_id"),
+    /** Where the shop is, for how far two of them are (docs/algoritmi/spesa.md A.7). Null: not known. */
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -193,6 +197,7 @@ export const stores = pgTable(
     index("stores_city_idx").on(t.city),
     index("stores_postal_idx").on(t.postalCode),
     uniqueIndex("stores_osm_id_uq").on(t.osmId).where(sql`${t.osmId} is not null`),
+    check("stores_position", sql`(${t.latitude} is null) = (${t.longitude} is null)`),
     check("stores_osm_public", sql`${t.osmId} is null or ${t.ownerPrincipalId} is null`),
   ],
 );
@@ -2477,6 +2482,21 @@ export const loyaltyCards = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.principalId, t.retailerId] }), index("loyalty_cards_retailer_idx").on(t.retailerId)],
+);
+
+/** When two stores are worth it for this person (docs/algoritmi/spesa.md §7.2). No row: the defaults. */
+export const twoStoresSettings = pgTable(
+  "two_stores_settings",
+  {
+    principalId: uuid("principal_id")
+      .primaryKey()
+      .references(() => principals.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull(),
+    minSavingCents: integer("min_saving_cents").notNull(),
+    maxDistanceMeters: integer("max_distance_meters").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("two_stores_settings_amounts", sql`${t.minSavingCents} >= 0 and ${t.maxDistanceMeters} > 0`)],
 );
 
 /** An Open Food Facts category that is one food of ours, from a reviewed file (codice-a-barre.md §4, step 3). */

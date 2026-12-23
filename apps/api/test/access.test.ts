@@ -75,6 +75,7 @@ const GATED: Array<[string, string, unknown?]> = [
   ["POST", "/sales-contexts/manual", {}],
   ["GET", "/me/loyalty-cards"],
   ["PUT", `/sales-contexts/${ID}/loyalty-card`, { has: true }],
+  ["PUT", "/me/two-stores", { enabled: false, minSavingCents: 500, maxDistanceMeters: 1000 }],
   ["POST", "/price-observations/manual", {}],
   // Own recipes and favorites
   ["GET", "/recipes?mine=true"],

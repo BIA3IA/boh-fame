@@ -675,6 +675,22 @@ a.selectionTitle {
   overflow-wrap: anywhere;
 }
 
+.split {
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+
+.split .stores {
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.twoStores {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .storesTitle {
   margin-top: var(--space-4);
   font-size: 1rem;
