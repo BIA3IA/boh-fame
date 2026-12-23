@@ -467,6 +467,8 @@ export const RecalculationChange = z.object({
   name: z.string(),
   before: Quantity.nullable(),
   after: Quantity.nullable(),
+  /** `update` only: the price of the row, when both are known and it changes. */
+  cost: z.object({ beforeCents: z.int().nonnegative(), afterCents: z.int().nonnegative() }).optional(),
 });
 export type RecalculationChange = z.infer<typeof RecalculationChange>;
 

@@ -1,4 +1,4 @@
-import type { ItemProducts, ShoppingList } from "@boh/contracts";
+import type { ItemProducts, Recalculation, ShoppingList } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
 import { zonedDate } from "@boh/domain";
 import { eq } from "drizzle-orm";
@@ -28,15 +28,18 @@ describe("the day of the shopping (S8)", () => {
     let list = made.json as ShoppingList;
     expect([list.context.shoppingDate, product(list).costCents, product(list).offerDay]).toEqual([null, 87, undefined]);
 
+    let changes: Recalculation["changes"] = [];
     const again = async (more: object) => {
       const now = await get(a, list.id);
       const preview = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes, salesContextId: DEMO_IDS.contextBeta, ...more });
       expect(preview.status, JSON.stringify(preview.json)).toBe(201);
+      changes = (preview.json as Recalculation).changes;
       list = await apply(a, now, preview.json);
       return [list.context.shoppingDate, product(list).costCents, product(list).offerDay?.kind];
     };
     const day = inDays(40);
     expect(await again({ shoppingDate: day })).toEqual([day, 109, "until"]);
+    expect(changes).toMatchObject([{ kind: "update", cost: { beforeCents: 87, afterCents: 109 } }]);
     // A page of before doesn't know the day: the list keeps it.
     expect(await again({})).toEqual([day, 109, "until"]);
 

@@ -113,13 +113,13 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
                             {o.brand ? ` (${o.brand})` : ""}
                           </span>
                           <span className={styles.muted}>{optionText(o)}</span>
+                          {offerText(o) ? <span className={styles.muted}>{offerText(o)}</span> : null}
                         </span>
                         <span className={styles.productPrice}>
                           <span className={styles.itemCost}>{o.costCents !== null ? euro(o.costCents) : `circa ${euro(o.estimatedCostCents)}`}</span>
                           {o.unitPrice ? <span className={styles.muted}>{`${euro(o.unitPrice.cents)} al ${PER[o.unitPrice.per]}`}</span> : null}
                         </span>
                       </button>
-                      {offerText(o) ? <span className={`${styles.muted} ${styles.productCredit}`}>{offerText(o)}</span> : null}
                       {o.attribution ? (
                         <span className={`${styles.muted} ${styles.productCredit}`}>
                           <PriceCredit attribution={o.attribution} prefix="prezzo da " />

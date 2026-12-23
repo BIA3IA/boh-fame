@@ -4,7 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderUi, stubApi } from "../../test-utils.tsx";
-import { RecipesEditor } from "./RecipesEditor.tsx";
+import { Preview, RecipesEditor } from "./RecipesEditor.tsx";
 import { offerText } from "./text.ts";
 
 const LIST = "33333333-3333-4333-8333-333333333333";
@@ -56,9 +56,40 @@ describe("the day of the shopping (spesa.md §6.5)", () => {
     expect(screen.queryByRole("group", { name: /Giorno della spesa/ })).toBeNull();
   });
 
+  it("a day that has gone by meanwhile stops nothing: the shopping is today", () => {
+    show(list("2020-01-01"));
+    expect(screen.queryByText("È un giorno già passato.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Togli la data" })).toBeNull();
+  });
+
+  it("the focus is never lost: on the calendar once the date is cleared, on the panel once it is put back", async () => {
+    const user = userEvent.setup();
+    show(list(addDays(zonedDate(new Date()), 3)));
+    await user.click(screen.getByRole("button", { name: "Togli la data" }));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Apri il calendario");
+    await user.click(screen.getByRole("button", { name: "Lascia com'era" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Ricette, negozio e dispensa" }));
+    expect(screen.getByRole("button", { name: "Togli la data" })).toBeTruthy();
+  });
+
+  it("the preview says the price when the quantity stays the same", () => {
+    const g = (value: string) => ({ value, unit: "g" as const });
+    const change = { kind: "update" as const, itemId: LIST, before: g("200"), after: g("200") };
+    const preview = {
+      recalculationId: LIST, listId: LIST, baseListVersion: 1, expiresAt: "2026-12-24T12:00:00.000Z", quoteId: null, manualKept: 0, selections: [],
+      changes: [{ ...change, name: "spaghetti", cost: { beforeCents: 87, afterCents: 109 } }, { ...change, name: "riso", after: g("300") }],
+    };
+    renderUi(<Preview preview={preview} onApply={() => {}} onCancel={() => {}} applying={false} />);
+    expect(screen.getByText("Prezzi o prodotti cambiati").nextSibling?.textContent).toMatch(/^Spaghetti: da 0,87.€ a 1,09.€$/);
+    expect(screen.getByText("Quantità cambiate").nextSibling?.textContent).toMatch(/^Riso: da 200.g a 300.g$/);
+  });
+
   it("the row says the end of an offer that is over by then, or its start", () => {
-    expect(offerText({ offerDay: { kind: "until", date: "2026-12-24" } })).toBe("In offerta solo fino a giovedì 24");
-    expect(offerText({ offerDay: { kind: "from", date: "2026-12-26" } })).toBe("In offerta da sabato 26");
+    expect(offerText({ offerDay: { kind: "until", date: "2026-12-24" } }, "2026-12-24")).toBe("In offerta solo fino a giovedì 24 dicembre");
+    expect(offerText({ offerDay: { kind: "from", date: "2026-12-26" } }, "2026-12-24")).toBe("In offerta da sabato 26 dicembre");
+    // Opened later: over, or already on.
+    expect(offerText({ offerDay: { kind: "until", date: "2026-12-24" } }, "2026-12-25")).toBeNull();
+    expect(offerText({ offerDay: { kind: "from", date: "2026-12-26" } }, "2026-12-26")).toBeNull();
     expect(offerText({})).toBeNull();
   });
 });

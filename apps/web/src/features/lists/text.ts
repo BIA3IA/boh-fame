@@ -1,7 +1,7 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { isAtHome, isPantryQuestion } from "@boh/domain";
+import { isAtHome, isPantryQuestion, zonedDate } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
-import { dayInSentence } from "../calendar/data.ts";
+import { dayLong } from "../calendar/data.ts";
 import { euro, qtyLabel } from "../pricing/format.ts";
 
 export const UNCERTAINTY: Record<ItemUncertainty, string> = {
@@ -105,11 +105,14 @@ export function choiceText(item: ShoppingItem, house: boolean): string | null {
 
 /**
  * An offer whose dates leave out today or the day of the shopping (docs/algoritmi/spesa.md §6.5):
- * the price of the row is the one of that day.
+ * the price of the row is the one of that day. With the month: the end may be weeks away. Null
+ * once that end or that start has come: a list opened later would say it about the past.
  */
-export function offerText(p: Pick<ItemProduct, "offerDay">): string | null {
+export function offerText(p: Pick<ItemProduct, "offerDay">, today = zonedDate(new Date())): string | null {
   if (!p.offerDay) return null;
-  return p.offerDay.kind === "until" ? `In offerta solo fino a ${dayInSentence(p.offerDay.date)}` : `In offerta da ${dayInSentence(p.offerDay.date)}`;
+  const { kind, date } = p.offerDay;
+  if (kind === "until") return date < today ? null : `In offerta solo fino a ${dayLong(date)}`;
+  return date <= today ? null : `In offerta da ${dayLong(date)}`;
 }
 
 /**
