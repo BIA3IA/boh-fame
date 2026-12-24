@@ -6,8 +6,7 @@ import { openRow } from "./meal.ts";
 /**
  * «Crea la lista della spesa», step 6 of docs/algoritmi/calendario.md §14 (§8, §13.5). Next week has a dinner
  * from a recipe and a free entry: the list takes the first and names the second. Then the dinner
- * is for more people: the list says so, shows what changes, and changes only when told, keeping
- * the row already ticked. On a phone the button and its dialog fit the screen.
+ * is for more people: the open list takes them by itself and says so, keeping the row already ticked. On a phone the button and its dialog fit the screen.
  */
 
 /** The cell of the grid for a place (row) on the first day of the week. */
@@ -50,9 +49,9 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   // The dialog starts from the week on screen and says what goes in before creating.
   await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
   const dialog = page.getByRole("dialog", { name: "Lista della spesa dai pasti" });
-  await expect(dialog.getByRole("status")).toHaveText("1 pasto, 1 voce non nella spesa");
+  await expect(dialog.getByRole("status")).toHaveText("Aggiungo 1 pasto.");
   await expect(dialog.getByText("Non nella spesa: lunedì, pizza fuori.")).toBeVisible();
-  await dialog.getByRole("button", { name: "Crea la lista" }).click();
+  await dialog.getByRole("button", { name: "Crea lista con 1 pasto" }).click();
 
   await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);
   const listUrl = page.url();
@@ -61,7 +60,7 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   const name = (await title.textContent())!.trim();
   await expect(page.getByText("lunedì, pizza fuori")).toBeVisible();
   // The recipes wait in a closed row beside the list (spesa.md §3.6).
-  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
+  await page.getByRole("button", { name: /^Ricette, negozio e dispensa/ }).click();
   await expect(page.getByText(/^Lunedì \d+, a cena$/)).toBeVisible();
   const guanciale = page.getByRole("checkbox", { name: /^Guanciale/ });
   await guanciale.click();
@@ -74,10 +73,12 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(meal.getByTitle(/^In lista: /)).toBeVisible();
   await expect(meal).toHaveAccessibleName(/, in lista: /);
   await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("0 pasti, 1 voce non nella spesa, 1 pasto già in un'altra lista");
-  await expect(dialog.getByRole("button", { name: "Crea la lista" })).toBeDisabled();
-  await dialog.getByRole("checkbox", { name: /Lunedì cena è già in/ }).check();
-  await expect(dialog.getByRole("button", { name: "Crea la lista" })).toBeEnabled();
+  await expect(dialog.getByRole("status")).toHaveText(`Il pasto di questi giorni è già in «${name}».`);
+  await expect(dialog.getByRole("link", { name: "Apri la lista" })).toHaveAttribute("href", new URL(listUrl).pathname);
+  await expect(dialog.getByRole("button", { name: "Fanne un'altra lo stesso" })).toBeEnabled();
+  await dialog.getByText("Scegli i pasti").click();
+  await dialog.getByRole("checkbox", { name: /^Spaghetti alla carbonara Cena .*già in lista$/ }).check();
+  await expect(dialog.getByRole("button", { name: "Crea lista con 1 pasto" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Annulla" }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -91,24 +92,21 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await panel.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(panel.getByRole("status")).toHaveText("Salvato.");
 
-  // The list tells, previews, and changes only on the second «Aggiorna la lista».
+  // The open list takes them by itself when it is read, says so once and keeps the tick.
   await page.goto(listUrl);
-  const changed = page.getByRole("region", { name: "Il calendario è cambiato" });
-  await expect(changed.getByText("Lunedì cena, Spaghetti alla carbonara: da 2 a 4 persone")).toBeVisible();
-  await changed.getByRole("button", { name: "Aggiorna la lista" }).click();
-  await expect(changed.getByRole("heading", { name: "Ecco cosa cambia" })).toBeVisible();
-  await expect(changed.getByText("Già presi, da integrare")).toBeVisible();
-  await changed.getByRole("button", { name: "Aggiorna la lista" }).click();
-  await expect(page.getByText("Fatto: la lista è aggiornata con il calendario.")).toBeVisible();
-  await expect(page.getByText("Fatto: la lista è aggiornata con il calendario.")).toBeFocused();
-  await expect(changed).toHaveCount(0);
+  await expect(page.getByText(/^Lista aggiornata da sola alle .* 1 già presa va integrata\.$/)).toBeVisible();
+  // Its aisle is all taken, so it is closed.
+  const aisle = page.getByRole("button", { name: /^Carne e pesce/ });
+  await aisle.click();
   await expect(guanciale).toBeChecked();
   await expect(page.getByText(/^da integrare/).first()).toBeVisible();
 
-  // The server kept all of it, and has nothing more to say.
+  // The server kept all of it, and has nothing more to ask.
   await page.reload();
+  await expect(aisle).toBeVisible();
+  await expect(page.getByRole("region", { name: "Il calendario è cambiato" })).toHaveCount(0);
+  if ((await aisle.getAttribute("aria-expanded")) === "false") await aisle.click();
   await expect(guanciale).toBeChecked();
-  await expect(changed).toHaveCount(0);
 });
 
 test("«Crea la lista della spesa» sul telefono: a portata di pollice, senza allargare la pagina", async ({ page }) => {

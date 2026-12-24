@@ -125,7 +125,7 @@ describe("«Fai la spesa» (§8.1)", () => {
     const w = await week();
     const first = await shop(w.c, w.cal.id, { from: MON, to: WED });
     const preview = (await w.c.req("GET", `/calendars/${w.cal.id}/shopping-list/preview?from=${MON}&to=${SAT}`)).json as CalendarShoppingPreview;
-    expect(preview).toMatchObject({ mealCount: 1, inThisList: 0, lists: [{ id: first.id, name: first.name, version: first.version }] });
+    expect(preview).toMatchObject({ mealCount: 1, inThisList: 0, lists: [{ id: first.id, name: first.name, version: first.version, auto: { days: [MON, "2026-12-22", WED], mealIds: [] } }] });
     expect(preview.freeEntries.map((e) => e.title)).toEqual(["pizza fuori"]);
     expect(preview.alreadyListed.map((x) => [x.meal.id, x.lists.map((l) => l.id)])).toEqual([
       [w.mon.id, [first.id]],
@@ -139,6 +139,26 @@ describe("«Fai la spesa» (§8.1)", () => {
     // An archived list no longer holds its meals.
     const again = (await w.c.req("GET", `/calendars/${w.cal.id}/shopping-list/preview?from=${MON}&to=${MON}`)).json as CalendarShoppingPreview;
     expect(again).toMatchObject({ mealCount: 1, alreadyListed: [] });
+  });
+
+  it("leaves out what was taken out by hand, for good, and says what an open list takes by itself", async () => {
+    const w = await week();
+    const all = { from: MON, to: SAT };
+    const none = await w.c.req("POST", `/calendars/${w.cal.id}/shopping-list`, { ...all, excludeMealIds: [w.mon.id, w.wed.id, w.fri.id] });
+    expect([none.status, none.json.error.message]).toEqual([422, "Non hai scelto nessun pasto."]);
+    const list = await shop(w.c, w.cal.id, { ...all, excludeMealIds: [w.mon.id] });
+    expect(list.selections.map((x) => x.meal!.id)).toEqual([w.wed.id, w.fri.id]);
+    expect(await changesOf(w.c, list.id)).toEqual([]);
+
+    // A new meal of its days enters when it is opened; the one taken out does not.
+    const sat = await put(w.c, w.cal.id, SAT, "dinner", w.carbonara);
+    const preview = async () => (await w.c.req("GET", `/calendars/${w.cal.id}/shopping-list/preview?from=${MON}&to=${SAT}`)).json as CalendarShoppingPreview;
+    const before = await preview();
+    expect(before.meals!.map((m) => m.id)).toEqual([w.mon.id, sat.id]);
+    expect(before.lists[0]!.auto!.mealIds).toEqual([sat.id]);
+    // With something of it in the pantry it no longer changes by itself: nothing is promised.
+    await ctx.db.update(s.shoppingItems).set({ addedToPantryAt: new Date() }).where(eq(s.shoppingItems.listId, list.id));
+    expect((await preview()).lists[0]!.auto).toBeUndefined();
   });
 
   it("adds days to an open list: ticks and rows by hand stay, the days sum", async () => {

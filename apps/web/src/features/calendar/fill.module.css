@@ -19,7 +19,8 @@
   background: var(--surface);
 }
 
-.foot > button {
+.foot > button,
+.foot > a {
   flex: 1 1 200px;
 }
 

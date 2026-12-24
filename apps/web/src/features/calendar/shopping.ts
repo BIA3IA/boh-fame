@@ -1,7 +1,7 @@
-import type { CalendarShoppingPreview, FreeEntry, Meal, MealSlot, ShoppingCalendarChange } from "@boh/contracts";
+import { type CalendarShoppingPreview, type FreeEntry, type Meal, MEAL_SLOTS, type MealSlot, type ShoppingCalendarChange, type ShoppingMealRef } from "@boh/contracts";
 import { addDays, mondayOf } from "@boh/domain";
 import { cap } from "../../lib/text.ts";
-import { dayTitle, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
+import { dayInSentence, dayTitle, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
 
 /** What «Crea la lista della spesa» and «Il calendario è cambiato» say (docs/algoritmi/calendario.md §8). */
 
@@ -30,31 +30,118 @@ export function nothingFor(m: When, { numbered = false, still = false } = {}): s
 /** Two of these days may share a name. */
 export const needsNumbers = (days: readonly string[]): boolean => new Set(days.map(weekdayOf)).size < new Set(days).size;
 
-const mealsLabel = (n: number) => (n === 1 ? "1 pasto" : `${n} pasti`);
+export const mealsLabel = (n: number) => (n === 1 ? "1 pasto" : `${n} pasti`);
 /** «"A"», «"A" e "B"» */
 export const listNames = (lists: readonly { name: string }[]): string => new Intl.ListFormat("it").format(lists.map((l) => `«${l.name}»`));
 
-/** «8 pasti, 2 voci non nella spesa, 1 pasto già in un'altra lista». `included`: those put in all the same. */
-export function shoppingSummary(p: CalendarShoppingPreview, included: number): string {
-  const parts = [mealsLabel(p.mealCount + included)];
-  if (p.freeEntries.length) parts.push(p.freeEntries.length === 1 ? "1 voce non nella spesa" : `${p.freeEntries.length} voci non nella spesa`);
-  const out = p.alreadyListed.length - included;
-  if (out > 0) parts.push(`${mealsLabel(out)} già in un'altra lista`);
-  if (p.inThisList > 0) parts.push(`${mealsLabel(p.inThisList)} già in questa lista`);
-  return parts.join(", ");
+type Listed = CalendarShoppingPreview["alreadyListed"][number];
+
+/** A meal «Scegli i pasti» offers; `lists` empty when no other open list has it. */
+export interface Offered {
+  meal: ShoppingMealRef;
+  lists: Listed["lists"];
+  unsure: boolean;
+}
+
+/** The meals one can choose among, by day, in the calendar's order. */
+export function offeredByDay(p: Pick<CalendarShoppingPreview, "meals" | "alreadyListed">): Array<{ date: string; meals: Offered[] }> {
+  const all: Offered[] = [...(p.meals ?? []).map((meal) => ({ meal, lists: [], unsure: false })), ...p.alreadyListed.map((x) => ({ ...x, unsure: x.unsure ?? false }))];
+  all.sort((a, b) => a.meal.date.localeCompare(b.meal.date) || MEAL_SLOTS.indexOf(a.meal.slot) - MEAL_SLOTS.indexOf(b.meal.slot));
+  const days = new Map<string, Offered[]>();
+  for (const o of all) days.set(o.meal.date, [...(days.get(o.meal.date) ?? []), o]);
+  return [...days].map(([date, meals]) => ({ date, meals }));
+}
+
+export interface HoldingList {
+  id: string;
+  name: string;
+  /** How many of the meals left out it has. */
+  count: number;
+  /** It may have them: it no longer knows for which meals its recipes are. */
+  unsure: boolean;
+  /** The first and the last day of those meals: two lists made on the same day have the same name. */
+  from?: string;
+  to?: string;
+}
+
+/** «11 pasti · tra lunedì 28 e venerdì 1», «Forse 1 pasto · lunedì 28». */
+export function holdingText(l: HoldingList): string {
+  const n = l.unsure ? `Forse ${mealsLabel(l.count)}` : mealsLabel(l.count);
+  if (!l.from || !l.to) return n;
+  return `${n} · ${l.from === l.to ? dayInSentence(l.from) : `tra ${dayInSentence(l.from)} e ${dayInSentence(l.to)}`}`;
+}
+
+/** The lists that have the meals left out, one each, however many meals; first the one they would go in. */
+export function holdingLists(out: readonly Listed[], here: { id: string; name: string; count: number } | null): HoldingList[] {
+  const lists = new Map<string, HoldingList>();
+  if (here && here.count > 0) lists.set(here.id, { ...here, unsure: false });
+  for (const x of out)
+    for (const l of x.lists) {
+      const had = lists.get(l.id);
+      const { date } = x.meal;
+      lists.set(l.id, {
+        id: l.id,
+        name: l.name,
+        count: (had?.count ?? 0) + 1,
+        unsure: (had?.unsure ?? true) && x.unsure === true,
+        from: had?.from && had.from < date ? had.from : date,
+        to: had?.to && had.to > date ? had.to : date,
+      });
+    }
+  return [...lists.values()];
 }
 
 /**
- * The first line of the dialog: «Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una
- * nuova lista.» `count` null while it is still counting; `list`: the name of an open list chosen.
+ * «Aggiungo 4 pasti. Altri 11 sono già in «Spesa di giovedì».» `count`: the meals that go in now;
+ * `out`: those of other lists left out; `target`: the name of the open list chosen.
  */
-export function shoppingLead({ from, to, count, list }: { from: string; to: string; count: number | null; list: string | null }): string {
+export function shoppingSummary(p: CalendarShoppingPreview, { count, out, target }: { count: number; out: readonly Listed[]; target: string | null }): string {
+  const groups = [
+    { n: p.inThisList, lists: [{ id: "", name: target ?? "" }], maybe: false },
+    ...[false, true].map((maybe) => {
+      const mine = out.filter((x) => (x.unsure ?? false) === maybe);
+      return { n: mine.length, lists: [...new Map(mine.flatMap((x) => x.lists).map((l) => [l.id, l])).values()], maybe };
+    }),
+  ].filter((g) => g.n > 0);
+  const said: string[] = [];
+  if (count > 0) said.push(`Aggiungo ${mealsLabel(count)}.`);
+  else if (p.mealCount > 0) said.push("Nessun pasto scelto.");
+  else if (groups.length === 0) return p.freeEntries.length > 0 ? "Nessuna ricetta da comprare in questi giorni." : "Nessun pasto in questi giorni.";
+  groups.forEach(({ n, lists, maybe }, i) => {
+    const one = n === 1;
+    const who =
+      count > 0 || i > 0
+        ? one ? "Un altro" : `Altri ${n}`
+        : p.mealCount > 0
+          ? one ? "Uno" : `${n}`
+          : groups.length > 1
+            ? one ? "Un pasto di questi giorni" : `${n} pasti di questi giorni`
+            : one ? "Il pasto di questi giorni" : `I ${n} pasti di questi giorni`;
+    const where = lists.length === 1 ? listNames(lists) : "altre liste";
+    const why = maybe ? `, che non ${lists.length === 1 ? "sa" : "sanno"} più per quali pasti sono le ${lists.length === 1 ? "sue" : "loro"} ricette` : "";
+    said.push(`${who} ${maybe ? "forse " : ""}${one ? "è" : "sono"} già in ${where}${why}.`);
+  });
+  return said.join(" ");
+}
+
+/** The open list that takes most of the new meals by itself when opened, and how it is said. */
+export function joinsByItself(p: CalendarShoppingPreview, targetId: string | null): { id: string; name: string; text: string } | null {
+  const [best] = p.lists.filter((l) => l.id !== targetId && l.auto && l.auto.mealIds.length > 0).sort((a, b) => b.auto!.mealIds.length - a.auto!.mealIds.length);
+  if (!best) return null;
+  const n = best.auto!.mealIds.length;
+  const who = n < p.mealCount ? `${n} dei ${p.mealCount} pasti nuovi ${n === 1 ? "entra da solo" : "entrano da soli"}` : n === 1 ? "Il pasto nuovo entra da solo" : `I ${n} pasti nuovi entrano da soli`;
+  return { id: best.id, name: best.name, text: `${who} in «${best.name}» quando la apri${n < p.mealCount ? "" : ": un'altra lista non serve"}.` };
+}
+
+/**
+ * The first line of the dialog: «Gli ingredienti dei pasti da lunedì 21 a domenica 27 vanno in una
+ * nuova lista.» How many is in the summary. `list`: the name of an open list chosen.
+ */
+export function shoppingLead({ from, to, list }: { from: string; to: string; list: string | null }): string {
   const where = list ? `nella lista «${list}»` : "in una nuova lista";
   if (!from || !to || to < from) return `Gli ingredienti dei pasti dei giorni scelti vanno ${where}.`;
   const days = from === to ? `di ${dayTitle(from).toLowerCase()}` : `da ${dayTitle(from).toLowerCase()} a ${dayTitle(to).toLowerCase()}`;
-  // While counting, and with none to put in: the summary below says how many.
-  if (!count) return `Gli ingredienti dei pasti ${days} vanno ${where}.`;
-  return `Gli ingredienti ${count === 1 ? "di 1 pasto" : `di ${count} pasti`}, ${days}, vanno ${where}.`;
+  return `Gli ingredienti dei pasti ${days} vanno ${where}.`;
 }
 
 /** «In lista: Spesa di sabato» on a meal (§8.3). */

@@ -108,7 +108,7 @@ function Tile({ meal: m, ownHere, side = false, swapping, selectedId, onMeal, dr
  * a link that fails, the drawing of its category in the same place, still. Decorative: the name of
  * the tile says the dish.
  */
-export function DishPhoto({ meal: m, className, small = false }: { meal: Meal; className?: string; small?: boolean }) {
+export function DishPhoto({ meal: m, className, small = false }: { meal: Pick<Meal, "id" | "recipe">; className?: string; small?: boolean }) {
   const src = m.recipe?.available ? m.recipe.imageUrl : null;
   const [failed, setFailed] = useState<string | null>(null);
   if (src && failed !== src)

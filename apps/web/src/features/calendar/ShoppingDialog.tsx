@@ -5,19 +5,21 @@ import { ShoppingCart, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
-import { Button } from "../../components/ui/Button.tsx";
+import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
-import { cap } from "../../lib/text.ts";
 import { pantryForList, useResolvedPlaces } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import { houseKeys, useScope } from "../houses/data.ts";
 import { restockNames } from "../lists/PutInList.tsx";
-import { calendarKeys } from "./data.ts";
-import { defaultDays, freeEntryText, listNames, mealWhen, needsNumbers, SHOP_BUTTON, SHOP_TITLE, shoppingLead, shoppingSummary } from "./shopping.ts";
+import { calendarKeys, daysQuery } from "./data.ts";
+import fill from "./fill.module.css";
+import { MealPicker } from "./MealPicker.tsx";
+import { defaultDays, freeEntryText, holdingLists, holdingText, joinsByItself, mealsLabel, needsNumbers, offeredByDay, SHOP_BUTTON, SHOP_TITLE, shoppingLead, shoppingSummary } from "./shopping.ts";
 import styles from "./shopping.module.css";
 
 const RANGE_ERROR = {
@@ -62,7 +64,8 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   const [from, setFrom] = useState(days.from);
   const [to, setTo] = useState(days.to);
   const [listId, setListId] = useState("");
-  const [included, setIncluded] = useState<ReadonlySet<string>>(new Set());
+  /** What one said of a meal: in or out. The others go in unless another open list has them. */
+  const [said, setSaid] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [withRestock, setWithRestock] = useState(true);
   const sent = useRef({ request: "", key: "" });
 
@@ -79,8 +82,25 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   });
   const p = valid ? preview.data : undefined;
   const target = p?.lists.find((l) => l.id === listId) ?? null;
-  const chosen = (p?.alreadyListed ?? []).filter((x) => included.has(x.meal.id));
-  const count = (p?.mealCount ?? 0) + chosen.length;
+  const listed = p?.alreadyListed ?? [];
+  const chosen = listed.filter((x) => said.get(x.meal.id) === true);
+  const out = listed.filter((x) => said.get(x.meal.id) !== true);
+  const takenOut = (p?.meals ?? []).filter((m) => said.get(m.id) === false);
+  const count = (p?.mealCount ?? 0) - takenOut.length + chosen.length;
+  const offered = p ? offeredByDay(p) : [];
+  const picked = new Set(offered.flatMap((d) => d.meals).flatMap((o) => ((said.get(o.meal.id) ?? o.lists.length === 0) ? [o.meal.id] : [])));
+  /** The lists that have the meals left out: one row each, never one per meal. */
+  const holding = holdingLists(out, target && p ? { ...target, count: p.inThisList } : null);
+  /** Every meal of these days is in a list already, and nobody asked for it again: there is a list to open, not one to make. */
+  const allListed = p !== undefined && p.mealCount === 0 && count === 0 && holding.length > 0;
+  const only = allListed && holding.length === 1 ? holding[0]! : null;
+  const joins = p && !allListed ? joinsByItself(p, target?.id ?? null) : null;
+  // «Se aggiungi un pasto a questi giorni…» only of a list that takes the meals of every one of them.
+  const onlyDays = only ? p?.lists.find((l) => l.id === only.id)?.auto?.days : undefined;
+  const keepsUp = valid && onlyDays !== undefined && daysFrom(from, to).every((d) => onlyDays.includes(d));
+  // The photos and the portions of «Scegli i pasti», as the calendar has them.
+  const calendarDays = useQuery({ ...daysQuery(calendar.id, from, to), enabled: valid && offered.length > 0 });
+  const meals = new Map((calendarDays.data?.days ?? []).flatMap((d) => d.meals).map((m) => [m.id, m]));
   const numbered = valid && needsNumbers(daysFrom(from, to));
 
   // The calendar's own (calendario.md §9.2), else the one in use; none while it waits for another to be chosen.
@@ -97,11 +117,12 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   };
 
   const create = useMutation({
-    mutationFn: () => {
+    mutationFn: (again: boolean) => {
       const body = {
         from,
         to,
-        includeListedMealIds: chosen.map((x) => x.meal.id),
+        includeListedMealIds: (again ? listed : chosen).map((x) => x.meal.id),
+        excludeMealIds: takenOut.map((m) => m.id),
         ...(target
           ? { listId: target.id, expectedVersion: target.version }
           : { pantryId: pantry?.id ?? null, salesContextId: places.salesContextId, loyaltyEligibility: places.loyalty, restock: withRestock && restock.length > 0 }),
@@ -122,17 +143,19 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
     },
     onError: (err) => {
       // The calendar or a list changed meanwhile: show how things are now, then try again. Without an
-      // answer the list may be there already: the choices stay, so that «Crea la lista» asks for the same.
+      // answer the list may be there already: the choices stay, so that the button asks for the same.
       if (err instanceof ApiError && err.status >= 400 && err.status < 500) void preview.refetch();
     },
   });
+
+  const ready = valid && places.ready && !preview.isPlaceholderData && !create.isPending;
 
   return (
     <form
       className={styles.form}
       onSubmit={(e) => {
         e.preventDefault();
-        if (count > 0 && !create.isPending) create.mutate();
+        if (ready && count > 0) create.mutate(false);
       }}
       noValidate
     >
@@ -144,8 +167,8 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
           <Icon as={X} />
         </Button>
       </div>
-      {/* What happens, said at once: which days, how many meals, which list. */}
-      <p className={styles.lead}>{shoppingLead({ from, to, count: p && !preview.isPlaceholderData ? count : null, list: target?.name ?? null })}</p>
+      {/* What happens, said at once: which days, which list. Not when nothing goes in: the summary says why. */}
+      {allListed ? null : <p className={styles.lead}>{shoppingLead({ from, to, list: target?.name ?? null })}</p>}
       {!houseId && houses.length > 0 ? (
         <p className={f.hint}>{houses.length === 1 ? `I pasti di ${houses[0]!.name} vanno nella spesa di casa.` : "I pasti delle tue case vanno nella spesa di ciascuna casa."}</p>
       ) : null}
@@ -172,26 +195,37 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
         </p>
       ) : (
         <p className={styles.summary} role="status">
-          {p ? (count + p.freeEntries.length + p.alreadyListed.length + p.inThisList === 0 ? "Nessun pasto in questi giorni." : shoppingSummary(p, chosen.length)) : valid ? "Guardo i pasti…" : ""}
+          {p ? shoppingSummary(p, { count, out, target: target?.name ?? null }) : valid ? "Guardo i pasti…" : ""}
         </p>
       )}
-      {p?.alreadyListed.map(({ meal, lists, unsure }) => (
-        <label key={meal.id} className={f.radio}>
-          <input
-            type="checkbox"
-            checked={included.has(meal.id)}
-            onChange={(e) => {
-              const next = new Set(included);
-              if (e.target.checked) next.add(meal.id);
-              else next.delete(meal.id);
-              change(setIncluded)(next);
-            }}
+      {keepsUp ? <p className={f.hint}>Se aggiungi altri pasti a questi giorni, entrano da soli quando apri la lista.</p> : null}
+      {joins ? <p className={f.hint}>{joins.text}</p> : null}
+      {holding.length > 1 || joins ? (
+        <ul className={styles.holding} aria-label="Liste aperte">
+          {[...holding, ...(joins && !holding.some((l) => l.id === joins.id) ? [{ id: joins.id, name: joins.name, count: 0, unsure: false }] : [])].map((l) => (
+            <li key={l.id}>
+              <span className={styles.holdingText}>
+                <span className={styles.holdingName}>{l.name}</span>
+                {l.count > 0 ? <span className={styles.meta}>{holdingText(l)}</span> : null}
+              </span>
+              <ButtonLink to={`/liste/${l.id}`} variant="secondary" aria-label={`Apri «${l.name}»`}>
+                Apri
+              </ButtonLink>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {offered.length > 0 ? (
+        <Disclosure title="Scegli i pasti" hint={`${picked.size} su ${offered.reduce((n, d) => n + d.meals.length, 0)}`}>
+          <MealPicker
+            days={offered}
+            meals={meals}
+            picked={picked}
+            nameLists={holdingLists(listed, null).length > 1}
+            onPick={(ids, on) => change(setSaid)(new Map([...said, ...ids.map((id) => [id, on] as const)]))}
           />
-          <span>
-            {cap(mealWhen(meal, numbered))} {unsure ? `forse è già in ${listNames(lists)}, che non sa più per quali pasti sono le sue ricette` : `è già in ${listNames(lists)}`}. Metti lo stesso
-          </span>
-        </label>
-      ))}
+        </Disclosure>
+      ) : null}
       {p && p.freeEntries.length > 0 ? <p className={f.hint}>Non nella spesa: {p.freeEntries.map((e) => freeEntryText(e, numbered)).join("; ")}.</p> : null}
 
       {restock.length > 0 ? (
@@ -205,18 +239,32 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
           ? "Le spunte e le righe a mano restano. Dispensa e negozio sono quelli della lista."
           : `${pantry ? `Togliamo quello che c'è nella dispensa «${pantry.name}»` : "Senza dispensa: compri tutto"}; ${places.storeName ? `prezzi di ${places.storeName}` : "nessun negozio, quindi senza prezzi"}. Si cambiano nella lista.`}
       </p>
-      {create.isError ? (
-        <p className={f.error} role="alert">
-          {(create.error as Error).message}
-        </p>
-      ) : null}
-      <div className={f.actions}>
-        <Button type="submit" disabled={!valid || !places.ready || preview.isPlaceholderData || count === 0 || create.isPending}>
-          {create.isPending ? "Faccio i conti…" : target ? "Aggiungi alla lista" : "Crea la lista"}
-        </Button>
-        <Button variant="secondary" onClick={onClose}>
-          Annulla
-        </Button>
+      {/* Always in view, however long the choices are. */}
+      <div className={fill.foot}>
+        {create.isError ? (
+          <p className={`${f.error} ${styles.footError}`} role="alert">
+            {(create.error as Error).message}
+          </p>
+        ) : null}
+        {allListed ? (
+          <>
+            {only ? <ButtonLink to={`/liste/${only.id}`}>Apri la lista</ButtonLink> : null}
+            {listed.length > 0 ? (
+              <Button variant="secondary" disabled={!ready} onClick={() => create.mutate(true)}>
+                {create.isPending ? "Faccio i conti…" : target ? "Aggiungili lo stesso" : "Fanne un'altra lo stesso"}
+              </Button>
+            ) : null}
+          </>
+        ) : (
+          <Button type="submit" disabled={!ready || count === 0}>
+            {create.isPending ? "Faccio i conti…" : target ? (count > 0 ? `Aggiungi ${mealsLabel(count)}` : "Aggiungi alla lista") : count > 0 ? `Crea lista con ${mealsLabel(count)}` : "Crea la lista"}
+          </Button>
+        )}
+        {only && listed.length > 0 ? null : (
+          <Button variant="secondary" onClick={onClose}>
+            Annulla
+          </Button>
+        )}
       </div>
     </form>
   );
