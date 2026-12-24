@@ -241,7 +241,8 @@ export const listRoutes = new Hono<AppEnv>()
         const [p] = await tx.select({ id: s.pantries.id }).from(s.pantries).where(listPantryCondition({ houseId: body.houseId, ownerPrincipalId: null }, list.pantryId));
         dropped = !p;
       }
-      const pantry = dropped ? { pantryId: null, coveredByPantry: [], notice: PANTRY_NOT_IN_HOUSE } : { notice: null };
+      // «Dosi da rifare» stays: moving changes no dose (docs/decisions.md, «Lista: dosi scritte e pezzi interi»).
+      const pantry = dropped ? { pantryId: null, coveredByPantry: [], notice: PANTRY_NOT_IN_HOUSE } : { notice: list.notice === "doses_changed" ? list.notice : null };
       await tx
         .update(s.shoppingLists)
         .set({ ownerPrincipalId: null, houseId: body.houseId, ...pantry, ...NO_CALENDAR, version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })

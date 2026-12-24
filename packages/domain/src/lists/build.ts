@@ -11,6 +11,23 @@ import type {
 } from "@boh/contracts";
 import { DEPARTMENT_ORDER } from "@boh/contracts";
 import { D, toDecimalString } from "../decimal.ts";
+import { unitByKey } from "../units.ts";
+
+/** How a recipe line writes its amount, for the word of a need counted in pieces. */
+export interface LineUnit {
+  ingredientId: string | null;
+  quantityMax: string | null;
+  unit: string | null;
+  unitText: string | null;
+}
+
+/** A conversion of a food from a word to pieces: «aglio, 1 spicchio = 0.1 piece». */
+export interface PieceConversion {
+  ingredientId: string | null;
+  fromUnitText: string | null;
+  toUnit: string;
+  factor: string;
+}
 
 /** The part of an engine result a shopping list is built from. */
 export interface ListSource {
@@ -28,6 +45,9 @@ export interface ListBuildContext {
   /** Which recipe each recipe line belongs to, for "per: Carbonara, Amatriciana". */
   lineRecipe: ReadonlyMap<string, ItemRecipeRef>;
   departmentOfIngredient: (ingredientId: string | null) => Department;
+  /** By line id: how each line writes its amount, and the foods' conversions, for `countUnit`. */
+  lineUnit?: ReadonlyMap<string, LineUnit>;
+  conversions?: readonly PieceConversion[];
   /** Without a store there are no products: rows say so instead of "missing price". */
   hasStore: boolean;
 }
@@ -37,6 +57,11 @@ export interface BuiltList {
   /** Requirement names fully covered by the pantry (not listed). */
   coveredByPantry: string[];
 }
+
+const countUnitIn = (reqs: Requirement[], ctx: ListBuildContext): Pick<ProposedItem, "countUnit"> => {
+  const countUnit = countUnitOf(reqs, ctx);
+  return countUnit ? { countUnit } : {};
+};
 
 /** One package of a possible line: the line may hold more needs of the same product, each one package. */
 const onePackCents = (line: PurchaseLine): number => Math.round(line.estimatedCostCents / line.packages);
@@ -50,6 +75,25 @@ function recipesOf(reqs: Requirement[], ctx: ListBuildContext): ItemRecipeRef[] 
     if (ref && !out.has(ref.recipeId)) out.set(ref.recipeId, ref);
   }
   return [...out.values()];
+}
+
+/**
+ * The word a need in pieces is said in (docs/decisions.md, «Lista: dosi scritte e pezzi interi»): «7
+ * spicchi», not «0,7 pz» of garlic counted in heads. Only when every line with an amount writes the
+ * same word of a piece, and the food converts it to pieces; «pezzo» itself, or two words, say nothing.
+ */
+export function countUnitOf(reqs: readonly Requirement[], ctx: Pick<ListBuildContext, "lineUnit" | "conversions">): ProposedItem["countUnit"] {
+  if (reqs.length !== 1 || reqs[0]!.baseUnit !== "piece" || !ctx.lineUnit || !ctx.conversions) return undefined;
+  const lines = reqs[0]!.lineIds.flatMap((id) => ctx.lineUnit!.get(id) ?? []).filter((l) => l.quantityMax !== null);
+  const words = new Set(lines.map((l) => (l.unit ? `unit:${l.unit}` : (l.unitText ?? ""))));
+  const [word] = [...words];
+  if (words.size !== 1 || !word || word.startsWith("unit:") || word === "pezzo" || unitByKey(word)?.kind !== "pezzo") return undefined;
+  const foods = new Set(lines.map((l) => l.ingredientId));
+  const factors = new Set(
+    [...foods].map((food) => ctx.conversions!.find((c) => c.ingredientId === food && food !== null && c.fromUnitText === word && c.toUnit === "piece")?.factor ?? null),
+  );
+  const [pieces] = [...factors];
+  return factors.size === 1 && pieces && new D(pieces).gt(0) ? { unit: word, pieces: toDecimalString(new D(pieces)) } : undefined;
 }
 
 /** Sum quantities only when they share one unit; otherwise the total is not shown as one number. */
@@ -125,6 +169,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       product: productOf(line),
       uncertainty: line.variableWeight ? "variable_weight" : line.indicativeSource ? "indicative_source" : line.packagesAssumed ? "package_assumed" : line.availability === "unavailable" ? "unavailable" : null,
       recipes: recipesOf(reqs, ctx),
+      ...countUnitIn(reqs, ctx),
     });
   }
 
@@ -151,6 +196,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       product: onePack ? { ...productOf(onePack), packages: 1, purchased: onePack.packages === 1 ? onePack.purchased : onePack.usable, leftover: null, costCents: null, estimatedCostCents: onePackCents(onePack) } : null,
       uncertainty: uncertaintyFor(r, unresolved, ctx) ?? (r.status === "to_confirm" ? (r.presenceUnknownLotIds.length ? "pantry_quantity_unknown" : "quantity_unknown") : null),
       recipes: recipesOf([r], ctx),
+      ...countUnitIn([r], ctx),
     });
   }
 

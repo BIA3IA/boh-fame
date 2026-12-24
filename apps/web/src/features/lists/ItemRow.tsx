@@ -93,6 +93,7 @@ export function ItemRow({
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
+  const asWritten = item.content?.recipes.filter((r) => r.asWritten) ?? [];
   const cost = costText(item);
   const choice = choiceText(item, house);
   const offer = item.content?.product ? offerText(item.content.product) : null;
@@ -138,6 +139,9 @@ export function ItemRow({
       {choice && !notNeeded && !compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
       {(compact || showRecipes) && item.content && item.content.recipes.length > 0 ? (
         <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
+      ) : null}
+      {asWritten.length > 0 && !notNeeded ? (
+        <span className={styles.warn}>dosi scritte in {asWritten.map((r) => `«${r.title}»`).join(", ")}: non dice per quante persone è</span>
       ) : null}
       {item.origin === "manual" ? (
         <span className={styles.muted}>{item.addedBy ? `aggiunta a mano da ${authorLabel(item.addedBy)}` : "aggiunta a mano"}</span>

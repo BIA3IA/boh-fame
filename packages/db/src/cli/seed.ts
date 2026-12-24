@@ -1,5 +1,5 @@
 import { createDb } from "../client.ts";
-import { clearGuessedPeople } from "../seed/bare-yields.ts";
+import { clearGuessedPeople, flagListsWithOldDoses } from "../seed/bare-yields.ts";
 import { removeSampleCatalog, seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
 import { seedOffCategories } from "../seed/off-categories.ts";
@@ -41,6 +41,8 @@ try {
   const yields = await clearGuessedPeople(db);
   console.log(`Numeri senza unità tolti dalle persone: ${yields.versionIds.length} versioni, ${yields.draftIds.length} bozze, ${yields.selections} ricette nelle liste, ${yields.candidates} nelle stanze.`);
   if (yields.versionIds.length || yields.draftIds.length) console.log(`Versioni corrette: ${yields.versionIds.join(", ") || "nessuna"}. Bozze corrette: ${yields.draftIds.join(", ") || "nessuna"}.`);
+  const oldDoses = await flagListsWithOldDoses(db);
+  console.log(`Liste con le dosi di prima da rifare: ${oldDoses.length}.`);
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);
     console.log("Registro fonti e dati demo inseriti.");

@@ -139,6 +139,8 @@ export interface LoadedRecipe {
   targetYield: RecipeInput["targetYield"];
   input: RecipeInput;
   servings: number | null;
+  /** It doesn't say for how many it is: computed as written, whatever people were asked. */
+  asWritten: boolean;
 }
 
 /**
@@ -209,6 +211,7 @@ function quoteRecipe(
     targetYield: input.targetYield,
     input,
     servings,
+    asWritten: original.kind === "unknown",
     engine: {
       recipeVersionId: input.recipeVersionId,
       scale,
