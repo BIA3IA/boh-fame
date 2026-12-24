@@ -1,5 +1,5 @@
 import type { PantryOutlook, PantrySummary, RecipeDetail, ShoppingListSummary } from "@boh/contracts";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +95,7 @@ function show({ kind = "account", lists = [], houses = [], handlers = {}, over =
     "GET /pantries": () => json({ items: [pantry] }),
     [`GET /pantries/${PANTRY}/outlook`]: () => json(outlook),
     "GET /sales-contexts": () => json({ items: [] }),
+    "GET /calendars": () => json({ items: [{ id: VERSION, owner: { kind: "me" }, settings: { pinnedSlots: [], weekdayMaxMinutes: null }, version: 0 }] }),
     ...handlers,
   });
   const rendered = renderRoutes(
@@ -114,28 +115,86 @@ function show({ kind = "account", lists = [], houses = [], handlers = {}, over =
 
 const openList = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await screen.findByRole("button", { name: "In lista" }));
-  return within(screen.getByRole("region", { name: "Metti in lista" }));
+  return within(screen.getByRole("dialog", { name: "Metti in lista" }));
 };
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("le azioni della ricetta", () => {
-  it("chiuse all'inizio, una aperta alla volta", async () => {
+  it("ognuna apre la sua finestra; Esc, «Annulla» e «Chiudi» la chiudono e il fuoco torna al pulsante", async () => {
     const user = userEvent.setup();
     show();
-    const inList = await screen.findByRole("button", { name: "In lista" });
-    const inCalendar = screen.getByRole("button", { name: "In calendario" });
-    expect(screen.queryByRole("region", { name: "Metti in lista" })).toBeNull();
-    await user.click(inList);
-    expect(inList).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("region", { name: "Metti in lista" })).toHaveAttribute("id", inList.getAttribute("aria-controls"));
-    await user.click(inCalendar);
-    expect(inList).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("region", { name: "Metti in lista" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Metti in calendario" })).toBeInTheDocument();
-    await user.click(inCalendar);
-    expect(screen.queryByRole("region", { name: "Metti in calendario" })).toBeNull();
+    for (const [button, title] of [["In lista", "Metti in lista"], ["In calendario", "Metti in calendario"]] as const) {
+      const opener = await screen.findByRole("button", { name: button });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      for (const leave of [
+        () => user.keyboard("{Escape}"),
+        () => user.click(screen.getByRole("button", { name: "Annulla" })),
+        () => user.click(screen.getByRole("button", { name: "Chiudi" })),
+      ]) {
+        await user.click(opener);
+        expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+        // The page behind stays still.
+        expect(document.documentElement).toHaveAttribute("data-scroll-lock");
+        await screen.findByRole("button", { name: "Annulla" });
+        await leave();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(document.documentElement).not.toHaveAttribute("data-scroll-lock");
+        await waitFor(() => expect(opener).toHaveFocus());
+      }
+    }
+  });
+
+  it("le risposte di «In lista» restano quando la finestra si richiude", async () => {
+    const user = userEvent.setup();
+    show({ lists: [SATURDAY] });
+    const panel = await openList(user);
+    await user.click(await panel.findByRole("radio", { name: "Spesa di sabato" }));
+    await user.keyboard("{Escape}");
+    expect((await openList(user)).getByRole("radio", { name: "Spesa di sabato" })).toBeChecked();
+  });
+
+  it("mentre crea la lista la finestra non si chiude", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    show({ handlers: { "POST /shopping-lists": () => answer.promise } });
+    const panel = await openList(user);
+    await user.click(panel.getByRole("button", { name: "Crea la lista" }));
+    await user.keyboard("{Escape}");
+    expect(panel.getByRole("button", { name: "Annulla" })).toBeDisabled();
+    answer.resolve(apiError(503, "UNAVAILABLE", "Riprova tra poco."));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Riprova tra poco.");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await openList(user)).queryByRole("alert")).toBeNull();
+  });
+
+  it("mentre mette in calendario la finestra non si chiude; se non riesce lo dice, poi si chiude con Esc", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    let tries = 0;
+    show({
+      handlers: {
+        [`POST /calendars/${VERSION}/meals`]: () => (tries++ === 0 ? answer.promise : json({}, 201)),
+      },
+    });
+    const opener = await screen.findByRole("button", { name: "In calendario" });
+    await user.click(opener);
+    const put = await screen.findByRole("button", { name: "Metti in calendario" });
+    await user.click(put);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Annulla" })).toBeDisabled();
+    expect(put).toHaveFocus();
+    answer.resolve(apiError(503, "UNAVAILABLE", "Riprova tra poco."));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(put);
+    const done = await screen.findByRole("dialog", { name: "Messa in calendario" });
+    expect(document.activeElement).toHaveTextContent(/ di /);
+    expect(within(done).queryByRole("alert")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("chi non è entrato vede l'invito, non i pulsanti", async () => {
@@ -152,18 +211,19 @@ describe("le azioni della ricetta", () => {
     expect(screen.queryByRole("button", { name: "In calendario" })).toBeNull();
   });
 
-  it("passando a una versione vecchia il riquadro del calendario sparisce con il suo pulsante", async () => {
+  it("passando a una versione vecchia la finestra del calendario sparisce con il suo pulsante", async () => {
     const user = userEvent.setup();
     show();
     await user.click(await screen.findByRole("button", { name: "In calendario" }));
-    expect(screen.getByRole("region", { name: "Metti in calendario" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Versione vecchia" }));
+    expect(screen.getByRole("dialog", { name: "Metti in calendario" })).toBeInTheDocument();
+    // Behind the window: as with the browser's own Back.
+    fireEvent.click(screen.getByRole("button", { name: "Versione vecchia", hidden: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "In calendario" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Metti in calendario" })).toBeNull();
   });
 });
 
-describe("il riquadro «In lista»", () => {
+describe("la finestra «In lista»", () => {
   it("con una sola risposta possibile non fa domande", async () => {
     const user = userEvent.setup();
     const { posts, router } = show({ handlers: { "POST /shopping-lists": () => json({ ...SATURDAY, id: "new" }, 201) } });
@@ -172,7 +232,7 @@ describe("il riquadro «In lista»", () => {
     expect(panel.queryByText("Dove")).toBeNull();
     // No pantry in use: nothing to buy again.
     expect(panel.queryByRole("checkbox")).toBeNull();
-    expect(panel.getAllByRole("button").map((b) => b.textContent)).toEqual(["Crea la lista"]);
+    expect(panel.getAllByRole("button").map((b) => b.textContent)).toEqual(["", "Crea la lista", "Annulla"]);
     await user.click(panel.getByRole("button", { name: "Crea la lista" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/liste/new"));
     expect(posts()[0]!.body).toMatchObject({ recipes: [{ recipeVersionId: VERSION, targetYield: { kind: "servings", value: "4" } }], pantryId: null, restock: false });
@@ -229,7 +289,7 @@ describe("il riquadro «In lista»", () => {
     const { requests } = show({ lists: [SATURDAY], handlers: { "GET /houses": () => houses.promise } });
     const panel = await openList(user);
     expect(panel.getByRole("status")).toHaveTextContent("Guardo le liste aperte…");
-    expect(panel.queryByRole("button")).toBeNull();
+    expect(panel.queryByRole("button", { name: "Crea la lista" })).toBeNull();
     expect(requests("/shopping-lists")).toBe(0);
     houses.resolve(json({ items: [{ id: HOUSE, name: "Casa Milano", role: "admin", memberCount: 2, newCalendarComments: 0 }], maxHouses: 5 }));
     expect(await panel.findByRole("radio", { name: "Casa Milano" })).toBeChecked();

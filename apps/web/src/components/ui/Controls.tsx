@@ -80,7 +80,8 @@ export function Chip({
  * − value + with a real input, keyboard friendly. While typing the field keeps what you wrote,
  * even empty or out of range: a value in range is used at once, anything else is clamped
  * (or put back, when empty) on blur or Enter. `row`: label on the left and the control, in one
- * frame, at the end of the row, for a card whose rows all end with their control.
+ * frame, at the end of the row, for a card whose rows all end with their control. `field`: as wide
+ * as its column and in the frame of the other fields, in a form among them.
  */
 export function Stepper({
   label,
@@ -90,6 +91,7 @@ export function Stepper({
   onChange,
   unit,
   row = false,
+  field = false,
 }: {
   label: string;
   value: number;
@@ -98,6 +100,7 @@ export function Stepper({
   onChange: (v: number) => void;
   unit?: (n: number) => string;
   row?: boolean;
+  field?: boolean;
 }) {
   const id = useId();
   // What the person is typing; null when the field just shows the value.
@@ -111,7 +114,7 @@ export function Stepper({
     if (v !== value) onChange(v);
   };
   return (
-    <div className={row ? `${styles.stepperWrap} ${styles.stepperRow}` : styles.stepperWrap}>
+    <div className={[styles.stepperWrap, row && styles.stepperRow, field && styles.stepperField].filter(Boolean).join(" ")}>
       <label htmlFor={id} className={styles.stepperLabel}>
         {label}
       </label>

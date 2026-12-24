@@ -18,7 +18,7 @@ html {
   }
 }
 
-/* A panel over the page is open: only the panel scrolls (features/calendar/MealPanel.tsx). */
+/* A panel over the page is open: only the panel scrolls (lib/scrollLock.ts). */
 html[data-scroll-lock] {
   overflow: hidden;
 }
