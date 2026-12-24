@@ -39,10 +39,19 @@ test("stacked boxes share their edges, on a phone and on a desktop", async ({ pa
     await page.goto("/negozi");
     await expect(page.getByRole("list", { name: "Negozi", exact: true }).getByRole("listitem").first()).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "Non c'è? Aggiungilo tu" }).click();
-    // Two columns from 768px: the list and the open form share the second one.
-    const stores = await crookedBoxes(page.getByRole("region", { name: "Tutti i negozi" }).locator(".."));
-    expect(stores.crooked).toEqual([]);
-    expect(stores.boxes).toBeGreaterThanOrEqual(2);
+    const known = page.getByRole("region", { name: "Tutti i negozi" });
+    if (width < 768) {
+      const stores = await crookedBoxes(known.locator(".."));
+      expect(stores.crooked).toEqual([]);
+      expect(stores.boxes).toBeGreaterThanOrEqual(2);
+    } else {
+      // Cards beside each other: the last one of a full row, or the only one, ends where the page does.
+      const list = (await known.getByRole("list", { name: "Negozi", exact: true }).boundingBox())!;
+      const first = (await known.getByRole("listitem").first().boundingBox())!;
+      const form = (await page.getByLabel("Nome del negozio").locator("xpath=ancestor::section[1]").boundingBox())!;
+      expect(Math.abs(first.x - list.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(form.x - list.x)).toBeLessThanOrEqual(1);
+    }
   }
 
   // The whole row leads inside, not only the name.

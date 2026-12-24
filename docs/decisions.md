@@ -7843,6 +7843,27 @@ l'alimento non si può comprare in quel negozio, solo per le coppie scritte nel 
   liste aperte quando qualcuno le apre. Il timbro che lo decide conta anche i prezzi e gli abbinamenti di quello che si
   compra al posto di un alimento: se torna il macinato, la lista lascia gli hamburger.
 
+## I negozi, più belli e divisi per catena (24/12/2026)
+
+La proprietaria, su «Boh, negozio e prezzi»: «anche qui è brutto, fai meglio la UI» e «rendi tutto più bello please».
+La stessa catena compariva più volte con nomi simili, senza dire quale scegliere. **Deciso su delega della proprietaria,
+24/12/2026, si può cambiare:**
+
+- **Il tuo negozio in grande**, sul blocco melanzana: nome, posto, quanto sono completi i prezzi e quando sono stati
+  aggiornati. Un solo pulsante zucca.
+- **Quanto è completo un listino si dice a parole**, su quattro gradini: nessun prezzo, «Pochi prezzi» (meno di 200 cibi),
+  «Una parte del listino» (da 200), «Listino ampio» (da 1000). Le soglie sono una stima di chi implementa, in
+  `storeGroups.ts`. Non diciamo mai «listino completo»: non lo sappiamo.
+- **I negozi di una catena stanno in una scheda sola**, prima quelli con più prezzi. A parità, il negozio viene prima del
+  sito. «Il più completo» c'è solo se uno ne ha davvero più di tutti gli altri.
+- **Se stai usando un negozio con pochi prezzi** e un altro della stessa catena è almeno un gradino sopra, la pagina lo dice
+  accanto ai prezzi. Non cambia niente da sola.
+- La catena si riconosce dal catalogo o, se manca, dal nome del negozio, con le regole di `recognizeChain`.
+- L'elenco mostra 9 negozi alla volta invece di 5: tre righe da tre.
+- Niente loghi o immagini delle catene: non abbiamo la licenza.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
 ## La lista: prima il cibo (24/12/2026)
 
 La proprietaria, sul sito vero, dal computer: «la lista della spesa uguale, confusionarissima, non capisco nulla con quei
