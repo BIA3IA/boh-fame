@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Choice } from "../../components/ui/Segmented.tsx";
+import { Window, WindowActions } from "../../components/ui/Window.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { ensureGuestSession, listsQuery, pantryOutlookQuery, queryKeys } from "../../lib/queries.ts";
 import { pantryForList, useResolvedPlaces } from "../decide/resolved.ts";
@@ -51,9 +52,10 @@ function Unread({ text, onRetry }: { text: string; onRetry: () => void }) {
 /**
  * «In lista» on the recipe page (docs/decisions.md, 22/12/2026): for whom, in which list, what
  * else to buy, and one button that says what happens. A question with one possible answer is not
- * asked. It stays mounted while closed (`open`), so its answers are ready, and kept, on opening.
+ * asked. It stays mounted while its window is closed (`open`), so its answers are ready, and kept,
+ * on opening.
  */
-export function PutInListPanel({ id, open, recipe, target, choices }: { id: string; open: boolean; recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
+export function PutInList({ open, onClose, recipe, target, choices }: { open: boolean; onClose: () => void; recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const places = useResolvedPlaces();
@@ -93,6 +95,8 @@ export function PutInListPanel({ id, open, recipe, target, choices }: { id: stri
   };
 
   const create = useMutation({
+    // Offline it says so, instead of waiting for the network with the window held open.
+    networkMode: "always",
     mutationFn: async () => {
       await ensureGuestSession();
       const path = house ? `/houses/${house.id}/shopping-lists` : "/shopping-lists";
@@ -124,9 +128,10 @@ export function PutInListPanel({ id, open, recipe, target, choices }: { id: stri
     void navigate(`/liste/${addTo.id}`, { state: { add } });
   };
 
+  if (!open) return null;
   if (!ready || housesFailed) {
     return (
-      <section id={id} hidden={!open} aria-label="Metti in lista" className={styles.putInList}>
+      <Window title="Metti in lista" onClose={onClose}>
         {ready ? (
           <Unread text="Non riusciamo a leggere le tue case." onRetry={() => void readHouses.refetch()} />
         ) : (
@@ -134,12 +139,12 @@ export function PutInListPanel({ id, open, recipe, target, choices }: { id: stri
             Guardo le liste aperte…
           </p>
         )}
-      </section>
+      </Window>
     );
   }
 
   return (
-    <section id={id} hidden={!open} aria-label="Metti in lista" className={styles.putInList}>
+    <Window title="Metti in lista" busy={create.isPending} onClose={onClose}>
       {houses.length > 0 ? (
         <Choice
           label="Per chi"
@@ -185,14 +190,19 @@ export function PutInListPanel({ id, open, recipe, target, choices }: { id: stri
         </label>
       ) : null}
       {!addTo && !places.salesContextId ? <p className={f.hint}>Senza negozio la lista avrà le quantità ma non i prezzi.</p> : null}
-      <Button className={styles.putSubmit} onClick={submit} aria-disabled={waiting || undefined}>
-        {create.isPending ? "Creo la lista…" : addTo ? `Aggiungi a «${addTo.name}»` : "Crea la lista"}
-      </Button>
       {create.isError ? (
         <p className={f.error} role="alert">
           {(create.error as Error).message}
         </p>
       ) : null}
-    </section>
+      <WindowActions>
+        <Button className={styles.putSubmit} onClick={submit} aria-disabled={waiting || undefined}>
+          {create.isPending ? "Creo la lista…" : addTo ? `Aggiungi a «${addTo.name}»` : "Crea la lista"}
+        </Button>
+        <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+          Annulla
+        </Button>
+      </WindowActions>
+    </Window>
   );
 }

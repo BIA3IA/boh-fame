@@ -140,16 +140,18 @@ describe("«Metti in calendario» sulla pagina della ricetta", { timeout: 20_000
     const trigger = await screen.findByRole("button", { name: "In calendario" }, LAZY);
     await user.click(trigger);
 
-    const panel = await screen.findByRole("region", { name: "Metti in calendario" });
+    const panel = await screen.findByRole("dialog", { name: "Metti in calendario" });
     await user.click(within(panel).getByRole("button", { name: "Persone: più" }));
     await user.click(within(panel).getByRole("button", { name: "Metti in calendario" }));
 
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toMatchObject({ kind: "recipe", recipeId: RECIPE_A, date: today, servings: 3 });
     expect(await screen.findByRole("link", { name: "Apri il calendario" })).toHaveAttribute("href", expect.stringContaining("/calendario?"));
-    // The panel is gone with its button: the focus is back on what opened it.
-    expect(trigger).toHaveFocus();
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    // Said in the same window; closed, the focus is back on what opened it.
+    expect(screen.getByRole("dialog", { name: "Messa in calendario" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resta qui" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("per una ricetta privata in un calendario di casa offre «Condividi con Casa Milano e metti in calendario»", async () => {
@@ -185,7 +187,7 @@ describe("«Metti in calendario» sulla pagina della ricetta", { timeout: 20_000
 
     renderRoutes(routes, `/ricette/${RECIPE_A}/panettone-di-famiglia`);
     await user.click(await screen.findByRole("button", { name: "In calendario" }, LAZY));
-    const panel = await screen.findByRole("region", { name: "Metti in calendario" });
+    const panel = await screen.findByRole("dialog", { name: "Metti in calendario" });
 
     // Select Casa Milano from the React Aria Select.
     await user.click(within(panel).getByRole("button", { name: /Calendario/ }));
@@ -213,7 +215,7 @@ describe("«Metti in calendario» sulla pagina della ricetta", { timeout: 20_000
 
     renderRoutes(routes, `/ricette/${RECIPE_A}/spaghetti-alla-carbonara`);
     await user.click(await screen.findByRole("button", { name: "In calendario" }, LAZY));
-    const panel = await screen.findByRole("region", { name: "Metti in calendario" });
+    const panel = await screen.findByRole("dialog", { name: "Metti in calendario" });
 
     // Type a year far in the future (2030) in the React Aria DateField year spinbutton.
     const yearSegment = within(panel).getByRole("spinbutton", { name: /anno/i });

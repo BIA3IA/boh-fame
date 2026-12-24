@@ -5525,8 +5525,8 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
 **Ricetta.** Prima: due domande sempre aperte e quattro pulsanti larghi uno sotto l'altro.
 
 - «Cucina passo passo» è largo e in zucca. Sotto, uguali e affiancati, «In lista» e «In calendario»:
-  ognuno apre il suo riquadro lì sotto, uno alla volta. Tutti e due hanno il chevron, perché tutti e
-  due aprono qualcosa; niente icona davanti, così a 320 px le parole stanno su una riga.
+  ognuno apriva il suo riquadro lì sotto (dal 24/12/2026 una finestra sopra la pagina: «La ricetta: «In lista» e «In
+  calendario» in una finestra»). Niente icona davanti, così a 320 px le parole stanno su una riga.
 - «In lista» chiede «Per chi» (solo a chi ha una casa) e «Dove» (solo se c'è una lista aperta), con le
   liste dalla più recente: poche e con nomi corti sono segmenti, altrimenti la tendina le mostra
   tutte. Cambiando «Per chi» si torna a «Lista nuova», perché le liste sono altre.
@@ -7257,3 +7257,20 @@ server (`ops.js off-trial <codici>`), non accendendo la fonte per tutti. Mostra 
 ha mai visto il prodotto: i codici già ricordati e i listini delle catene non contano, o la prova sembrerebbe più bella. Non
 salva niente: né i codici, né le risposte, né l'esito nel registro della fonte. Si ferma subito se rispondono `429`, `503`,
 `401` o `403`, e dopo due codici di fila senza risposta.
+
+## La ricetta: «In lista» e «In calendario» in una finestra (24/12/2026)
+
+La proprietaria, guardando «Metti in calendario» aperto sulla ricetta: «non mi piace come diventa questo, che apri e si allunga
+tutto così». Il come è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **I due pulsanti aprono una finestra sopra la pagina**, che non si sposta: compatta e al centro su desktop, un foglio dal basso
+  sul telefono. È `Window` (`components/ui/`), uguale per tutte e due; regole in `docs/design.md`, «La finestra».
+- **Senza chevron**: indicava un riquadro che si apre lì sotto, e non c'è più.
+- **Le domande a due a due** (Calendario, Giorno, Pasto, Persone), una sotto l'altra sul telefono. I pulsanti in fondo sono
+  affiancati e larghi quanto la finestra, impilati dove le parole non ci stanno. Anche «In lista» ora ha «Annulla».
+- **La conferma del calendario sta nella stessa finestra** («Messa in calendario», con «Apri il calendario» e «Resta qui»): sotto
+  i pulsanti spostava la pagina anche lei.
+- **Mentre la richiesta è in corso la finestra non si chiude**, altrimenti non si saprebbe com'è finita. Senza rete la richiesta
+  fallisce subito e lo dice, invece di restare in attesa.
+- **Le risposte di «In lista» restano** se si chiude e si riapre; «In calendario» riparte da capo, come prima.
+- «Fai la spesa» e «Riempi» del calendario restano con la loro finestra: passarle a `Window` è un lavoro a parte.
