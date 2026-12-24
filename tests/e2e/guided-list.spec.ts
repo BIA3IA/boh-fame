@@ -121,7 +121,7 @@ test("«Cambia prodotto»: la scelta resta dopo una ricarica e nella lista dopo,
     await page.goto(`/liste/${list.id}`);
   };
   const row = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: /^Guanciale/ }) });
-  const edit = row.getByRole("button", { name: /^Modifica guanciale$/i });
+  const edit = row.getByRole("button", { name: /^Dettagli di guanciale$/i });
   const change = row.getByRole("button", { name: "Cambia prodotto" });
   const cubes = row.getByRole("button", { name: /^Guanciale a cubetti/ });
   const piece = row.getByRole("button", { name: /^Guanciale stagionato, trancio/ });

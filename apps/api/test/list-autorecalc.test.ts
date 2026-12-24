@@ -104,7 +104,7 @@ describe("each cause of change brings the list up to date when read", () => {
     expect(after.autoChange?.change).toMatchObject({ changed: 1, recipes: true });
     expect(after.selections[0]!.input.targetYield).toEqual(list.selections[0]!.input.targetYield);
     expect(after.name).toBe("Spesa di fine anno");
-    const [summary] = (await c.req("GET", "/shopping-lists")).json as ShoppingListSummary[];
+    const [summary] = (await c.req("GET", "/shopping-lists")).json.items as ShoppingListSummary[];
     expect(summary).toMatchObject({ name: "Spesa di fine anno", days: { from: "2026-12-28", to: "2026-12-28" } });
   });
 
