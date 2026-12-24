@@ -12,7 +12,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, UNCERTAINTY } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, uncertaintyText } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -188,7 +188,7 @@ export function ItemRow({
             {offer && !notNeeded && compact ? <span className={styles.muted}>{offer}</span> : null}
             {/* «La tua marca qui non c'è…»: it changes what goes in the cart, so it stays in sight. */}
             {choice && !notNeeded && compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
-            {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
+            {uncertainty && !question ? <span className={styles.warn}>{uncertaintyText(item)}</span> : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {compact ? null : paidText}
             {pending ? <span className={styles.warn}>non ancora salvata</span> : ticked}

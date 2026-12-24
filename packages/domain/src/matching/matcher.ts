@@ -21,7 +21,7 @@ import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../
  */
 
 /** Bumped whenever the same line and catalogue can give a different result (§6.6). */
-export const MATCHER_VERSION = 3;
+export const MATCHER_VERSION = 4;
 
 export type MatchMethod = "alias" | "variety" | "fuzzy" | "person";
 /** §6.5: a level, not a percentage. «certa» is a person's choice, never the matcher's. */
@@ -300,7 +300,7 @@ const FRESH = [
   String.raw`ricotta|mozzarella|mascarpone|stracchino|crescenza|robiola|burrata|stracciatella`,
   String.raw`uov[oa]|gamber[oi]|gamberett[oi]|gamberon[ei]|cozze|vongole|calamar[oi]|seppi[ae]|polp[oi]|salmone|branzin[oi]|orat[ae]|trot[ae]|capesante|scampi`,
 ].join("|");
-const SLICED = String.raw`salmone\s+affumicato|prosciutto\s+(?:cotto|crudo)|speck|pancetta(?:\s+\p{L}+)?|guanciale|bresaola|mortadella|salame|lardo|scamorza(?:\s+affumicata)?|provola(?:\s+affumicata)?|mozzarella|fontina|emmental(?:er)?|edamer|provolone|asiago`;
+const SLICED = String.raw`salmone\s+affumicato|prosciutto\s+(?:cotto|crudo)|speck|pancetta(?:\s+\p{L}+)?|guanciale|bresaola|mortadella|salame|lardo|scamorza(?:\s+affumicata)?|provola(?:\s+affumicata)?|mozzarella|fontina|emmental(?:er)?|edamer|provolone|asiago|cheddar(?:\s+rosso)?|gouda|maasdam|leerdammer|fontal|groviera|gruyere`;
 /** The crumb of the loaf: one buys the bread and grates it at home. «Pane grattugiato» is another food, breadcrumbs. */
 const CRUMB = String.raw`(?:pane\s+(?:raffermo\s+)?)?mollica`;
 /** Ground or in seeds, the catalogue has one food for them. Never garlic, onion, ginger, chilli, mustard: ground is another food there. */

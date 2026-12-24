@@ -307,7 +307,7 @@ se quello che resta è un sinonimo:
 | non affumicato | pancetta, scamorza, provola |
 | non piccante | salame, salsiccia, paprika |
 | fresco | erbe, verdura, frutta, formaggi freschi, uova e pesce che di solito si comprano così |
-| a fette, in un pezzo intero | salumi, salmone affumicato, formaggi da taglio |
+| a fette, in un pezzo intero | salumi, salmone affumicato, formaggi da taglio (anche cheddar, gouda, maasdam, fontal, groviera) |
 | in scaglie, stagionatura media | formaggi stagionati |
 | W 260 | farina |
 | al 55% | cioccolato |

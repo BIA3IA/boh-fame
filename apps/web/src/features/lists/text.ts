@@ -19,6 +19,14 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   in_other_package: "già nella confezione di un'altra riga",
 };
 
+/** The warning of a row. A q.b. with a product has the price of one package, an estimate (docs/decisions.md, «La spesa q.b.»). */
+export function uncertaintyText(item: ShoppingItem): string | null {
+  const u = item.content?.uncertainty;
+  if (!u) return null;
+  if (u === "quantity_unknown" && item.content?.product) return "quantità da completare: prezzo stimato di una confezione";
+  return UNCERTAINTY[u];
+}
+
 const RESTOCK_REASON: Record<RestockReason, string> = {
   finished: "è finito",
   discarded: "l'hai buttato",

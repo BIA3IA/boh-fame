@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, uncertaintyText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -257,5 +257,15 @@ describe("departmentCost", () => {
     const inOther = item({ ...spaghetti, content: { ...spaghetti.content!, product: null, uncertainty: "in_other_package" } });
     expect(plain(departmentCost([priced(119), inOther]))).toBe("1,19 €");
     expect(departmentCost([item({}), inOther])).toBeNull();
+  });
+});
+
+describe("uncertaintyText", () => {
+  it("a q.b. with a product says its price is one package, estimated; without a product, as before", () => {
+    const content = spaghetti.content!;
+    const qb = item({ ...spaghetti, content: { ...content, required: null, missing: null, hasUnknownPart: true, uncertainty: "quantity_unknown" } });
+    expect(uncertaintyText(qb)).toBe("quantità da completare: prezzo stimato di una confezione");
+    expect(uncertaintyText(item({ ...qb, content: { ...qb.content!, product: null } }))).toBe("quantità da completare");
+    expect(uncertaintyText(spaghetti)).toBeNull();
   });
 });
