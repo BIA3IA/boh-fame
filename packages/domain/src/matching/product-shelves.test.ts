@@ -32,6 +32,11 @@ describe("the shelf says what the name leaves out", () => {
     expect(food("Formaggi > Mozzarelle", "Mozzarella 125 g", { amount: 125 })).toBe("mozzarella");
     expect(food(null, "Mozzarella 125 g", { amount: 125 })).toBeNull();
   });
+  it("sliced foreign cheeses on the cheese shelf link to their own food", () => {
+    expect(food("Formaggi", "Cheddar a fette 200 g", { amount: 200 })).toBe("cheddar");
+    expect(food("Formaggi", "Maasdam a fette 150 g", { amount: 150 })).toBe("maasdam");
+    expect(food("Formaggi", "Gouda olandese 250 g", { amount: 250 })).toBe("gouda");
+  });
 });
 
 describe("the shelf never turns one food into another", () => {

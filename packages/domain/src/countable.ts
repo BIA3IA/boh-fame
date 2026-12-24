@@ -19,9 +19,9 @@ export const COUNTABLE_FOODS: readonly string[] = split(`
   fresco | clementina | clementine | cocco | cocco fresco | cosce di pollo | coscia di pollo | costa di sedano |
   coste di sedano | cotechini | cotechino | crosta di parmigiano | crosta di parmigiano reggiano | croste di
   parmigiano | croste di parmigiano reggiano | dadi da brodo | dado | dado da brodo | dado vegetale | faraona |
-  faraona intera | faraone | fichi | fichi freschi | fico | filone | filone di pane | finocchi | finocchio |
+  faraona intera | faraone | fette di formaggio | fichi | fichi freschi | fico | filone | filone di pane | finocchi | finocchio |
   fiordilatte | fiore di zucca | fiori di zucca | fiori di zucchina | fiori di zucchine | foglia di alloro |
-  foglie di alloro | foglie di verza | fusi di pollo | fuso di pollo | ginepro | indivia scarola | insalata |
+  foglie di alloro | foglie di verza | formaggio a fette | formaggio fuso a fette | formaggio per toast | fusi di pollo | fuso di pollo | ginepro | indivia scarola | insalata |
   insalata scarola | kaki | kiwi | lattuga | lattuga romana | lattughe | lime | limetta | limette | limone |
   limone non trattato | limoni | limoni non trattati | loti | luganega | mandarini | mandarino | manghi | mango |
   mango maturo | mela | melagrana | melagrane | melanzana | melanzane | mele | mele golden | mele renette |
@@ -39,7 +39,7 @@ export const COUNTABLE_FOODS: readonly string[] = split(`
   porro | prugna | prugne | prugne fresche | radicchio | radicchio rosso | rapa rossa | rape rosse | ravanelli |
   ravanello | rosetta | rosette | salsicce | salsicce di francoforte | salsiccia | salsiccia di maiale | salsiccia
   luganega | scalogna | scalogne | scalogni | scalogno | scarola | scarole | sedano | sedano di verona | sedano
-  rapa | sfilatino | sovracosce di pollo | sovracoscia di pollo | spicchio d'aglio | stinchi di maiale | stinco di
+  rapa | sfilatino | sottiletta | sottilette | sovracosce di pollo | sovracoscia di pollo | spicchio d'aglio | stinchi di maiale | stinco di
   maiale | susina | susine | tortilla | tortilla di frumento | tortillas | tuorli | tuorli d'uovo | tuorlo |
   tuorlo d'uovo | tè | tè nero | tè verde | uova | uova di quaglia | uova grandi | uova intere | uova medie | uovo
   | uovo di quaglia | uovo intero | vaniglia | verza | verze | wrap | wurstel | wurstel di maiale | wurstel di
