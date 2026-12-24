@@ -845,6 +845,16 @@ describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
 });
 
 describe("/importazioni/:draftId", () => {
+  it("a number without a unit is asked beside the doses, and one tap answers", async () => {
+    const bare = { ...draft, recipe: { ...(draft.recipe as object), yield: { raw: "32", kind: "unknown", value: null } }, notes: [{ field: "yield", level: "warning", message: "La fonte scrive solo «32»: sono persone o pezzi?" }] };
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET" ? json(bare) : undefined));
+    expect(await screen.findByText("Sono persone o pezzi?", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByLabelText("Dosi a parole")).toHaveValue("32");
+    await userEvent.click(screen.getByRole("radio", { name: "Pezzi" }));
+    expect(screen.getByLabelText("Quanti pezzi")).toHaveValue("32");
+    expect(screen.queryByText("Sono persone o pezzi?")).toBeNull();
+  });
+
   it("shows the source, what to check, and the prefilled form", async () => {
     renderAt(`/importazioni/${DRAFT}`);
     // The review page is a lazy chunk: under a loaded machine its first render takes more than 1 s.

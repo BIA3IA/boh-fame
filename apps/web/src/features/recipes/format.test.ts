@@ -1,6 +1,6 @@
 import type { RecipeTimes } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { totalTime, totalTimeLabel } from "./format.ts";
+import { totalTime, totalTimeLabel, yieldLabel } from "./format.ts";
 
 const times = (totalMinutes: number | null, prepMinutes: number | null, cookMinutes: number | null, restMinutes: number | null, totalIsDerived = false): RecipeTimes => ({
   totalMinutes,
@@ -36,5 +36,14 @@ describe("totalTime", () => {
     expect(totalTime(times(20, 15, 20, null)).text).toBe("20 min, ma le fasi insieme fanno 35 min");
     // The cooking time is unknown: the rest may or may not be in the total.
     expect(totalTime(times(40, 15, null, 30))).toEqual({ text: "40 min, ma le fasi insieme fanno almeno 45 min", restSaid: false });
+  });
+});
+
+describe("yieldLabel", () => {
+  it("a number that never says of what is not left alone, nor called people", () => {
+    expect(yieldLabel({ raw: "32", kind: "unknown", value: null })).toBe("32, senza unità");
+    expect(yieldLabel({ raw: "Dosi per 32", kind: "unknown", value: null })).toBe("32, senza unità");
+    expect(yieldLabel({ raw: "una teglia", kind: "unknown", value: null })).toBe("una teglia");
+    expect(yieldLabel({ raw: "32 pezzi", kind: "pieces", value: "32" })).toBe("32 pezzi");
   });
 });

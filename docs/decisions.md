@@ -5517,6 +5517,39 @@ proprietaria, 24/12/2026, si può cambiare**:
   millecinquecento, e il campo lo dice.
 - **Pezzi con l'accento** («12 bignè», «6 crêpes») ora si riconoscono, anche nelle ricette importate.
 
+## Un numero da solo non sono persone (24/12/2026)
+
+Certi siti scrivono la resa con un numero e basta. «Polpette di carne» con «32» era salvata per 32
+persone: dosi, costo a testa, lista e calendario venivano divisi per dieci. **Deciso su delega della
+proprietaria, 24/12/2026, si può cambiare**:
+
+- **Fino a 12 un numero da solo resta persone, sopra no** (`MOST_PEOPLE_UNSAID`). Chi scrive solo «4»
+  o «8» intende persone, e una ricetta di casa di rado passa una tavolata da dodici; «24» o «32» da
+  soli sono quasi sempre polpette o biscotti. Sopra il limite la resa è sconosciuta e il testo della
+  fonte resta com'è. «20 persone» non cambia: lo dice.
+- **Non si indovina «pezzi».** Nell'importazione vince la resa che dice cosa conta («6», «6 pezzi» →
+  pezzi); se c'è solo il numero, si guarda se il titolo o la descrizione dicono lo stesso numero con
+  «persone» o «pezzi». In quel caso la bozza lo usa e chiede di controllare; altrimenti chiede «sono
+  persone o pezzi?». Ingredienti e passaggi non si guardano: lì i numeri parlano d'altro.
+- **Nel modulo** il numero si apre sotto «Altro», e un tocco su Persone, Pezzi o Peso lo porta di là.
+  Senza toccare niente il testo non cambia.
+- **Nella pagina e nelle schede** si legge «32, senza unità». La pagina spiega che le dosi restano
+  quelle scritte, e chi può modificare la ricetta ha il pulsante «Scegli persone o pezzi».
+- **Resa sconosciuta vuol dire dosi originali, ovunque.** Se una lista, una stanza o una pagina aperta
+  chiede ancora «per 4» di una ricetta così, il server risponde con le dosi scritte e senza persone;
+  prima rifiutava la richiesta.
+- **Le ricette già salvate** le corregge l'avvio (`clearGuessedPeople`, accanto ai numeri delle foto),
+  non una migrazione SQL: usa la stessa regola del codice, senza una copia in SQL, e si può ripetere,
+  quindi prende anche quello che scrivesse una versione vecchia dell'app dopo un ritorno indietro.
+  Toglie anche le persone chieste a quelle ricette nelle liste e nelle stanze, perché la versione
+  vecchia darebbe errore, e aggiorna le bozze da controllare. È reversibile per le ricette: il testo
+  resta. Le persone tolte da liste e stanze invece non si recuperano.
+- **Non cambiano da soli**: le righe delle liste già fatte (cambiano con «Ricalcola», dopo
+  l'anteprima), i pasti in calendario con le loro persone, lo storico e i preventivi salvati. Una
+  stanza che sta votando può mostrare il nuovo totale da confermare.
+- **«Già importata» vale ancora**: l'impronta della pagina usa la lettura di prima, congelata in
+  `yieldInHash`, altrimenti ogni ricetta con un numero da solo sembrerebbe cambiata alla fonte.
+
 ## Interfaccia: bordi, tendine e righe uguali in tutto il sito (22/12/2026)
 
 Richiesta della proprietaria, 22/12/2026: su «Boh, casa» la riga della casa era più stretta del

@@ -1,5 +1,5 @@
 import type { RecipeTimes, RecipeYield } from "@boh/contracts";
-import { formatNumberIt } from "@boh/domain";
+import { bareYield, formatNumberIt } from "@boh/domain";
 
 export function formatMinutes(min: number): string {
   if (min < 60) return `${min} min`;
@@ -32,7 +32,12 @@ export function totalTime(times: RecipeTimes): { text: string; restSaid: boolean
   return { text: `${formatMinutes(total)}, ma le fasi insieme fanno ${allPhases ? "" : "almeno "}${formatMinutes(known)}`, restSaid: false };
 }
 
+/** «32», when the source never says of what and it can't be people: never shown as a number alone. */
+export const unitlessYield = (y: RecipeYield): string | null => (y.kind === "unknown" ? (bareYield(y.raw)?.text ?? null) : null);
+
 export function yieldLabel(y: RecipeYield): string {
+  const unitless = unitlessYield(y);
+  if (unitless) return `${unitless}, senza unità`;
   if (y.raw) return y.raw;
   if (y.value === null) return "Resa non indicata";
   const n = formatNumberIt(y.value, null).text;

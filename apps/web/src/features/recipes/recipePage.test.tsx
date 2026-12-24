@@ -164,6 +164,22 @@ describe("the recipe page", { timeout: 20_000 }, () => {
     expect(screen.getByText("35 min, più 30 min di riposo")).toBeInTheDocument();
   });
 
+  it("a number without a unit: says so, keeps the written doses, and who may edit goes to set it", async () => {
+    const bare = { yield: { raw: "32", kind: "unknown", value: null } };
+    const capabilities = { canEdit: true, canScale: false, canShowInstructions: true, canShowImage: true, canEstimateCost: true };
+    await open(recipe({ ...bare, capabilities }));
+    expect(screen.getByText("32, senza unità")).toBeInTheDocument();
+    expect(screen.getByText(/La ricetta dice solo «32»: non sappiamo se sono persone o pezzi/)).toBeInTheDocument();
+    expect(screen.queryByText(/32 persone/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Scegli persone o pezzi" })).toHaveAttribute("href", `/ricette/${RECIPE}/modifica`);
+  });
+
+  it("who can't edit it only reads that the number has no unit", async () => {
+    await open(recipe({ yield: { raw: "32", kind: "unknown", value: null }, capabilities: { canEdit: false, canScale: false, canShowInstructions: true, canShowImage: true, canEstimateCost: true } }));
+    expect(screen.getByText(/La ricetta dice solo «32»/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Scegli persone o pezzi" })).toBeNull();
+  });
+
   it("in a room, the same top with that room's copy", async () => {
     const ROOM = id(7);
     stubApi({

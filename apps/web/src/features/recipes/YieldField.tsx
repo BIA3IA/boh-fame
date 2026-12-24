@@ -1,4 +1,4 @@
-import { parseYield } from "@boh/domain";
+import { bareYield, parseYield } from "@boh/domain";
 import { Minus, Plus } from "lucide-react";
 import { type ClipboardEvent, useId, useState } from "react";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -28,6 +28,8 @@ function explain(kind: Kind, parts: Parts): string {
   const { text } = parts[kind];
   if (kind === "words" && !text.trim()) return "Per esempio una teglia, oppure 4-6 persone.";
   if (!text.trim()) return "";
+  const bare = kind === "words" ? bareYield(text) : null;
+  if (bare && !bare.people) return `${bare.text} cosa? Scegli Persone, Pezzi o Peso.`;
   if (kind === "pieces" && !parts.pieces.number) return "Scrivi anche quanti: senza numero le dosi non si potranno ridimensionare.";
   // «1.500» is one thousand five hundred, as Italians write it.
   if (kind === "weight" && /^\d{1,3}\.\d{3}$/.test(parts.weight.number)) {
@@ -52,6 +54,14 @@ export function YieldField({ value, onChange, error }: { value: string; onChange
     const text = nextParts[nextKind].text;
     setState({ kind: nextKind, parts: nextParts, value: text });
     if (text !== value) onChange(text);
+  };
+  // A number written without saying of what is carried to the choice that says it, whichever is tapped.
+  const choose = (next: Kind) => {
+    const n = next === "words" || parts[next].text ? null : bareYield(parts.words.text)?.text;
+    if (!n || !/^\d+$/.test(n)) return put(next, parts);
+    if (next === "weight") return WEIGHT_DRAFT.test(n) ? setWeight(n, parts.weight.unit) : put(next, parts);
+    if (Number(n) < 1 || Number(n) > MAX) return put(next, parts);
+    return next === "people" ? setPeople(String(Number(n))) : setPieces(String(Number(n)), parts.pieces.name);
   };
   const setPeople = (number: string) => put("people", { ...parts, people: { number, text: peopleText(number) } });
   const setPieces = (number: string, name: string) => put("pieces", { ...parts, pieces: { number, name, text: piecesText(number, name) } });
@@ -86,7 +96,7 @@ export function YieldField({ value, onChange, error }: { value: string; onChange
   return (
     <div className={styles.yield}>
       <span aria-hidden="true">Dosi per</span>
-      <Segmented fill="words" label="Dosi per" name={`${id}-kind`} options={KINDS} value={kind} onChange={(k) => put(k, parts)} />
+      <Segmented fill="words" label="Dosi per" name={`${id}-kind`} options={KINDS} value={kind} onChange={choose} />
       <div className={styles.yieldValue}>
         <div className={styles.yieldBox} data-kind={kind}>
           {counted ? (
