@@ -93,8 +93,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** The `<summary>` of the closed row: its words are the title and what is chosen. */
-const row = async () => (await screen.findByText("Regole dei pasti", undefined, LAZY)).closest("summary")!;
+const gear = () => screen.findByRole("button", { name: /^Impostazioni del calendario/ }, LAZY);
+/** Opens the window of the gear. */
+const settings = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await gear());
+  return screen.findByRole("dialog", { name: "Impostazioni del calendario" });
+};
 const PUT = `/calendars/${CAL}/rules`;
 
 describe("the words of a rule", () => {
@@ -139,20 +143,56 @@ describe("the words of a rule", () => {
   });
 });
 
-describe("«Regole dei pasti» after the days", { timeout: 20_000 }, () => {
-  it("a server without rules has no row", async () => {
+describe("«Regole dei pasti» behind the gear", { timeout: 20_000 }, () => {
+  it("a personal calendar on a server without rules has nothing to set, so no gear", async () => {
     render(undefined);
     await screen.findByRole("button", { name: "Riempi i giorni vuoti" }, LAZY);
+    expect(screen.queryByRole("button", { name: /^Impostazioni del calendario/ })).not.toBeInTheDocument();
+  });
+
+  it("says how many rules are on without opening, and nothing about them is on the page", async () => {
+    render([breakfast, fish]);
+    expect(await gear()).toHaveAccessibleName("Impostazioni del calendario, 2 regole attive");
+    expect(await gear()).toHaveTextContent("2");
     expect(screen.queryByText("Regole dei pasti")).not.toBeInTheDocument();
   });
 
-  it("adds one, closed until asked, and wants at least one thing", async () => {
+  it("closes with Escape and with «Chiudi», and the focus goes back to the gear", async () => {
+    const user = userEvent.setup();
+    render([fish]);
+    expect(await gear()).toHaveAccessibleName("Impostazioni del calendario, 1 regola attiva");
+    const first = await settings(user);
+    expect(within(first).getByText("Venerdì a cena: pesce")).toBeInTheDocument();
+    // One's own calendar: no house to manage.
+    expect(within(first).queryByRole("link", { name: "Gestisci la casa" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(async () => expect(await gear()).toHaveFocus());
+    await user.click(within(await settings(user)).getByRole("button", { name: "Chiudi" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(async () => expect(await gear()).toHaveFocus());
+  });
+
+  it("cannot be closed while a rule is being saved", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    render([fish], { [`PUT ${PUT}`]: () => answer.promise });
+    const dialog = await settings(user);
+    await user.click(within(dialog).getByRole("button", { name: "Cambia la regola: venerdì a cena" }));
+    await user.click(within(dialog).getByRole("button", { name: "Salva la regola" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Chiudi" })).toBeDisabled());
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    answer.resolve(await json({ rules: [fish] }));
+    expect(await within(dialog).findByText("Regola salvata. Venerdì a cena: pesce.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Chiudi" })).toBeEnabled();
+  });
+
+  it("adds one, says so in the window, and wants at least one thing", async () => {
     const user = userEvent.setup();
     const { bodies } = render([]);
-    const toggle = await row();
-    expect(toggle.closest("details")).not.toHaveAttribute("open");
-    expect(toggle).toHaveTextContent(/Nessuna/);
-    await user.click(toggle);
+    expect(await gear()).toHaveAccessibleName("Impostazioni del calendario");
+    const dialog = await settings(user);
     await user.click(screen.getByRole("button", { name: "Aggiungi una regola" }));
     expect(screen.queryByRole("radio", { name: "Dolce" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Colazione" }));
@@ -161,17 +201,17 @@ describe("«Regole dei pasti» after the days", { timeout: 20_000 }, () => {
     expect(bodies("PUT", PUT)).toEqual([]);
     await user.click(screen.getByRole("checkbox", { name: "Dolci" }));
     await user.click(screen.getByRole("button", { name: "Salva la regola" }));
-    expect(await screen.findByText("Regola salvata. Ogni giorno a colazione: dolci.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Regola salvata. Ogni giorno a colazione: dolci.")).toBeInTheDocument();
     expect(bodies("PUT", PUT)).toEqual([{ slot: "breakfast", weekday: null, foods: ["dolci"] }]);
-    await waitFor(async () => expect(await row()).toHaveTextContent(/Ogni giorno a colazione: dolci/));
+    expect(await within(dialog).findByText("Ogni giorno a colazione: dolci")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(async () => expect(await gear()).toHaveAccessibleName("Impostazioni del calendario, 1 regola attiva"));
   });
 
   it("changes one where it is, takes one away, and gives the focus back", async () => {
     const user = userEvent.setup();
     const { bodies } = render([breakfast, fish]);
-    const toggle = await row();
-    expect(toggle).toHaveTextContent(/2 regole/);
-    await user.click(toggle);
+    await settings(user);
     const list = screen.getByRole("list", { name: "Regole dei pasti" });
     const pencil = () => within(list).getByRole("button", { name: "Cambia la regola: venerdì a cena" });
     await user.click(pencil());
@@ -197,7 +237,7 @@ describe("«Regole dei pasti» after the days", { timeout: 20_000 }, () => {
   it("a rule not saved stays open with what was chosen, and says why", async () => {
     const user = userEvent.setup();
     render([fish], { [`PUT ${PUT}`]: () => apiError(500, "INTERNAL", "Qualcosa è andato storto.") });
-    await user.click(await row());
+    await settings(user);
     await user.click(screen.getByRole("button", { name: "Cambia la regola: venerdì a cena" }));
     await user.click(screen.getByRole("checkbox", { name: "Primi" }));
     await user.click(screen.getByRole("button", { name: "Salva la regola" }));
@@ -279,6 +319,14 @@ describe("a rule too strict", { timeout: 20_000 }, () => {
     await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
     return dialog;
   };
+
+  it.each([[[fish], true], [[], false]] as const)("«Riempi» says where the rules are changed, when there are some", async (rules, said) => {
+    const user = userEvent.setup();
+    render([...rules]);
+    await user.click(await screen.findByRole("button", { name: "Riempi i giorni vuoti" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Boh, riempi i giorni vuoti" });
+    expect(within(dialog).queryAllByText(/dall'ingranaggio in alto nel calendario/)).toHaveLength(said ? 1 : 0);
+  });
 
   it("«Riempi»: the rule of a day asks again only that day", async () => {
     const user = userEvent.setup();

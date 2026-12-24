@@ -167,7 +167,8 @@ due `Chip` e «Segna che Giulia non c'è».
 
 ### 4.4 La scheda di un pasto (22/12/2026)
 
-La stessa nel giorno e nel pannello della settimana (`MealPanel`); nel pannello manca solo la foto.
+La stessa nel giorno e nel pannello della settimana (`MealPanel`). Dal 24/12/2026 la foto c'è
+anche nel pannello, sopra il titolo e bassa, con sotto «Apri la ricetta».
 
 - **Sempre in vista**: foto, titolo (è il link alla ricetta), «2 a tavola, 5 porzioni», la nota, chi l'ha
   messo, gli avvisi su allergie e ricette non disponibili, «In lista: …». Per un pasto da decidere anche

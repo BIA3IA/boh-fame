@@ -14,6 +14,7 @@ export function OpenInPlace({
   card = false,
   onOpenChange,
   buttonRef,
+  level: Title = "h2",
   children,
 }: {
   label: string;
@@ -24,6 +25,8 @@ export function OpenInPlace({
   onOpenChange?: (open: boolean) => void;
   /** For a page that gives the focus to the closed button. */
   buttonRef?: RefObject<HTMLButtonElement | null>;
+  /** The title of the open form, one step under the one above it. */
+  level?: "h2" | "h3" | "h4";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -61,9 +64,9 @@ export function OpenInPlace({
   }
   return (
     <section ref={panel} className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.title}>
+      <Title id={titleId} className={styles.title}>
         {label}
-      </h2>
+      </Title>
       {lead ? <p className={styles.lead}>{lead}</p> : null}
       {children(() => change(false))}
     </section>
