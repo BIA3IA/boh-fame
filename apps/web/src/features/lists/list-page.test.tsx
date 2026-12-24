@@ -131,6 +131,25 @@ describe("rows without a price", { timeout: 20_000 }, () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
   });
 
+  it("the whole list is back when the rows it was showing are gone", async () => {
+    const user = userEvent.setup();
+    let now = list();
+    open(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      // Meanwhile somebody else took away the two rows without a price.
+      [`PATCH /shopping-lists/${LIST}/items/${id(2)}`]: () => {
+        now = { ...now, version: 2, items: now.items.slice(0, 1), totals: { ...now.totals, undeterminedRows: 0, unpricedRows: 0, complete: true } };
+        return apiError(409, "version_conflict", "La lista è cambiata.");
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "2 prodotti senza prezzo" }, LAZY));
+    expect(screen.queryByRole("checkbox", { name: /^Zucca/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Scrivi il prezzo di farina" }));
+    await user.keyboard("1,80{Enter}");
+    expect(await screen.findByRole("checkbox", { name: /^Zucca/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mostra tutta la lista" })).toBeNull();
+  });
+
   it("«Scrivi il prezzo» goes straight to the field; written, it is in the row and in the total", async () => {
     const user = userEvent.setup();
     let now = list();

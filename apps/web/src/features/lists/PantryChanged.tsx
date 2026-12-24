@@ -37,12 +37,16 @@ export function AutoChanged({ list, now = Date.now() }: { list: ShoppingList; no
   const [open, setOpen] = useState(false);
   const auto = list.autoChange;
   const lines = auto && list.status === "active" && now - Date.parse(auto.at) <= FRESH_MS ? autoChangeLines(auto.change) : [];
+  const said = auto && lines.length > 0 ? `Aggiornata da sola alle ${TIME.format(new Date(auto.at))}` : null;
   return (
     <div className={`${styles.autoChanged} ${styles.noPrint}`}>
-      {auto && lines.length > 0 ? (
+      {/* Always here, so that a change with the page open is announced; what changed only to who opens it. */}
+      <span aria-live="polite" className="visually-hidden">
+        {said}
+      </span>
+      {said ? (
         <button type="button" className={styles.autoChangedLine} aria-expanded={open} aria-controls="auto-changed" onClick={() => setOpen((v) => !v)}>
-          {/* Said when it happens with the page open; what changed only to who opens it. */}
-          <span role="status">Aggiornata da sola alle {TIME.format(new Date(auto.at))}</span>
+          {said}
           <Icon as={ChevronDown} size={16} className="disclosure-chevron" />
         </button>
       ) : null}

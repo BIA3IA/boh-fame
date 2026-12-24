@@ -169,7 +169,7 @@ function ListDetailPageContent() {
   const [panel, setPanel] = useState<"add" | "more" | null>(pendingAdd !== null ? "more" : null);
   const toggle = (p: "add" | "more") => setPanel((now) => (now === p ? null : p));
   /** «N prodotti senza prezzo»: the rows that had none when it was pressed, so writing one does not make its row vanish. */
-  const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
+  const [picked, setOnly] = useState<ReadonlySet<string> | null>(null);
   const [coveredOpen, setCoveredOpen] = useState(false);
   const [notNeededOpen, setNotNeededOpen] = useState(false);
   const isChecked = (i: ShoppingItem) => queue[i.id]?.checked ?? i.checked;
@@ -231,6 +231,8 @@ function ListDetailPageContent() {
   const l = { ...list.data, items: items! };
   const needed = l.items.filter((i) => i.state === "needed");
   const total = listTotal(l);
+  // Its rows can go while it is on (recalculated, taken away in another phone): then the whole list is back.
+  const only = picked && needed.some((i) => picked.has(i.id)) ? picked : null;
   const done = needed.filter(isChecked).length;
   const pendingCount = Object.keys(queue).length;
   const house = l.owner.kind === "house" ? l.owner : null;
@@ -329,7 +331,7 @@ function ListDetailPageContent() {
           done={done}
           count={needed.length}
           onlyUnpriced={only !== null}
-          onUnpriced={() => setOnly((now) => (now ? null : new Set(total.unpriced)))}
+          onUnpriced={() => setOnly(only ? null : new Set(total.unpriced))}
         />
       ) : null}
       <AutoChanged list={l} />

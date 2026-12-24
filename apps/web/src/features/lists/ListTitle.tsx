@@ -1,4 +1,4 @@
-import type { ShoppingList } from "@boh/contracts";
+import { Limits, type ShoppingList } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -89,7 +89,7 @@ export function ListTitle({ list, lead, children }: { list: ShoppingList; lead: 
           <label htmlFor={id} className={f.label}>
             Titolo della lista
           </label>
-          <input id={id} className={f.input} value={edit.name} maxLength={300} autoComplete="off" autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+          <input id={id} className={f.input} value={edit.name} maxLength={Limits.title} autoComplete="off" autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
         </div>
         <div className={styles.titleButtons}>
           {/* aria-disabled while saving: the button keeps the focus. */}

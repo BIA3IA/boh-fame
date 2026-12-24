@@ -1019,6 +1019,16 @@ a.selectionTitle {
     display: block;
   }
 
+  /* «Senza prezzo» leaves out rows only on the screen: on paper there is the whole list. */
+  .aisles [data-aisle][hidden],
+  .after[hidden] {
+    display: block !important;
+  }
+
+  .item[hidden] {
+    display: list-item !important;
+  }
+
   .checkbox {
     border-color: #000;
   }
