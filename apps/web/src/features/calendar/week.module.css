@@ -477,6 +477,14 @@
   cursor: pointer;
 }
 
+/* A finger needs the whole 44 px, not the 40 of the picture. */
+@media (pointer: coarse) {
+  .thumb {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+}
+
 .thumb:hover:not(:disabled),
 .thumb[data-open],
 .thumb[data-swapping]:not(:disabled) {

@@ -452,6 +452,8 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     // No «+» in a closed place; each dish is still there by its whole name.
     expect(within(row).queryByRole("button", { name: /^Aggiungi / })).toBeNull();
     expect(within(row).getAllByRole("listitem")).toHaveLength(2);
+    // Each small picture has its drawing when the recipe has no photo, never an empty box.
+    expect(row.querySelectorAll("button [data-still] svg")).toHaveLength(2);
     await user.click(within(row).getByRole("button", { name: /^Gricia, 2 porzioni/ }));
     expect(await screen.findByRole("dialog", { name: /^Cena,/ })).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem("boh:settimana-pasti")!)).toEqual({ dinner: false });

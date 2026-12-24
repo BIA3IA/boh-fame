@@ -7529,10 +7529,13 @@ delega della proprietaria, 24/12/2026, si può cambiare**.
   pasto per i lettori di schermo e nel suggerimento. Con un solo piatto accanto alla foto c'è anche il nome.
 - **La scelta resta sul dispositivo** (`localStorage`, `boh:settimana-pasti`), solo per i posti toccati: gli altri
   seguono la regola di prima (pranzo e cena aperti, gli altri aperti se hanno qualcosa o sono fissati nelle
-  impostazioni). Non va sul server: su telefono e portatile si vogliono cose diverse.
+  impostazioni). Non va sul server: su telefono e portatile si vogliono cose diverse. Quindi un posto mai toccato
+  può cambiare da una settimana all'altra (la colazione aperta nella settimana in cui c'è, chiusa in quella dopo),
+  come prima si vedeva o no: chi lo vuole fermo lo apre o lo chiude una volta.
+- **Una riga chiusa non ha «+»** e le sue foto piccole non si trascinano: per aggiungere o spostare da lì si apre.
 - **«Mostra colazione, merenda e dolce» non c'è più nella settimana**: colazione, merenda e dolce sono righe chiuse
   come le altre, e si aprono una per una. Nel giorno resta.
-- **Su una riga chiusa si trascina ancora** (#207): il pasto va in fondo a quella cella, con lo stesso avviso e
+- **Su una riga chiusa si lascia ancora un pasto trascinato** (#207): il pasto va in fondo a quella cella, con lo stesso avviso e
   «Annulla». La riga resta chiusa.
 - **Ogni tessera ha un'immagine.** Senza foto, o se la foto non si carica, c'è il disegno della categoria
   (`RecipeArt`), grande uguale e **fermo**: una settimana di disegni che si muovono sarebbe troppo. Il «niente
