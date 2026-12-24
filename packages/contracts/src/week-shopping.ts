@@ -44,7 +44,19 @@ export const CalendarShoppingPreview = z.object({
   /** Meals the chosen list already has: nothing to do. */
   inThisList: z.int().nonnegative(),
   /** Open lists the meals can be added to: same owner, from this calendar or from none. */
-  lists: z.array(z.object({ id: Id, name: z.string(), version: z.int().nonnegative() })),
+  lists: z.array(
+    z.object({
+      id: Id,
+      name: z.string(),
+      version: z.int().nonnegative(),
+      /**
+       * What the list takes by itself when it is opened (docs/decisions.md, «Le liste si ricalcolano da
+       * sole»): the meals of its `days`, and among `meals` those of `mealIds`. Missing when it takes
+       * none, and from an older server.
+       */
+      auto: z.object({ days: z.array(IsoDate), mealIds: z.array(Id) }).optional(),
+    }),
+  ),
 });
 export type CalendarShoppingPreview = z.infer<typeof CalendarShoppingPreview>;
 
@@ -61,6 +73,8 @@ export const CalendarShoppingCreate = z.object({
   name: z.string().trim().min(1).max(Limits.title).optional(),
   /** Meals already in another open list to put in all the same. */
   includeListedMealIds: z.array(Id).max(LIST_PLAN_MEALS).default([]),
+  /** Meals that would go in, left out on purpose: the list never takes them by itself later. */
+  excludeMealIds: z.array(Id).max(LIST_PLAN_MEALS).default([]),
   pantryId: Id.nullable().default(null),
   salesContextId: Id.nullable().default(null),
   loyaltyEligibility: z.boolean().default(false),

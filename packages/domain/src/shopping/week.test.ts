@@ -171,6 +171,12 @@ describe("chooseMeals: what goes in (calendario.md §8.1)", () => {
     expect(asked.listed.map((m) => m.id)).toEqual(["m-wed"]);
   });
 
+  it("leaves out what was taken out by hand, and remembers it", () => {
+    const out = chooseMeals(WEEK, { inThisList: NONE, listedElsewhere: new Set(["m-wed"]), include: new Set(["m-wed"]), exclude: new Set(["m-mon", "m-wed"]) });
+    expect(out.take.map((m) => m.id)).toEqual(["m-fri"]);
+    expect(out.leaveOut.map((m) => m.id)).toEqual(["m-mon", "m-wed"]);
+  });
+
   it("does not buy for what was already cooked, nor for what was skipped", () => {
     const [mon, wed, fri] = WEEK as [ShoppingMeal, ShoppingMeal, ShoppingMeal];
     const done = [{ ...mon, cooked: true }, { ...wed, skipped: true }, fri];

@@ -536,8 +536,11 @@ Nel calendario c'è «Crea la lista della spesa», che chiede:
   del calendario (spesa §3.1);
 - **la lista**: una nuova («Spesa di sabato») o una lista aperta dello stesso padrone a cui
   aggiungere i pasti;
-- e mostra un riepilogo prima di creare: «8 pasti, 2 voci non nella spesa, 1 pasto già in "Spesa di
-  lunedì"».
+- e mostra un riepilogo prima di creare: «Aggiungo 4 pasti. Altri 11 sono già in «Spesa di
+  giovedì».» Quando ci sono già tutti: «I 15 pasti di questi giorni sono già in «Spesa di giovedì».»,
+  con «Apri la lista» e «Fanne un'altra lo stesso»;
+- **i pasti**, solo se vuoi: «Scegli i pasti», riga chiusa, con i piatti divisi per giorno. Un pasto
+  tolto a mano resta fuori anche dopo (`excludeMealIds`): la lista non lo prende da sola.
 
 Quali pasti entrano:
 
@@ -546,9 +549,11 @@ Quali pasti entrano:
 - le **voci libere** e le ricette non più disponibili o non più condivise vanno in «Non nella spesa:
   sabato, pizza fuori» (spesa §3.1);
 - gli **avanzi** non aggiungono niente (§5);
-- un pasto **già in un'altra lista aperta** dello stesso padrone resta fuori di default, con la riga
-  «Giovedì cena è già in "Spesa di lunedì"» e un interruttore per metterlo lo stesso. Senza, due liste
-  comprerebbero due volte la stessa cena.
+- un pasto **già in un'altra lista aperta** dello stesso padrone resta fuori di default, e lo
+  dice il riepilogo, una volta per lista e non per pasto; in «Scegli i pasti» si può mettere lo stesso.
+  Senza, due liste comprerebbero due volte la stessa cena;
+- se una lista aperta prende già da sola i pasti nuovi dei suoi giorni (il ricalcolo all'apertura), il
+  dialogo lo dice (`auto`): «I 4 pasti nuovi entrano da soli in «Spesa di giovedì» quando la apri».
 
 La lista ricorda **i giorni scelti** (non un intervallo: aggiungere a una lista aperta altri giorni
 li somma), **i pasti presi**, con versione e persone, e **i pasti lasciati fuori** apposta. Così il
@@ -829,8 +834,9 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   sotto ogni ricetta, «Rigenera» e «Togli» su ogni riga, e in fondo «Metti nel calendario (8 pasti)»
   (zucca).
 - **Crea la lista della spesa**: un dialogo, «Lista della spesa dai pasti». La prima riga dice subito cosa succede
-  («Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una nuova lista.»), poi i giorni, «Nuova lista»
-  o una lista aperta (`Select`), il riepilogo (§8.1), «Crea la lista» (zucca). Poi si va alla lista.
+  («Gli ingredienti dei pasti da lunedì 21 a domenica 27 vanno in una nuova lista.»), poi i giorni, «Nuova lista»
+  o una lista aperta (`Select`), il riepilogo (§8.1), «Scegli i pasti» chiuso. In fondo, sempre in vista, «Crea lista con 4 pasti» (zucca); con
+  zero pasti è spento. Poi si va alla lista.
 
 ### 13.6 Stati
 
@@ -1241,8 +1247,8 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 | `POST /calendars/:id/suggestions` | Proposte per un posto: `{ date, slot, draw }` |
 | `POST /calendars/:id/fill/preview` | Anteprima di «Riempi»: `{ from, to, slots, regenerate? }` |
 | `POST /calendars/:id/fill` | Salva le proposte scelte: `{ items: [{ date, slot, recipeId, servings }] }`; risponde con le voci create e quelle saltate |
-| `GET /calendars/:id/shopping-list/preview?from&to&listId?` | Il riepilogo del §8.1: quanti pasti, «Non nella spesa», quelli già in un'altra lista, le liste aperte a cui aggiungere |
-| `POST /calendars/:id/shopping-list` | «Crea la lista della spesa»: `{ from, to, listId?, expectedVersion?, name?, includeListedMealIds, pantryId, salesContextId, loyaltyEligibility, restock }`; `listId` solo di una lista dello stesso calendario o senza calendario, con la sua `expectedVersion` |
+| `GET /calendars/:id/shopping-list/preview?from&to&listId?` | Il riepilogo del §8.1: quanti pasti, «Non nella spesa», quelli già in un'altra lista, le liste aperte a cui aggiungere, ognuna con `auto` se prende da sola i pasti nuovi: i suoi giorni e i pasti che prenderà |
+| `POST /calendars/:id/shopping-list` | «Crea la lista della spesa»: `{ from, to, listId?, expectedVersion?, name?, includeListedMealIds, excludeMealIds, pantryId, salesContextId, loyaltyEligibility, restock }`; `listId` solo di una lista dello stesso calendario o senza calendario, con la sua `expectedVersion` |
 | `POST /shopping-lists/:id/recalculate-from-calendar` | `{ listedMealIds? }`, la risposta sui pasti `unclear`. L'anteprima di «Aggiorna la lista» (§8.3); si applica con `apply-recalculation`, come ogni ricalcolo |
 | `GET /meals/:id/comments` | I commenti, dal più vecchio |
 | `POST /meals/:id/comments` | Nuovo commento |

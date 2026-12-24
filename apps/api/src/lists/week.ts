@@ -8,7 +8,7 @@ import {
 } from "@boh/contracts";
 import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import { calendarChanges, chooseMeals, daysFrom, eatenBy, freeEntriesOf, fromMeal, isPast, mealRef, mergeDays, missedMeals, type MealTag, type Need, type NextRecipe, type ShoppingChoice, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
-import { and, asc, between, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, between, desc, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -178,7 +178,10 @@ async function contextOf(db: Database, config: Config, principalId: string, list
 export interface WeekRequest {
   from: string;
   to: string;
+  /** Already in another open list, put in all the same. */
   include: readonly string[];
+  /** Taken out by hand. */
+  exclude?: readonly string[];
 }
 
 export interface WeekPlan {
@@ -200,11 +203,13 @@ async function chooseFrom(db: Db, calendar: CalendarRow, list: ListRow | null, s
   const listed = await listedElsewhere(db, calendar, meals.map((m) => m.id), list?.id ?? null);
   // One the list may already have is not added either: the list asks about it (`relink`).
   const inThisList = new Set([...stored.unclear, ...stored.rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : []))]);
-  return { meals, listed, choice: chooseMeals(meals, { inThisList, listedElsewhere: new Set([...listed.sure.keys(), ...listed.maybe.keys()]), include: new Set(req.include) }) };
+  return { meals, listed, choice: chooseMeals(meals, { inThisList, listedElsewhere: new Set([...listed.sure.keys(), ...listed.maybe.keys()]), include: new Set(req.include), exclude: new Set(req.exclude) }) };
 }
 
-/** What «Fai la spesa» would put in a new list, or add to `list` (§8.1). */
-/** `nothingLeft`: what to say when no meal is left to buy, for a page that has no «Metti lo stesso». */
+/**
+ * What «Fai la spesa» would put in a new list, or add to `list` (§8.1).
+ * `nothingLeft`: what to say when no meal is left to buy, for a page where meals can't be chosen.
+ */
 export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest, nothingLeft?: string): Promise<WeekPlan> {
   // A list still tied to another owner's calendar starts again from this one.
   const { list, calendar: own } = target ? await withCalendar(db, target) : { list: null, calendar: null };
@@ -213,11 +218,13 @@ export async function weekPlan(db: Db, calendar: CalendarRow, target: ListRow | 
   if (choice.take.length === 0) {
     const why =
       nothingLeft ??
-      (choice.already.length
-        ? "I pasti di questi giorni sono già in questa lista."
-        : choice.leaveOut.length
-          ? "I pasti di questi giorni sono già in un'altra lista aperta: per ricomprarli scegli «Metti lo stesso»."
-          : "In questi giorni non c'è nessuna ricetta da comprare.");
+      (choice.leaveOut.some((m) => req.exclude?.includes(m.id))
+        ? "Non hai scelto nessun pasto."
+        : choice.already.length
+          ? "I pasti di questi giorni sono già in questa lista."
+          : choice.leaveOut.length
+            ? "I pasti di questi giorni sono già in un'altra lista aperta: per ricomprarli sceglili in «Scegli i pasti»."
+            : "In questi giorni non c'è nessuna ricetta da comprare.");
     throw invalid("from", why);
   }
   const days = daysFrom(req.from, req.to);
@@ -260,14 +267,28 @@ export async function assertWeekUnchanged(tx: Tx, calendar: CalendarRow, list: L
  */
 export const canTakeMeals = (calendar: CalendarRow) => and(ownedBy(calendar), eq(s.shoppingLists.status, "active"), isNull(s.shoppingLists.roomId));
 
+/**
+ * A list of this calendar that takes the new meals of its days when it is opened (`autoRecalc`):
+ * nothing of it is in the pantry yet, and it knows for which meals its recipes are.
+ */
+const takesMealsItself = (db: Db, calendar: CalendarRow) => {
+  const { shoppingLists: l, shoppingItems: i, listRecipeSelections: r } = s;
+  const inPantry = db.select({ id: i.id }).from(i).where(and(eq(i.listId, l.id), or(isNotNull(i.addedToPantryAt), isNotNull(i.addedToPantryEventId))));
+  const lost = db.select({ id: r.id }).from(r).where(and(eq(r.listId, l.id), isNull(r.mealVersion), isNull(r.byHand)));
+  return sql<boolean>`(${l.calendarId} is not distinct from ${calendar.id}::uuid and not ${exists(inPantry)} and not ${exists(lost)})`;
+};
+
 export async function weekPreview(db: Db, calendar: CalendarRow, target: ListRow | null, req: WeekRequest): Promise<CalendarShoppingPreview> {
   const { list, calendar: own } = target ? await withCalendar(db, target) : { list: null, calendar: null };
   const { choice, listed } = await chooseFrom(db, calendar, list, list ? await storedRecipes(db, list, own) : NOTHING, req);
-  const lists = await db
-    .select({ id: s.shoppingLists.id, name: s.shoppingLists.name, version: s.shoppingLists.version })
+  const rows = await db
+    .select({ id: s.shoppingLists.id, name: s.shoppingLists.name, version: s.shoppingLists.version, planDays: s.shoppingLists.planDays, excluded: s.shoppingLists.excludedMealIds, auto: takesMealsItself(db, calendar) })
     .from(s.shoppingLists)
     .where(canTakeMeals(calendar))
     .orderBy(desc(s.shoppingLists.updatedAt), asc(s.shoppingLists.id));
+  const lists = rows.map(({ planDays, excluded, auto, ...l }) =>
+    auto ? { ...l, auto: { days: planDays, mealIds: choice.take.filter((m) => planDays.includes(m.date) && !excluded.includes(m.id)).map((m) => m.id) } } : l,
+  );
   return {
     mealCount: choice.take.length,
     meals: choice.take.map(mealRef),

@@ -49,11 +49,11 @@ test("avanzi: 2 + 2 nella spesa, l'origine eliminata, «Mangiati»", async ({ pa
   await page.goto(`/calendario?settimana=${monday}`);
   await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
   const dialog = page.getByRole("dialog", { name: "Lista della spesa dai pasti" });
-  await expect(dialog.getByRole("status")).toHaveText("1 pasto");
-  await dialog.getByRole("button", { name: "Crea la lista" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Aggiungo 1 pasto.");
+  await dialog.getByRole("button", { name: "Crea lista con 1 pasto" }).click();
   await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);
   // The recipes wait in a closed row beside the list (spesa.md §3.6).
-  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
+  await page.getByRole("button", { name: /^Ricette, negozio e dispensa/ }).click();
   await expect(page.getByText(/^Lunedì \d+, a cena, 2 \+ 2 per martedì$/)).toBeVisible();
 
   // Deleting asks first, because of them; they stay where they are, and say it.

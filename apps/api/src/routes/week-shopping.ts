@@ -82,7 +82,7 @@ export const weekShoppingRoutes = new Hono<AppEnv>()
       const now = nowOf(c);
       const calendar = await requireCalendar(db, me, id);
       assertRange(body.from, body.to, zonedDate(now));
-      const req: WeekRequest = { from: body.from, to: body.to, include: body.includeListedMealIds };
+      const req: WeekRequest = { from: body.from, to: body.to, include: body.includeListedMealIds, exclude: body.excludeMealIds };
       const target = body.listId ? await targetList(db, me, calendar, body.listId) : null;
       if (target && body.expectedVersion !== undefined && target.version !== body.expectedVersion) throw versionConflict(target.version);
       if (!target) await assertPantry(db, me, calendar, body.pantryId);

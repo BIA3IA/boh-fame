@@ -5427,7 +5427,7 @@ conosce:
   ricetta e stesse persone, oppure una ricetta e un pasto soli. Altrimenti lo chiede, e fino alla risposta
   non aggiunge niente. Una ricetta che nessun pasto usa più resta in lista come aggiunta a mano, e la
   lista lo dice una volta. Una nuova «Fai la spesa» guarda anche i pasti ritrovati nelle altre liste;
-  se non è sicura, li lascia fuori e scrive «forse è già in…», con «Metti lo stesso». Limite: finché
+  se non è sicura, li lascia fuori e scrive «forse è già in…» (si rimette da «Scegli i pasti»). Limite: finché
   la lista non viene riscritta da questa versione, i suoi pasti non risultano «In lista» nel calendario;
   e un pasto spostato fuori dai giorni della lista proprio in quel mentre non si ritrova: una nuova «Fai la
   spesa» lo prende senza il «forse è già in…»;
@@ -7787,6 +7787,25 @@ legge.
 - Non toccate: le schede di «Cosa cucino» e delle stanze, che usano ancora «+ ?» (`partial.ts`); è un lavoro a parte.
 - Una riga q.b. con il prodotto del negozio usa le parole della lista («La spesa q.b. ha il prezzo di una confezione»):
   «circa» davanti al prezzo e la nota «prezzo stimato di una confezione» (`ONE_PACKAGE_ESTIMATE` in `pricing/format.ts`).
+
+## «Lista della spesa dai pasti» senza elenco di caselle (24/12/2026)
+
+La proprietaria, dal telefono: quindici caselle uguali «Martedì pranzo è già in «Spesa di giovedì». Metti lo stesso», senza
+il nome del piatto e con il bottone fuori dallo schermo. Tutto questo è **deciso su delega della proprietaria, 24/12/2026, si
+può cambiare**.
+
+- **Una frase al posto delle caselle**: «Aggiungo 4 pasti. Altri 11 sono già in «Spesa di giovedì».» Con più liste, una riga
+  per lista con quanti pasti ha e «Apri», mai una riga per pasto.
+- **Tutti già in una lista**: il bottone principale è «Apri la lista», e accanto «Fanne un'altra lo stesso», che li rimette
+  tutti.
+- **«Scegli i pasti»** è chiuso. Aperto, ha i piatti divisi per giorno, con foto, porzioni e «già in lista»; la casella del
+  giorno li prende o li toglie tutti.
+- **Un pasto tolto a mano resta fuori per sempre da quella lista** (`excludeMealIds`): senza, il ricalcolo all'apertura (#217)
+  lo rimetterebbe subito.
+- **Il dialogo dice cosa la lista fa da sola.** Una lista aperta prende all'apertura i pasti nuovi dei suoi giorni: se è il
+  caso, il dialogo scrive che i nuovi entrano da soli. Non lo scrive per una lista con ingredienti già messi in dispensa o con
+  ricette che non sa più collegare, perché quelle non lo fanno.
+- **Il bottone è sempre in vista e conta** («Crea lista con 4 pasti»). Con zero pasti è spento e senza numero.
 
 ## Prodotti trovati da soli, anche al posto di quello che manca (24/12/2026)
 

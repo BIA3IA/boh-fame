@@ -289,7 +289,7 @@ export function relink<R extends Relinkable>(rows: readonly R[], plan: ListPlan,
 export interface ShoppingChoice {
   /** Meals that go in, in the calendar's order. */
   take: RecipeMeal[];
-  /** In another open list, not asked for: out, on purpose. */
+  /** Out, on purpose: in another open list and not asked for, or taken out by hand. */
   leaveOut: RecipeMeal[];
   /** Every meal of the days in another open list, asked for or not. */
   listed: RecipeMeal[];
@@ -301,16 +301,17 @@ export interface ShoppingChoice {
 /** «Fai la spesa» (§8.1): which meals of the chosen days go in the list. */
 export function chooseMeals(
   meals: readonly ShoppingMeal[],
-  opts: { inThisList: ReadonlySet<string>; listedElsewhere: ReadonlySet<string>; include: ReadonlySet<string> },
+  opts: { inThisList: ReadonlySet<string>; listedElsewhere: ReadonlySet<string>; include: ReadonlySet<string>; exclude?: ReadonlySet<string> },
 ): ShoppingChoice {
   // «Le voci ricetta non ancora cucinate» (§8.1).
   const toBuy = meals.filter(isToBuy).filter((m) => !m.cooked && !m.skipped).sort(compareMeals);
   const already = toBuy.filter((m) => opts.inThisList.has(m.id));
   const candidates = toBuy.filter((m) => !opts.inThisList.has(m.id));
   const listed = candidates.filter((m) => opts.listedElsewhere.has(m.id));
+  const goesIn = (m: RecipeMeal) => !opts.exclude?.has(m.id) && (!opts.listedElsewhere.has(m.id) || opts.include.has(m.id));
   return {
-    take: candidates.filter((m) => !opts.listedElsewhere.has(m.id) || opts.include.has(m.id)),
-    leaveOut: listed.filter((m) => !opts.include.has(m.id)),
+    take: candidates.filter(goesIn),
+    leaveOut: candidates.filter((m) => !goesIn(m)),
     listed,
     already,
     freeEntries: freeEntriesOf(meals),

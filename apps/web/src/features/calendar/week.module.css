@@ -502,7 +502,8 @@
 }
 
 .thumbPhoto {
-  display: block;
+  /* A grid, as RecipeArt is: a block would leave its drawing in the corner. */
+  display: grid;
   flex: none;
   width: 36px;
   height: 36px;
