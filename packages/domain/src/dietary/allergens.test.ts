@@ -73,6 +73,12 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
     // Beans one letter from a pasta, peanuts named like hazelnuts, a cut named like a stock cube.
     expect(has("400 g di fagioli cannellini")).toEqual([]);
     expect(allergensInName("400 g di fagioli cannellini").mayContain).toEqual([]);
+    // One letter from «insalata russa», but it is radicchio.
+    expect(has("insalata rossa di Chioggia 1 cespo")).toEqual([]);
+    expect(allergensInName("insalata rossa 200 g").mayContain).toEqual([]);
+    expect(has("insalata russa 200 g")).toContain("uova");
+    for (const line of ["polvere di aglio 2 g", "polvere d'aglio 2 g", "polvere di cipolla 2 g"])
+      expect(allergensInName(line).mayContain).toEqual(expect.arrayContaining(["sedano", "senape"]));
     expect(has("50 g di noccioline")).toEqual(["arachidi"]);
     for (const line of ["2 carote a dadi", "3 patate (tagliate a dadi)", "1 zucchina a dadini"]) {
       expect(allergensInName(line), line).toEqual({ contains: [], mayContain: [], declaredFree: [] });

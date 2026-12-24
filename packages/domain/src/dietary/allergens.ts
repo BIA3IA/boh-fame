@@ -104,7 +104,7 @@ const WORDS: Record<Allergen, readonly Word[]> = {
 const STOCK_CUBE: readonly Word[] = [{ word: "dado ", not: ["a dado "] }, { word: "dadi ", not: ["a dadi ", "in dadi "] }];
 
 /** Ground with the other spices: the same traces as paprika. */
-const ALLIUM_POWDERS: readonly Word[] = ["aglio", "cipolla"].flatMap((w) => ["in polvere", "granula", "disidratat", "macinat"].map((how) => `${w} ${how}`));
+const ALLIUM_POWDERS: readonly Word[] = ["aglio", "cipolla"].flatMap((w) => ["in polvere", "granula", "disidratat", "macinat"].map((how) => `${w} ${how}`).concat(`polvere di ${w}`, `polvere d'${w}`));
 
 const MAY_WORDS: Record<Allergen, readonly Word[]> = {
   glutine: [
@@ -183,7 +183,7 @@ const TYPO_MIN_LENGTH = 9;
  * («cannellini» are beans, not «cannelloni»). The seed test checks that no
  * catalogue name gets an allergen its ingredient does not have.
  */
-const NOT_TYPOS = ["cannellini"];
+const NOT_TYPOS = ["cannellini", "insalata rossa"];
 
 /**
  * «parmiggiano», «mozzarela»: a long allergen word with one typo still counts.

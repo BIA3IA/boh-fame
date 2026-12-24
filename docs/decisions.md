@@ -6461,8 +6461,9 @@ Lo stesso succedeva all'aglio e alla cipolla in polvere e a un'altra trentina di
   si grattugia in casa, e così erano già lette le altre molliche. Il glutine c'è in tutti e due i casi. «Pane
   grattugiato» resta pangrattato. «Mollica di pane senza glutine» resta non riconosciuta.
 - **Aglio e cipolla in polvere sono alimenti loro**, non sinonimi di quelli freschi: cambiano prezzo, reparto e dosi.
-  Come la paprika, possono contenere sedano e senape. Lo stesso vale per la senape in polvere (contiene senape) e per
-  basilico, prezzemolo, rosmarino, timo, salvia, menta e maggiorana secchi.
+  Come la paprika, possono contenere sedano e senape. Sono alimenti loro anche la senape in polvere (contiene senape)
+  e basilico, prezzemolo, rosmarino, timo, salvia, menta e maggiorana secchi, senza tracce segnate. «Aglio macinato» e
+  «cipolla macinata» restano una domanda: possono essere freschi e tritati.
 - **Una spezia che nel catalogo ha un alimento solo** (curcuma, cumino, pepe…) è la stessa «in polvere» o «macinata».
 - **Altri alimenti nuovi**: mirto, lievito per preparazioni salate, Nutella, cucunci, foglie di cappero, patè di olive
   nere, panettone, caciotta, ricotta di pecora, patatine surgelate, liquore all'anice. In tutto sono 21, e il catalogo

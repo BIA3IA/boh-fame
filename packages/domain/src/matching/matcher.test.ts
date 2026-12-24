@@ -427,6 +427,9 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
     "fagioli borlotti 200 g",
     "sfoglie per involtini 8",
     "insalata russa 200 g",
+    // Could be fresh, minced.
+    "cipolla macinata 100 g",
+    "aglio macinato 1 spicchio",
   ])("«%s» stays unresolved: a wrong food is worse than none", (text) => {
     expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" });
   });
