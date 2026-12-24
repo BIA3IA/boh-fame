@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { schema as s } from "@boh/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeFetcher } from "../src/import/safe-fetch.ts";
 import type { Logger } from "../src/log.ts";
@@ -171,6 +172,17 @@ describe("asking", () => {
   });
 });
 
+it("the migration turns on only a source still under evaluation", async () => {
+  const migration = readFileSync(new URL("../../../packages/db/migrations/0052_off-enabled.sql", import.meta.url), "utf8");
+  for (const [before, after] of [["disabled", "disabled"], ["degraded", "degraded"], ["evaluating", "enabled"]] as const) {
+    await setStatus(before);
+    await ctx.db.execute(sql.raw(migration));
+    expect((await provider()).status).toBe(after);
+  }
+  const [open] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "open-prices"));
+  expect(open!.status).toBe("evaluating");
+});
+
 describe("limits and pauses", () => {
   it("sends at most ten a minute, and starts again after", async () => {
     const { off, net } = client();
@@ -205,6 +217,23 @@ describe("limits and pauses", () => {
     expect(states.filter((x) => x === "unavailable")).toHaveLength(2);
     expect(net.peak).toBe(1);
     expect(net.calls).toHaveLength(4);
+  });
+
+  it.each([
+    ["a refusal", { status: 403, body: "{}" }, "degraded"],
+    ["somebody switching it off", OFF.notFound, "disabled"],
+  ] as const)("sends nothing of those waiting in line after %s", async (_, answer, status) => {
+    const { off, net } = client();
+    let release = () => {};
+    net.gate = new Promise((r) => (release = r));
+    net.answers.set(CODE, answer);
+    const asked = [CODE, testGtin(2), testGtin(3)].map((code) => off.lookup(code));
+    await vi.waitFor(() => expect(net.calls).toHaveLength(1), { timeout: 5_000 });
+    if (status === "disabled") await setStatus("disabled");
+    release();
+    await Promise.all(asked);
+    expect(net.calls).toHaveLength(1);
+    expect((await provider()).status).toBe(status);
   });
 
   it.each([
