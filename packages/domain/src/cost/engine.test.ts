@@ -265,7 +265,8 @@ describe("pantry and quantities", () => {
     const lines = [line("panna", "panna", "200", "g")];
     const res = computeQuote(input({ products: [panna], observations: [observation(panna, 150)], recipes: [recipe(lines)], lots: [lot("panna", { value: "200", unit: "ml" })] }));
     expect(req(res, "panna").allocated).toBe("0");
-    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("no_product");
+    // Not «nessun prodotto»: the shop has it, by volume.
+    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
     // With a registered density the same lot and product become usable.
     const conversions = [{ ingredientId: "panna", fromUnit: "ml" as const, fromUnitText: null, toUnit: "g" as const, factor: "1", provenance: "test" }];
     const ok = computeQuote(input({ products: [panna], observations: [observation(panna, 150)], recipes: [recipe(lines)], lots: [lot("panna", { value: "200", unit: "ml" })], conversions }));
@@ -464,10 +465,13 @@ describe("amounts in packages (docs/decisions.md, «Un rotolo è una confezione�
     }
   });
 
-  it("a roll next to grams stays open: nobody knows how much that is in all", () => {
-    const res = run([packed("1"), line("sfoglia", "sfoglia", "100", "g", { baseDimension: "mass" })]);
-    expect(req(res, "sfoglia")).toMatchObject({ status: "to_confirm", required: "100" });
-    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
+  it("rolls next to grams: the shop's package gives the weight of the rolls, and the total stays an estimate", () => {
+    const res = run([packed("3"), line("sfoglia", "sfoglia", "431.25", "g", { baseDimension: "mass" })]);
+    expect(req(res, "sfoglia")).toMatchObject({ status: "to_buy", required: "431.25", hasUnknownPart: true });
+    // 3 rolls and 431 g of 230 g each are 4,9 rolls.
+    expect(res.purchaseLines[0]).toMatchObject({ packages: 5, packagesAssumed: true, costCents: null, estimatedCostCents: 645, leftover: null });
+    // With some in the pantry nobody knows how much of it is left to buy.
+    expect(req(run([packed("1"), line("sfoglia", "sfoglia", "100", "g", { baseDimension: "mass" })], { lots: [lot("sfoglia", null)] }), "sfoglia").status).toBe("to_confirm");
   });
 
   it("a food measured in ml and sold by weight: two packages stay two, not three for the last digit", () => {

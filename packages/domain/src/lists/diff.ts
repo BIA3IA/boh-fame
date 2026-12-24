@@ -1,6 +1,6 @@
 import type { ItemProduct, ItemSeen, ItemState, ListPriceChange, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
 import { D, toDecimalString } from "../decimal.ts";
-import { packagesNeeded } from "../cost/engine.ts";
+import { packagesIn } from "../cost/engine.ts";
 import { fromBase, toBase } from "../quantity.ts";
 import { answerPantry, settlePackages, stateOfItem } from "./pantry-check.ts";
 import { asOne, type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
@@ -44,7 +44,7 @@ export interface NeedToCheck {
 export interface PantryEntry {
   here: boolean;
   quantity: Quantity | null;
-  /** Of a row bought for several foods («tuorlo, uovo»): the one it went in as, chosen by who put it there. */
+  /** Of a row bought for several foods («tuorlo, uovo») or as another one (hamburger for mince): the one it went in as. */
   as?: string;
 }
 
@@ -113,6 +113,12 @@ function costChange(a: ProposedItem, b: ProposedItem): Pick<RecalculationChange,
 const wordsOf = ({ unmeasured: u }: ProposedItem): string =>
   u ? `${u.amounts.map((a) => `${a.unit} ${new D(a.value).toString()} ${a.wholePackage ?? false}`).sort().join()}|${u.toTaste}` : "";
 
+/** The packages a need counts, alone or next to an amount («431 g e 3 rotoli»); null when it counts none. */
+function countedIn({ unmeasured }: Pick<ProposedItem, "unmeasured">): string | null {
+  const packages = packagesIn(unmeasured);
+  return packages && toDecimalString(packages);
+}
+
 /** More packages than before; not when nobody counted them. */
 const morePackages = (before: string | null | undefined, now: string | null | undefined): boolean => !!now && new D(now).gt(before ?? 0);
 
@@ -120,7 +126,7 @@ function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   return (
     sameQuantity(amount(a), amount(b)) &&
     // A row of before does not have the words: nothing changed for that.
-    (!a.unmeasured || packagesNeeded(a) === packagesNeeded(b)) &&
+    (!a.unmeasured || countedIn(a) === countedIn(b)) &&
     a.product?.productId === b.product?.productId &&
     a.product?.packages === b.product?.packages &&
     a.product?.costCents === b.product?.costCents &&
@@ -156,7 +162,7 @@ function withAnswer(before: ProposedItem, p: ProposedItem): ProposedItem {
   const { answer, answeredFor = null } = before.pantryCheck ?? {};
   if (!answer || !p.pantryCheck) return p;
   if (answer === "buy") return answerPantry(p, answer);
-  return bigger(answeredFor, p.required) || (p.hasUnknownPart && !before.hasUnknownPart) || (!!before.unmeasured && morePackages(packagesNeeded(before), packagesNeeded(p))) ? p : answerPantry(p, answer, answeredFor);
+  return bigger(answeredFor, p.required) || (p.hasUnknownPart && !before.hasUnknownPart) || (!!before.unmeasured && morePackages(countedIn(before), countedIn(p))) ? p : answerPantry(p, answer, answeredFor);
 }
 
 /** What the engine asks for, and what the pantry covers, with some meals counted in. */
@@ -201,7 +207,7 @@ export const seenOf = (i: Pick<ShoppingItem, "content" | "quantityText">): ItemS
   missing: i.content?.missing ?? null,
   hasUnknownPart: i.content?.hasUnknownPart ?? false,
   // A row of before the words were kept does not say: not the same as one with no packages.
-  ...(i.content?.hasUnknownPart && !i.content.unmeasured ? {} : { packages: i.content ? packagesNeeded(i.content) : null }),
+  ...(i.content?.hasUnknownPart && !i.content.unmeasured ? {} : { packages: i.content ? countedIn(i.content) : null }),
   quantityText: i.quantityText,
 });
 
@@ -282,7 +288,7 @@ function checkFor(rows: readonly ExistingItem[], p: ProposedItem, unknown: boole
   // Salt and oil: with no amount to compare, all one can tell is that the pantry has none left.
   const gone = allHere && noAmount && !!p.gaps?.some((g) => g.holds === "nothing");
   const boughtPackages = packagesOfAll(rows.map(packagesBought));
-  const needPackages = packagesNeeded(allHere ? p : all);
+  const needPackages = countedIn(allHere ? p : all);
   const short = boughtPackages !== null && morePackages(boughtPackages, needPackages);
   if (!unknown && !gone && !short && !(noAmount && !rows.some((r) => r.content!.hasUnknownPart))) return null;
   const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart, ...(short ? { packages: needPackages! } : {}) };
@@ -315,8 +321,9 @@ function answerOf(rows: readonly ExistingItem[]): NeedToCheck | null {
 
 /** Whole ones, as the shop sells them: half a roll was bought as one, and is enough for a whole one too. */
 function packagesBought(r: ExistingItem): string | null {
-  const needed = packagesNeeded(r.content!);
-  return needed && toDecimalString(D.max(new D(needed).ceil(), r.content!.product?.packages ?? 0));
+  const needed = countedIn(r.content!);
+  // Next to an amount, some of the packages bought are for the amount.
+  return needed && toDecimalString(D.max(new D(needed).ceil(), r.content!.required === null ? (r.content!.product?.packages ?? 0) : 0));
 }
 
 /** The packages of several rows; null when one does not count them. */
@@ -376,7 +383,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
   /** The row's own need among those; one bought together with more counts for all of it. */
   const ownIn = (need: Need, e: ExistingItem) => need.items.find((i) => i.key === e.content!.key) ?? need.items.find((i) => includesAll(i.requirementIds, e.content!.requirementIds));
 
-  /** A row bought for several foods that is in this pantry as one of them, and as which. */
+  /** A row that is in this pantry as one of its foods, or as what stood in for it, and as which. */
   const wentInAs = (e: ExistingItem) => (e.entered ?? []).flatMap((x) => (x.here && x.as ? [foods.into.get(x.as) ?? x.as] : []));
 
   const matched = new Set<string>();
@@ -449,7 +456,9 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
       const own = ownIn(needOf(first), e);
       const all = own ? answered(own) : parts.length > 1 ? partsIn(needOf(first), e) : undefined;
       const asked = p.requirementIds.flatMap(foodsOfRequirement).map((id) => foods.into.get(id) ?? id);
-      const otherFood = bought.flatMap(wentInAs).some((id) => !asked.includes(id));
+      // The eggs bought for the yolks are counted for them in the pantry too: nothing to ask.
+      const wholes = bought.flatMap((r) => r.content!.product?.boughtAs ?? []).map((x) => foods.into.get(x.ingredientId) ?? x.ingredientId);
+      const otherFood = bought.flatMap(wentInAs).some((id) => !asked.includes(id) && !wholes.includes(id));
       // Amounts of two kinds (pieces and grams) are not one number: nobody can tell, and it is not nothing.
       const mixed = !p.required && !p.missing && parts.some((i) => i.required || i.missing);
       const topUp = mixed ? "unknown" : stillToBuy(bought, now, all, bought.every((r) => needOf(r) === needOf(first)), otherFood);
@@ -512,7 +521,7 @@ const amountOf = (i: Pick<ProposedItem, "required" | "missing"> | undefined): Qu
 /** More is needed than when the row was written, in the same unit. */
 function grown(before: ProposedItem, after: ProposedItem): boolean {
   const [a, b] = [amount(before), amount(after)];
-  if (!a && !b) return !!before.unmeasured && morePackages(packagesNeeded(before), packagesNeeded(after));
+  if (!a && !b) return !!before.unmeasured && morePackages(countedIn(before), countedIn(after));
   return !!a && !!b && a.unit === b.unit && new D(b.value).gt(a.value);
 }
 

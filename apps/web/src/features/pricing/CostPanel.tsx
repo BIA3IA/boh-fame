@@ -21,7 +21,7 @@ import { answerOf, type HaveOrBuy, headline, linesFor, namesText, rowChoice, sid
 import { CostSettings, StorePicker } from "./CostSettings.tsx";
 import { euro, observedLabel, ONE_PACKAGE_ESTIMATE, parseEuroToCents, qtyLabel, unmeasuredLabel } from "./format.ts";
 import { HaveOrBuyChoice, LinePrice } from "./ItemPrice.tsx";
-import { contextName, ONLY_STORE_HINT } from "./labels.ts";
+import { contextName, insteadText, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
 import { PriceCredit } from "./PriceCredit.tsx";
 
@@ -115,6 +115,9 @@ export function CostLines({
     const onePackage = choice?.buy === "one_package" && lines.length > 0;
     if (onePackage && answer !== "have") notes.push({ text: ONE_PACKAGE_ESTIMATE });
     for (const l of lines) {
+      // The shop has none of this food: what the line is instead, for this need only.
+      const instead = insteadText(l.substitutes?.filter((x) => x.requirementId === r.requirementId));
+      if (instead) notes.push({ text: instead });
       if (l.packagesAssumed && perPackage(r)) notes.push({ text: `una confezione per ogni ${perPackage(r)}: controlla il formato` });
       if (l.requirementIds.length > 1) {
         const others = l.requirementIds.filter((x) => x !== r.requirementId).map((x) => names.get(x) ?? "un'altra riga");

@@ -207,6 +207,31 @@ describe("whose choice it is", () => {
     expect(seen(await get(h.bianca, ours.id))).toEqual(["plain", "product", 0]);
   });
 
+  it("what stood in for a food says nothing of its brand in a chain that sells the food", async () => {
+    const [mince, burger] = [await food("tritozzo"), await food("burgozzo")];
+    await ctx.db.execute(sql`update ingredients set attributes = jsonb_build_object('substitutes', jsonb_build_array(jsonb_build_object('key', (select key from ingredients where id = ${burger}), 'ratio', '1'))) where id = ${mince}`);
+    const [demo] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, "demo"));
+    const sell = async (store: keyof typeof at, ingredientId: string, name: string, brand: string, priceCents: number) => {
+      const [made] = await ctx.db.insert(s.products).values({ providerId: demo!.id, externalId: `pref-${name}-${brand}`, name, brand, packageLabel: "150 g", netQuantity: "150", netUnit: "g", usableQuantity: "150", usableUnit: "g", scope: "public" }).returning();
+      await ctx.db.insert(s.productMatches).values({ productId: made!.id, ingredientId, scope: "public", status: "approved" });
+      await ctx.db.insert(s.priceObservations).values({ productId: made!.id, contextId: at[store], priceCents, usableQuantity: "150", usableUnit: "g", observedAt: new Date(), observedAtPrecision: "instant", sourceType: "demo", providerId: demo!.id });
+      return made!.id;
+    };
+    const patty = await sell("A", burger, "Burgozzo", "Marca X", 500);
+    await sell("B", mince, "Tritozzo", "Marca X", 900);
+    const cheap = await sell("B", mince, "Tritozzo", "Altra", 400);
+    const c = await ctx.account();
+    const r = await recipe(c, input("Polpette", 2, "150 g di tritozzo"));
+    const list = await listOf(c, r, "A");
+    const item = row(list, "tritozzo");
+    const chosen = await c.req("PUT", `/shopping-lists/${list.id}/items/${item.id}/product`, { productId: patty });
+    expect(chosen.status, JSON.stringify(chosen.json)).toBe(200);
+    expect(row(chosen.json as ShoppingList, "tritozzo").content!.product).toMatchObject({ productId: patty, choice: { outcome: "product" } });
+    const there = row(await listOf(c, r, "B"), "tritozzo").content!.product!;
+    expect(there.productId).toBe(cheap);
+    expect(there).not.toHaveProperty("choice");
+  });
+
   it("goes with the account", async () => {
     const c = await ctx.account();
     await choose(c, await listOf(c, await dish(c), "A"), p.x150);

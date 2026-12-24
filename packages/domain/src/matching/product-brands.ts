@@ -18,7 +18,7 @@ const CHEESE = [
 const SPICES = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "zafferano", "zafferano-pistilli", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry",
   "chiodi-garofano", "anice-stellato", "semi-finocchio", "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano",
-  "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo",
+  "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo", "aglio-polvere", "cipolla-polvere",
   // Their herbs are dried; bay leaf is one food for both forms.
   "alloro", "rosmarino-secco", "salvia-secca", "timo-secco", "basilico-secco", "prezzemolo-secco", "menta-secca", "maggiorana-secca",
 ];
@@ -90,6 +90,8 @@ export const BRAND_KINDS = {
   crispbread: ["fette-biscottate", "pangrattato", "crackers", "grissini"],
   crackers: ["crackers"],
   biscuits: ["savoiardi", "amaretti"],
+  digestive: ["biscotti-digestive"],
+  gelatin: ["gelatina-fogli"],
   bread: ["pane-carre", "pane-hamburger", "pangrattato"],
   flatbread: ["piadina"],
   oats: ["fiocchi-avena"],
@@ -191,6 +193,8 @@ const PRODUCERS: Partial<Record<Kind, readonly string[]>> = {
   tea: ["Twinings", "Lipton"],
   crispbread: ["Mulino Bianco", "Buitoni", "Grissin Bon"],
   crackers: ["Gran Pavesi", "Pavesi", "Doria"],
+  digestive: ["McVitie's"],
+  gelatin: ["Giacomini", "Aquilotto"],
   biscuits: ["Vicenzovo", "Vicenzi", "Matilde Vicenzi", "Balocco", "Forno Bonomi", "Bonomi", "Lazzaroni"],
   bread: ["Mulino Bianco", "Morato", "Roberto"],
   flatbread: ["Loriana"],

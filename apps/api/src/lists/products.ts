@@ -1,5 +1,5 @@
 import type { ItemAuthor, ItemProduct, ItemProducts, ProposedItem } from "@boh/contracts";
-import { holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
+import { holdEffectiveIngredients, ingredientOrMergedInto, loadBoughtAs, loadEffectiveIngredients, loadSubstitutes, schema as s, type Database, type Tx } from "@boh/db";
 import { dimensionOf, packagesIn, productsFor, sharesPackage, shoppingTime, type ProductsFor } from "@boh/domain";
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
@@ -53,7 +53,10 @@ async function storeOf(db: Db, config: Config, me: string, list: ListRow): Promi
 
 async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: ContextRow, ingredientId: string, now: Date): Promise<Shelf> {
   const accepted = [ingredientId, ...((await loadAcceptedChildren(db, [ingredientId], me)).get(ingredientId) ?? [])];
-  const [market, conversions, choices] = [await loadMarket(db, config, ctx, me, accepted), await loadConversions(db, accepted), await loadChoices(db, ownerOf(list, me), ctx, [ingredientId], me)];
+  const boughtAs = (await loadBoughtAs(db, [ingredientId])).get(ingredientId) ?? null;
+  const substitutes = (await loadSubstitutes(db, [ingredientId])).get(ingredientId) ?? [];
+  const usable = [...accepted, ...(boughtAs ? [boughtAs] : []), ...substitutes.map((x) => x.ingredientId)];
+  const [market, conversions, choices] = [await loadMarket(db, config, ctx, me, usable), await loadConversions(db, usable), await loadChoices(db, ownerOf(list, me), ctx, [ingredientId], me)];
   const choice = choices.get(ingredientId) ?? null;
   const input = {
     now: now.toISOString(),
@@ -62,7 +65,7 @@ async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: C
     observations: market.observations,
     conversions,
     loyaltyEligibility: await hasCard(db, me, ctx),
-    ...(choice ? { preferences: { [ingredientId]: { productId: choice.productId, brand: choice.brand } } } : {}),
+    ...(choice ? { preferences: { [ingredientId]: { productId: choice.productId, brand: choice.brand, standIn: choice.standIn } } } : {}),
   };
   return {
     market,
@@ -70,8 +73,9 @@ async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: C
     choice,
     of: ({ product, missing, required, unmeasured }) => {
       // Nobody knows what is left over of «una confezione basta»: there the need is a package, whatever its size.
-      const amount = product.leftover === null ? null : missing;
-      return productsFor(input, { ingredientId, acceptedIngredientIds: accepted, dimension: dimensionOf((amount ?? required ?? product.purchased).unit), amount, packages: required ? null : packagesIn(unmeasured) });
+      const packages = packagesIn(unmeasured);
+      const amount = product.leftover === null && !(required && packages) ? null : missing;
+      return productsFor(input, { ingredientId, acceptedIngredientIds: accepted, dimension: dimensionOf((amount ?? required ?? product.purchased).unit), amount, packages, boughtAs, substitutes });
     },
   };
 }

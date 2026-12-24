@@ -100,6 +100,7 @@ export function ChangeProduct({ item, listId, house, disabled }: { item: Shoppin
             </p>
           ) : (
             <>
+              {options[0]?.substitutes ? <p className={f.hint}>Quello che chiede la ricetta non lo troviamo qui: questi possono prenderne il posto.</p> : null}
               <ul ref={list} className={styles.products}>
                 {shown.map((o) => {
                   const here = o.productId === current?.productId;

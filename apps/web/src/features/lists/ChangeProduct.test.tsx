@@ -31,6 +31,34 @@ function show(item: ShoppingItem, props: Partial<Parameters<typeof ItemRow>[0]> 
 }
 afterEach(() => vi.unstubAllGlobals());
 
+describe("a product that stands in for what the shop doesn't have", () => {
+  const instead = { substitutes: [{ ingredientId: uuid(98), name: "pancetta" }] };
+  const said = /non lo troviamo qui: al suo posto pancetta, controlla l'etichetta/;
+  const withProduct = (over: object) => ({ ...row(), content: { ...row().content!, product: { ...row().content!.product!, ...over } } }) as ShoppingItem;
+
+  it("the row says it, not once it is off the list", () => {
+    const { unmount } = show(withProduct(instead));
+    expect(screen.getByText(said)).toBeVisible();
+    unmount();
+    show({ ...withProduct(instead), state: "not_needed" });
+    expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it("a row with its own food says nothing", () => {
+    show(row());
+    expect(screen.queryByText(/al suo posto/)).toBeNull();
+  });
+
+  it("the choice says that these are others", async () => {
+    const user = userEvent.setup();
+    stubApi({ [`GET /shopping-lists/${LIST}/items/${ITEM}/products`]: () => json({ options: [{ ...offer(1, "Pancetta finta", 400), ...instead }], chosen: null }) });
+    show(withProduct(instead));
+    await user.click(screen.getByRole("button", { name: "Modifica guanciale" }));
+    await user.click(screen.getByRole("button", { name: /Cambia prodotto/ }));
+    expect(await screen.findByText(/questi possono prenderne il posto/)).toBeVisible();
+  });
+});
+
 describe("«Cambia prodotto»", () => {
   it("shows what the row could be, saves the one tapped, and gives the focus back", async () => {
     const user = userEvent.setup();

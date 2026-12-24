@@ -256,6 +256,8 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
     ["1 lime non trattato", "lime"],
     ["100 g di pancetta non affumicata", "pancetta"],
     ["200 ml di acqua naturale", "acqua"],
+    ["50 g di corn flakes non zuccherati", "corn-flakes"],
+    ["50 g di corn flakes al naturale", "corn-flakes"],
   ])("«%s» is %s, without asking", (text, id) => {
     expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred", method: "alias", ask: false });
   });
