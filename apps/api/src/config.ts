@@ -76,7 +76,7 @@ const EnvSchema = z.object({
   PROVIDER_REFRESH_ENABLED: bool.default(false),
   /**
    * Open Food Facts, for a barcode we don't know (docs/sources.md, «open-food-facts»). Off by
-   * default; it also needs its row in the registry to be "enabled". Their test
+   * default; it also needs its row in the registry to be "enabled", as the seed makes it. Their test
    * server (world.openfoodfacts.net) wants a login, that we don't send.
    */
   OFF_LOOKUP_ENABLED: bool.default(false),

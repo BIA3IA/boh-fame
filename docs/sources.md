@@ -843,8 +843,10 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
 
 ### open-food-facts — Open Food Facts (prodotti)
 
-- Stato: **evaluating**, ricerca spenta (`OFF_LOOKUP_ENABLED=false`). Capacità: `products`. Nessun prezzo: è
-  un'altra cosa da Open Prices, che ha la sua voce sopra.
+- Stato: **enabled** dal 24/12/2026, su richiesta della proprietaria e **senza la prova a mano** (punto 3 qui sotto).
+  Chiede qualcosa solo se sul server c'è anche `OFF_LOOKUP_ENABLED=true` (il default è `false`). Capacità: `products`.
+  Nessun prezzo: è un'altra cosa da Open Prices, che ha la sua voce sopra.
+- Chi la fa partire: solo chi ha un account. A un ospite l'API risponde `403`, a chi non è entrato `401`.
 - Evidenze (lette il 18/12/2026): API pubblica `world.openfoodfacts.org/api/v3/product/{code}`, lettura senza
   account; limiti di 15 letture di prodotto e 10 ricerche al minuto per IP; User-Agent
   `NomeApp/Versione (contatto)` richiesto; server di prova `world.openfoodfacts.net`; «1 API call = 1 real scan
@@ -860,15 +862,17 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
   minuti (di più se lo chiedono, fino a un'ora); `401` o `403` mettono la fonte in `degraded`.
 - Privacy: a loro arriva solo il codice, dal nostro server. Nei log c'è l'esito, mai il codice. La copia ha solo il
   giorno in cui l'abbiamo letta, non l'ora, e non dice chi l'ha chiesta.
-- Per accenderla:
+- Come si è accesa:
   1. questa voce, con le evidenze: **fatto**;
   2. adapter con test verdi, User-Agent `BohFame/<versione> (+https://github.com/BIA3IA/boh-fame)`: **fatto**
-     (22/12/2026), solo con risposte scritte a mano: nessuna richiesta vera è ancora partita da questo codice;
+     (22/12/2026), solo con risposte scritte a mano: fino all'accensione nessuna richiesta vera è partita da questo codice;
   3. prova a mano su 20 codici di prodotti veri presi dalla dispensa della proprietaria (lanciata da lei: gli agenti
      non vedono codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con l'alimento
-     proposto giusto: **da fare**. Il comando è pronto (`ops.js off-trial`, `docs/deploy.md`): chiede anche a fonte
-     spenta, con gli stessi limiti, e non salva niente. Qui si scrivono solo i conteggi, mai i codici;
-  4. i due interruttori di `docs/deploy.md`.
+     proposto giusto: **non fatta, la proprietaria vi ha rinunciato il 24/12/2026** (`docs/decisions.md`, «Codice a barre
+     acceso senza la prova a mano»). È una rinuncia, non una verifica: quanti prodotti si trovano, e quanto spesso
+     l'alimento proposto è giusto, non lo sappiamo. Il comando resta (`ops.js off-trial`, `docs/deploy.md`): va
+     lento quanto il sito, non salva niente e non parte mentre il sito li interroga. Se un giorno si fa, qui si scrivono solo i conteggi, mai i codici;
+  4. i due interruttori di `docs/deploy.md`: lo stato nel registro (migrazione 0052) e `OFF_LOOKUP_ENABLED=true`.
 
 ## Luoghi
 

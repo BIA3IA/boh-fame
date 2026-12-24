@@ -280,7 +280,7 @@ describe("«Aggiungi con il codice» (codice-a-barre.md §1)", { timeout: 20_000
     const card = await screen.findByRole("region", { name: "Riso di prova" });
     expect(card).toHaveFocus();
     expect(card).toHaveTextContent("Marca Finta");
-    expect(card).toHaveTextContent("Secondo Open Food Facts dichiara latte e derivati; può contenere soia.");
+    expect(card).toHaveTextContent("Secondo Open Food Facts dichiara latte e derivati; può contenere soia. Controlla comunque l'etichetta.");
     expect(within(card).getByRole("link", { name: "Open Food Facts" })).toHaveAttribute("href", off(1).url);
     expect(screen.getByLabelText("Quantità")).toHaveValue("1");
     expect(sent.map((s) => s.what)).toEqual(["lookup"]);

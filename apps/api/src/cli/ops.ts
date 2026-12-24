@@ -27,7 +27,7 @@ import { loadConfig } from "../config.ts";
 import { SafeFetcher } from "../import/safe-fetch.ts";
 import { runRetention } from "../jobs/retention.ts";
 import { OFF_USER_AGENT, OpenFoodFacts } from "../providers/open-food-facts.ts";
-import { OFF_TRIAL_MAX, offTrial, readTrialCodes } from "../barcodes/trial.ts";
+import { OFF_TRIAL_MAX, offTrial, readTrialCodes, trialRefusal } from "../barcodes/trial.ts";
 import { unpricedByChain } from "../pricing/unpriced.ts";
 import { PRICE_REFRESH_AREA_JOB, refreshGate } from "../providers/refresh.ts";
 import { deleteAllVoice, voiceStatus } from "../voice/store.ts";
@@ -163,6 +163,8 @@ try {
       const codes = readTrialCodes(args);
       if (!codes.length) fail(`Scrivi i codici a barre dei prodotti, separati da uno spazio (al massimo ${OFF_TRIAL_MAX}).`);
       if (codes.length > OFF_TRIAL_MAX) fail(`Troppi codici: ${codes.length}, al massimo ${OFF_TRIAL_MAX} per volta.`);
+      const refusal = await trialRefusal(db, config.OFF_LOOKUP_ENABLED);
+      if (refusal) fail(refusal);
       const off = new OpenFoodFacts({ db, fetcher: new SafeFetcher({ userAgent: OFF_USER_AGENT }), enabled: false, baseUrl: config.OFF_BASE_URL });
       await offTrial({ db, off, print: (line) => console.log(line) }, codes);
       break;
