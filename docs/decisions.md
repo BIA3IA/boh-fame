@@ -7377,3 +7377,24 @@ tutto così». Il come è **deciso su delega della proprietaria, 24/12/2026, si 
   fallisce subito e lo dice, invece di restare in attesa.
 - **Le risposte di «In lista» restano** se si chiude e si riapre; «In calendario» riparte da capo, come prima.
 - «Fai la spesa» e «Riempi» del calendario restano con la loro finestra: passarle a `Window` è un lavoro a parte.
+
+## Eliminare un pasto dal pannello (24/12/2026)
+
+La proprietaria, sul pannello di un pasto della settimana: «da qui é difficile cancellare i pasti». «Elimina» c'era, ma in
+fondo alla riga chiusa «Modifica», dopo nota e azioni. Il come è **deciso su delega della proprietaria, 24/12/2026, si può
+cambiare**.
+
+- **«Elimina il pasto» è l'ultima cosa del pannello**, dopo un filetto e dopo «Aggiungi un altro pasto»: un pulsante rosso a
+  contorno (`danger`), non pieno, perché non è l'azione principale. Prima viene il pasto, poi le righe; la fine del pannello è
+  il posto dove si cerca come toglierlo.
+- **Le parole**: «Elimina il pasto», uguali anche dentro «Modifica» delle schede del giorno. Il verbo resta quello di sempre
+  («Eliminare questo pasto?», «Hai eliminato…»); «il pasto» lo distingue dall'«Elimina» dei commenti, che sta nello stesso
+  pannello.
+- **Conferma e «Annulla» come prima**: senza commenti né opzioni il pasto se ne va subito e la pagina offre «Annulla» per
+  10 secondi; con commenti, un voto aperto o avanzi collegati la domanda prende il posto del pulsante, con il fuoco sul suo
+  titolo, «Elimina comunque» e «Lascia stare». Niente `Window`: una domanda in più dove l'annullamento c'è già sarebbe un
+  passo inutile.
+- **Chi può**: chi può modificare il pasto, come prima (non nei pasti di casa visti in «Mie», non fuori dalle settimane
+  aperte); il server decide comunque.
+- **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
+  sarebbe un muro.

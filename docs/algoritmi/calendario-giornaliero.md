@@ -180,10 +180,14 @@ anche nel pannello, sopra il titolo e bassa, con sotto «Apri la ricetta».
   giorno: «1 nuovo» e l'ultimo commento), «A tavola» (chi c'è), «Modifica» (nota e azioni). Si aprono in modo indipendente.
 - **«Modifica»**: la nota (e il testo di una voce libera), poi le azioni come parole con un filetto:
   «Cambia ricetta», «Sposta», «Scambia con un altro pasto», «Copia in un altro
-  giorno», «Prima» e «Dopo» se il posto ha più pasti, «Elimina». Il modulo di ognuna si apre lì sotto, uno
-  alla volta.
+  giorno», «Prima» e «Dopo» se il posto ha più pasti, «Elimina il pasto» (solo nelle schede del giorno). Il
+  modulo di ognuna si apre lì sotto, uno alla volta.
 - Nel pannello, in fondo, «Aggiungi un altro pasto a cena» nello stesso posto, se ce n'è ancora (tre al massimo) e
   il giorno non è passato. Nel giorno c'è già «Aggiungi» sotto le schede.
+- Nel pannello, ultimo di tutto dopo un filetto, «Elimina il pasto» (rosso a contorno), per chi può modificare il
+  pasto: si vede senza aprire «Modifica». Senza commenti né opzioni il pasto se ne va subito e la pagina offre
+  «Annulla»; altrimenti la domanda prende il posto del pulsante. (Dal 24/12/2026, `decisions.md`, «Eliminare un
+  pasto dal pannello».)
 - Quello che si sta scrivendo resta se la riga si chiude e se il polling rilegge il pasto. Commento, modifica
   di un proprio commento, nota e voce libera restano, pasto per pasto, anche quando il pannello si chiude o
   si cambia giorno, settimana o vista: riaprendo, la riga chiusa dice «da salvare». Vivono nella pagina

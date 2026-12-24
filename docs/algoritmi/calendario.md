@@ -772,7 +772,8 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
   persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
   sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
-  cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
+  cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4). (Dal 24/12/2026 «Elimina il pasto» sta
+  in fondo al pannello, fuori da «Modifica»: `decisions.md`, «Eliminare un pasto dal pannello».)
 - **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
