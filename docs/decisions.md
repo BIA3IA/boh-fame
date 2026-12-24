@@ -7494,3 +7494,36 @@ cambiare**.
   aperte); il server decide comunque.
 - **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
   sarebbe un muro.
+
+## Il costo della ricetta, da capo (24/12/2026)
+
+La proprietaria, sul riquadro «Costo» della ricetta: «è strano anche il blocco enorme del costo» e, dopo la #203, «questo
+continua ad essere brutto e poco comprensibile». Il riquadro è rifatto da capo. Il come è **deciso su delega della
+proprietaria, 24/12/2026, si può cambiare**. Il motore e i numeri non cambiano, e nemmeno API e contratti: cambia solo come si
+legge.
+
+- **Un numero solo.** Al posto delle tre caselle («Da spendere», «Spesa partendo da zero», «Valore degli ingredienti usati»,
+  spec §12.1) c'è un numero grande: «Circa 5,68 €», cioè «Da spendere». Sotto, la quota a persona quando la ricetta è per
+  persone, e a parole cosa resta fuori («senza i semi di sesamo»). Mai «Almeno», mai «+ ?»: un prezzo che manca è un nome,
+  non un segno. Senza nessun prezzo restano «Mancano N prezzi su M».
+- **Le altre due metriche sono frasi**, e solo quando dicono qualcosa di diverso dal numero: «Quello che finisce nel piatto
+  vale circa 3,51 €» e, solo se una dispensa è contata, «Senza la dispensa spenderesti circa 7,20 €». È una deviazione dalla
+  spec §12.1 nella presentazione: le etichette cambiano, ma ogni metrica resta col suo nome a parole e nessuna prende il posto
+  di un'altra.
+- **Le righe sono sempre in vista**: ingrediente e dose, prodotto e confezione, prezzo. Niente più «Dettaglio per
+  ingrediente» né gruppi «Da comprare» / «Da confermare».
+- **q.b. nella stessa lista**, con il prezzo di una confezione («se lo compri», fuori dal totale) e «Ce l'ho» / «Lo compro»
+  sulla riga. «Ce l'ho» è la conferma `sufficient`; «Lo compro» è `one_package` per quello senza quantità e `not_enough` per un
+  lotto in dispensa di quantità sconosciuta. Dove si può dire solo «Ce l'ho» (tre pezzi di qualcosa venduto a peso) c'è solo
+  quello. Le risposte restano sulla riga e si tolgono ripremendo; se le dosi cambiano la riga lo dice («le dosi sono cambiate:
+  scegli di nuovo»). Le vecchie parole «Ce l'ho, basta», «Compro una confezione», «Basta», «Non basta» non ci sono più.
+- **Negozio, dispensa, carta e budget dietro «Cambia»**, nella stessa `Window` di «In calendario», con una riga che li
+  riassume («Esselunga, Pavia · senza dispensa · con carta · budget 20 €»). Senza negozio la scelta del negozio sta invece nel
+  riquadro, perché è l'unica cosa da fare.
+- **«Aggiorna stima» non c'è più**: la stima si rifà da sola a ogni cambio, e i prezzi si rileggono se si torna sulla pagina
+  dopo dieci minuti.
+- **La riga col prezzo è un pezzo condiviso** (`ItemPrice.tsx`: prezzo a fine riga e «Ce l'ho» / «Lo compro»), perché la
+  lista della spesa usi le stesse parole e la stessa forma.
+- Restano come prima: la riga chiusa (ora «Circa 5,68 € · senza … · Esselunga»), l'annuncio a riga chiusa, «Calcola il costo»
+  per chi non ha una sessione, «Prezzi demo», «Inserisci o correggi un prezzo».
+- Non toccate: le schede di «Cosa cucino» e delle stanze, che usano ancora «+ ?» (`partial.ts`); è un lavoro a parte.

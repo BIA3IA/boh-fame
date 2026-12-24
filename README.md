@@ -148,12 +148,13 @@ Cosa funziona oggi (M0–M6):
   **Negozi vicini** (con un account): supermercati e alimentari da OpenStreetMap intorno alla tua
   posizione o a un comune o CAP, entro 1, 2 o 5 km; quello scelto diventa un tuo negozio, con il
   listino della sua catena, se c'è, e i prezzi che inserisci tu. La posizione non si salva (`docs/decisions.md`, «Negozi vicini»).
-- **Costo delle ricette** nel dettaglio: tre metriche separate («Da spendere», «Spesa partendo
-  da zero», «Valore degli ingredienti usati»), ognuna con la sua copertura («mancano N prezzi»),
-  data della stima, negozio e canale, dispensa scelta, carta fedeltà, budget totale o a persona
-  (dentro/oltre/non ancora determinabile), conferme per q.b. e per gli ingredienti di quantità
-  ignota, dettaglio per ingrediente con prodotto, confezioni, prezzo e data del prezzo,
-  «Aggiorna stima». Il costo segue dosi, alternative, facoltativi e arrotondamenti scelti.
+- **Costo delle ricette** nel dettaglio: un numero solo («Circa 5,68 €», quello che resta da
+  comprare) con la quota a persona e, a parole, cosa lascia fuori; le altre due metriche come frasi
+  quando dicono qualcosa di diverso; le righe di quello che si compra sempre in vista (prodotto,
+  confezione, prezzo e data), con «Ce l'ho» / «Lo compro» per q.b. e per gli ingredienti di
+  quantità ignota; negozio, dispensa, carta fedeltà e budget dietro «Cambia». La stima si aggiorna
+  da sola e segue dosi, alternative, facoltativi e arrotondamenti scelti (`docs/decisions.md`,
+  «Il costo della ricetta, da capo»).
   Motore deterministico in `packages/domain` con le fixture A–E della spec.
 - **Fonti**: stato e permessi di ognuna in `docs/sources.md`, senza una pagina sul sito. GialloZafferano, TikTok e «Altri siti» (qualsiasi
   sito con i dati della ricetta nella pagina, o senza se a leggerla è l'AI con la tua chiave) sono attive per l'importazione su richiesta, con le ricette salvate pubbliche e le foto solo linkate; Open Prices è "in verifica" e non viene usata (se un giorno lo sarà,

@@ -38,9 +38,13 @@ async function openCost(page: Page, says: RegExp) {
   return cost;
 }
 
-const tile = (page: Page, name: string) => page.getByRole("group", { name });
+/** What the amount depends on sits behind «Cambia», in a window. */
+async function settings(page: Page, cost: ReturnType<Page["getByRole"]>) {
+  await cost.getByRole("button", { name: "Cambia" }).click();
+  return page.getByRole("dialog", { name: "Negozio, dispensa e budget" });
+}
 
-test("pantry → demo store → recipe: three metrics with coverage, update on servings and store", async ({ page }) => {
+test("pantry → demo store → recipe: one amount, what it leaves out, update on servings and store", async ({ page }) => {
   await createPantry(page, "Casa E2E");
   await addLot(page, "spaghetti", "300");
   await expect(page.getByText("300 g")).toBeVisible();
@@ -50,34 +54,33 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
   await expect(page.getByRole("region", { name: "Il tuo negozio" })).toBeVisible();
 
   await openCarbonara(page);
-  const cost = await openCost(page, /Almeno .+ · 2 ingredienti da confermare.* · Bottega Demo Alfa/);
-  await expect(cost.getByRole("button", { name: /Dispensa$/ })).not.toContainText("Nessuna");
-  for (const name of ["Da spendere", "Spesa partendo da zero", "Valore degli ingredienti usati"]) {
-    await expect(tile(page, name)).toBeVisible();
-    await expect(tile(page, name)).toContainText("ingredienti con prezzo");
-  }
-  // Pepper and salt are q.b.: the cost is honest about what is missing (spec §5.6).
-  await expect(cost.getByText("Il costo non è ancora completo: guarda gli ingredienti da confermare.")).toBeVisible();
-  await expect(tile(page, "Spesa partendo da zero")).toContainText("2 ingredienti da confermare");
+  // Pepper and salt are q.b.: the amount says it leaves them out, never «+ ?» (spec §5.6).
+  const cost = await openCost(page, /Circa .+ · senza .+ · Bottega Demo Alfa/);
+  await expect(cost).not.toContainText("+ ?");
+  await expect(cost.getByText(/dispensa «Casa E2E»/)).toBeVisible();
   await expect(cost.getByText(/Prezzi demo/)).toBeVisible();
+  const choices = cost.getByRole("group", { name: /ce l'hai o lo compri\?$/ });
+  await expect(choices).toHaveCount(2);
 
   // 300 g in the pantry against 360 g: spaghetti are only partly covered.
-  await cost.getByText("Dettaglio per ingrediente").click();
-  await expect(cost.getByRole("region", { name: "Da comprare" }).getByRole("listitem").filter({ hasText: "Spaghetti" })).toContainText("una parte ce l'hai in dispensa");
+  await expect(cost.getByRole("listitem").filter({ hasText: /spaghetti/i }).first()).toContainText("una parte ce l'hai in dispensa");
 
-  const fullBefore = await tile(page, "Spesa partendo da zero").textContent();
+  const big = cost.locator("p", { hasText: /^Circa .+ €$/ }).first();
+  const before = await big.textContent();
   await page.getByLabel("Più persone").click();
   await page.getByLabel("Più persone").click();
-  await expect(tile(page, "Spesa partendo da zero")).not.toHaveText(fullBefore!);
+  await expect(big).not.toHaveText(before!);
 
-  const stamp = cost.getByText(/Stimato il/);
-  await expect(stamp).toContainText("Bottega Demo Alfa");
-  await cost.getByRole("button", { name: /Negozio$/ }).click();
+  // Both q.b. at home: nothing is left out any more.
+  for (const group of await choices.all()) await group.getByRole("button", { name: "Ce l'ho" }).click();
+  await expect(cost.locator("summary").first()).not.toContainText("senza");
+
+  const window = await settings(page, cost);
+  await window.getByRole("button", { name: /Negozio$/ }).click();
   await page.getByRole("option", { name: "Mercato Demo Beta · Borgo Demo (demo)" }).click();
-  await expect(stamp).toContainText("Mercato Demo Beta");
-
-  await cost.getByRole("button", { name: "Aggiorna stima" }).click();
-  await expect(cost.getByText(/Stima aggiornata/)).toBeVisible();
+  await window.getByRole("button", { name: "Fatto" }).click();
+  await expect(cost.locator("summary").first()).toContainText("Mercato Demo Beta");
+  await expect(cost.getByText(/Mercato Demo Beta, Borgo Demo/)).toBeVisible();
 });
 
 test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantity it confirmed", async ({ page }) => {
@@ -88,15 +91,16 @@ test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantit
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
 
   await openCarbonara(page);
-  const cost = await openCost(page, /ingredienti da confermare.* · Bottega Demo Alfa/);
+  const cost = await openCost(page, /Circa .+ · senza .+ · Bottega Demo Alfa/);
   const guanciale = cost.getByRole("listitem").filter({ has: page.getByText(/^guanciale$/i) });
-  await expect(guanciale).toContainText("Hai questo ingrediente, ma non sappiamo se basta.");
-  await guanciale.getByRole("button", { name: "Basta", exact: true }).click();
-  await expect(guanciale).toHaveCount(0);
+  await expect(guanciale).toContainText("in dispensa c'è, ma non sappiamo se basta");
+  await guanciale.getByRole("button", { name: "Ce l'ho", exact: true }).click();
+  await expect(guanciale).toContainText("ce l'hai");
+  await expect(guanciale.getByRole("button", { name: "Ce l'ho", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // More people: the confirmation was for 150 g, it no longer covers the requirement.
   await page.getByLabel("Più persone").click();
-  await expect(cost.getByText("Le dosi sono cambiate dall'ultima conferma: confermi di nuovo?")).toBeVisible();
+  await expect(guanciale).toContainText("le dosi sono cambiate: scegli di nuovo");
 });
 
 test("AC-27: a private store with a manually entered price is used only there", async ({ page }) => {
@@ -123,9 +127,9 @@ test("AC-27: a private store with a manually entered price is used only there", 
   await expect(row).toContainText("Inserito da te");
 
   await openCarbonara(page);
-  const cost = await openCost(page, /su 7 · .*Alimentari E2E/);
-  await expect(cost.getByText(/Stimato il/)).toContainText("Alimentari E2E");
-  await expect(tile(page, "Spesa partendo da zero")).toContainText("1/7 ingredienti con prezzo");
+  const cost = await openCost(page, /Circa 4,20.€ · senza .+ · Alimentari E2E/);
+  await expect(cost.getByText(/^Alimentari E2E/)).toBeVisible();
+  await expect(cost.getByRole("listitem").filter({ hasText: "Pecorino della E2E" })).toContainText("4,20");
 });
 
 test("a guest prices a recipe at a public store, without pantry, own stores or prices", async ({ page }) => {
@@ -139,8 +143,9 @@ test("a guest prices a recipe at a public store, without pantry, own stores or p
   const cost = await openCost(page, /Da calcolare · Bottega Demo Alfa/);
   // Without a session yet the estimate waits for a click (it starts a guest session).
   await cost.getByRole("button", { name: "Calcola il costo" }).click();
-  await expect(cost.getByText(/Stimato il/)).toContainText("Bottega Demo Alfa");
-  await expect(tile(page, "Da spendere")).toContainText("ingredienti con prezzo");
-  await expect(cost.getByRole("button", { name: /Dispensa$/ })).toHaveCount(0);
-  await expect(cost.getByText(/serve un account/)).toBeVisible();
+  await expect(cost.locator("summary").first()).toContainText(/Circa .+ · Bottega Demo Alfa/);
+  await expect(cost.getByText("senza dispensa")).toBeVisible();
+  const window = await settings(page, cost);
+  await expect(window.getByRole("button", { name: /Dispensa$/ })).toHaveCount(0);
+  await expect(window.getByText(/serve un account/)).toBeVisible();
 });
