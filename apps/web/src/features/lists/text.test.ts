@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -239,5 +239,23 @@ describe("what is at home for the meals before the shopping (spesa.md §4.4)", (
     expect(reservedText(kept(g("a", "200")), [])).toBeNull();
     expect(reservedText(kept(g("a", "200")), [meal("a", "2026-12-23", true)])).toBeNull();
     expect(reservedText(spaghetti, undefined)).toBeNull();
+  });
+});
+
+describe("departmentCost", () => {
+  const priced = (costCents: number | null, estimatedCostCents = 100) =>
+    item({ ...spaghetti, content: { ...spaghetti.content!, product: { ...spaghetti.content!.product!, costCents, estimatedCostCents } } });
+  const plain = (s: string | null) => s?.replaceAll("\u00a0", " ") ?? null;
+
+  it("sums the aisle; «circa» when a price is indicative, «+ ?» when a row has none", () => {
+    expect(plain(departmentCost([priced(119), priced(200)]))).toBe("3,19 €");
+    expect(plain(departmentCost([priced(119), priced(null, 80)]))).toBe("circa 1,99 €");
+    expect(plain(departmentCost([priced(119), item({})]))).toBe("1,19 € + ?");
+  });
+
+  it("a row in another row's package costs nothing of its own; no price at all is no amount, never zero", () => {
+    const inOther = item({ ...spaghetti, content: { ...spaghetti.content!, product: null, uncertainty: "in_other_package" } });
+    expect(plain(departmentCost([priced(119), inOther]))).toBe("1,19 €");
+    expect(departmentCost([item({}), inOther])).toBeNull();
   });
 });

@@ -99,7 +99,8 @@ async function open(kind: Kind, items: ShoppingItem[], { lookup = () => json(kno
   const of = (what: string) => sent.filter((s) => s.what === what).map((s) => s.body);
   return { user, panel, scan, sent, of, said: () => within(panel).getByRole("status") };
 }
-const box = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^${name}`) });
+// In one's own list the reader is a window over the list, which is inert behind it but still there.
+const box = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^${name}`), hidden: true });
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -137,7 +138,7 @@ describe("Spunta con il codice", { timeout: 20_000 }, () => {
     expect(of("check")).toEqual([]);
     await user.click(within(card).getByRole("button", { name: /^Riso integrale\s·\s1 pacco$/ }));
     await waitFor(() => expect(box("Riso integrale")).toBeChecked());
-    expect(screen.getAllByRole("checkbox")[0]).not.toBeChecked();
+    expect(screen.getAllByRole("checkbox", { hidden: true })[0]).not.toBeChecked();
     expect(within(panel).queryByRole("region")).toBeNull();
   });
 
@@ -227,7 +228,7 @@ describe("Spunta con il codice", { timeout: 20_000 }, () => {
     const late = deferred<Response>();
     const { user, scan, of } = await open("me", [row(1, "riso")], { lookup: () => late.promise, matches: () => ({ toBuy: [idOf(1)], taken: [] }) });
     await scan();
-    await user.click(screen.getByRole("button", { name: "Spunta con il codice" }));
+    await user.click(screen.getByRole("button", { name: "Chiudi" }));
     await act(async () => late.resolve(json(known())));
     await new Promise((r) => setTimeout(r, 50));
     expect(of("matches")).toEqual([]);
