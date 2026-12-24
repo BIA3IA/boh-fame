@@ -433,7 +433,7 @@ Regole:
 | `un filo d'olio` | olio evo, 1 filo, non convertibile | troppo vago anche come stima; per la spesa basta sapere che serve olio |
 | `1 bustina di lievito per dolci` | lievito per dolci, 1 bustina → 16 g | formato comune italiano, con la provenienza |
 | `1 barattolo da 400 g di ceci` | ceci cotti, 1 barattolo, **400 g netti** | 400 g è il peso netto, liquido compreso. Ai ceci scolati servono circa 240 g: è il peso sgocciolato, una conversione a parte, segnata come stima (spec §9.3) |
-| `1 confezione di panna` | panna, 1 confezione, non convertibile | nessun formato comune affidabile |
+| `1 confezione di panna` | panna, 1 confezione, non convertibile | nessun formato comune affidabile: nel costo è una confezione del prodotto, a prezzo stimato |
 
 Cosa resta sconosciuto, e come si vede:
 

@@ -122,7 +122,9 @@ Due righe si sommano se:
    d'aglio, e si sommano.
 
 Se una conversione manca, le righe restano separate, ognuna con la sua unità («1 filo d'olio»), e
-la riga dice «unità non convertibile». Non indoviniamo.
+la riga dice «non sappiamo quanto pesa». Non indoviniamo. Fanno eccezione le confezioni: «2
+rotoli» sono due confezioni del prodotto, a prezzo stimato (`docs/decisions.md`, «Un rotolo è una
+confezione»).
 
 Una riga **già spuntata** non si somma con le nuove: quello che hai già comprato resta com'è (vedi
 §8).

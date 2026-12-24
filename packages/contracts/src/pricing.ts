@@ -381,6 +381,24 @@ export type ExtraClass = z.infer<typeof ExtraClass>;
 export const PantryHolds = z.enum(["nothing", "known", "unknown"]);
 export type PantryHolds = z.infer<typeof PantryHolds>;
 
+/**
+ * What a need asks for in words no registered conversion turns into g, ml or pieces: «1 rotolo»,
+ * «2 pizzichi». `unit` is the key of the unit catalogue.
+ */
+export const Unmeasured = z.object({
+  amounts: z.array(
+    z.object({
+      unit: z.string(),
+      value: DecimalString,
+      /** The word alone does not say it, but for this food each one is a package: «2 pezzi di pasta sfoglia». */
+      wholePackage: z.boolean().optional(),
+    }),
+  ),
+  /** Some line has no amount at all: q.b. */
+  toTaste: z.boolean(),
+});
+export type Unmeasured = z.infer<typeof Unmeasured>;
+
 export const Requirement = z.object({
   requirementId: z.string(),
   ingredient: z.object({ id: Id, name: z.string() }).nullable(),
@@ -392,6 +410,8 @@ export const Requirement = z.object({
   required: DecimalString.nullable(),
   /** Some line is q.b., unspecified or not convertible. */
   hasUnknownPart: z.boolean(),
+  /** What the unknown part is, as the recipes say it. Absent when there is none, and from an older server. */
+  unmeasured: Unmeasured.optional(),
   scale: DecimalString,
   allocated: DecimalString,
   /** Missing after the pantry; null when not determinable. */
@@ -450,6 +470,8 @@ export const PurchaseLine = z.object({
   variableWeight: z.boolean(),
   /** Set when the price comes from a source whose prices are only indicative (Esselunga online). */
   indicativeSource: z.boolean().optional(),
+  /** Set when the recipe counts packages («1 rotolo») and we take the shop's as the same: an estimate. */
+  packagesAssumed: z.boolean().optional(),
   requirementIds: z.array(z.string()),
   needed: Quantity,
   packages: z.int().positive(),
@@ -560,6 +582,11 @@ export const Quote = z.object({
   extras: z.object({ extraMin: z.int().nonnegative(), extraMax: z.int().nonnegative() }),
   requirements: z.array(Requirement),
   purchaseLines: z.array(PurchaseLine),
+  /**
+   * What one would buy for the needs nobody can say the amount of («q.b.», «2 pizzichi»): to show, in no
+   * total. Absent from an older quote.
+   */
+  possibleLines: z.array(PurchaseLine).optional(),
   excluded: z.array(z.object({ lineId: Id, name: z.string(), reason: ExclusionReason })),
   unresolvedRequirements: z.array(UnresolvedRequirement),
   assumptions: z.array(z.string()),

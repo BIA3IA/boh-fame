@@ -1,5 +1,5 @@
 import type { ItemPantryCheck, ItemProduct, ItemState, PantryAnswer, ProposedItem, Quantity, Requirement, SufficiencyConfirmation } from "@boh/contracts";
-import { computeQuote, type EngineInput } from "../cost/engine.ts";
+import { computeQuote, packagesIn, type EngineInput } from "../cost/engine.ts";
 import { D, toDecimalString } from "../decimal.ts";
 
 /**
@@ -48,9 +48,9 @@ export function doubtOldFood(engine: EngineInput, pastLotIds: ReadonlySet<string
   return doubting(old);
 }
 
-/** What to tell the engine to know what those needs would cost if bought: no amount asks for one package. */
+/** What to tell the engine to know what those needs would cost if bought: no amount asks for one package, «2 rotoli» for two. */
 export const asIfBought = (doubts: readonly Requirement[]): SufficiencyConfirmation[] =>
-  doubts.map((r) => ({ requirementId: r.requirementId, kind: r.hasUnknownPart ? "one_package" : "not_enough", requiredQuantity: r.required, scale: r.scale }));
+  doubts.map((r) => ({ requirementId: r.requirementId, kind: r.hasUnknownPart && !(r.required === null && packagesIn(r.unmeasured)) ? "one_package" : "not_enough", requiredQuantity: r.required, scale: r.scale }));
 
 type IfBought = ItemPantryCheck["ifBought"];
 

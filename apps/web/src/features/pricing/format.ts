@@ -1,5 +1,5 @@
-import type { Quantity, Unit } from "@boh/contracts";
-import { D, formatEuro, formatNumberIt } from "@boh/domain";
+import type { Quantity, Unit, Unmeasured } from "@boh/contracts";
+import { D, formatEuro, formatNumberIt, unitLabel } from "@boh/domain";
 
 export const euro = (cents: number) => formatEuro(cents);
 
@@ -17,6 +17,12 @@ export function qtyLabel(q: Quantity | { value: string; unit: Unit }): string {
   const shown = formatNumberIt(value.toDecimalPlaces(6).toString(), unit === "kg" || unit === "l" ? null : (q.unit as Unit)).text;
   // A no-break space: «500» never ends a line with its «g» on the next.
   return `${shown}\u00a0${unit === "piece" ? "pz" : unit}`;
+}
+
+/** "1 rotolo", "2 pizzichi + q.b.": the part of a need no weight is known for. Alone, without words, "q.b.". */
+export function unmeasuredLabel(u: Unmeasured | undefined): string {
+  const amounts = (u?.amounts ?? []).map((a) => `${formatNumberIt(a.value, null).text}\u00a0${unitLabel(a.unit, new D(a.value).gt(1))}`);
+  return [...amounts, ...(u?.toTaste || amounts.length === 0 ? ["q.b."] : [])].join(" + ");
 }
 
 /** "16 dic 2026" or "16 dic 2026, 18:30" for instants. */

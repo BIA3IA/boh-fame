@@ -83,6 +83,14 @@ describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
     expect(totals).toEqual({ knownCents: 0, undeterminedRows: 2, estimatedCents: 0, unpricedRows: 2, complete: false });
   });
 
+  it("«2 rotoli» is a row to buy: two packages, an estimate, and the words of the recipe", () => {
+    const roll = product("sfoglia", { value: "230", unit: "g" });
+    const res = computeQuote(input({ products: [roll], observations: [observation(roll, 129)], recipes: [recipe([line("sfoglia", "sfoglia", "2", null, { unitText: "rotolo", baseDimension: "mass" })])] }));
+    const { items } = build(res);
+    expect(items).toMatchObject([{ required: null, missing: null, hasUnknownPart: true, unmeasured: { amounts: [{ unit: "rotolo", value: "2" }], toTaste: false }, uncertainty: "package_assumed", product: { packages: 2, costCents: null, estimatedCostCents: 258 } }]);
+    expect(listTotals([{ content: items[0]!, checked: false, state: "needed" }], true)).toEqual({ knownCents: 0, undeterminedRows: 1, estimatedCents: 258, unpricedRows: 0, complete: false });
+  });
+
   it("a price from an indicative source is marked on its row and never enters the known total", () => {
     const pasta = product("pasta", { value: "500", unit: "g" });
     const res = computeQuote(

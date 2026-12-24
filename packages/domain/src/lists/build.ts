@@ -52,6 +52,9 @@ function sumSameUnit(qs: Array<Quantity | null>): Quantity | null {
   return { value: toDecimalString(qs.reduce((acc, q) => acc.plus(q!.value), new D(0))), unit };
 }
 
+/** What a row asks for in words, when it is for one need: two foods' «1 rotolo» are not one amount. */
+const unmeasuredIn = (reqs: Requirement[]): Pick<ProposedItem, "unmeasured"> => (reqs.length === 1 && reqs[0]!.unmeasured ? { unmeasured: reqs[0]!.unmeasured } : {});
+
 const gapOf = ({ requirementId, baseUnit: unit, pantry }: Requirement): PantryGap[] =>
   pantry ? [{ requirementId, uncovered: pantry.uncovered === null ? null : { value: pantry.uncovered, unit }, holds: pantry.holds }] : [];
 
@@ -87,8 +90,9 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       name: reqs.map((r) => r.name).join(", "),
       department: ctx.departmentOfIngredient(first.ingredient?.id ?? null),
       required: sumSameUnit(reqs.map((r) => (r.required !== null ? { value: r.required, unit: r.baseUnit } : null))),
-      missing: reqs.length === 1 && first.missing !== null ? { value: first.missing, unit: first.baseUnit } : line.needed,
+      missing: reqs.length === 1 && first.missing !== null ? { value: first.missing, unit: first.baseUnit } : reqs.length === 1 && line.packagesAssumed ? null : line.needed,
       hasUnknownPart: reqs.some((r) => r.hasUnknownPart),
+      ...unmeasuredIn(reqs),
       gaps: reqs.flatMap(gapOf),
       product: {
         productId: line.productId,
@@ -108,7 +112,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
         ...(line.choice ? { choice: line.choice } : {}),
         ...(line.offerDay ? { offerDay: line.offerDay } : {}),
       },
-      uncertainty: line.variableWeight ? "variable_weight" : line.indicativeSource ? "indicative_source" : line.availability === "unavailable" ? "unavailable" : null,
+      uncertainty: line.variableWeight ? "variable_weight" : line.indicativeSource ? "indicative_source" : line.packagesAssumed ? "package_assumed" : line.availability === "unavailable" ? "unavailable" : null,
       recipes: recipesOf(reqs, ctx),
     });
   }
@@ -124,6 +128,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       required: r.required !== null ? { value: r.required, unit: r.baseUnit } : null,
       missing: r.missing !== null ? { value: r.missing, unit: r.baseUnit } : null,
       hasUnknownPart: r.hasUnknownPart,
+      ...unmeasuredIn([r]),
       gaps: gapOf(r),
       product: null,
       uncertainty: uncertaintyFor(r, unresolved, ctx) ?? (r.status === "to_confirm" ? (r.presenceUnknownLotIds.length ? "pantry_quantity_unknown" : "quantity_unknown") : null),
