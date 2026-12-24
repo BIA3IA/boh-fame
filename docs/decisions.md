@@ -7504,3 +7504,17 @@ Un prodotto né sicuro né in dubbio non viene nemmeno salvato. Deciso su delega
   Se il negozio ha solo quella secca, la riga resta senza prodotto.
 - I prodotti già salvati si ricollegano con la rilettura notturna (versione 7 del riconoscimento);
   quelli scartati prima tornano con il prossimo listino settimanale.
+
+## Nomi dei prodotti leggibili (24/12/2026)
+
+Alcuni listini mandano il nome con le entità HTML e il produttore ripetuto
+(«Pelosi S. &amp;amp; C. s.r.l. Alloro … Pelosi S. &amp;amp; C. s.r.l.»). Quando un listino arriva,
+`cleanProductText` (`packages/domain/src/text/product-name.ts`) decodifica le entità (anche quelle
+codificate due volte), toglie gli spazi doppi e lascia il produttore una volta sola, alla prima
+occorrenza e solo come parola intera («Coop» non tocca «Cooperativa»). Il nome pulito è anche quello
+che legge il matcher. Per i prodotti già salvati c'è la migrazione `0050_product-names-entities`, che
+fa la stessa cosa in SQL su `products` e sul prodotto copiato nelle righe delle liste salvate; se la
+si riesegue non cambia nulla. Le copie dentro i preventivi già salvati restano come sono: si
+rifanno al prossimo calcolo. Si è scelta una migrazione e non una pulizia a ogni lettura perché il
+nome sbagliato non deve restare nel database né arrivare a chi legge i dati per altre strade.
+Deciso su delega della proprietaria, 24/12/2026, si può cambiare.

@@ -1,6 +1,6 @@
 import { type IngestProductsBody } from "@boh/contracts";
 import { schema as s } from "@boh/db";
-import type { ProductInput } from "@boh/domain";
+import { cleanProductText, type ProductInput } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { packageLabel } from "../pricing/package-label.ts";
@@ -11,8 +11,12 @@ export type LoadedProduct = Pick<
   "gtin" | "name" | "brand" | "category" | "packageQuantity" | "usableQuantity" | "multipackCount" | "variableWeight"
 >;
 
-/** The columns of a loaded product. `attributes` is for a row that exists: a new one starts with the category alone. */
-export function loadedProductValues(p: LoadedProduct) {
+/**
+ * The columns of a loaded product. `attributes` is for a row that exists: a new one starts with the category alone.
+ * Name and brand are made readable first: lists send «S. &amp; C.» (docs/decisions.md, «Nomi dei prodotti leggibili»).
+ */
+export function loadedProductValues(loaded: LoadedProduct) {
+  const p = cleanProductText(loaded);
   const usable = p.usableQuantity ?? p.packageQuantity;
   return {
     gtin: p.gtin,
@@ -34,7 +38,8 @@ export function loadedProductValues(p: LoadedProduct) {
   };
 }
 
-export function matcherInput(p: LoadedProduct): ProductInput {
+export function matcherInput(loaded: LoadedProduct): ProductInput {
+  const p = cleanProductText(loaded);
   return {
     name: p.name,
     brand: p.brand,
