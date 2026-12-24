@@ -1,7 +1,7 @@
 import type { Meal, MealSlot } from "@boh/contracts";
 import { type ReactNode, useRef, useState } from "react";
 import { useDrop } from "react-aria-components";
-import { MealTiles, type TileProps } from "./MealTile.tsx";
+import { MealTiles, type TileProps, Thumbs } from "./MealTile.tsx";
 import type { Place } from "./move.ts";
 import styles from "./week.module.css";
 
@@ -29,7 +29,7 @@ function positionAt(cell: HTMLElement, meals: readonly Meal[], y: number): numbe
  * A place of a day in the grid: all of it takes the meal that is let go on it. With meals already
  * there the new one is added, never swapped, and a line says before or after which.
  */
-export function WeekCell({ date, slot, past, meals, drag, children, ...tiles }: TileProps & { date: string; slot: MealSlot; past: boolean; meals: Meal[]; drag: WeekDrag; children?: ReactNode }) {
+export function WeekCell({ date, slot, past, meals, closed = false, drag, children, ...tiles }: TileProps & { date: string; slot: MealSlot; past: boolean; meals: Meal[]; closed?: boolean; drag: WeekDrag; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<number | null>(null);
   const dragged = drag.meal;
@@ -55,8 +55,9 @@ export function WeekCell({ date, slot, past, meals, drag, children, ...tiles }: 
   // Let go where it already is, nothing changes: no line.
   const line = !over || at === null || !last || at === home ? undefined : others[at] ? { id: others[at].id, edge: "before" as const } : { id: last.id, edge: "after" as const };
   return (
-    <div {...dropProps} ref={ref} role="cell" className={styles.cell} data-past={past || undefined} data-drop={(over && home < 0) || undefined}>
-      <MealTiles meals={meals} drag={drag} line={line} {...tiles} />
+    <div {...dropProps} ref={ref} role="cell" className={styles.cell} data-past={past || undefined} data-closed={closed || undefined} data-drop={(over && home < 0) || undefined}>
+      {/* Closed: small pictures, no tiles to put it between, so it goes after the others. */}
+      {closed ? <Thumbs meals={meals} {...tiles} /> : <MealTiles meals={meals} drag={drag} line={line} {...tiles} />}
       {children}
     </div>
   );

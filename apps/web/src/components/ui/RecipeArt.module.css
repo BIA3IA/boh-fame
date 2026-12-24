@@ -230,3 +230,8 @@
     transform: rotate(-4deg);
   }
 }
+
+/* In the week many tiles stand side by side: there the drawings stay still. */
+.art[data-still] * {
+  animation-name: none;
+}
