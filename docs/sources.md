@@ -978,7 +978,7 @@ Il catalogo degli alimenti del seed (`packages/db/seed-data/ingredients.json`) e
 alimenti: tutto sta nei file del repository. Decisione 1 di `docs/algoritmi/alimenti.md` (§3.3);
 il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
 
-- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (481 e 175 dal 23/12/2026) scritti da noi, a mano,
+- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (481 e 175 dal 23/12/2026, 502 e 185 dal 24/12/2026) scritti da noi, a mano,
   come conoscenza comune della cucina italiana di casa: nomi, plurali, sinonimi, nomi regionali,
   varietà, reparti, stagioni, allergeni, pesi medi e stime («stima editoriale», «peso medio
   indicativo», «formato tipico», con il numero nella provenienza di ogni conversione). **Nessun

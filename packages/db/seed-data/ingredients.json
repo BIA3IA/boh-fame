@@ -1080,6 +1080,7 @@
   "aliases": [
    "mollica",
    "mollica di pane",
+   "mollica di pane casereccio",
    "mollica di pane raffermo",
    "pane",
    "pane di grano duro",
@@ -1117,7 +1118,8 @@
   "dimension": "mass",
   "department": "pane_forno",
   "aliases": [
-   "pane grattugiato"
+   "pane grattugiato",
+   "pane raffermo grattugiato"
   ],
   "allergens": [
    "glutine"
@@ -1993,7 +1995,12 @@
   "aliases": [
    "peperoncino",
    "peperoncino frantumato",
-   "peperoncino in polvere"
+   "peperoncino in fiocchi",
+   "peperoncino in polvere",
+   "peperoncino in scaglie",
+   "peperoncino macinato",
+   "peperoncino secco in polvere",
+   "peperoncino secco macinato"
   ],
   "allergens": []
  },
@@ -3340,7 +3347,8 @@
   ],
   "varieties": [
    "rosso",
-   "viola"
+   "viola",
+   "cuore di bue"
   ],
   "allergens": []
  },
@@ -4955,6 +4963,7 @@
    "codette di zucchero",
    "codine di zucchero",
    "confettini",
+   "confettini argentati",
    "confettini colorati",
    "diavoletti colorati",
    "diavolilli",
@@ -5304,7 +5313,13 @@
   "name": "ricotta salata",
   "dimension": "mass",
   "department": "latticini_uova",
-  "aliases": [],
+  "aliases": [
+   "ricotta di pecora salata",
+   "ricotta di pecora salata siciliana",
+   "ricotta di pecora stagionata",
+   "ricotta salata di pecora",
+   "ricotta salata siciliana"
+  ],
   "allergens": [
    "latte"
   ]
@@ -5639,7 +5654,11 @@
    "carne di vitello",
    "fesa di vitello",
    "girello di vitello",
-   "scaloppine di vitello"
+   "magatello di vitello",
+   "noce di vitello",
+   "scaloppine di vitello",
+   "sottofesa di vitello",
+   "vitello magatello o girello"
   ],
   "allergens": []
  },
@@ -6711,6 +6730,8 @@
   "department": "pane_forno",
   "aliases": [
    "fette di pancarrè",
+   "mollica di pancarrè",
+   "mollica di pane in cassetta",
    "pan carrè",
    "pancarré",
    "pane bianco in cassetta",
@@ -6771,7 +6792,9 @@
   "name": "pane integrale",
   "dimension": "mass",
   "department": "pane_forno",
-  "aliases": [],
+  "aliases": [
+   "mollica di pane integrale"
+  ],
   "allergens": [
    "glutine"
   ],
@@ -7049,6 +7072,7 @@
   "department": "bevande",
   "aliases": [
    "marsala dolce",
+   "marsala o altro vino liquoroso",
    "marsala secco",
    "vino marsala"
   ],
@@ -7302,5 +7326,301 @@
   "allergens": [
    "latte"
   ]
+ },
+ {
+  "key": "aglio-polvere",
+  "name": "aglio in polvere",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "aglio disidratato",
+   "aglio granulare",
+   "aglio granulato",
+   "aglio macinato"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "sedano",
+   "senape"
+  ]
+ },
+ {
+  "key": "cipolla-polvere",
+  "name": "cipolla in polvere",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "cipolla disidratata",
+   "cipolla granulare",
+   "cipolla granulata",
+   "cipolla macinata"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "sedano",
+   "senape"
+  ]
+ },
+ {
+  "key": "senape-polvere",
+  "name": "senape in polvere",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "farina di senape",
+   "semi di senape in polvere",
+   "semi di senape macinati",
+   "senape gialla in polvere"
+  ],
+  "allergens": [
+   "senape"
+  ],
+  "mayContain": [
+   "sedano"
+  ]
+ },
+ {
+  "key": "basilico-secco",
+  "name": "basilico secco",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "basilico disidratato",
+   "basilico essiccato",
+   "basilico liofilizzato"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "prezzemolo-secco",
+  "name": "prezzemolo secco",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "prezzemolo disidratato",
+   "prezzemolo essiccato",
+   "prezzemolo liofilizzato"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "rosmarino-secco",
+  "name": "rosmarino secco",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "rosmarino disidratato",
+   "rosmarino essiccato",
+   "rosmarino in polvere",
+   "rosmarino liofilizzato"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "timo-secco",
+  "name": "timo secco",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "timo disidratato",
+   "timo essiccato",
+   "timo in polvere",
+   "timo liofilizzato"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "salvia-secca",
+  "name": "salvia secca",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "salvia disidratata",
+   "salvia essiccata",
+   "salvia in polvere",
+   "salvia liofilizzata"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "menta-secca",
+  "name": "menta secca",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "menta disidratata",
+   "menta essiccata",
+   "menta liofilizzata"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "maggiorana-secca",
+  "name": "maggiorana secca",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "maggiorana disidratata",
+   "maggiorana essiccata",
+   "maggiorana liofilizzata"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "mirto",
+  "name": "bacche di mirto",
+  "dimension": "mass",
+  "department": "spezie_condimenti",
+  "aliases": [
+   "bacca di mirto",
+   "mirto in bacche"
+  ],
+  "allergens": []
+ },
+ {
+  "key": "lievito-salati",
+  "name": "lievito istantaneo per preparazioni salate",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "lievito istantaneo per torte salate",
+   "lievito per preparazioni salate",
+   "lievito per torte salate"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "glutine"
+  ]
+ },
+ {
+  "key": "nutella",
+  "name": "Nutella",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [],
+  "allergens": [
+   "frutta_a_guscio",
+   "latte",
+   "soia"
+  ]
+ },
+ {
+  "key": "cucunci",
+  "name": "cucunci",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "cucuncio",
+   "frutti del cappero",
+   "frutti di cappero",
+   "frutto del cappero"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "solfiti"
+  ]
+ },
+ {
+  "key": "foglie-cappero",
+  "name": "foglie di cappero",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "foglie di cappero in salamoia",
+   "foglie di cappero sott'olio"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "solfiti"
+  ]
+ },
+ {
+  "key": "pate-olive-nere",
+  "name": "patè di olive nere",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "crema di olive nere",
+   "pate di olive nere",
+   "paté di olive nere"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "solfiti"
+  ]
+ },
+ {
+  "key": "panettone",
+  "name": "panettone",
+  "dimension": "mass",
+  "department": "pane_forno",
+  "aliases": [
+   "panettone classico",
+   "panettone tradizionale"
+  ],
+  "allergens": [
+   "glutine",
+   "uova",
+   "latte"
+  ],
+  "mayContain": [
+   "frutta_a_guscio",
+   "soia",
+   "solfiti"
+  ]
+ },
+ {
+  "key": "caciotta",
+  "name": "caciotta",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "caciotta fresca",
+   "caciottina"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "ricotta-pecora",
+  "name": "ricotta di pecora",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "ricotta di pecora fresca",
+   "ricotta fresca di pecora"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "patatine-surgelate",
+  "name": "patatine fritte surgelate",
+  "dimension": "mass",
+  "department": "surgelati",
+  "aliases": [
+   "patate fritte congelate",
+   "patate fritte surgelate",
+   "patatine fritte congelate",
+   "patatine surgelate"
+  ],
+  "allergens": [],
+  "mayContain": [
+   "glutine"
+  ]
+ },
+ {
+  "key": "liquore-anice",
+  "name": "liquore all'anice",
+  "dimension": "volume",
+  "department": "bevande",
+  "aliases": [
+   "anisetta",
+   "liquore d'anice",
+   "sambuca"
+  ],
+  "allergens": []
  }
 ]

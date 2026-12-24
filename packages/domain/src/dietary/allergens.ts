@@ -39,18 +39,18 @@ type Word = string | { word: string; not: readonly string[] };
  */
 const WORDS: Record<Allergen, readonly Word[]> = {
   glutine: [
-    { word: "farina", not: ["farina di mais", "farina di riso", "farina di ceci", "farina di mandorle", "farina di cocco", "farina di castagne", "farina di grano saraceno", "farina di lenticchie", "farina di piselli", "farina di tapioca", "farina di patate", "farina di granoturco", "farina di miglio", "farina di quinoa", "farina di sorgo", "farina di teff", "farina di amaranto", "farina di canapa", "farina di nocciole", "farina di noci", "farina di pistacchi", "farina di anacardi", "farina di arachidi", "farina di soia", "farina di lupini", "farina di sesamo", "farina di carrube", "farina di semi di lino"] },
+    { word: "farina", not: ["farina di mais", "farina di riso", "farina di ceci", "farina di mandorle", "farina di cocco", "farina di castagne", "farina di grano saraceno", "farina di lenticchie", "farina di piselli", "farina di tapioca", "farina di patate", "farina di granoturco", "farina di miglio", "farina di quinoa", "farina di sorgo", "farina di teff", "farina di amaranto", "farina di canapa", "farina di nocciole", "farina di noci", "farina di pistacchi", "farina di anacardi", "farina di arachidi", "farina di soia", "farina di lupini", "farina di sesamo", "farina di senape", "farina di carrube", "farina di semi di lino"] },
     // «Pane» as a whole word: «panetto» (of butter, of yeast) is not bread, «panelle» are chickpeas.
     "farine", "pane ", "pani ", "panin", "panetton", "pan brioche", "panbrioche", "pan bauletto", "pancake", "panatur", "impanatur", "pan grattato", "pangrattato", "grissin", "cracker", "fette biscottate", "biscott", "savoiard",
     { word: "pasta", not: NOT_PASTA }, ...PASTA_SHAPES, "gnocchi", { word: "semola", not: ["semolato", "semolata"] }, "semolino",
     { word: "grano", not: ["grano saraceno", "granoturco"] }, "frumento", "orzo", "avena", "farro", "segale", "kamut", "couscous", "cous cous", "bulgur", "seitan",
-    { word: "birra", not: ["lievito di birra", "lievito birra"] }, "pizza", "piadin", "sfoglia",
+    { word: "birra", not: ["lievito di birra", "lievito birra"] }, { word: "pizza", not: ["mozzarella per pizza", "mozzarella per la pizza"] }, "piadin", "sfoglia",
     "pasta brisée", "crostin", "pan di spagna", "pan carré", "panko", "wafer", "amaretti", "malto",
     "besciamella", "focacc", "tarall", "frisell", "mollica",
   ],
   crostacei: ["gamber", "scamp", "astice", "aragost", "granchi", "granceol", "mazzancoll", "canocch", "crostace", "frutti di mare"],
   uova: [
-    "uovo", "uova", "tuorl", "album", "maionese", "frittata", "savoiard", "pan di spagna", "meringh", "pasta all'uovo", "tagliatelle all'uovo",
+    "uovo", "uova", "tuorl", "album", "maionese", "insalata russa", "panetton", "frittata", "savoiard", "pan di spagna", "meringh", "pasta all'uovo", "tagliatelle all'uovo",
     // Frolla is made with eggs; grana padano has egg lysozyme (as in the catalogue).
     "pasta frolla", "frolla", "grana ", "grana padano",
   ],
@@ -59,7 +59,7 @@ const WORDS: Record<Allergen, readonly Word[]> = {
     "sarde", "trota", "pesce spada", "colatura", "bottarga", "nasello", "platessa", "sogliola", "rombo", "dentice", "cernia", "salsa worcester",
   ],
   arachidi: ["arachid", "nocciolin", "burro di arachidi"],
-  soia: ["soia", "tofu", "edamame", "tempeh", "miso", "lecitina di soia"],
+  soia: ["soia", "tofu", "edamame", "tempeh", "miso", "lecitina di soia", "nutella"],
   latte: [
     // «Senza lattosio» and «delattosato» are still milk: only lactose is gone, not the proteins.
     { word: "latte", not: ["latte di cocco", "latte di soia", "latte di mandorla", "latte di mandorle", "latte di riso", "latte di avena", "latte vegetale"] },
@@ -68,14 +68,14 @@ const WORDS: Record<Allergen, readonly Word[]> = {
     "panna", "formagg", "parmigian", "grana", "pecorin", "mozzarell", "ricott", "mascarpone", "gorgonzola", "fontina", "provola", "scamorza", "stracchino",
     "crescenza", "taleggio", "asiago", "emmental", "groviera", "gruyère", "caciocavallo", "burrata", "stracciatella", "feta", "philadelphia", "yogurt",
     "besciamella", "fior di latte", "caprino", "robiola", "provolone", "montasio", "castelmagno", "brie", "camembert", "cheddar", "quartirolo", "squacquerone",
-    "caciotta", "primo sale", "comté", "comtè", "edamer", "latticin", "siero di latte", "kefir", "ghee",
+    "caciott", "primo sale", "nutella", "panetton", "comté", "comtè", "edamer", "latticin", "siero di latte", "kefir", "ghee",
     // Made with butter or cheese.
     "pasta sfoglia", "pasta brisée", "pasta brisee", "pasta frolla", "frolla", "pesto",
   ],
   frutta_a_guscio: [
     // «Noci di burro» are knobs of butter, «pesche noci» are nectarines.
     { word: "noci", not: ["noci di cocco", "noci di burro", "pesche noci", "pesca noci"] },
-    { word: "noce", not: ["noce moscata", "noce di burro", "noce di cocco", "pesca noce", "pesche noce"] },
+    { word: "noce", not: ["noce di vitello", "noce di manzo", "noce di maiale", "noce moscata", "noce di burro", "noce di cocco", "pesca noce", "pesche noce"] },
     { word: "nocciol", not: ["noccioline", "nocciolina"] }, "mandorl", "pistacch", "anacard", "pecan", "macadamia", "noce del brasile", "noci del brasile", "gianduia", "nutella", "marzapane",
     "pralin", "amaretti", "pasta di mandorle", "crema di nocciole",
     // Pesto: pine nuts, and often other nuts.
@@ -87,7 +87,8 @@ const WORDS: Record<Allergen, readonly Word[]> = {
   solfiti: ["vino", { word: "aceto", not: ["acetosella"] }, "marsala", { word: "porto", not: ["portobello"] }, "sherry", "spumante", "prosecco", "uvetta", "uva passa", "uva sultanina", "albicocche secche", "solfit"],
   lupini: ["lupin"],
   molluschi: [
-    "cozz", "vongol", { word: "calamar", not: ["calamarata", "calamarate"] }, "seppi", "polpo", "polpi", "polipo", "totan", "ostric", "capesant", "capasant", "cannolicchi",
+    // The salt for purging clams is salt: the clams have their own line.
+    { word: "cozz", not: ["sale grosso per le cozze"] }, { word: "vongol", not: ["sale grosso per le vongole"] }, { word: "calamar", not: ["calamarata", "calamarate"] }, "seppi", "polpo", "polpi", "polipo", "totan", "ostric", "capesant", "capasant", "cannolicchi",
     { word: "lumach", not: ["lumachine", "lumaconi"] }, "moscardin", "frutti di mare",
   ],
 };
@@ -102,24 +103,27 @@ const WORDS: Record<Allergen, readonly Word[]> = {
 /** A stock cube, not the cut «a dadi» («2 carote a dadi»). */
 const STOCK_CUBE: readonly Word[] = [{ word: "dado ", not: ["a dado "] }, { word: "dadi ", not: ["a dadi ", "in dadi "] }];
 
+/** Ground with the other spices: the same traces as paprika. */
+const ALLIUM_POWDERS: readonly Word[] = ["aglio", "cipolla"].flatMap((w) => ["in polvere", "granula", "disidratat", "macinat"].map((how) => `${w} ${how}`));
+
 const MAY_WORDS: Record<Allergen, readonly Word[]> = {
   glutine: [
-    "zucchero a velo", "lievito per dolci", "lievito chimico", "lievito istantaneo", "lievito vanigliato", "lievito in polvere", "farina di mais",
-    "farina per polenta", "vino di riso", "acqua della pasta", "acqua di cottura della pasta", ...STOCK_CUBE,
+    "zucchero a velo", "lievito per dolci", "lievito chimico", "lievito istantaneo", "lievito per preparazioni salate", "lievito per torte salate", "lievito vanigliato", "lievito in polvere", "farina di mais",
+    "farina per polenta", "vino di riso", "patate fritte", "patatine", "acqua della pasta", "acqua di cottura della pasta", ...STOCK_CUBE,
   ],
   // Dry pasta is made on the same lines as egg pasta.
   uova: [{ word: "pasta", not: NOT_DRY_PASTA }, ...PASTA_SHAPES, "gnocchi"],
   latte: ["cioccolat", "prosciutto cotto", "salsicc", "luganega", "cacao"],
-  frutta_a_guscio: ["cioccolat", "cacao", "pinol", "savoiard"],
+  frutta_a_guscio: ["cioccolat", "cacao", "pinol", "savoiard", "panetton"],
   arachidi: ["olio di semi"],
-  soia: ["cioccolat", "olio di semi", ...STOCK_CUBE],
+  soia: ["cioccolat", "olio di semi", "panetton", ...STOCK_CUBE],
   pesce: [],
   crostacei: [],
   molluschi: [],
-  sedano: ["brodo", ...STOCK_CUBE, "paprika", "curry", "garam masala"],
-  senape: ["maionese", "paprika", "curry", "garam masala"],
+  sedano: ["brodo", ...STOCK_CUBE, "paprika", "curry", "garam masala", ...ALLIUM_POWDERS, "senape in polvere", "senape gialla in polvere", "farina di senape"],
+  senape: ["maionese", "insalata russa", "paprika", "curry", "garam masala", ...ALLIUM_POWDERS],
   sesamo: [],
-  solfiti: ["capper", "olive "],
+  solfiti: ["capper", "cucunc", "olive ", "panetton"],
   lupini: [],
 };
 
