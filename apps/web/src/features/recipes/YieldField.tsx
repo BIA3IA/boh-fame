@@ -1,101 +1,138 @@
 import { parseYield } from "@boh/domain";
 import { Minus, Plus } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type ClipboardEvent, useId, useState } from "react";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { Segmented } from "../../components/ui/Segmented.tsx";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
+import { type Kind, MAX, type Parts, peopleText, piecesText, readYield, WEIGHT_DRAFT, type WeightUnit, weightText } from "./yieldParts.ts";
 
-/** How many people a written yield is for, or null when it says something else («12 biscotti», «4-6 persone»). */
-export function peopleOf(text: string): number | null {
-  const y = parseYield(text);
-  return y.kind === "servings" && y.value !== null && Number(y.value) > 0 ? Number(y.value) : null;
-}
-
-const people = (n: number) => `${n} ${n === 1 ? "persona" : "persone"}`;
+const KINDS: ReadonlyArray<{ value: Kind; label: string }> = [
+  { value: "people", label: "Persone" },
+  { value: "pieces", label: "Pezzi" },
+  { value: "weight", label: "Peso" },
+  { value: "words", label: "Altro" },
+];
+const UNITS: ReadonlyArray<{ value: WeightUnit; label: string }> = [
+  { value: "g", label: "g" },
+  { value: "kg", label: "kg" },
+];
 /** Where «+» starts from when nothing is written. */
-const FIRST = 4;
-const MAX = 999;
+const FIRST = { people: 4, pieces: 1 };
+const NAMES: Record<Kind, string> = { people: "Quante persone", pieces: "Quanti pezzi", weight: "Quanto pesa", words: "Dosi a parole" };
+const STEPS = { people: ["Una persona in meno", "Una persona in più"], pieces: ["Un pezzo in meno", "Un pezzo in più"] } as const;
+const LONGEST = 60;
 
-function explain(text: string): string {
-  const y = parseYield(text);
-  if (y.kind === "unknown" && !text.trim()) return "Per esempio 12 biscotti, oppure 1 kg.";
-  if (y.kind === "pieces") return "Le dosi si adattano ai pezzi, non alle persone.";
-  if (y.kind === "weight" || y.value !== null) return "";
-  return "Resta scritto così, ma le dosi non si potranno ridimensionare.";
+function explain(kind: Kind, parts: Parts): string {
+  if (kind === "people") return "";
+  const { text } = parts[kind];
+  if (kind === "words" && !text.trim()) return "Per esempio una teglia, oppure 4-6 persone.";
+  if (!text.trim()) return "";
+  if (kind === "pieces" && !parts.pieces.number) return "Scrivi anche quanti: senza numero le dosi non si potranno ridimensionare.";
+  // «1.500» is one thousand five hundred, as Italians write it.
+  if (kind === "weight" && /^\d{1,3}\.\d{3}$/.test(parts.weight.number)) {
+    return `Vale ${parts.weight.number.replace(".", "")} ${parts.weight.unit}. Per i decimali usa la virgola.`;
+  }
+  return parseYield(text).value === null ? "Resta scritto così, ma le dosi non si potranno ridimensionare." : "";
 }
 
 /**
- * «per − 4 + persone», in the ingredients' heading; «Pezzi o peso» turns it into words. It is one
- * field all along, and what is written in it is never lost: letters typed next to the number make
- * it words by themselves, and going back and forth keeps both.
+ * «Dosi per»: persone, pezzi, peso or something else, and what goes with the choice. The recipe
+ * keeps one text all along: it changes only when something is touched, and each choice keeps what
+ * was written in it while one goes back and forth.
  */
 export function YieldField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
-  const below = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const n = peopleOf(value);
-  const [words, setWords] = useState(n === null && value.trim() !== "");
-  const kept = useRef({ words: "", people: "" });
-  const hint = error ?? (words ? explain(value) : "");
+  const id = useId();
+  const [state, setState] = useState(() => ({ ...readYield(value), value }));
+  // A text that did not come from here is read again.
+  if (state.value !== value) setState({ ...readYield(value), value });
+  const { kind, parts } = state;
 
+  const put = (nextKind: Kind, nextParts: Parts) => {
+    const text = nextParts[nextKind].text;
+    setState({ kind: nextKind, parts: nextParts, value: text });
+    if (text !== value) onChange(text);
+  };
+  const setPeople = (number: string) => put("people", { ...parts, people: { number, text: peopleText(number) } });
+  const setPieces = (number: string, name: string) => put("pieces", { ...parts, pieces: { number, name, text: piecesText(number, name) } });
+  const setWeight = (number: string, unit: WeightUnit) => put("weight", { ...parts, weight: { number, unit, text: weightText(number, unit) } });
+  const setCount = (number: string) => (kind === "pieces" ? setPieces(number, parts.pieces.name) : setPeople(number));
+
+  const shown = kind === "words" ? parts.words.text : parts[kind].number;
   const write = (text: string) => {
-    if (words) return onChange(text);
-    if (/^\d*$/.test(text)) {
-      const typed = Number(text);
-      // One digit too many is not written, rather than another number.
-      if (typed > MAX) return;
-      return onChange(typed > 0 ? people(typed) : "");
-    }
-    // «4 persone» pasted is still a number of people; «4 » is the start of something else.
-    if (peopleOf(text) === null || !/\p{L}/u.test(text)) setWords(true);
-    onChange(text);
+    if (kind === "words") return put("words", { ...parts, words: { text } });
+    if (kind === "weight") return WEIGHT_DRAFT.test(text) ? setWeight(text, parts.weight.unit) : undefined;
+    // One digit too many is not written, rather than another number.
+    if (/^\d*$/.test(text) && Number(text) <= MAX) setCount(Number(text) > 0 ? String(Number(text)) : "");
   };
+  // «12 biscotti» pasted in the number goes where it belongs, with its choice.
+  const paste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text").replace(/\s+/g, " ").trim();
+    if (kind === "words" || !/\p{L}/u.test(text) || text.length > LONGEST) return;
+    e.preventDefault();
+    const read = readYield(text);
+    put(read.kind, { ...parts, [read.kind]: read.parts[read.kind] });
+  };
+
+  const counted = kind === "people" || kind === "pieces" ? kind : null;
+  const n = Number(shown);
   const step = (by: -1 | 1) => {
-    const next = n === null ? (by > 0 ? FIRST : null) : n + by;
-    if (next !== null && next >= 1 && next <= MAX) onChange(people(next));
+    if (!counted) return;
+    const next = shown ? n + by : by > 0 ? FIRST[counted] : 0;
+    if (next >= 1 && next <= MAX) setCount(String(next));
   };
-  const swap = () => {
-    kept.current[words ? "words" : "people"] = value;
-    if (!words) onChange(kept.current.words || value);
-    else if (n === null) onChange(kept.current.people);
-    setWords(!words);
-    if (!words) input.current?.focus();
-  };
+  const hint = error ?? explain(kind, parts);
 
   return (
     <div className={styles.yield}>
-      <span aria-hidden="true">per</span>
-      <div className={styles.yieldBox} data-words={words || undefined}>
-        {words ? null : (
-          <button key="less" type="button" aria-label="Una persona in meno" aria-disabled={n === null || n <= 1} onClick={() => step(-1)}>
-            <Icon as={Minus} size={18} />
-          </button>
-        )}
-        <input
-          key="value"
-          ref={input}
-          aria-label={words ? "Dosi per" : "Dosi per quante persone"}
-          aria-invalid={!!error || undefined}
-          aria-describedby={hint ? below : undefined}
-          inputMode={words ? "text" : "numeric"}
-          autoComplete="off"
-          enterKeyHint="next"
-          placeholder={words ? "12 biscotti, 1 kg…" : undefined}
-          maxLength={60}
-          value={words ? value : (n ?? "")}
-          onChange={(e) => write(e.target.value)}
-        />
-        {words ? null : (
-          <button key="more" type="button" aria-label="Una persona in più" aria-disabled={n !== null && n >= MAX} onClick={() => step(1)}>
-            <Icon as={Plus} size={18} />
-          </button>
-        )}
+      <span aria-hidden="true">Dosi per</span>
+      <Segmented fill="words" label="Dosi per" name={`${id}-kind`} options={KINDS} value={kind} onChange={(k) => put(k, parts)} />
+      <div className={styles.yieldValue}>
+        <div className={styles.yieldBox} data-kind={kind}>
+          {counted ? (
+            <button key="less" type="button" aria-label={STEPS[counted][0]} aria-disabled={n <= 1} onClick={() => step(-1)}>
+              <Icon as={Minus} size={18} />
+            </button>
+          ) : null}
+          {/* One input for all: a paste that changes the choice does not lose the focus. */}
+          <input
+            key="value"
+            aria-label={NAMES[kind]}
+            aria-invalid={!!error || undefined}
+            aria-describedby={hint ? `${id}-below` : undefined}
+            inputMode={kind === "words" ? "text" : kind === "weight" ? "decimal" : "numeric"}
+            autoComplete="off"
+            enterKeyHint="next"
+            placeholder={kind === "words" ? "una teglia" : undefined}
+            maxLength={kind === "words" ? LONGEST : undefined}
+            value={shown}
+            onChange={(e) => write(e.target.value)}
+            onPaste={paste}
+          />
+          {counted ? (
+            <button key="more" type="button" aria-label={STEPS[counted][1]} aria-disabled={n >= MAX} onClick={() => step(1)}>
+              <Icon as={Plus} size={18} />
+            </button>
+          ) : null}
+        </div>
+        {kind === "pieces" ? (
+          <input
+            className={`${f.input} ${styles.yieldName}`}
+            aria-label="Che pezzi sono"
+            autoComplete="off"
+            enterKeyHint="next"
+            placeholder="biscotti"
+            maxLength={LONGEST - 4}
+            value={parts.pieces.name}
+            onChange={(e) => setPieces(parts.pieces.number, e.target.value)}
+          />
+        ) : null}
+        {kind === "weight" ? (
+          <Segmented label="Unità di peso" name={`${id}-unit`} options={UNITS} value={parts.weight.unit} onChange={(unit) => setWeight(parts.weight.number, unit)} />
+        ) : null}
       </div>
-      {words ? null : <span aria-hidden="true">{n === 1 ? "persona" : "persone"}</span>}
-      <button type="button" className={styles.textButton} onClick={swap}>
-        {words ? "A persone" : "Pezzi o peso"}
-      </button>
       {hint ? (
-        <p id={below} className={error ? f.error : f.hint}>
+        <p id={`${id}-below`} className={error ? f.error : f.hint}>
           {hint}
         </p>
       ) : null}

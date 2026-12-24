@@ -5453,11 +5453,11 @@ ricetta» e «Controlla e salva». La regola di stile è in `docs/design.md`, «
 quello che si salva non cambiano. I dettagli sono **decisi su delega della proprietaria, 22/12/2026, si
 può cambiare**:
 
-- **Ordine**: titolo, ingredienti (con «per 4 persone» nella stessa testata), procedimento, quanto ci
+- **Ordine**: titolo, ingredienti (con «Dosi per» subito sotto il titolo), procedimento, quanto ci
   vuole, che piatto è, «Altri dettagli» (descrizione, difficoltà, occasioni, caratteristiche), azioni.
   Le otto categorie si vedono tutte. Invio nel titolo porta al primo ingrediente.
-- **Dosi**: − e + sulle persone; «Pezzi o peso» passa a un testo libero («12 biscotti», «una teglia»).
-  Quello che non si riconosce resta com'è scritto. Da vuoto, + parte da 4.
+- **Dosi**: − e + sulle persone; da vuoto, + parte da 4. Quello che non si riconosce resta com'è scritto.
+  Dal 24/12/2026 persone, pezzi e peso si scelgono: vedi «Le dosi: persone, pezzi o peso».
 - **Righe**: ce n'è sempre una vuota in fondo, quindi «Aggiungi ingrediente» e «Aggiungi passaggio» non
   servono. Sposta su, sposta giù, inizia una parte da qui e togli stanno in un «⋯» per riga (con il menu
   la protezione dal doppio tocco non serve più); Alt con le frecce, Invio, Backspace e incolla restano.
@@ -5497,6 +5497,26 @@ può cambiare**:
 - **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
   grande, e in modifica non ripete il nome della ricetta.
 
+## Le dosi: persone, pezzi o peso (24/12/2026)
+
+La proprietaria, guardando «per − 32 + persone Pezzi o peso»: «non posso selezionare persone pezzi, o
+peso?». Le parole colorate accanto al campo non sembravano una scelta. **Deciso su delega della
+proprietaria, 24/12/2026, si può cambiare**:
+
+- **«Dosi per»** è un selettore a segmenti: Persone, Pezzi, Peso, Altro. Persone ha − e +; Pezzi ha
+  − e + e cosa sono («biscotti»); Peso ha il numero e g o kg. Sta sotto «Ingredienti», non più accanto:
+  parte da sinistra, così la scelta non si sposta quando cambia quello che ha di fianco.
+- **«Altro»** è per quello che non è un numero: «una teglia», «4-6 persone», «1 kg di pane». Prima si
+  scriveva nel testo libero; senza, non ci sarebbe più stato un posto dove scriverlo.
+- **La ricetta tiene ancora un testo solo**: contratti e database non cambiano. Un testo già scritto si
+  apre sotto la scelta che lo mostra intero, altrimenti sotto «Altro», e finché non lo si tocca si
+  salva identico. Ogni scelta tiene quello che ci si è scritto mentre si va avanti e indietro, ma si
+  salva solo quella accesa.
+- **Un numero di pezzi senza nome** si salva «12 pezzi»: «12» da solo vorrebbe dire dodici persone.
+- **Cambiare g in kg non converte il numero**: chi lo fa sta correggendo l'unità. «1.500» vale
+  millecinquecento, e il campo lo dice.
+- **Pezzi con l'accento** («12 bignè», «6 crêpes») ora si riconoscono, anche nelle ricette importate.
+
 ## Interfaccia: bordi, tendine e righe uguali in tutto il sito (22/12/2026)
 
 Richiesta della proprietaria, 22/12/2026: su «Boh, casa» la riga della casa era più stretta del
@@ -5514,8 +5534,7 @@ Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `
 - **Ruota**: la nota sotto «Non lo so, riempila tu» è più corta; dice ancora che le idee vengono
   dai tuoi gusti e che mancano quelle che non mangi.
 - **Restano com'erano** calendario, `ScopePicker` e la pagina che importa: ci lavora altro codice in
-  parallelo. Nel modulo della ricetta solo «Pezzi o peso» si allinea alla colonna; in «Controlla e
-  salva» la riga della fonte usa la tendina comune.
+  parallelo. In «Controlla e salva» la riga della fonte usa la tendina comune.
 
 ## Interfaccia: le azioni della ricetta e lo storico (22/12/2026)
 

@@ -15,7 +15,7 @@ const CANDIDATE = { id: "00000000-0000-4000-8000-00000000c0de", name: "olio di a
 test("una riga da rivedere: si vede solo il riquadro, si sceglie, sparisce", async ({ page }) => {
   await signIn(page, "/ricette/nuova");
   await page.getByLabel("Titolo").fill("Frittelle della E2E da rivedere");
-  await page.getByLabel("Dosi per").fill("2 persone");
+  await page.getByLabel("Quante persone").fill("2");
   await writeRows(page, "Ingredienti", "200 g di farina 00\n2 cucchiai di olio di semi");
   await writeRows(page, "Procedimento", "Impastate.\nFriggete.");
   await page.getByRole("button", { name: "Salva ricetta" }).click();

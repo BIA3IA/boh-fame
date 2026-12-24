@@ -83,7 +83,7 @@ Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sin
   - *Un riquadro solo per elenco*, con dentro righe senza cornice separate da filetti; il fuoco colora la riga. Una riga vuota in fondo c'è sempre: è lei che dice «scrivi qui», quindi non serve un pulsante «Aggiungi».
   - *L'esempio al posto della spiegazione.* Il segnaposto dice cosa ci va («320 g di spaghetti», «Poi cosa si fa?»); il campo ha comunque il suo nome per i lettori di schermo. Quello che serve a pochi sta dietro un pulsante o una riga che si apre («Come si scrive?», «Altri dettagli», che da chiusa dice cosa c'è dentro).
   - *Un campo vuoto sembra un campo:* etichetta visibile e bordo, mai un trattino come segnaposto (accanto a − e + sembra un segno). Il nome della pagina resta la scritta più grande.
-  - *Quello che si preme ha il colore dei link*, anche quando è solo testo («Come si scrive?», «Pezzi o peso»).
+  - *Quello che si preme ha il colore dei link*, anche quando è solo testo («Come si scrive?», «Dividi in parti»). Una scelta tra poche cose però è un selettore a segmenti, mai una parola colorata che cambia il campo («Dosi per»: Persone, Pezzi, Peso, Altro).
   - *I comandi rari in un solo «⋯»* alla fine della riga (`ActionMenu` in `components/ui/Menu.tsx`, un menu ARIA), non tre pulsanti per riga.
   - *Quello che abbiamo capito si dice solo quando c'è da guardare* (un alimento diverso da quello scritto, una quantità letta in un altro modo, un dubbio), in due parole vicino al testo: una riga letta come è scritta non dice niente, nemmeno una spunta. Non riconosciuto non è un errore: tono calmo, niente rosso.
   - *Quello che l'app può calcolare è una domanda con il suo sì* («In tutto fanno 25 minuti? Sì, 25 min»), mai un valore scritto da sola.

@@ -862,7 +862,7 @@ describe("/importazioni/:draftId", () => {
     expect(screen.getAllByText(/Non abbiamo capito per quante persone/)).toHaveLength(1);
     expect(screen.getByText("Per quante persone è?")).toBeInTheDocument();
     await userEvent.click(within(notes).getByRole("button", { name: "Dosi" }));
-    expect(screen.getByLabelText(/^Dosi per/)).toHaveFocus();
+    expect(screen.getByLabelText("Dosi a parole")).toHaveFocus();
     expect(screen.getByLabelText("Titolo")).toHaveValue("Pasta di prova");
     expect(formRowTexts("Ingredienti")).toEqual(["200 g di pasta", ""]);
     expect(screen.getByRole("button", { name: "Salva nel catalogo" })).toBeEnabled();
@@ -875,7 +875,7 @@ describe("/importazioni/:draftId", () => {
     const band = (await screen.findByText("Letta dall'AI: controlla dosi e tempi con la pagina originale.")).closest<HTMLElement>('[role="note"]')!;
     expect(within(band).getByRole("link", { name: "Apri la ricetta originale" })).toHaveAttribute("href", draft.canonicalUrl);
     // The card below doesn't deny the band.
-    await userEvent.type(screen.getByLabelText(/^Dosi per/), " grande");
+    await userEvent.type(screen.getByLabelText("Dosi a parole"), " grande");
     expect(await screen.findByRole("heading", { name: "Nessun altro dubbio" })).toBeInTheDocument();
     expect(screen.queryByText("Niente di urgente da controllare")).not.toBeInTheDocument();
   });
@@ -1028,7 +1028,7 @@ describe("/importazioni/:draftId", () => {
     renderAt(`/importazioni/${DRAFT}`);
     const card = (await screen.findByRole("heading", { name: "Da controllare (1)" }, { timeout: 5000 })).closest("section")!;
     expect(card).toHaveAttribute("data-pending");
-    await userEvent.type(screen.getByLabelText(/^Dosi per/), " grande");
+    await userEvent.type(screen.getByLabelText("Dosi a parole"), " grande");
     expect(await screen.findByRole("heading", { name: "Niente di urgente da controllare" })).toBeInTheDocument();
     // Nothing to warn about: no amber border either.
     expect(card).not.toHaveAttribute("data-pending");
