@@ -7677,8 +7677,12 @@ Prima una lista cambiava solo quando qualcuno premeva «Vedi cosa cambia» negli
   cui la lista dipende: ricette e versioni (dosi, resa), righe e riconoscimento degli ingredienti (compreso il
   ricollegamento delle 04:30), correzioni, conversioni, abbinamenti ai prodotti, prodotti e prezzi del negozio della
   lista, i pasti del calendario dei suoi giorni (aggiunti, tolti, spostati, persone), la dispensa se la conta, la
-  versione del motore e il giorno. Impronta uguale: niente calcolo. Impronta diversa: si calcola con la stessa
-  anteprima e lo stesso «applica» di «Vedi cosa cambia», e si scrive solo se qualcosa cambia davvero.
+  versione del motore e il giorno. Ci sono anche i listini della catena per un negozio aggiunto a mano, gli alimenti
+  in cui uno è stato unito, i figli accettati (il «latte» prende il prezzo del «latte intero») e gli avanzi dei pasti
+  della lista in altri giorni. Impronta uguale: niente calcolo. Impronta diversa: si calcola con la stessa anteprima
+  e lo stesso «applica» di «Vedi cosa cambia», come senza anteprima (una riga non spuntata servita solo a pasti
+  passati resta: può essere stata comprata senza spunta), e si scrive solo se qualche riga cambia davvero: una riga
+  spuntata con la stessa integrazione e lo stesso controllo non si riscrive, così la sua versione non cambia.
 - **Ricetta cambiata**: la lista passa alla versione attuale della ricetta, se chi la calcola può leggerla e il tipo
   di resa non cambia; le scelte tra alternative e le righe facoltative seguono la riga con la stessa posizione e nome.
 - **Calendario**: i pasti nuovi, tolti o con altre persone sui giorni della lista entrano da soli. Un pasto che non si
@@ -7687,14 +7691,17 @@ Prima una lista cambiava solo quando qualcuno premeva «Vedi cosa cambia» negli
   Una riga spuntata che ora serve di più resta spuntata e mostra solo la differenza («da integrare»); una riga
   spuntata non sparisce mai (se non serve più diventa «non serve»). Le righe nuove vanno in fondo: chi sta facendo la
   spesa non vede la lista saltare, solo una riga «Lista aggiornata da sola alle 18:40: 2 righe nuove, 1 cambiata…»
-  che si chiude con «Ok» e sparisce dopo 12 ore.
+  che si chiude con «Ok» (ricordato in quel browser) e sparisce dopo 12 ore. Un reparto scelto a mano resta.
 - **Concorrenza**: il calcolo prende i lock di «applica» (calendario, dispensa, lista) e riscrive solo se la lista ha
   ancora la versione da cui è partito; le spunte hanno la loro versione per riga e il controllo `seen`, quindi una
   spunta arrivata intanto non si perde (al più chi l'ha data riceve il 409 di sempre e la ridà sul numero nuovo).
-- **Mai toccate**: liste chiuse, archiviate, già messe in dispensa, la storia, le liste delle stanze.
+- **Mai toccate**: liste archiviate, liste con righe già messe in dispensa, la storia, le liste delle stanze. Quando
+  tutte le righe da comprare sono spuntate la spesa è fatta: la dispensa non conta più (quel che si mangia dopo non è
+  di questa lista), le ricette sì.
 - **Parsimonia**: niente calcolo se nulla è cambiato; cambi vicini (meno di 10 s dall'ultimo aggiornamento da solo) si
-  prendono insieme alla lettura dopo; se il calcolo fallisce la lista resta quella di prima con la sua ora vera, e
-  non si riprova finché l'impronta non cambia ancora.
+  prendono insieme alla lettura dopo; se il calcolo fallisce la lista resta quella di prima con la sua ora vera. Un
+  errore che tornerebbe uguale non si riprova finché l'impronta non cambia; uno passeggero (un conflitto, il
+  database che non risponde) si riprova dopo un minuto.
 - **Permessi come prima**: una lista di casa si calcola come chi l'ha calcolata (se è ancora in casa, se no chi la
   legge); i prezzi si mostrano solo a chi può vederli.
 - **«Ricalcola»** resta come comando secondario (l'editor delle ricette della lista). Gli avvisi «La dispensa è
@@ -7703,4 +7710,6 @@ Prima una lista cambiava solo quando qualcuno premeva «Vedi cosa cambia» negli
 - **Limiti noti**: l'impronta non conta preferenze di prodotto, carte fedeltà, alias e i pasti presi da altre liste
   (cambiano con un «Ricalcola» a mano); un'anteprima a mano aperta prima di un aggiornamento da solo riceve 409 e va
   rifatta; le prove API già esistenti girano con l'aggiornamento da solo spento (codificano il comportamento di
-  prima), quelle nuove sono in `list-autorecalc.test.ts`.
+  prima), quelle nuove sono in `list-autorecalc.test.ts`. Una lista il cui calcolo fallisce sempre non lo dice
+  sulla pagina (resta l'ora del calcolo, e «Ricalcola» a mano mostra l'errore). Una riga inserita in cima alla
+  ricetta sposta le posizioni: le scelte tra alternative e le facoltative tornano quelle di base.
