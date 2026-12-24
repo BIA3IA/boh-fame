@@ -21,15 +21,16 @@ export function packsText(line: Pick<PurchaseLine, "variableWeight" | "purchased
 
 /**
  * The price at the end of a row. `counted`: it is in the total, and reads as strong as the total;
- * otherwise it is what one would spend, muted, with «se lo compri» under it.
+ * otherwise it is what one would spend, muted, with «se lo compri» under it. `approx`: one package
+ * for an amount nobody wrote (q.b.), an estimate like in the shopping list.
  */
-export function LinePrice({ line, counted }: { line: PurchaseLine; counted: boolean }) {
+export function LinePrice({ line, counted, approx = false }: { line: PurchaseLine; counted: boolean; approx?: boolean }) {
   const packs = packsText(line);
   const offer = line.appliedPriceCents < line.basePriceCents;
   return (
     <span className={styles.price} data-counted={counted || undefined}>
       <span className={`${styles.value} num`}>
-        {isEstimate(line) ? "circa " : ""}
+        {approx || isEstimate(line) ? "circa " : ""}
         {euro(line.estimatedCostCents)}
       </span>
       {packs ? <span className={styles.small}>{packs}</span> : null}

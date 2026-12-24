@@ -56,3 +56,6 @@ export function parseEuroToCents(text: string): number | null {
 }
 
 export const todayInRome = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+
+/** What a q.b. row's price is, in the recipe and in the shopping list alike (docs/decisions.md, «La spesa q.b.»). */
+export const ONE_PACKAGE_ESTIMATE = "prezzo stimato di una confezione";

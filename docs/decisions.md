@@ -7734,3 +7734,5 @@ legge.
 - Restano come prima: la riga chiusa (ora «Circa 5,68 € · senza … · Esselunga»), l'annuncio a riga chiusa, «Calcola il costo»
   per chi non ha una sessione, «Prezzi demo», «Inserisci o correggi un prezzo».
 - Non toccate: le schede di «Cosa cucino» e delle stanze, che usano ancora «+ ?» (`partial.ts`); è un lavoro a parte.
+- Una riga q.b. con il prodotto del negozio usa le parole della lista («La spesa q.b. ha il prezzo di una confezione»):
+  «circa» davanti al prezzo e la nota «prezzo stimato di una confezione» (`ONE_PACKAGE_ESTIMATE` in `pricing/format.ts`).

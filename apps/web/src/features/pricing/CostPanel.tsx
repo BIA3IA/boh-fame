@@ -19,7 +19,7 @@ import f from "../forms.module.css";
 import { costSummary } from "./costSummary.ts";
 import { answerOf, type HaveOrBuy, headline, linesFor, namesText, rowChoice, sideNotes } from "./costView.ts";
 import { CostSettings, StorePicker } from "./CostSettings.tsx";
-import { euro, observedLabel, parseEuroToCents, qtyLabel, unmeasuredLabel } from "./format.ts";
+import { euro, observedLabel, ONE_PACKAGE_ESTIMATE, parseEuroToCents, qtyLabel, unmeasuredLabel } from "./format.ts";
 import { HaveOrBuyChoice, LinePrice } from "./ItemPrice.tsx";
 import { contextName, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
@@ -111,6 +111,9 @@ export function CostLines({
       notes.push({ text: `una parte ce l'hai in dispensa${r.missing !== null && Number(r.missing) > 0 ? `: da comprare ${qtyLabel({ value: r.missing, unit: r.baseUnit })}` : ""}` });
     } else if (!answer && r.presenceUnknownLotIds.length > 0 && r.confirmation?.kind !== "not_enough") notes.push({ text: REASON.pantry_quantity_unknown });
     if (reason && reason !== "pantry_quantity_unknown" && reason !== "quantity_unknown" && (lines.length === 0 || reason === "unit_not_convertible")) notes.push({ text: REASON[reason] });
+    // q.b.: the price of one package, said as the shopping list says it.
+    const onePackage = choice?.buy === "one_package" && lines.length > 0;
+    if (onePackage && answer !== "have") notes.push({ text: ONE_PACKAGE_ESTIMATE });
     for (const l of lines) {
       if (l.packagesAssumed && perPackage(r)) notes.push({ text: `una confezione per ogni ${perPackage(r)}: controlla il formato` });
       if (l.requirementIds.length > 1) {
@@ -159,7 +162,7 @@ export function CostLines({
             lines.map((l) =>
               // A package shared by several rows has its price once, on the first of them.
               (paidBy.get(l.productId) ?? r.requirementId) === r.requirementId ? (
-                <LinePrice key={l.productId} line={l} counted={counted} />
+                <LinePrice key={l.productId} line={l} counted={counted} approx={onePackage} />
               ) : (
                 <span key={l.productId} className={styles.muted}>
                   già contata

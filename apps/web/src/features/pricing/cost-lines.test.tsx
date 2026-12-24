@@ -39,7 +39,8 @@ describe("the rows of «Costo»", () => {
     show(quote({ requirements: [qb()], possibleLines: [sesame], unresolved: qbUnresolved }));
     const r = row("Semi di sesamo");
     expect(r).toHaveTextContent("Sesamo finto");
-    expect(r).toHaveTextContent("1,99");
+    expect(r).toHaveTextContent("circa 1,99");
+    expect(r).toHaveTextContent("prezzo stimato di una confezione");
     expect(r).toHaveTextContent("se lo compri");
     expect(screen.getByRole("group", { name: "Semi di sesamo: ce l'hai o lo compri?" })).toBeInTheDocument();
     expect(choices("Semi di sesamo")).toEqual(["Ce l'ho", "Lo compro"]);
