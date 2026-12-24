@@ -169,6 +169,8 @@ export interface EngineInput {
   products: EngineProduct[];
   /** The caller's for this context, the preferred first: after an offer alone, the full price for when the offer does not apply. */
   observations: EngineObservation[];
+  /** Products the price list of this store's chain never had: «not in store». Missing: the store has no such list, and nothing is said. */
+  notStocked?: readonly string[];
   conversions: EngineConversion[];
   excludedIngredients: Array<{ ingredientId: string; reason: "tap_water" }>;
   loyaltyEligibility: boolean;
@@ -970,9 +972,11 @@ class Selector {
   private readonly input: EngineInput;
   private readonly now: Date;
   private readonly priced = new Map<string, PricedObservation>();
+  private readonly notStocked: ReadonlySet<string>;
   constructor(input: EngineInput) {
     this.input = input;
     this.now = new Date(input.now);
+    this.notStocked = new Set(input.notStocked);
     const shoppingAt = input.shoppingAt ? new Date(input.shoppingAt) : this.now;
     for (const o of input.observations) {
       const { applied, status } = applyPromotion(o, shoppingAt, input.loyaltyEligibility);
@@ -1068,7 +1072,7 @@ class Selector {
     const all = inPackages(need) ? found.filter((c) => countsPackages(c.product)) : found;
     if (all.length === 0) return { ok: false, reason: "unit_not_convertible" };
     const withPrice = all.filter((c) => c.priced !== null);
-    if (withPrice.length === 0) return { ok: false, reason: "missing_price" };
+    if (withPrice.length === 0) return { ok: false, reason: all.every((c) => this.notStocked.has(c.product.productId)) ? "not_in_store" : "missing_price" };
     let usable = withPrice.filter((c) => c.priced!.obs.availability !== "unavailable");
     if (usable.length === 0) return { ok: false, reason: "unavailable" };
     const override = this.input.productOverrides[req.id];
@@ -1469,9 +1473,10 @@ export function computeQuote(input: EngineInput): EngineResult {
     "full_purchase",
     states.flatMap((st) => {
       if (st.req.unresolvedIngredient || st.status === "available" || full.cells.get(st.req.id)?.kind !== "unresolved") return [];
-      if (st.req.unknownReasons.size > 0) return [st];
+      // Also without an amount: «basilico q.b.» where basil is sold by the pot.
       const otherDimension = selector.candidates(st.req).length === 0 ? selector.soldIn(st.req) : null;
-      return otherDimension ? [{ ...st, req: { ...st.req, dimension: otherDimension, known: ZERO } }] : [];
+      if (otherDimension) return [{ ...st, req: { ...st.req, dimension: otherDimension, known: ZERO } }];
+      return st.req.unknownReasons.size > 0 ? [st] : [];
     }),
     (st) => ({ kind: "need", need: st.req.known.isZero() ? null : st.req.known }),
     selector,

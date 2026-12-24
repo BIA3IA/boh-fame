@@ -152,4 +152,16 @@ describe("rereadLine: the amount of a line saved without it", () => {
     expect(rereadLine({ ...line, quantityKind: "to_taste" })).toBeNull();
     expect(rereadLine({ ...line, quantityKind: "exact", quantityMin: "2", quantityMax: "2", unit: "piece", scaling: "linear" })).toBeNull();
   });
+
+  it("corrects «qualche foglia di…» and the weight of each piece left in the name (24/12/2026)", () => {
+    expect(rereadLine(saved("qualche foglia di basilico"))).toMatchObject({ name: "basilico", quantityKind: "to_taste", quantityMin: null });
+    const pieces = (rawText: string, name: string, n: string) => ({ rawText, name, preparationNote: null, quantityKind: "exact" as const, quantityMin: n, quantityMax: n, unit: "piece" as const, unitText: null, scaling: "linear" as const });
+    const now = rereadLine(pieces("1 cotechino da 500 g", "cotechino da 500 g", "1"));
+    expect(now).toMatchObject({ name: "cotechino", quantityMin: "500", unit: "g" });
+    expect(rereadLine({ rawText: "1 cotechino da 500 g", ...now! })).toBeNull();
+    expect(rereadLine(pieces("4 uova da 60 g", "uova da 60 g", "4"))).toMatchObject({ name: "uova", quantityMin: "4", unit: "piece" });
+    // Somebody wrote another amount, or the name: it stays
+    expect(rereadLine(pieces("1 cotechino da 500 g", "cotechino da 500 g", "2"))).toBeNull();
+    expect(rereadLine(pieces("1 cotechino da 500 g", "cotechino", "1"))).toBeNull();
+  });
 });

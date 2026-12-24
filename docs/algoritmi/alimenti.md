@@ -446,6 +446,8 @@ Regole:
 | `un filo d'olio` | olio evo, 1 filo, non convertibile | troppo vago anche come stima; per la spesa basta sapere che serve olio |
 | `1 bustina di lievito per dolci` | lievito per dolci, 1 bustina → 16 g | formato comune italiano, con la provenienza |
 | `1 barattolo da 400 g di ceci` | ceci cotti, 1 barattolo, **400 g netti** | 400 g è il peso netto, liquido compreso. Ai ceci scolati servono circa 240 g: è il peso sgocciolato, una conversione a parte, segnata come stima (spec §9.3) |
+| `1 cotechino da 500 g`, `2 petti di pollo da 200 g l'uno` | 500 g; 400 g | il peso di ognuno è scritto. Le uova restano pezzi: «4 uova da 60 g» sono 4. Anche «4 pomodori da 1 kg» (forse tutti insieme) e un peso scritto dopo due alimenti |
+| `qualche foglia di basilico` | basilico, q.b. | nessuno le ha contate. Mazzetto, ciuffo, rametto e foglia hanno un peso stimato; un «pezzo» di erba no, perché può essere una foglia o un vaso |
 | `1 confezione di panna` | panna, 1 confezione, non convertibile | nessun formato comune affidabile: nel costo è una confezione del prodotto, a prezzo stimato |
 
 Cosa resta sconosciuto, e come si vede:
@@ -645,8 +647,8 @@ Quando arrivano sinonimi o alimenti nuovi, un job rilegge le righe delle ricette
   cambia: torna «da rivedere» per chi possiede la ricetta;
 - una riga **confermata** da una persona non si tocca mai;
 - per le **ricette pubbliche** il job usa solo i sinonimi pubblici;
-- una riga **salvata senza quantità** perché il lettore non la capiva («cipolle 1») prende quantità, nome e nota dalla
-  lettura di oggi del suo testo, e poi si abbina.
+- una riga **salvata senza quantità** (o con quella sbagliata) perché il lettore non la capiva («cipolle 1») prende quantità, nome e nota dalla
+  lettura di oggi del suo testo, e poi si abbina. Lo stesso per chi aveva la dose rimasta nel nome («cotechino da 500 g»).
 
 Il testo originale della riga (`raw_text`) non cambia mai, e non nasce una revisione nuova. Decisione 10.
 

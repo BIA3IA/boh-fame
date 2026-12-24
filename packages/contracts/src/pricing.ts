@@ -305,7 +305,11 @@ export const UnresolvedReason = z.enum([
   "unit_not_convertible",
   /** The pantry has it with unknown quantity: maybe enough, maybe not (spec §10.2). */
   "pantry_quantity_unknown",
+  /** No product of any shop is linked to this food: it was never seen, or only with a doubt (operator queue). */
   "no_product",
+  /** Other shops' products are linked to it, and the price list of this store's chain never had one. */
+  "not_in_store",
+  /** No price today: withdrawn, or only an offer that is over or not ours; or the store has no price list of its chain, so nobody knows what it sells. */
   "missing_price",
   "unavailable",
 ]);

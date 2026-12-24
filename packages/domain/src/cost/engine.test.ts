@@ -57,6 +57,7 @@ describe("fixture A (spec §25.1)", () => {
       base({
         budget,
         observations: a.observations.filter((o) => o.productId !== "p-guanciale"),
+        notStocked: ["p-guanciale"],
         confirmations: [confirm("ing:pasta:mass", "200"), confirm("ing:uova:count", "2")],
       }),
     );
@@ -64,7 +65,34 @@ describe("fixture A (spec §25.1)", () => {
     expect(noGuanciale.costs.missingPurchase.knownSubtotalCents).toBe(380);
     expect(noGuanciale.costs.missingPurchase.coverage).toBe("partial");
     expect(noGuanciale.budget!.status).toBe("unknown");
-    expect(noGuanciale.unresolvedRequirements).toContainEqual({ requirementId: "ing:guanciale:mass", metric: "missing_purchase", reason: "missing_price" });
+    expect(noGuanciale.unresolvedRequirements).toContainEqual({ requirementId: "ing:guanciale:mass", metric: "missing_purchase", reason: "not_in_store" });
+  });
+
+  it("says apart what this shop never had, what it had without a price of today, and a shop nothing is known of", () => {
+    const why = (observations: EngineInput["observations"], notStocked?: string[]) =>
+      computeQuote(base({ observations, ...(notStocked ? { notStocked } : {}) })).costs.missingPurchase.unresolved.filter((u) => u.requirementId === "ing:guanciale:mass").map((u) => u.reason);
+    const others = a.observations.filter((o) => o.productId !== "p-guanciale");
+    const seen = a.observations.find((o) => o.productId === "p-guanciale")!;
+    const over = { kind: "price_cut", priceCents: 50, requiresLoyaltyCard: false, validFrom: null, validUntil: "2020-01-01T00:00:00.000Z", description: null, modeled: true } as const;
+    expect(why(others, ["p-guanciale"])).toEqual(["not_in_store"]);
+    // The same alone as in a long list: it does not depend on what else is asked.
+    expect(why([], ["p-guanciale"])).toEqual(["not_in_store"]);
+    expect(why([...others, { ...seen, offerOnly: true, promotion: over }], [])).toEqual(["missing_price"]);
+    expect(why(others)).toEqual(["missing_price"]);
+    expect(why([])).toEqual(["missing_price"]);
+  });
+
+  it("without an amount, shows the one there is even if it is sold by the pot", () => {
+    const pot = product("basilico", { value: "1", unit: "piece" });
+    const res = computeQuote(input({
+      recipes: [recipe([line("basilico", "basilico", null, null, { quantityKind: "to_taste", quantityMin: null, baseDimension: "mass" })])],
+      products: [pot],
+      observations: [observation(pot, 149)],
+    }));
+    expect(res.possibleLines).toMatchObject([{ productId: pot.productId, packages: 1, appliedPriceCents: 149 }]);
+    // A suggestion next to the row, in no total.
+    expect(res.purchaseLines).toEqual([]);
+    expect(res.costs.missingPurchase.unresolved.map((u) => u.reason)).toEqual(["quantity_unknown"]);
   });
 });
 

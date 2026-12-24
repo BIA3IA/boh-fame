@@ -31,7 +31,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import { pantryVisible } from "../houses/access.ts";
 import { hasCard } from "./loyalty.ts";
 import { loadPreferences } from "./preferences.ts";
-import { dec, isOfferOnly, latestObservations, loadVisibleContext, matchVisible, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
+import { dec, isOfferOnly, latestObservations, loadVisibleContext, matchVisible, neverStocked, productVisible, providerReadable, type ContextRow } from "./visibility.ts";
 
 type Db = Database | Tx;
 type RecipeInput = z.output<typeof QuoteRecipeInputSchema>;
@@ -282,7 +282,7 @@ export async function loadPantryLots(
  * for it (alimenti.md §3.6). `shared`: for a room, where not everybody has an account (`visibility.ts`).
  */
 export async function loadMarket(db: Db, config: Config, ctx: ContextRow, principalId: string | null, ingredientIds: string[], shared = false) {
-  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
+  if (ingredientIds.length === 0) return { products: [] as EngineProduct[], observations: [] as EngineObservation[], notStocked: [] as string[], attributions: new Map<string, PriceAttribution>() };
   const demoContext = ctx.ctx.dataMode === "demo";
   const rows = await db
     .select({ product: s.products, ingredientId: s.productMatches.ingredientId })
@@ -331,7 +331,7 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
   const demoProviders = new Set(providers.filter((p) => p.isDemo).map((p) => p.id));
   const inactiveProviders = new Set(providers.filter((p) => !providerReadable(p.status)).map((p) => p.id));
   // A store of a source that is not active is never priced (spesa.md §10), even when the caller already holds it.
-  if (ctx.ctx.providerId && inactiveProviders.has(ctx.ctx.providerId)) return { products, observations: [] as EngineObservation[], attributions: new Map<string, PriceAttribution>() };
+  if (ctx.ctx.providerId && inactiveProviders.has(ctx.ctx.providerId)) return { products, observations: [] as EngineObservation[], notStocked: [] as string[], attributions: new Map<string, PriceAttribution>() };
   const latest = await latestObservations(db, ctx.ctx.id, products.map((p) => p.productId), principalId, { shared });
   // An offer alone may be over on the day of the shopping, or need a card: behind it stays the last full price.
   const offers = [...latest.values()].filter(isOfferOnly).map((o) => o.productId);
@@ -362,7 +362,9 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
     });
   }
   observations.sort((a, b) => a.productId.localeCompare(b.productId));
-  return { products, observations, attributions };
+  const priced = new Set(observations.map((o) => o.productId));
+  const notStocked = await neverStocked(db, ctx.ctx.id, products.map((p) => p.productId).filter((id) => !priced.has(id)), principalId, shared);
+  return { products, observations, notStocked, attributions };
 }
 
 /**
@@ -522,7 +524,7 @@ async function afterMeals(db: Db, principalId: string | null, { meals, bought }:
 /** One engine run of those needs in one store; null: no store, so no products and no costs. */
 export async function evaluateAt(db: Db, config: Config, principalId: string | null, body: EvaluationRequest, needs: LoadedNeeds, ctx: ContextRow | null, now: Date, room?: RoomEvaluation): Promise<Evaluation> {
   const { recipes, ingredientIds, pastLotIds } = needs;
-  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds, !!room) : { products: [], observations: [], attributions: new Map<string, PriceAttribution>() };
+  const market = ctx ? await loadMarket(db, config, ctx, principalId, ingredientIds, !!room) : { products: [], observations: [], notStocked: [], attributions: new Map<string, PriceAttribution>() };
   // Not in a room: what one person buys is not what the table buys, and it would tell the others.
   const preferences = ctx && principalId && !room ? await loadPreferences(db, body.houseId ? { houseId: body.houseId } : { principalId }, ctx, ingredientIds, principalId) : {};
   // Today is the same as no day: the same request, the same hash.
@@ -534,6 +536,7 @@ export async function evaluateAt(db: Db, config: Config, principalId: string | n
     lots: needs.lots,
     products: market.products,
     observations: market.observations,
+    notStocked: market.notStocked,
     conversions: needs.conversions,
     excludedIngredients: needs.excludedIngredients,
     // A table has nobody's card.

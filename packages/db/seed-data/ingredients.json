@@ -57,8 +57,12 @@
    "pepe",
    "pepe in grani",
    "pepe macinato",
+   "pepe macinato al momento",
+   "pepe macinato fresco",
    "pepe nero in grani",
-   "pepe nero macinato"
+   "pepe nero macinato",
+   "pepe nero macinato al momento",
+   "pepe nero macinato fresco"
   ],
   "allergens": []
  },
@@ -72,8 +76,11 @@
    "olio",
    "olio d'oliva extravergine",
    "olio di oliva extravergine",
+   "olio e.v.o",
+   "olio e.v.o.",
    "olio extra vergine",
    "olio extra vergine d'oliva",
+   "olio extra-vergine d'oliva",
    "olio extravergine",
    "olio extravergine d'oliva italiano",
    "olio extravergine di oliva"
@@ -161,8 +168,10 @@
   "department": "spezie_condimenti",
   "aliases": [
    "aceto",
+   "aceto bianco",
    "aceto di vino bianco",
-   "aceto di vino rosso"
+   "aceto di vino rosso",
+   "aceto rosso"
   ],
   "allergens": [
    "solfiti"
@@ -225,7 +234,9 @@
    "uova grandi",
    "uova intere",
    "uova medie",
-   "uovo intero"
+   "uova sbattute",
+   "uovo intero",
+   "uovo sbattuto"
   ],
   "allergens": [
    "uova"
@@ -346,7 +357,8 @@
    "panna",
    "panna da montare",
    "panna fresca",
-   "panna liquida"
+   "panna liquida",
+   "panna montata"
   ],
   "allergens": [
    "latte"
@@ -436,6 +448,7 @@
  {
   "key": "mozzarella",
   "name": "mozzarella",
+  "plural": "mozzarelle",
   "dimension": "mass",
   "department": "latticini_uova",
   "aliases": [
@@ -1087,7 +1100,8 @@
    "pane mollica",
    "pane raffermo",
    "pane raffermo mollica",
-   "pane toscano"
+   "pane toscano",
+   "pane tostato"
   ],
   "allergens": [
    "glutine"
@@ -2044,7 +2058,10 @@
   "name": "zafferano in pistilli",
   "dimension": "mass",
   "department": "spezie_condimenti",
-  "aliases": [],
+  "aliases": [
+   "pistilli di zafferano",
+   "stimmi di zafferano"
+  ],
   "allergens": [],
   "substitutes": [
    {
@@ -2224,10 +2241,12 @@
   "dimension": "mass",
   "department": "carne_pesce",
   "aliases": [
+   "cosce e sovracosce di pollo",
    "coscia di pollo",
    "fusi di pollo",
    "fuso di pollo",
    "sovracosce di pollo",
+   "sovracosce e cosce di pollo",
    "sovracoscia di pollo"
   ],
   "allergens": []
@@ -2241,11 +2260,16 @@
    "carne bovina trita",
    "carne macinata",
    "carne macinata bovina",
+   "carne macinata di bovino",
    "carne trita",
    "carne trita bovina",
+   "carne trita di bovino",
    "carne trita di manzo",
+   "carne tritata di bovino",
    "carne tritata di manzo",
    "macinato",
+   "macinato bovino",
+   "macinato di bovino",
    "macinato di carne",
    "macinato di manzo",
    "manzo macinato"
@@ -2344,6 +2368,8 @@
   "dimension": "mass",
   "department": "carne_pesce",
   "aliases": [
+   "bacon",
+   "bacon affumicato",
    "pancetta a cubetti",
    "pancetta affumicata",
    "pancetta tesa"
@@ -2448,7 +2474,8 @@
    "acciughe sotto sale dissalate",
    "alici sott'olio",
    "filetti di acciuga",
-   "filetti di acciughe"
+   "filetti di acciughe",
+   "filetto di acciuga"
   ],
   "allergens": [
    "pesce"
@@ -4485,7 +4512,10 @@
   "name": "paprika affumicata",
   "dimension": "mass",
   "department": "spezie_condimenti",
-  "aliases": [],
+  "aliases": [
+   "paprica affumicata",
+   "paprika dolce affumicata"
+  ],
   "allergens": [],
   "mayContain": [
    "sedano",
@@ -4804,6 +4834,8 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "cetrioli sott'aceto",
+   "cetrioli sottaceto",
    "cetriolini",
    "cetriolini sottaceto",
    "cetriolino"
@@ -4958,13 +4990,19 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "colla di pesce",
+   "colla di pesce in fogli",
+   "fogli di colla di pesce",
    "fogli di gelatina",
    "fogli di gelatina alimentare",
    "gelatina",
    "gelatina alimentare",
    "gelatina in polvere"
   ],
-  "allergens": []
+  "allergens": [],
+  "mayContain": [
+   "pesce"
+  ]
  },
  {
   "key": "sciroppo-acero",
@@ -5095,10 +5133,33 @@
   "aliases": [
    "confettura",
    "confettura di albicocche",
+   "confettura di ciliegie",
+   "confettura di fichi",
+   "confettura di fragole",
    "confettura di frutta",
+   "confettura di frutti di bosco",
+   "confettura di frutti rossi",
+   "confettura di lamponi",
+   "confettura di mirtilli",
+   "confettura di more",
+   "confettura di pesche",
+   "confettura di prugne",
+   "confettura di ribes",
    "confettura extra",
    "marmellata di albicocche",
-   "marmellata di arance"
+   "marmellata di arance",
+   "marmellata di ciliegie",
+   "marmellata di fichi",
+   "marmellata di fragole",
+   "marmellata di frutti di bosco",
+   "marmellata di frutti rossi",
+   "marmellata di lamponi",
+   "marmellata di limoni",
+   "marmellata di mirtilli",
+   "marmellata di more",
+   "marmellata di pesche",
+   "marmellata di prugne",
+   "marmellata di ribes"
   ],
   "allergens": []
  },
@@ -5993,6 +6054,7 @@
   "dimension": "count",
   "department": "carne_pesce",
   "aliases": [
+   "cotechino precotto",
    "zampone"
   ],
   "allergens": []
@@ -6787,6 +6849,7 @@
   "dimension": "mass",
   "department": "dispensa",
   "aliases": [
+   "lenticchie già cotte",
    "lenticchie in scatola",
    "lenticchie lessate",
    "lenticchie precotte"
@@ -6861,7 +6924,12 @@
    "pasta sfoglia rettangolare",
    "pasta sfoglia rotonda",
    "rotolo di pasta sfoglia",
-   "sfoglia pronta"
+   "rotolo di pasta sfoglia rettangolare",
+   "rotolo di pasta sfoglia rotonda",
+   "rotolo di sfoglia",
+   "sfoglia pronta",
+   "sfoglia rettangolare",
+   "sfoglia rotonda"
   ],
   "allergens": [
    "glutine"
@@ -6877,9 +6945,12 @@
   "dimension": "mass",
   "department": "latticini_uova",
   "aliases": [
+   "brisé",
    "brisée",
    "pasta brise",
-   "pasta brisè"
+   "pasta brisè",
+   "pasta brisé",
+   "rotolo di pasta brisée"
   ],
   "allergens": [
    "glutine"
@@ -6964,8 +7035,11 @@
    "pan carrè",
    "pancarré",
    "pane bianco in cassetta",
+   "pane da toast",
    "pane in cassetta",
-   "pane per tramezzini"
+   "pane per toast",
+   "pane per tramezzini",
+   "pane tostato"
   ],
   "allergens": [
    "glutine"
@@ -7004,7 +7078,13 @@
   "aliases": [
    "bun",
    "buns",
-   "pane per hamburger"
+   "burger bun",
+   "burger buns",
+   "pane da hamburger",
+   "pane per burger",
+   "pane per hamburger",
+   "panini da hamburger",
+   "panini per burger"
   ],
   "allergens": [
    "glutine"

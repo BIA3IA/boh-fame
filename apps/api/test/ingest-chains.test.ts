@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listPrice } from "../src/routes/ingest-chains.ts";
 import { Client, createTestContext } from "./harness.ts";
+import { unpricedByChain } from "../src/pricing/unpriced.ts";
 import { input, recipe } from "./week.ts";
 
 /** «Un listino per catena» (docs/decisions.md): one list for a chain, read by every store of it. Synthetic products and prices only. */
@@ -224,6 +225,27 @@ describe("a store of the chain", () => {
     expect((await a.req("GET", `/sales-contexts/${store}`)).json.coverage).toMatchObject({ pricedProducts: 0 });
   });
 
+  it("says apart what the list never had, what it had, and a store without a list (spesa.md §5.7)", async () => {
+    const a = await ctx.account();
+    const [store, conad, r] = [await nearby(a), await nearby(a, "Conad"), await spaghetti(a)];
+    const why = async (at: string) => (await quoted(a, r, at)).costs.fullPurchase.unresolved.map((u) => u.reason);
+    const FARINA = { ...SPAGHETTI, externalId: "farina-00", name: "Farina 00 500 g" };
+    await send([SPAGHETTI], { chain: "Lidl" });
+    // Eurospin's list has not been read yet, Conad's never will: nobody can say what they sell.
+    expect(await why(store)).toEqual(["missing_price"]);
+    await send([FARINA]);
+    // The recipe asks for spaghetti alone: the flour of the list is enough to know there is one.
+    expect(await why(store)).toEqual(["not_in_store"]);
+    expect(await why(conad)).toEqual(["missing_price"]);
+
+    await send([SPAGHETTI, FARINA]);
+    expect(await why(store)).toEqual([]);
+    await ctx.db.execute(sql`
+      update price_observations set provenance = coalesce(provenance, '{}'::jsonb) || '{"priceRole":"withdrawn"}'::jsonb
+      where product_id in (select id from products where name = ${SPAGHETTI.name})`);
+    expect(await why(store)).toEqual(["missing_price"]);
+  });
+
   it("an offer alone does not hide the person's own price when it does not apply", async () => {
     const a = await ctx.account();
     const [store, r] = [await nearby(a), await spaghetti(a)];
@@ -318,5 +340,42 @@ describe("who sees a list", () => {
     expect(lineOf(await quoted(g, r, pub!.id))).toBeNull();
     const own = await ctx.db.select().from(s.priceObservations).where(and(eq(s.priceObservations.contextId, pub!.id)));
     expect(own).toEqual([]);
+  });
+});
+
+describe("ops coverage --unpriced (spesa.md §5.7)", () => {
+  it("counts the public recipes' rows without a price by cause, and says nothing of what is private", async () => {
+    const c = new Client(ctx.app);
+    await ctx.account(c);
+    const before = await unpricedByChain(ctx.db, { PRICE_MAX_AGE_HOURS: 720 }, NOW);
+    expect(before).toEqual([]);
+
+    await send([SPAGHETTI]);
+    await finish(1);
+    const empty = (await unpricedByChain(ctx.db, { PRICE_MAX_AGE_HOURS: 720 }, NOW))[0]!;
+    await recipe(c, input("Prova pubblica", 2, "200 g di spaghetti\n100 g di guanciale\n1 frobozzo segreto"), "public");
+    await recipe(c, input("Prova privata", 2, "100 g di tartufo nero\n2 zucchine"), "private");
+    const [chain, ...others] = await unpricedByChain(ctx.db, { PRICE_MAX_AGE_HOURS: 720 }, NOW);
+    expect(others).toEqual([]);
+    expect(chain).toMatchObject({ chain: CHAIN, recipes: empty.recipes + 1, rows: empty.rows + 3, unpriced: empty.unpriced + 2 });
+    const rowsOf = (from: typeof empty, cause: string) => from.causes.find((x) => x.cause === cause);
+    expect(rowsOf(chain!, "ingredient_unresolved")).toEqual({ cause: "ingredient_unresolved", rows: (rowsOf(empty, "ingredient_unresolved")?.rows ?? 0) + 1, foods: [] });
+    expect(JSON.stringify(chain!.causes)).toContain("guanciale");
+    expect(JSON.stringify(chain)).not.toMatch(/frobozzo|tartufo|zucchin|Prova/);
+  });
+
+  it("a food only another shop sells is «not in store»", async () => {
+    const c = new Client(ctx.app);
+    await ctx.account(c);
+    await recipe(c, input("Due cose", 2, "200 g di spaghetti\n1 kg di farina 00"), "public");
+    await send([SPAGHETTI]);
+    await finish(1);
+    await ok("/prices", { chain: "Lidl", readId: "r1", readDay: READ_DAY, products: [{ ...SPAGHETTI, externalId: "farina-00", name: "Farina 00 1 kg", packageQuantity: { value: "1", unit: "kg" } }] });
+    const causeOf = (from: Awaited<ReturnType<typeof unpricedByChain>>, chain: string, name: RegExp) =>
+      from.find((x) => x.chain === chain)!.causes.filter((x) => x.foods.some((f) => name.test(f.name))).map((x) => x.cause);
+    const today = await unpricedByChain(ctx.db, { PRICE_MAX_AGE_HOURS: 720 }, NOW);
+    expect(causeOf(today, CHAIN, /^farina/)).toEqual(["not_in_store"]);
+    expect(causeOf(today, "Lidl", /^spaghetti/)).toEqual(["not_in_store"]);
+    expect(causeOf(today, CHAIN, /^spaghetti/)).toEqual([]);
   });
 });

@@ -7843,6 +7843,26 @@ l'alimento non si può comprare in quel negozio, solo per le coppie scritte nel 
   liste aperte quando qualcuno le apre. Il timbro che lo decide conta anche i prezzi e gli abbinamenti di quello che si
   compra al posto di un alimento: se torna il macinato, la lista lascia gli hamburger.
 
+## Perché mancano i prezzi: quindici ricette in un discount (24/12/2026)
+
+La proprietaria, su una lista vera con 23 righe senza prezzo su 81: «va ancora capito perché non ci sono». Le cause e i
+loro codici stanno in `spesa.md` §5.7, con la prova scritta a mano che le ripete.
+
+- **Una causa nuova, `not_in_store`**: prima «questo negozio non ce l'ha» e «il prezzo è scaduto» erano tutti e due
+  `missing_price`. È un valore in più, e si dice solo se del negozio abbiamo il listino della catena.
+- **Alimenti, scaffali e misure**: sistemate le cause generali, non quella lista. Le erbe fresche hanno il peso di
+  mazzetto, ciuffo, rametto e foglia: sono stime, e lo dicono. «8 foglie grandi» non dice quanto pesa un pezzo, e resta
+  da confermare: contarle come otto mazzetti darebbe un prezzo sbagliato.
+- **La colla di pesce può contenere pesce**: la gelatina in fogli ora avvisa chi lo evita.
+- **«Bacon» è pancetta, «panna montata» è panna fresca, «marmellata di frutti di bosco» è marmellata**: è quello che si
+  compra.
+- **«Pane tostato» e «1 peperoncino» restano una domanda**: pane o pancarré, fresco o secco.
+- `ENGINE_VERSION` passa a 6, `MATCHER_VERSION` a 5, `PRODUCT_MATCHER_VERSION` a 9. I prodotti e le ricette già salvati si
+  rileggono con il job notturno (`CATALOG_RELINK=apply`) o con `ops relink --apply`; fino ad allora sul sito valgono gli
+  abbinamenti di prima.
+- **`ops coverage --unpriced`** usa solo dati pubblici: con pochi utenti anche i conteggi sulle liste direbbero cosa
+  compra qualcuno.
+
 ## I negozi, più belli e divisi per catena (24/12/2026)
 
 La proprietaria, su «Boh, negozio e prezzi»: «anche qui è brutto, fai meglio la UI» e «rendi tutto più bello please».

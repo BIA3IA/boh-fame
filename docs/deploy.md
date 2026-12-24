@@ -240,6 +240,7 @@ docker compose -f compose.prod.yml exec db dropdb -U bohfame prova
   docker compose -f compose.prod.yml exec app node dist/ops.js provider-status open-prices disabled # interruttore d'emergenza
   docker compose -f compose.prod.yml exec app node dist/ops.js refresh open-prices                 # aggiornamento subito (se permesso)
   docker compose -f compose.prod.yml exec app node dist/ops.js coverage open-prices                # negozi, prodotti con prezzo, data più recente
+  docker compose -f compose.prod.yml exec app node dist/ops.js coverage --unpriced                 # perché mancano i prezzi: ricette pubbliche contro il listino di ogni catena
   docker compose -f compose.prod.yml exec app node dist/ops.js failed-jobs                         # ultimi job falliti
   docker compose -f compose.prod.yml exec app node dist/ops.js voice-status                        # audio dei passi: versioni, file, peso, tetto di oggi
   docker compose -f compose.prod.yml exec app node dist/ops.js voice-delete-all --yes              # cancella tutto l'audio dei passi (prima togli VOICE_TOKEN)

@@ -12,6 +12,7 @@ const UNCERTAINTY: Record<ItemUncertainty, string | null> = {
   unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
   ingredient_unresolved: "non riconosciamo questo ingrediente",
   no_product: "non è nel listino",
+  not_in_store: "questo negozio non risulta averlo",
   missing_price: "il negozio non dice il prezzo",
   unavailable: "esaurito",
   variable_weight: "peso variabile: prezzo indicativo",
@@ -33,7 +34,7 @@ export function rowReason(item: ShoppingItem): RowReason | null {
   if (!u) return null;
   if (u === "quantity_unknown" && item.content?.product) return { text: ONE_PACKAGE_ESTIMATE, kind: "price" };
   // The price somebody wrote is there: why the store has none no longer matters.
-  if (item.paidCents !== null && !item.content?.product && ["no_product", "missing_price", "unavailable"].includes(u)) return null;
+  if (item.paidCents !== null && !item.content?.product && ["no_product", "not_in_store", "missing_price", "unavailable"].includes(u)) return null;
   const text = UNCERTAINTY[u];
   if (text === null) return null;
   return { text, kind: u === "package_assumed" || u === "pantry_quantity_unknown" ? "check" : u === "variable_weight" || u === "indicative_source" ? "price" : "plain" };

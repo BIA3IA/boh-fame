@@ -40,7 +40,7 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
     else ({ pantry, lots } = await loadPantryLots(db, o.principalId, o.pantryId));
   }
   const ingredientIds = ingredientIdsOfLines([...lines.values()].flat());
-  const market = o.ctx ? await loadMarket(db, config, o.ctx, o.principalId, ingredientIds, o.shared) : { products: [], observations: [] };
+  const market = o.ctx ? await loadMarket(db, config, o.ctx, o.principalId, ingredientIds, o.shared) : { products: [], observations: [], notStocked: [] };
   // Like a quote: one's own choices, never in a room.
   const preferences = o.ctx && o.principalId && !o.shared && !o.lots ? await loadPreferences(db, { principalId: o.principalId }, o.ctx, ingredientIds, o.principalId) : {};
   const card = !o.shared && !o.lots && (await hasCard(db, o.principalId, o.ctx));
@@ -76,6 +76,7 @@ export async function evaluateBatch(db: Database, config: Config, rows: BaseRow[
       lots,
       products: market.products,
       observations: market.observations,
+      notStocked: market.notStocked,
       conversions,
       excludedIngredients,
       loyaltyEligibility: card,

@@ -475,4 +475,28 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
     expect(read("400 g di pomodori (pelati)").ingredientId).toBe("pomodoro");
     expect(read("50 g di cocco (grattugiato)").ingredientId).toBe("cocco");
   });
+
+  // Names of the list of fifteen recipes (24/12/2026)
+  it.each([
+    ["8 fette di bacon", "pancetta"],
+    ["panna montata q.b.", "panna-fresca"],
+    ["4 burger buns", "pane-hamburger"],
+    ["12 g di colla di pesce", "gelatina-fogli"],
+    ["3 cucchiai di marmellata di frutti di bosco", "marmellata"],
+    ["1 filetto di acciuga", "acciughe"],
+    ["2 mozzarelle da 125 g", "mozzarella"],
+    ["1 cotechino da 500 g", "cotechino"],
+    ["qualche foglia di basilico", "basilico"],
+    ["2 rotoli di pasta brisé", "pasta-brisee"],
+    ["300 g di macinato di bovino", "macinato-manzo"],
+    ["pepe macinato fresco q.b.", "pepe-nero"],
+  ])("«%s» is %s", (text, id) => expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred" }));
+
+  it.each(["bacon vegano 100 g", "bacon di tacchino 100 g", "panna montata vegetale 100 g", "marmellata di peperoncino 50 g", "pane tostato q.b.", "1 peperoncino"])(
+    "«%s» still asks", (text) => expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" }),
+  );
+
+  it("fish gelatine is one of the leaves: a diet without fish is warned", () => {
+    expect(seedFile.find((f) => f.key === "gelatina-fogli")).toMatchObject({ mayContain: ["pesce"] });
+  });
 });

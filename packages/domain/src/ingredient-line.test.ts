@@ -62,6 +62,31 @@ describe("parseIngredientLine", () => {
   });
 });
 
+describe("an amount nobody counted, and the weight of each piece (alimenti.md §5.3)", () => {
+  it.each([
+    ["qualche foglia di basilico", ["to_taste", null, null, null, null, "basilico", null, false]],
+    ["Alcune foglie di menta fresca", ["to_taste", null, null, null, null, "menta fresca", null, false]],
+    ["qualche filo d'erba cipollina", ["to_taste", null, null, null, null, "erba cipollina", null, false]],
+    ["qualche noce", ["to_taste", null, null, null, null, "noce", null, false]],
+    ["1 cotechino da 500 g", ["exact", "500", "500", "g", null, "cotechino", null, false]],
+    ["1 pollo da 1,2 kg", ["exact", "1.2", "1.2", "kg", null, "pollo", null, false]],
+    ["4 hamburger da 150 g", ["exact", "600", "600", "g", null, "hamburger", "4 da 150 g", false]],
+    ["2 petti di pollo da 200 g l'uno", ["exact", "400", "400", "g", null, "petti di pollo", "2 da 200 g", false]],
+    ["2-3 patate da 200 g", ["range", "400", "600", "g", null, "patate", "2-3 da 200 g", false]],
+    // Eggs are counted, whatever each of them weighs
+    ["4 uova da 60 g", ["exact", "4", "4", "piece", null, "uova", "da 60 g", false]],
+    // Perhaps the weight of all of them, of another food, or of a half too: the pieces stay, no weight is made up
+    ["4 pomodori da 1 kg", ["exact", "4", "4", "piece", null, "pomodori da 1 kg", null, false]],
+    ["2 orate da 400 g o 2 branzini da 400 g", ["exact", "2", "2", "piece", null, "orate da 400 g o 2 branzini da 400 g", null, false]],
+    ["1 mozzarella e mezza da 125 g", ["exact", "1", "1", "piece", null, "mozzarella e mezza da 125 g", null, false]],
+    // No weight, or no number of pieces: nothing to multiply
+    ["1 teglia da 24 cm", ["exact", "1", "1", "piece", null, "teglia da 24 cm", null, false]],
+    ["200 g di biscotti da 10 g", ["exact", "200", "200", "g", null, "biscotti da 10 g", null, false]],
+  ])("%s", (raw, expected) => {
+    expect(q(raw)).toEqual(expected);
+  });
+});
+
 describe("normalizeIngredientName", () => {
   it("lowercases, normalizes apostrophes and drops articles", () => {
     expect(normalizeIngredientName("L’Olio  extravergine d’oliva")).toBe("olio extravergine d'oliva");

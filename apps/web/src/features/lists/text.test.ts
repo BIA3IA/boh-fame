@@ -298,7 +298,7 @@ describe("rowReason", () => {
   });
 
   it("a row without a price says why, a different reason in different words", () => {
-    const reasons = (["quantity_unknown", "unit_not_convertible", "ingredient_unresolved", "no_product", "missing_price", "unavailable", "in_other_package"] as const).map((u) => why(u));
+    const reasons = (["quantity_unknown", "unit_not_convertible", "ingredient_unresolved", "no_product", "not_in_store", "missing_price", "unavailable", "in_other_package"] as const).map((u) => why(u));
     expect(new Set(reasons).size).toBe(reasons.length);
     for (const r of reasons) expect(r).not.toMatch(/\?/);
     // Without a store no row has one: said once, in the summary.
@@ -307,6 +307,7 @@ describe("rowReason", () => {
 
   it("once somebody wrote the price, why the store has none no longer matters", () => {
     expect(why("no_product", { paidCents: 250 })).toBeNull();
+    expect(why("not_in_store", { paidCents: 250 })).toBeNull();
     expect(why("ingredient_unresolved", { paidCents: 250 })).toBe("non riconosciamo questo ingrediente");
   });
 });

@@ -5,6 +5,8 @@
  *   pnpm ops provider-status <key> <status>    kill switch: disabled | enabled | degraded | evaluating
  *   pnpm ops refresh <key>                     queue a refresh of every area now (gate permitting)
  *   pnpm ops coverage [key]                    places, priced products and newest price (public data only)
+ *   pnpm ops coverage --unpriced               why the public recipes have rows without a price, chain by chain:
+ *                                              counts by cause and the catalogue's foods (public data only)
  *   pnpm ops failed-jobs [type]                the last 20 failed jobs with their classified error
  *   pnpm ops retry-job <id>                    put one failed job back in the queue
  *   pnpm ops retention                         run the retention cleanup once and print the counts
@@ -26,11 +28,14 @@ import { SafeFetcher } from "../import/safe-fetch.ts";
 import { runRetention } from "../jobs/retention.ts";
 import { OFF_USER_AGENT, OpenFoodFacts } from "../providers/open-food-facts.ts";
 import { OFF_TRIAL_MAX, offTrial, readTrialCodes } from "../barcodes/trial.ts";
+import { unpricedByChain } from "../pricing/unpriced.ts";
 import { PRICE_REFRESH_AREA_JOB, refreshGate } from "../providers/refresh.ts";
 import { deleteAllVoice, voiceStatus } from "../voice/store.ts";
 
 const STATUSES = ["disabled", "enabled", "degraded", "evaluating"] as const;
 type Status = (typeof STATUSES)[number];
+/** How many foods `coverage --unpriced` names for each cause. */
+const UNPRICED_FOODS = 60;
 
 const [command, ...args] = process.argv.slice(2);
 const config = loadConfig();
@@ -92,6 +97,19 @@ try {
       break;
     }
     case "coverage": {
+      if (args[0] === "--unpriced") {
+        const chains = await unpricedByChain(db, config, new Date());
+        if (chains.length === 0) console.log("Nessun listino di catena.");
+        for (const c of chains) {
+          console.log(`${c.chain}: ${c.unpriced} righe senza prezzo su ${c.rows}, in ${c.recipes} ricette pubbliche`);
+          for (const { cause, rows, foods } of c.causes) {
+            const named = foods.slice(0, UNPRICED_FOODS).map((f) => (f.rows > 1 ? `${f.name} (${f.rows})` : f.name)).join(", ");
+            const more = foods.length - UNPRICED_FOODS;
+            console.log(`  ${cause}: ${rows}${named ? `. ${named}` : ""}${more > 0 ? ` e altri ${more}` : ""}`);
+          }
+        }
+        break;
+      }
       const filter = args[0] ? (await provider(args[0])).id : null;
       const rows = await db.execute<{ provider: string; area: string | null; store: string; city: string | null; products: number; prices: number; newest: string | null }>(sql`
         select pp.key as provider, sc.area, st.name as store, st.city,
@@ -176,7 +194,7 @@ try {
       break;
     }
     default:
-      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply] | off-trial <codici> | voice-status | voice-delete-all --yes");
+      console.log("Comandi: providers | provider-status <key> <stato> | refresh <key> | coverage [key] | coverage --unpriced | failed-jobs [tipo] | retry-job <id> | retention | relink [--apply] | off-trial <codici> | voice-status | voice-delete-all --yes");
       if (command) process.exitCode = 1;
   }
 } catch (err) {

@@ -31,6 +31,7 @@ const REASON: Record<UnresolvedReason, string> = {
   unit_not_convertible: "non sappiamo a quanto corrisponde nel formato di questo negozio",
   pantry_quantity_unknown: "in dispensa c'è, ma non sappiamo se basta",
   no_product: "nessun prodotto in questo negozio",
+  not_in_store: "questo negozio non risulta averlo",
   missing_price: "prezzo mancante",
   unavailable: "esaurito",
 };

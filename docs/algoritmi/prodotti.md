@@ -132,6 +132,17 @@ caseificio che non conosciamo si abbina, perché gli scaffali vegetali e «senza
   scaffale (`not`) fermano sempre l'abbinamento.
 - Una categoria che non è in elenco è come nessuna: decide il nome, con le regole di prima.
 
+- **Il maiale salato** (pancetta, guanciale, prosciutto…) di un altro animale o vegetale non si abbina: «bacon di
+  tacchino» non è pancetta.
+- **Nomi che fanno anche da ripieno o da pubblicità** (`CLOSED_NAMES`: «bacon», «filetti di pollo», «salmone affumicato»):
+  una parola in più che non conosciamo lascia un dubbio, anche dove di solito basta il nome («Bacon di funghi», «Wrap
+  salmone affumicato»).
+- **«Patate per forno», «cipolle in rete», «peperoni tricolore»**: il consiglio d'uso e la confezione non cambiano
+  l'alimento. «Patatine speziate» e «crocchette» sì, e restano fuori.
+- Un discount mette insieme cose che altri separano («Olio e aceto», «Dadi e brodi», «Pane e panini»): lo scaffale ha
+  gli alimenti di tutti e due, ognuno con i suoi nomi.
+- **Il dado non è brodo**: può portare glutine o soia, quindi non sostituisce il brodo vegetale.
+
 La categoria resta in `products.attributes.category`, così la rilettura notturna decide come il carico. Non si mostra.
 
 Su circa 29.000 prodotti letti in otto listini, tutti gli scaffali insieme (regole 6): da 4.999 a 8.031 abbinati, da
