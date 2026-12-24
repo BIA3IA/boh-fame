@@ -200,7 +200,7 @@ export function together(quantities: ReadonlyArray<Quantity | null>): Quantity |
   return { value: toDecimalString(some.reduce((sum, q) => sum.plus(q.value), new D(0))), unit: some[0]!.unit };
 }
 
-type Part = Pick<ProposedItem, "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps">;
+type Part = Pick<ProposedItem, "requirementIds" | "required" | "missing" | "hasUnknownPart" | "unmeasured" | "gaps">;
 
 /**
  * Several needs one row was bought for, as one. A part with no amount at all («q.b.») adds none, it
@@ -213,6 +213,8 @@ export function asOne(parts: readonly Part[]): Part {
     required: together(counted.map((i) => i.required ?? i.missing)),
     missing: counted.every((i) => i.missing) ? together(counted.map((i) => i.missing)) : null,
     hasUnknownPart: parts.some((i) => i.hasUnknownPart),
+    // Said in words, amounts don't add up across needs: together they are «q.b.» again.
+    unmeasured: parts.length === 1 ? parts[0]!.unmeasured : undefined,
     gaps: readGaps(parts.flatMap((i) => i.gaps ?? [])),
   };
 }

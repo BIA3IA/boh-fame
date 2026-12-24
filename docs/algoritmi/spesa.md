@@ -122,7 +122,9 @@ Due righe si sommano se:
    d'aglio, e si sommano.
 
 Se una conversione manca, le righe restano separate, ognuna con la sua unità («1 filo d'olio»), e
-la riga dice «unità non convertibile». Non indoviniamo.
+la riga dice «non sappiamo quanto pesa». Non indoviniamo. Fanno eccezione le confezioni: «2
+rotoli» sono due confezioni del prodotto, a prezzo stimato (`docs/decisions.md`, «Un rotolo è una
+confezione»).
 
 Una riga **già spuntata** non si somma con le nuove: quello che hai già comprato resta com'è (vedi
 §8).
@@ -134,6 +136,10 @@ Una riga **già spuntata** non si somma con le nuove: quello che hai già compra
 - **Nessuna quantità** («olio per friggere») o **unità non convertibile** («1 filo d'olio»): la
   riga c'è, con il suo testo, e chiede la stessa cosa: «ne ho abbastanza» o «compra una
   confezione».
+- **Le confezioni si contano** («1 rotolo», «2 barattoli»), quando l'alimento non ha un peso
+  registrato per quella parola: la riga compra quel numero di confezioni, con un prezzo stimato
+  (`docs/decisions.md`, «Un rotolo è una confezione»). Se ne hai comprata una e ora ne servono tre,
+  la riga spuntata dice «controlla se basta», una volta sola.
 - **Gli opzionali** contano solo se li attivi nel pasto.
 
 ### 3.5 Esempio: una settimana

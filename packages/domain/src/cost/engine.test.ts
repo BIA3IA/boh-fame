@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import seedFile from "../../../db/seed-data/ingredients.json" with { type: "json" };
+import conversionsFile from "../../../db/seed-data/unit-conversions.json" with { type: "json" };
+import { ONE_PIECE_PER_PACKAGE } from "../units.ts";
 import { D } from "../decimal.ts";
-import { commitPantry, computeQuote, convertBase, costGaps, evaluateBudget, extraLimitStatus, type EngineInput } from "./engine.ts";
+import { commitPantry, computeQuote, convertBase, costGaps, evaluateBudget, extraLimitStatus, productsFor, type EngineInput } from "./engine.ts";
 import { fixtureA, input, line, lot, NOW, observation, product, recipe } from "./fixtures.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
 import { shoppingTime, zonedDate, zonedStartOfDay } from "./time.ts";
@@ -355,6 +358,171 @@ describe("pantry and quantities", () => {
     expect(req(ok, "olio").required).toBe("20");
     expect(ok.costs.consumption.totalCents).toBe(16);
     expect(ok.costs.fullPurchase.totalCents).toBe(800);
+  });
+});
+
+describe("amounts in packages (docs/decisions.md, «Un rotolo è una confezione»)", () => {
+  const roll = product("sfoglia", { value: "230", unit: "g" }, { productId: "p-230" });
+  const packed = (value: string, unitText = "rotolo") => line("sfoglia", "sfoglia", value, null, { unitText, baseDimension: "mass" });
+  const run = (lines: EngineInput["recipes"][number]["lines"], extra: Partial<EngineInput> = {}, scale = "1") =>
+    computeQuote(input({ products: [roll], observations: [observation(roll, 129)], recipes: [recipe(lines, scale)], ...extra }));
+  const id = "ing:sfoglia:mass";
+
+  it("«1 rotolo» is one package to buy, with its price as an estimate", () => {
+    const res = run([packed("1")]);
+    expect(req(res, "sfoglia")).toMatchObject({ status: "to_buy", required: null, missing: null, hasUnknownPart: true, unmeasured: { amounts: [{ unit: "rotolo", value: "1" }], toTaste: false } });
+    const [l] = res.purchaseLines;
+    expect(l).toMatchObject({ packages: 1, packagesAssumed: true, costCents: null, estimatedCostCents: 129, leftover: null });
+    for (const m of Object.values(res.costs)) expect(m).toMatchObject({ totalCents: null, estimatedTotalCents: 129, coverage: "complete", quality: "estimated" });
+    expect(res.possibleLines).toEqual([]);
+  });
+
+  it("never proves a budget", () => {
+    const res = run([packed("1")], { budget: { amountCents: 1000, mode: "total", basis: "missing_purchase", strict: true } });
+    expect(res.budget!.status).toBe("unknown");
+  });
+
+  it("half a roll more is another one to buy, and only half of it is used", () => {
+    const res = run([packed("1")], {}, "1.5");
+    expect(res.purchaseLines[0]!.packages).toBe(2);
+    expect(res.costs.fullPurchase.estimatedTotalCents).toBe(258);
+    expect(res.costs.consumption.estimatedTotalCents).toBe(194);
+  });
+
+  it("a recipe scaled by a rounded factor does not buy one package too many", () => {
+    // 3 rolls for three people, made for two: 2.000001 of them.
+    for (const [value, scale, packages] of [["3", "0.666667", 2], ["6", "0.166667", 1]] as const) {
+      const res = run([packed(value)], {}, scale);
+      expect(res.purchaseLines[0]!.packages, value).toBe(packages);
+      expect(res.costs.fullPurchase.estimatedTotalCents, value).toBe(129 * packages);
+      expect(req(res, "sfoglia").unmeasured!.amounts[0]!.value, value).toBe(String(packages));
+    }
+    // By weight too, with nothing left below zero.
+    const grams = run([line("sfoglia", "sfoglia", "690", "g")], {}, "0.666667");
+    expect(grams.purchaseLines[0]).toMatchObject({ packages: 2, costCents: 258 });
+    expect(Number(grams.purchaseLines[0]!.leftover!.value)).toBe(0);
+    // A real part of a package more is another one.
+    expect(run([packed("2.01")]).purchaseLines[0]!.packages).toBe(3);
+  });
+
+  it("two meals add up, in the same words or not", () => {
+    const res = computeQuote(input({ products: [roll], observations: [observation(roll, 129)], recipes: [recipe([packed("1")]), recipe([packed("1", "confezione")])] }));
+    expect(res.purchaseLines[0]!.packages).toBe(2);
+    expect(req(res, "sfoglia").unmeasured!.amounts).toHaveLength(2);
+  });
+
+  it("some at home, of any amount: to confirm, and «non basta» buys as many as the recipe says", () => {
+    const lots = [lot("sfoglia", { value: "500", unit: "g" })];
+    const asked = run([packed("2")], { lots });
+    expect(req(asked, "sfoglia")).toMatchObject({ status: "to_confirm", pantry: { holds: "unknown" } });
+    expect(asked.costs.missingPurchase.unresolved).toEqual([{ requirementId: id, metric: "missing_purchase", reason: "pantry_quantity_unknown" }]);
+    const short = run([packed("2")], { lots, confirmations: [confirm(id, null, "not_enough")] });
+    expect(req(short, "sfoglia").status).toBe("to_buy");
+    expect(short.purchaseLines.find((l) => l.metric === "missing_purchase")!.packages).toBe(2);
+    const enough = run([packed("2")], { lots, confirmations: [confirm(id, null)] });
+    expect(enough.costs.missingPurchase.totalCents).toBe(0);
+  });
+
+  it("the food's own conversion wins", () => {
+    const conversions = [{ ingredientId: "sfoglia", fromUnit: null, fromUnitText: "rotolo", toUnit: "g" as const, factor: "230", provenance: "stima" }];
+    const res = run([packed("1")], { conversions });
+    expect(req(res, "sfoglia")).toMatchObject({ required: "230", hasUnknownPart: false });
+    expect(res.costs.fullPurchase.totalCents).toBe(129);
+  });
+
+  it("«2 pezzi» are two packages for a food sold one per package, and stay to confirm for another", () => {
+    const pieces = (name: string, over: { unit?: "piece"; unitText?: string }) => ({ ...line("sfoglia", "sfoglia", "2", over.unit ?? null, { unitText: over.unitText ?? null, baseDimension: "mass" }), ingredientName: name });
+    for (const over of [{ unit: "piece" as const }, { unitText: "pezzo" }]) {
+      const dough = run([pieces("Pasta sfoglia", over)]);
+      expect(req(dough, "sfoglia")).toMatchObject({ status: "to_buy", unmeasured: { amounts: [{ unit: "pezzo", value: "2", wholePackage: true }], toTaste: false } });
+      expect(dough.purchaseLines[0]).toMatchObject({ packages: 2, packagesAssumed: true, costCents: null, estimatedCostCents: 258 });
+      const other = run([pieces("seitan", over)]);
+      expect(other.purchaseLines).toEqual([]);
+      expect(other.costs.fullPurchase.totalCents).toBeNull();
+      expect(other.possibleLines).toMatchObject([{ packages: 1, appliedPriceCents: 129 }]);
+    }
+  });
+
+  it("the foods sold one per package are in the catalogue, by weight and with no weight per piece", () => {
+    const foods = seedFile as Array<{ key: string; name: string; dimension: string }>;
+    const weighed = new Set((conversionsFile as Array<{ ingredient: string; from: string }>).filter((c) => c.from === "piece").map((c) => c.ingredient));
+    for (const name of ONE_PIECE_PER_PACKAGE) {
+      const food = foods.find((f) => f.name === name);
+      expect(food?.dimension, name).toBe("mass");
+      expect(weighed.has(food!.key), name).toBe(false);
+    }
+  });
+
+  it("without an amount, or in words that are not a package: what one would buy is shown, in no total", () => {
+    const cases = [line("sfoglia", "sfoglia", null, null, { baseDimension: "mass" }), packed("2", "bustina"), packed("2", "manciata")];
+    for (const l of cases) {
+      const res = run([l]);
+      expect(req(res, "sfoglia").status).toBe("to_confirm");
+      expect(res.purchaseLines).toEqual([]);
+      expect(res.possibleLines).toMatchObject([{ requirementIds: [id], packages: 1, appliedPriceCents: 129 }]);
+      expect(res.costs.fullPurchase).toMatchObject({ coverage: "none", estimatedTotalCents: null, estimatedSubtotalCents: 0 });
+    }
+  });
+
+  it("a roll next to grams stays open: nobody knows how much that is in all", () => {
+    const res = run([packed("1"), line("sfoglia", "sfoglia", "100", "g", { baseDimension: "mass" })]);
+    expect(req(res, "sfoglia")).toMatchObject({ status: "to_confirm", required: "100" });
+    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
+  });
+
+  it("a food measured in ml and sold by weight: two packages stay two, not three for the last digit", () => {
+    const passata = product("passata", { value: "125", unit: "g" });
+    const conversions = [{ ingredientId: "passata", fromUnit: "ml" as const, fromUnitText: null, toUnit: "g" as const, factor: "1.03", provenance: "t" }];
+    for (const n of ["1", "2", "3", "7"]) {
+      const res = computeQuote(input({ products: [passata], observations: [observation(passata, 100)], conversions, recipes: [recipe([line("passata", "passata", n, null, { unitText: "confezione", baseDimension: "volume" })])] }));
+      expect(res.purchaseLines[0]!.packages, n).toBe(Number(n));
+      expect(res.costs.fullPurchase.estimatedTotalCents, n).toBe(Number(n) * 100);
+    }
+  });
+
+  it("what is sold loose has no packages: «1 rotolo» is not one step of the scale", () => {
+    const loose = product("sfoglia", { value: "1", unit: "kg" }, { productId: "p-sfusa", increment: { value: "100", unit: "g" } });
+    const only = { products: [loose], observations: [observation(loose, 900)] };
+    const res = run([packed("2")], only);
+    expect(res.purchaseLines).toEqual([]);
+    expect(res.costs.fullPurchase.unresolved).toEqual([{ requirementId: id, metric: "full_purchase", reason: "unit_not_convertible" }]);
+    expect(res.possibleLines).toMatchObject([{ productId: "p-sfusa" }]);
+    // Next to a package, the package is taken, however dear.
+    const both = { products: [loose, roll], observations: [observation(loose, 10), observation(roll, 129)] };
+    expect(run([packed("2")], both).purchaseLines[0]).toMatchObject({ productId: "p-230", packages: 2 });
+    const row = { ingredientId: "sfoglia", acceptedIngredientIds: ["sfoglia"], dimension: "mass" as const, amount: null };
+    expect(productsFor(input(both), { ...row, packages: new D(2) }).options.map((o) => o.productId)).toEqual(["p-230"]);
+  });
+
+  it("an answer about one package is not an answer about three", () => {
+    const answered = (kind: "sufficient" | "one_package", packages?: string) => req(run([packed("3")], { confirmations: [{ ...confirm(id, null, kind), ...(packages ? { packages } : {}) }] }), "sfoglia").confirmation;
+    expect(answered("sufficient", "3")).toMatchObject({ valid: true });
+    expect(answered("sufficient", "4")).toMatchObject({ valid: true });
+    expect(answered("sufficient", "1")).toMatchObject({ valid: false });
+    // Given before the packages were counted: «ce l'ho» holds, «una confezione» does not.
+    expect(answered("sufficient")).toMatchObject({ valid: true });
+    expect(answered("one_package")).toMatchObject({ valid: false });
+  });
+
+  it("«3 pezzi» of what is sold by weight: the shop has it, and it isn't «nessun prodotto»", () => {
+    const seitan = product("seitan", { value: "200", unit: "g" });
+    const pieces = line("seitan", "seitan", "3", "piece", { baseDimension: "mass" });
+    const quote = (extra: Partial<EngineInput> = {}) => computeQuote(input({ products: [seitan], observations: [observation(seitan, 250)], recipes: [recipe([pieces])], ...extra }));
+    const res = quote();
+    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
+    expect(res.possibleLines).toMatchObject([{ packages: 1, appliedPriceCents: 250 }]);
+    expect(quote({ products: [], observations: [] }).costs.fullPurchase.unresolved[0]!.reason).toBe("no_product");
+    // Already at home: nothing to propose.
+    const home = quote({ lots: [lot("seitan", { value: "3", unit: "piece" })] });
+    expect(req(home, "seitan").status).toBe("available");
+    expect(home.possibleLines).toEqual([]);
+  });
+
+  it("changing product keeps the number of packages", () => {
+    const row = { ingredientId: "sfoglia", acceptedIngredientIds: ["sfoglia"], dimension: "mass" as const, amount: null };
+    const shelf = input({ products: [roll], observations: [observation(roll, 129)] });
+    expect(productsFor(shelf, { ...row, packages: new D(2) }).options[0]).toMatchObject({ packages: 2, costCents: null, estimatedCostCents: 258, uncertainty: "package_assumed" });
+    expect(productsFor(shelf, row).options[0]).toMatchObject({ packages: 1, costCents: 129, uncertainty: null });
   });
 });
 
