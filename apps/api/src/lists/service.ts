@@ -1,7 +1,7 @@
 import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { addBase, answerPantry, asIfBought, buildListItems, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -149,7 +149,15 @@ export const requestOf = (inputs: ListInputs) => ({
 /** An engine run as list rows. */
 export async function rowsOf(db: Database, evaluation: Evaluation) {
   const lineRecipe = new Map<string, ItemRecipeRef>();
-  for (const r of evaluation.recipes) for (const l of r.engine.lines) lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title });
+  const lineUnit = new Map<string, LineUnit>();
+  for (const r of evaluation.recipes) {
+    for (const l of r.engine.lines) {
+      // The same revision in two meals, one asked for people and one not: it says so.
+      const before = lineRecipe.get(l.lineId);
+      lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title, ...(r.asWritten || before?.asWritten ? { asWritten: true as const } : {}) });
+      lineUnit.set(l.lineId, l);
+    }
+  }
   const ingredientIds = [...new Set(evaluation.result.requirements.map((r) => r.ingredient?.id).filter((x): x is string => !!x))];
   // The department written by the seed; the frozen map while the column is empty (alimenti.md §10 step 3).
   const rows = ingredientIds.length
@@ -163,7 +171,7 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
   const build = (ev: Pick<Evaluation, "result" | "attributions">) =>
     buildListItems(
       { requirements: ev.result.requirements, purchaseLines: attributedPurchaseLines(ev), missingUnresolved: ev.result.costs.missingPurchase.unresolved },
-      { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
+      { lineRecipe, lineUnit, conversions: evaluation.engineInput.conversions, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
     );
   const plain = build(evaluation);
   const built = { ...plain, items: withReserved(plain.items, evaluation.reserved) };
@@ -481,7 +489,7 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
       dataMode: list.dataMode,
       storeUsable: !list.houseId ? ctx !== null : storeUsable,
     },
-    notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" ? list.notice : null,
+    notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" || list.notice === "doses_changed" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
     totals: listTotals(shopping, ctx !== null),
     calendar: await listCalendar(db, list, calendar, stored, { principalId: reader?.principalId ?? null, items }, now),

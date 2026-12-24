@@ -1,6 +1,6 @@
 import type { RecipeYield, ReviewNote } from "@boh/contracts";
 import { askYieldUnit, bareYield, withoutGuessedPeople } from "@boh/domain";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import * as s from "../schema.ts";
 
@@ -61,5 +61,33 @@ export async function clearGuessedPeople(db: Database): Promise<{ versionIds: st
       draftIds.push(d.id);
     }
     return { versionIds, draftIds, selections: selections.length, candidates: candidates.length };
+  });
+}
+
+/**
+ * Lists computed before the change with a bare number taken for people keep rows divided by it
+ * («400»: a hundredth of the salmon). Their rows are not rewritten by themselves (the list is what
+ * one buys, and may be half ticked): the list says so, and «Vedi cosa cambia» recomputes it. A list
+ * computed again since, or already with a notice, is left alone. Idempotent; the date is the day
+ * the reading changed, so a list made on that day with the new reading may be asked once for nothing.
+ */
+export const OLD_DOSES_BEFORE = new Date("2026-12-25T00:00:00+01:00");
+
+export async function flagListsWithOldDoses(db: Database, before: Date = OLD_DOSES_BEFORE): Promise<string[]> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .selectDistinct({ id: s.shoppingLists.id, raw: s.recipeVersions.yieldRaw })
+      .from(s.shoppingLists)
+      .innerJoin(s.listRecipeSelections, eq(s.listRecipeSelections.listId, s.shoppingLists.id))
+      .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.listRecipeSelections.recipeVersionId))
+      .where(and(eq(s.shoppingLists.status, "active"), isNull(s.shoppingLists.notice), lt(s.shoppingLists.computedAt, before), eq(s.recipeVersions.yieldKind, "unknown")));
+    const ids = [...new Set(rows.filter((r) => bareYield(r.raw)?.people === false).map((r) => r.id))].sort();
+    if (ids.length) {
+      await tx
+        .update(s.shoppingLists)
+        .set({ notice: "doses_changed", version: sql`${s.shoppingLists.version} + 1`, updatedAt: sql`now()` })
+        .where(and(inArray(s.shoppingLists.id, ids), isNull(s.shoppingLists.notice)));
+    }
+    return ids;
   });
 }

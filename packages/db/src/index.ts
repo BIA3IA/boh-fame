@@ -2,7 +2,7 @@ export * as schema from "./schema.ts";
 export { createDb, type Database, type Tx } from "./client.ts";
 export { runMigrations, MIGRATIONS_FOLDER } from "./migrate.ts";
 export { seedRegistry, seedDemo } from "./seed/index.ts";
-export { clearGuessedPeople } from "./seed/bare-yields.ts";
+export { clearGuessedPeople, flagListsWithOldDoses, OLD_DOSES_BEFORE } from "./seed/bare-yields.ts";
 export { cleanStepPhotoMarkers } from "./seed/step-markers.ts";
 export { seedProviderMappings, applyProviderMappings, ProviderMappingFile } from "./seed/provider-mappings.ts";
 export { seedOffCategories, applyOffCategories, OffCategoryFile, OFF_CATEGORIES_PATH } from "./seed/off-categories.ts";

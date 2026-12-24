@@ -59,6 +59,13 @@ describe("parseYield", () => {
     expect(parseYield("Dosi per 32").raw).toBe("Dosi per 32");
   });
 
+  // Bare numbers seen in imported recipes (24/12/2026): above MOST_PEOPLE_UNSAID none is people.
+  it.each(["400", "34", "750", "260", "50", "32", "30", "24", "18", "15", "14"])("«%s» alone is an unknown yield, never a divisor", (raw) => {
+    expect(bareYield(raw)).toEqual({ text: raw, people: false });
+    expect(withoutGuessedPeople({ raw, kind: "servings", value: raw })).toEqual({ raw, kind: "unknown", value: null });
+    expect(scaleFactor(withoutGuessedPeople({ raw, kind: "servings", value: raw }), { kind: "servings", value: "4" })).toBeNull();
+  });
+
   it("takes back only the people that were guessed", () => {
     expect(withoutGuessedPeople({ raw: "32", kind: "servings", value: "32" })).toEqual({ raw: "32", kind: "unknown", value: null });
     for (const y of [parseYield("20 persone"), parseYield("6"), parseYield("32 pezzi"), { raw: null, kind: "servings" as const, value: "32" }]) expect(withoutGuessedPeople(y)).toBe(y);

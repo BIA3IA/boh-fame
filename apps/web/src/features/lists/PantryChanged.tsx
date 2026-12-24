@@ -55,6 +55,38 @@ export function ListChanged(props: Props) {
 
 /** «La dispensa è cambiata» (docs/algoritmi/spesa.md §8): the same preview and apply of a change by hand. The list never changes by itself. */
 function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: number; saving: boolean }) {
+  return (
+    <RecalcNotice
+      list={list}
+      saving={saving}
+      show={rows > 0}
+      id="pantry-changed"
+      title="La dispensa è cambiata"
+      hint={rows === 1 ? "Una riga della lista non torna più." : `${rows} righe della lista non tornano più.`}
+      done="Fatto: la lista conta la dispensa di adesso."
+    />
+  );
+}
+
+/**
+ * «Dosi da rifare»: a list computed before 24/12/2026 with a bare number taken for people
+ * (docs/decisions.md, «Lista: dosi scritte e pezzi interi»). Applying it takes the notice away.
+ */
+export function DosesChanged({ list, saving }: { list: ShoppingList; saving: boolean }) {
+  return (
+    <RecalcNotice
+      list={list}
+      saving={saving}
+      show={list.notice === "doses_changed" && list.status === "active"}
+      id="doses-changed"
+      title="Dosi da rifare"
+      hint="Calcolata prima del 24/12 con una ricetta che scrive solo un numero, come «400», preso per persone: le sue dosi qui sono sbagliate."
+      done="Fatto: le dosi sono quelle di adesso."
+    />
+  );
+}
+
+function RecalcNotice({ list, saving, show, id, title, hint, done: doneText }: { list: ShoppingList; saving: boolean; show: boolean; id: string; title: string; hint: string; done: string }) {
   const qc = useQueryClient();
   const online = useOnline();
   const places = useResolvedPlaces();
@@ -76,7 +108,7 @@ function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: numbe
     setPreview(null);
     setDone(next.version);
   });
-  const said = done === list.version && rows === 0;
+  const said = done === list.version && !show;
   // The button pressed is gone: the focus goes to the outcome.
   const outcome = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -93,11 +125,11 @@ function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: numbe
   if (said) {
     return (
       <p ref={outcome} tabIndex={-1} className={styles.bought} role="status">
-        Fatto: la lista conta la dispensa di adesso.
+        {doneText}
       </p>
     );
   }
-  if (rows === 0) return null;
+  if (!show) return null;
   const error = (apply.error ?? recalc.error) as Error | null;
   const again = () => {
     setPreview(null);
@@ -105,13 +137,13 @@ function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: numbe
     recalc.mutate();
   };
   return (
-    <section className={`${styles.listNotice} ${styles.noPrint}`} aria-labelledby="pantry-changed">
+    <section className={`${styles.listNotice} ${styles.noPrint}`} aria-labelledby={id}>
       <div className={styles.pantryNotice}>
         <div>
-          <h2 id="pantry-changed" className={styles.previewTitle}>
-            La dispensa è cambiata
+          <h2 id={id} className={styles.previewTitle}>
+            {title}
           </h2>
-          <p className={f.hint}>{rows === 1 ? "Una riga della lista non torna più." : `${rows} righe della lista non tornano più.`}</p>
+          <p className={f.hint}>{hint}</p>
         </div>
         {preview && !error ? null : (
           <Button ref={opener} variant="secondary" onClick={again} disabled={recalc.isPending || saving || !online}>

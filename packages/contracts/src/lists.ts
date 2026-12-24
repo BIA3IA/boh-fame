@@ -89,7 +89,16 @@ export const ProductOption = ItemProduct.omit({ choice: true }).extend({
 });
 export type ProductOption = z.infer<typeof ProductOption>;
 
-export const ItemRecipeRef = z.object({ recipeId: Id, title: z.string() });
+export const ItemRecipeRef = z.object({
+  recipeId: Id,
+  title: z.string(),
+  /**
+   * The recipe doesn't say for how many it is («400», «una teglia»): its doses here are the
+   * written ones, whatever people the meal has (docs/decisions.md, «Lista: dosi scritte e pezzi interi»).
+   * Missing on every other recipe, and from an older server.
+   */
+  asWritten: z.literal(true).optional(),
+});
 export type ItemRecipeRef = z.infer<typeof ItemRecipeRef>;
 
 /**
@@ -148,6 +157,13 @@ export const ProposedItem = z.object({
   product: ItemProduct.nullable(),
   uncertainty: ItemUncertainty.nullable(),
   recipes: z.array(ItemRecipeRef),
+  /**
+   * A need counted in pieces that every recipe writes in one word of its own («spicchio», «foglia»):
+   * that word, and how many pieces one is (aglio: 1 spicchio = 0.1 teste). The page shows the need
+   * in it, rounded up to whole ones; `required` stays exact for the costs. Missing otherwise, and
+   * from an older server.
+   */
+  countUnit: z.object({ unit: z.string(), pieces: DecimalString }).optional(),
   /**
    * In a list with a calendar: the day (Rome) from which its meals were counted here. Meals gone by
    * since then ate what was bought for this row, those of before did not (spesa.md §8.1).
@@ -349,8 +365,9 @@ export const ShoppingList = ShoppingListSummary.extend({
    * Why the context changed without a recalculation: the pantry was of a house one left (§6.2),
    * or the list was brought into a house whose pantries do not include the one it was
    * computed with (§7.4). Either way the rows may lack what that pantry covered: recalculate.
+   * `doses_changed`: rows computed before 24/12/2026 with a bare number taken for people («400»).
    */
-  notice: z.enum(["pantry_left_house", "pantry_not_in_house"]).nullable(),
+  notice: z.enum(["pantry_left_house", "pantry_not_in_house", "doses_changed"]).nullable(),
   /** Requirements fully covered by the pantry, for the "già in casa" note. */
   coveredByPantry: z.array(z.string()),
   totals: ListTotals,

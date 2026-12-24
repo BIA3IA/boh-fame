@@ -22,7 +22,7 @@ import { observedLabel } from "../pricing/format.ts";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
-import { ListChanged } from "./PantryChanged.tsx";
+import { DosesChanged, ListChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
@@ -259,11 +259,12 @@ function ListDetailPageContent() {
         </p>
       ) : null}
       <ConnectionBanner pending={pendingCount} />
-      {l.notice ? (
+      {l.notice && l.notice !== "doses_changed" ? (
         <p className={styles.listNotice} role="status">
           {LIST_NOTICES[l.notice]}
         </p>
       ) : null}
+      <DosesChanged list={l} saving={pendingCount > 0} />
       <CalendarChanged list={l} />
       <ListChanged key={l.id} list={l} isChecked={isChecked} saving={pendingCount > 0} />
 

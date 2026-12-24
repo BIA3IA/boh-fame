@@ -7494,3 +7494,26 @@ cambiare**.
   aperte); il server decide comunque.
 - **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
   sarebbe un muro.
+
+## Lista: dosi scritte e pezzi interi (24/12/2026)
+
+La proprietaria, sulla sua «Spesa»: dosi sbagliate per le ricette importate che scrivono solo un numero («400», «34») e
+aglio in «0,7 pz». Deciso su delega della proprietaria, 24/12/2026, si può cambiare. Si appoggia alla regola della #209
+(«Dosi per: 32» non sono persone sopra le 12).
+
+- **Le dosi restano quelle scritte.** Una ricetta che non dice per quante persone è entra nella lista con le quantità
+  della ricetta, qualunque sia il numero di persone del pasto: non si divide né si moltiplica. Prove con 400, 34, 750,
+  260, 50, 32, 30, 24, 18, 15 e 14 (`scaling.test.ts`, `list-doses.test.ts`).
+- **La riga lo dice**: «dosi scritte in «Titolo»: non dice per quante persone è». Il segno (`asWritten`) sta nella riga
+  salvata, così resta vero finché la lista non si ricalcola.
+- **Le liste fatte prima**: all'avvio, una lista ancora aperta calcolata prima del 25/12/2026 con una di quelle ricette
+  riceve l'avviso «Dosi da rifare», con «Vedi cosa cambia» e l'anteprima di sempre; applicarla toglie l'avviso. Non si
+  riscrive da sola: chi l'ha già spuntata vede prima cosa cambia. Una lista del 24/12 già giusta può ricevere l'avviso
+  lo stesso: l'anteprima allora non cambia nulla. Le liste archiviate non si toccano.
+- **Pezzi in parole loro, arrotondati in su.** Se ogni ricetta di una riga conta l'alimento nella stessa parola
+  («spicchio», «foglia») e l'alimento ha la conversione, la riga dice «servono 7 spicchi» e non «0,7 pz»; senza una
+  parola, «3 pz». Si arrotonda sempre in su al pezzo intero (non si compra mezzo spicchio). Solo quel che si legge:
+  quantità e costi restano esatti. «ne mancano» si scrive solo se il numero intero è diverso da «servono».
+- **Completezza**: verificata con un calendario 28/12–3/1 con pasti spostati, sostituiti, due piatti nello stesso pasto
+  e i giorni ai bordi, a mezzanotte e mezza a Roma (`list-completeness.test.ts`). Ogni pasto entra e ogni riga nomina
+  tutte le sue ricette: non era un errore. La differenza vista veniva da un calendario cambiato dopo la lista.

@@ -84,6 +84,7 @@ export function ItemRow({
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
+  const asWritten = item.content?.recipes.filter((r) => r.asWritten) ?? [];
   const cost = costText(item);
   const choice = choiceText(item, house);
   const offer = item.content?.product ? offerText(item.content.product) : null;
@@ -149,6 +150,11 @@ export function ItemRow({
             {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
+            ) : null}
+            {asWritten.length > 0 && !notNeeded ? (
+              <span className={styles.warn}>
+                dosi scritte in {asWritten.map((r) => `«${r.title}»`).join(", ")}: non dice per quante persone è
+              </span>
             ) : null}
             {item.addedToPantry ? (
               <span className={styles.muted}>{item.addedToPantry.by ? `messa in dispensa da ${authorLabel(item.addedToPantry.by)}` : "in dispensa"}</span>

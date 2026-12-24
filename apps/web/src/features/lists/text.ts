@@ -1,5 +1,5 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { addBase, type BaseQuantity, fromBase, isAtHome, isPantryQuestion, toBase, zonedDate } from "@boh/domain";
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, toBase, unitByKey, zonedDate } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
 import { euro, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
@@ -37,16 +37,30 @@ export function restockText(item: ShoppingItem): string | null {
   return `da ricomprare · ${why}`;
 }
 
+/**
+ * How much of a row, for the eye: pieces are bought whole, so «7 spicchi» or «3 pz», rounded up, never
+ * «0,7 pz» of garlic counted in heads (docs/decisions.md, «Lista: dosi scritte e pezzi interi»). The
+ * exact amount stays in the row, for the costs.
+ */
+export function rowQtyLabel(q: Quantity, countUnit?: ProposedItem["countUnit"]): string {
+  if (q.unit !== "piece") return qtyLabel(q);
+  const word = countUnit && unitByKey(countUnit.unit);
+  const n = new D(q.value).div(word ? countUnit.pieces : 1).toDecimalPlaces(6).ceil().toNumber();
+  return word ? `${n}\u00a0${n === 1 ? word.singular : word.plural}` : `${n}\u00a0pz`;
+}
+
 /** "servono 540 g · ne mancano 490 g" — unknown stays unknown. */
 export function needText(item: ShoppingItem): string | null {
   const c = item.content;
   if (!c) return item.quantityText;
   // A restock row is not a recipe's need: how much to buy, if anything says it.
-  if (item.origin === "restock") return c.required ? `da comprare: ${qtyLabel(c.required)}` : null;
+  if (item.origin === "restock") return c.required ? `da comprare: ${rowQtyLabel(c.required)}` : null;
   const parts: string[] = [];
-  if (c.required) parts.push(`servono ${qtyLabel(c.required)}${c.hasUnknownPart ? ` + ${unmeasuredLabel(c.unmeasured)}` : ""}`);
+  const label = (q: Quantity) => rowQtyLabel(q, c.countUnit);
+  if (c.required) parts.push(`servono ${label(c.required)}${c.hasUnknownPart ? ` + ${unmeasuredLabel(c.unmeasured)}` : ""}`);
   else if (c.hasUnknownPart) parts.push(unmeasuredLabel(c.unmeasured));
-  if (c.missing && c.required && c.missing.value !== c.required.value) parts.push(`ne mancano ${qtyLabel(c.missing)}`);
+  // «servono 1 pz · ne mancano 1 pz» says nothing: only when the whole numbers differ.
+  if (c.missing && c.required && c.missing.value !== c.required.value && label(c.missing) !== label(c.required)) parts.push(`ne mancano ${label(c.missing)}`);
   return parts.join(" · ") || null;
 }
 
@@ -74,7 +88,7 @@ function amountText(s: ItemSeen): string | null {
     const n = Math.ceil(Number(s.packages));
     return `${n} ${n === 1 ? "confezione" : "confezioni"}`;
   }
-  return q ? `${qtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
+  return q ? `${rowQtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
 }
 
 /**
