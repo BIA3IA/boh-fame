@@ -1,24 +1,14 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
-import { openRow } from "./meal.ts";
 import { expectTaken, openOptions } from "./list.ts";
+import { addTo, placeOf } from "./meal.ts";
 
 /**
  * «Crea la lista della spesa», step 6 of docs/algoritmi/calendario.md §14 (§8, §13.5). Next week has a dinner
  * from a recipe and a free entry: the list takes the first and names the second. Then the dinner
  * is for more people: the open list takes them by itself and says so, keeping the row already ticked. On a phone the button and its dialog fit the screen.
  */
-
-/** The cell of the grid for a place (row) on the first day of the week. */
-function mondayCell(page: Page, slot: "Pranzo" | "Cena"): Locator {
-  return page
-    .getByRole("table", { name: "Pasti della settimana" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name: slot }) })
-    .getByRole("cell")
-    .first();
-}
 
 test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", async ({ page }) => {
   test.setTimeout(120_000);
@@ -29,14 +19,12 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   const week = page.url();
 
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
+  let panel = await addTo(page, "Pranzo");
   await panel.getByLabel("Cosa mangiate").fill("pizza fuori");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(panel).toHaveCount(0);
 
-  await mondayCell(page, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  panel = page.getByRole("dialog", { name: /^Aggiungi a cena/ });
+  panel = await addTo(page, "Cena");
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   const people = panel.getByRole("textbox", { name: "Persone" });
@@ -69,9 +57,8 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
 
   // The meal says which list has it, and shopping again would leave it out.
   await page.goto(week);
-  const meal = mondayCell(page, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
-  // An icon on the tile, with the list in its name and on hover.
-  await expect(meal.getByTitle(/^In lista: /)).toBeVisible();
+  const meal = placeOf(page, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
+  // On the card only its name says it; the panel has the way there.
   await expect(meal).toHaveAccessibleName(/, in lista: /);
   await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
   await expect(dialog.getByRole("status")).toHaveText(`Il pasto di questi giorni è già in «${name}».`);
@@ -87,7 +74,6 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(meal).toHaveAccessibleName(new RegExp(`in lista: ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   await meal.click();
   panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
-  await openRow(panel, "Porzioni");
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
   await panel.getByRole("button", { name: "Porzioni: più" }).click();
   await panel.getByRole("button", { name: "Salva", exact: true }).click();

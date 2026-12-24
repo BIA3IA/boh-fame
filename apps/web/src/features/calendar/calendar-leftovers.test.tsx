@@ -8,7 +8,7 @@ import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { deleteLines } from "./choice.ts";
 import { weekdayOf } from "./data.ts";
 import { cookForText, leftoversLost, mealWhenLong, originProblemText, originText, splitText } from "./leftovers-text.ts";
-import { openRow } from "./test-rows.ts";
+import { fromMore, openRow } from "./test-rows.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [CAL, HOUSE, RECIPE, ORIGIN, LEFT, ME] = [1, 2, 3, 4, 5, 6].map(id) as [string, string, string, string, string, string];
@@ -89,7 +89,7 @@ describe("«Cucina anche per un altro pasto»", { timeout: 20_000 }, () => {
     await user.click(within(content).getByRole("button", { name: "Metti gli avanzi" }));
     expect(await within(panel).findByText(/^Avanzi messi a pranzo di martedì/)).toBeInTheDocument();
     expect(sent(view.fetchMock, "POST", `/calendars/${CAL}/meals`)[0]!.body).toEqual({ kind: "leftovers", date: tuesday, slot: "lunch", leftoversOfMealId: ORIGIN, servings: 2 });
-    expect(await within(panel).findByText("2 porzioni, si cucina per 4")).toBeInTheDocument();
+    expect(await within(panel).findByText(/^Si cucina per 4/)).toBeInTheDocument();
     expect(within(within(content).getByRole("list", { name: "Avanzi già messi" })).getByRole("listitem")).toHaveTextContent(/^martedì .*, a pranzo: 2 porzioni$/);
   });
 
@@ -141,7 +141,7 @@ describe("gli avanzi in calendario", { timeout: 20_000 }, () => {
     const view = show([ragu, later, leftovers({ leftoversOf: null, leftoversProblem: "gone" })], { [`PATCH /meals/${LEFT}`]: () => json(leftovers({ version: 4 })) });
     const panel = await openMeal(user, /^Avanzi/);
     const { content } = await openRow(user, panel, "Modifica");
-    await user.click(within(content).getByRole("button", { name: "Collega a un altro pasto" }));
+    await fromMore(user, panel, "Collega a un altro pasto");
     const list = await within(content).findByRole("list", { name: "Pasti d'origine" });
     expect(within(content).getByText("Le ricette nel tuo calendario, fino a 7 giorni prima.")).toBeInTheDocument();
     // Tuesday's dinner comes after Tuesday's lunch.
@@ -149,7 +149,7 @@ describe("gli avanzi in calendario", { timeout: 20_000 }, () => {
     await user.click(within(list).getByRole("button", { name: /^Ragù/ }));
     await user.click(within(content).getByRole("button", { name: "Collega" }));
     expect(await within(panel).findByText(/^Collegati al pasto di lunedì/)).toBeInTheDocument();
-    await user.click(within(content).getByRole("button", { name: "Trasforma in voce libera" }));
+    await fromMore(user, panel, "Trasforma in voce libera");
     await user.click(within(content).getByRole("button", { name: "Trasforma" }));
     expect(await within(panel).findByText("Ora è una voce libera.")).toBeInTheDocument();
     expect(sent(view.fetchMock, "PATCH", `/meals/${LEFT}`).map((s) => s.body)).toEqual([

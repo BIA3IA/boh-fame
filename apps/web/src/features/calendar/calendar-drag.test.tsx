@@ -102,12 +102,11 @@ const bodies = (fetchMock: ReturnType<typeof stubApi>, method: string, path: str
   fetchMock.mock.calls.filter(([url, init]) => (init?.method ?? "GET") === method && String(url) === `/api/v1${path}`).map(([, init]) => JSON.parse(String(init?.body ?? "null")) as unknown);
 
 const tile = (name: RegExp) => screen.findByRole("button", { name }, LAZY);
-/** The cell of a row on a day of the week, Monday being 0. */
-const cell = (slot: "Pranzo" | "Cena", day: number) => {
-  const row = screen.getAllByRole("row").find((r) => within(r).queryByRole("rowheader", { name: slot }))!;
-  return within(row).getAllByRole("cell")[day]!;
-};
-const titles = (el: HTMLElement) => within(el).queryAllByRole("button", { name: /porzioni|spesa/ }).map((b) => b.getAttribute("aria-label")!.split(",")[0]);
+/** The row of a day of the week, Monday being 0. */
+const row = (day: number) => within(screen.getByRole("group", { name: "Pasti della settimana" })).getAllByRole("region")[day]!;
+/** A place of a day: with its meals, or the one that is there only while a meal is dragged. */
+const cell = (slot: "Pranzo" | "Cena", day: number) => within(row(day)).queryByRole("group", { name: slot }) ?? row(day).querySelector<HTMLElement>(`[data-zone="${slot === "Pranzo" ? "lunch" : "dinner"}"]`);
+const titles = (el: HTMLElement | null) => (el ? within(el).queryAllByRole("button", { name: /porzioni|spesa/ }).map((b) => b.getAttribute("aria-label")!.split(",")[0]) : []);
 
 /** jsdom has no DataTransfer: what react-aria reads of it. */
 function transfer() {
@@ -129,24 +128,26 @@ function transfer() {
   };
 }
 
-function drag(type: string, el: HTMLElement, dataTransfer: ReturnType<typeof transfer>, y = 0) {
-  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 5, clientY: y });
+function drag(type: string, el: HTMLElement, dataTransfer: ReturnType<typeof transfer>, x = 0) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 5 });
   Object.defineProperty(e, "dataTransfer", { value: dataTransfer });
   fireEvent(el, e);
 }
 
 const frame = () => act(() => new Promise<void>((done) => setTimeout(done, 40)));
 
-async function dragOver(from: HTMLElement, to: HTMLElement, y = 0) {
+/** `to` is looked for once the drag has started: the empty places are not there before. */
+async function dragOver(from: HTMLElement, place: () => HTMLElement | null, x = 0) {
   const data = transfer();
   drag("dragstart", from, data);
   await frame();
-  drag("dragenter", to, data, y);
-  drag("dragover", to, data, y);
+  const to = place()!;
+  drag("dragenter", to, data, x);
+  drag("dragover", to, data, x);
   return {
     drop: async () => {
-      drag("drop", to, data, y);
-      drag("dragend", from, data, y);
+      drag("drop", to, data, x);
+      drag("dragend", from, data, x);
       await frame();
     },
   };
@@ -156,10 +157,10 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
-  // Each tile 100 px tall, one under the other from the top of its cell.
+  // Each card 100 px wide, one after the other from the left of its place.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const top = this.dataset.meal ? [...this.parentElement!.children].indexOf(this) * 100 : 0;
-    return new DOMRect(0, top, 100, 100);
+    const left = this.dataset.meal ? [...this.parentElement!.children].indexOf(this) * 100 : 0;
+    return new DOMRect(left, 0, 100, 100);
   });
 });
 afterEach(() => {
@@ -171,7 +172,7 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
   it("lo porta a un altro giorno e a un altro pasto, subito, e lo dice", async () => {
     const answer = deferred<Response>();
     const { fetchMock } = renderWeek([meal(A, "Carbonara")], { [`PATCH /meals/${A}`]: () => answer.promise });
-    const { drop } = await dragOver(await tile(/^Carbonara/), cell("Cena", 1));
+    const { drop } = await dragOver(await tile(/^Carbonara/), () => cell("Cena", 1));
     expect(cell("Cena", 1)).toHaveAttribute("data-drop");
     expect(cell("Cena", 2)).not.toHaveAttribute("data-drop");
     await drop();
@@ -179,6 +180,8 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
     expect(titles(cell("Cena", 1))).toEqual(["Carbonara"]);
     expect(titles(cell("Pranzo", 0))).toEqual([]);
     expect(cell("Cena", 1)).not.toHaveAttribute("data-drop");
+    // The empty places are gone with the drag.
+    expect(document.querySelector("[data-zone]")).toBeNull();
     expect(await tile(/^Carbonara/)).toHaveAttribute("draggable", "false");
     expect(bodies(fetchMock, "PATCH", `/meals/${A}`)).toEqual([{ expectedVersion: 4, date: tuesday, slot: "dinner", position: 0 }]);
     await act(async () => answer.resolve(json(meal(A, "Carbonara", { date: tuesday, slot: "dinner", version: 5 }))));
@@ -187,9 +190,9 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
 
   it("su un posto pieno si aggiunge, nel punto indicato, e non sostituisce niente", async () => {
     const { fetchMock } = renderWeek([meal(A, "Carbonara"), meal(B, "Risotto", { date: tuesday }), meal(C, "Insalata", { date: tuesday, position: 1 })]);
-    // Over the upper half of the second.
-    const { drop } = await dragOver(await tile(/^Carbonara/), cell("Pranzo", 1), 120);
-    expect(cell("Pranzo", 1).querySelector(`[data-meal="${C}"]`)).toHaveAttribute("data-line", "before");
+    // Over the left half of the second.
+    const { drop } = await dragOver(await tile(/^Carbonara/), () => cell("Pranzo", 1), 120);
+    expect(cell("Pranzo", 1)!.querySelector(`[data-meal="${C}"]`)).toHaveAttribute("data-line", "before");
     await drop();
     await screen.findByText(/^Spostato a pranzo di martedì/);
     expect(titles(cell("Pranzo", 1))).toEqual(["Risotto", "Carbonara", "Insalata"]);
@@ -199,9 +202,9 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
   it("nello stesso posto cambia l'ordine; lasciato dov'era non chiede niente", async () => {
     const user = userEvent.setup();
     const { fetchMock } = renderWeek([meal(A, "Carbonara"), meal(B, "Risotto", { position: 1 })]);
-    await (await dragOver(await tile(/^Carbonara/), cell("Pranzo", 0), 20)).drop();
+    await (await dragOver(await tile(/^Carbonara/), () => cell("Pranzo", 0), 20)).drop();
     expect(bodies(fetchMock, "PATCH", `/meals/${A}`)).toEqual([]);
-    await (await dragOver(await tile(/^Carbonara/), cell("Pranzo", 0), 190)).drop();
+    await (await dragOver(await tile(/^Carbonara/), () => cell("Pranzo", 0), 190)).drop();
     await screen.findByText("Spostato dopo.");
     expect(titles(cell("Pranzo", 0))).toEqual(["Risotto", "Carbonara"]);
     expect(bodies(fetchMock, "PATCH", `/meals/${A}`)).toEqual([{ expectedVersion: 4, position: 1 }]);
@@ -213,7 +216,7 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
   it("torna dov'era se il server rifiuta, e dice perché", async () => {
     const answer = deferred<Response>();
     renderWeek([meal(A, "Carbonara")], { [`PATCH /meals/${A}`]: () => answer.promise });
-    await (await dragOver(await tile(/^Carbonara/), cell("Cena", 1))).drop();
+    await (await dragOver(await tile(/^Carbonara/), () => cell("Cena", 1))).drop();
     expect(titles(cell("Cena", 1))).toEqual(["Carbonara"]);
     await act(async () => answer.resolve(apiError(409, "SLOT_FULL", "Qui ci sono già tre pasti.")));
     expect(await screen.findByRole("alert")).toHaveTextContent("Qui ci sono già tre pasti.");
@@ -234,7 +237,7 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
         return json(meal(A, "Carbonara", { table, version: 7 }));
       },
     });
-    await (await dragOver(await tile(/^Carbonara/), cell("Cena", 1))).drop();
+    await (await dragOver(await tile(/^Carbonara/), () => cell("Cena", 1))).drop();
     await screen.findByText(/a tavola tornano tutti/);
     await user.click(screen.getByRole("button", { name: "Annulla" }));
     expect(await screen.findByText(/^Annullato: il pasto è di nuovo a pranzo di lunedì/)).toBeInTheDocument();
@@ -251,7 +254,7 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
     renderWeek([meal(A, "Carbonara")], {
       [`PATCH /meals/${A}`]: () => ((asked += 1) === 1 ? json(meal(A, "Carbonara", { date: tuesday, slot: "dinner", version: 5 })) : apiError(409, "VERSION_CONFLICT", "Il pasto è cambiato.")),
     });
-    await (await dragOver(await tile(/^Carbonara/), cell("Cena", 1))).drop();
+    await (await dragOver(await tile(/^Carbonara/), () => cell("Cena", 1))).drop();
     await user.click(await screen.findByRole("button", { name: "Annulla" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(asked).toBe(2);
@@ -267,10 +270,22 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
     ]);
     expect(await tile(/^Zuppa/)).toHaveAttribute("draggable", "false");
     expect(await tile(/^Lasagne/)).toHaveAttribute("draggable", "false");
-    await (await dragOver(await tile(/^Carbonara/), cell("Pranzo", 1))).drop();
+    await (await dragOver(await tile(/^Carbonara/), () => cell("Pranzo", 1))).drop();
     expect(cell("Pranzo", 1)).not.toHaveAttribute("data-drop");
     expect(bodies(fetchMock, "PATCH", `/meals/${A}`)).toEqual([]);
     expect(titles(cell("Pranzo", 0))).toEqual(["Carbonara"]);
+  });
+
+  it("sulla riga di un giorno, fuori dai suoi posti, va allo stesso pasto di quel giorno, dopo gli altri", async () => {
+    const { fetchMock } = renderWeek([meal(A, "Carbonara"), meal(B, "Risotto", { date: tuesday })]);
+    const { drop } = await dragOver(await tile(/^Carbonara/), () => row(1));
+    expect(cell("Pranzo", 1)).toHaveAttribute("data-drop");
+    // Only the places the week uses; the others are in «Sposta».
+    expect([...row(1).querySelectorAll("[data-zone]")].map((z) => z.textContent)).toEqual(["Cena"]);
+    await drop();
+    await screen.findByText(/^Spostato a pranzo di martedì/);
+    expect(titles(cell("Pranzo", 1))).toEqual(["Risotto", "Carbonara"]);
+    expect(bodies(fetchMock, "PATCH", `/meals/${A}`)).toEqual([{ expectedVersion: 4, date: tuesday, slot: "lunch", position: 1 }]);
   });
 
   it("i giorni di più di due settimane fa non si toccano", async () => {
@@ -295,7 +310,6 @@ describe("trascinare un pasto nella settimana", { timeout: 20_000 }, () => {
     renderWeek([meal(A, "Carbonara")]);
     await user.click(await tile(/^Carbonara/));
     let panel = await screen.findByRole("dialog", { name: /^Pranzo, lunedì/ });
-    await user.click(within(panel).getByRole("button", { name: /^Modifica/ }));
     await user.click(within(panel).getByRole("button", { name: "Sposta in un altro giorno" }));
     await user.click(within(panel).getByRole("button", { name: /Pasto/ }));
     await user.click(await screen.findByRole("option", { name: "Cena" }));

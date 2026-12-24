@@ -10,6 +10,7 @@ import { useDraft } from "./draft.ts";
 import { Initial } from "./Initial.tsx";
 import { type PanelNotice, noticeOf } from "./notice.ts";
 import styles from "./calendar.module.css";
+import own from "./MealPanel.module.css";
 
 /**
  * «A tavola» of a house meal (docs/algoritmi/calendario.md §6, docs/algoritmi/calendario-giornaliero.md §3,
@@ -31,6 +32,32 @@ export function tableSummary(table: MealTable): string {
   const guests = table.guests.length;
   if (guests > 0) names.push(guests === 1 ? "1 ospite" : `${guests} ospiti`);
   return names.length ? new Intl.ListFormat("it").format(names) : "nessuno";
+}
+
+/** Who is at the table, seen at once: the mark and the name of each; who isn't, in words. */
+export function TablePeople({ table }: { table: MealTable }) {
+  const here = [
+    ...peopleOf(table).flatMap(({ person: p, present }) => (present ? [{ key: p.memberId, mark: p.name, name: p.me ? "Tu" : p.name }] : [])),
+    ...table.guests.map((g) => ({ key: g.id, mark: g.name, name: guestLabel(g) })),
+  ];
+  const absent = absentLabel(table);
+  return (
+    <>
+      {here.length ? (
+        <ul className={own.people} aria-label="Chi è a tavola">
+          {here.map((p) => (
+            <li key={p.key}>
+              <Initial name={p.mark} />
+              {p.name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={f.hint}>Nessuno a tavola.</p>
+      )}
+      {absent && here.length ? <p className={f.hint}>{absent}.</p> : null}
+    </>
+  );
 }
 
 /** «Luca (ospite)», or «Un ospite» without a name. */

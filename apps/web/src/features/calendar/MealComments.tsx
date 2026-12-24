@@ -2,7 +2,7 @@ import type { Meal, MealComment, MealCommentList } from "@boh/contracts";
 import { CALENDAR_LIMITS, normalizeCommentBody } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, SendHorizontal } from "lucide-react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
@@ -32,6 +32,9 @@ function problem(err: unknown): string {
   return "Non salvato. Riprova tra poco.";
 }
 
+/** Beside the title in the panel, under the field in a card of the day. */
+export const DIETARY_HINT = "Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.";
+
 /** The last ones on screen at first; the new ones always are (§6.1). */
 const SHOWN = 10;
 
@@ -40,6 +43,7 @@ export function MealComments({
   today,
   active,
   pinned = false,
+  hintId,
   newFrom,
   onChanged,
 }: {
@@ -48,6 +52,8 @@ export function MealComments({
   active: boolean;
   /** The field stays at the bottom of the panel while the messages scroll. */
   pinned?: boolean;
+  /** Where the panel already says `DIETARY_HINT`; without it the field does. */
+  hintId?: string;
   /** «Nuovi da qui», for who takes one there. */
   newFrom?: Ref<HTMLParagraphElement>;
   onChanged: () => void;
@@ -183,7 +189,7 @@ export function MealComments({
   }, []);
 
   return (
-    <div className={styles.comments}>
+    <div className={styles.comments} data-tight={pinned || undefined}>
       {notice ? (
         <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
           {notice.text}
@@ -200,7 +206,7 @@ export function MealComments({
             </Button>
           </div>
         ) : shown.length === 0 && !list.data.open ? null : shown.length === 0 ? (
-          <p className={f.hint}>{meal.houseId ? "Ancora nessun commento. Per dire «compro io il pesce» o «torno tardi», scrivilo qui: lo leggono solo le persone in casa." : "Ancora nessun commento. Scrivi un appunto su questo pasto: lo leggi solo tu."}</p>
+          <p className={f.hint}>{meal.houseId ? "Ancora nessun commento: li leggono solo le persone in casa." : "Ancora nessun commento: quelli che scrivi li leggi solo tu."}</p>
         ) : (
           <>
             {from > 0 ? (
@@ -264,6 +270,7 @@ export function MealComments({
           mealId={meal.id}
           personal={!meal.houseId}
           compact={pinned}
+          hintElsewhere={hintId}
           // One field at a time: while editing a comment this one doesn't stay on top of it.
           pinned={pinned && !Object.keys(drafts.edits ?? {}).length}
           list={data}
@@ -520,12 +527,13 @@ function Counter({ length }: { length: number }) {
   );
 }
 
-function CommentForm({ formRef, mealId, personal, compact, pinned, list, onNotice, onSent }: { formRef: Ref<HTMLFormElement>; mealId: string; personal: boolean; compact: boolean; pinned: boolean; list: MealCommentList; onNotice: (n: Notice) => void; onSent: (ok: boolean) => void }) {
+function CommentForm({ formRef, mealId, personal, compact, pinned, hintElsewhere, list, onNotice, onSent }: { formRef: Ref<HTMLFormElement>; mealId: string; personal: boolean; compact: boolean; pinned: boolean; hintElsewhere: string | undefined; list: MealCommentList; onNotice: (n: Notice) => void; onSent: (ok: boolean) => void }) {
   const [drafts, updateDrafts] = useMealDrafts(mealId);
   const text = drafts.comment ?? "";
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
-  const hintId = useId();
+  const ownHintId = useId();
+  const hintId = hintElsewhere ?? ownHintId;
   const body = normalizeCommentBody(text);
   const send = useMutation({
     // One key per text: a retry after a network error is the same comment, a new text a new one.
@@ -578,14 +586,20 @@ function CommentForm({ formRef, mealId, personal, compact, pinned, list, onNotic
           />
           <Counter length={text.length} />
         </div>
-        <Button type="submit" variant="accent" disabled={!body || send.isPending}>
-          {send.isPending ? "Invio…" : "Invia"}
-        </Button>
+        {compact ? (
+          <button type="submit" className={styles.send} aria-label="Invia" title="Invia" disabled={!body || send.isPending}>
+            <Icon as={SendHorizontal} size={22} />
+          </button>
+        ) : (
+          <Button type="submit" variant="accent" disabled={!body || send.isPending}>
+            {send.isPending ? "Invio…" : "Invia"}
+          </Button>
+        )}
       </form>
       {/* Dietary needs belong in the private table fields, never in the conversation. */}
-      {personal ? null : (
+      {personal || hintElsewhere ? null : (
         <p id={hintId} className={f.hint}>
-          Allergie e cibi che non mangi non scriverli qui: mettili in «A tavola», dove restano privati.
+          {DIETARY_HINT}
         </p>
       )}
     </>

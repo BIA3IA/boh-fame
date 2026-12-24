@@ -86,3 +86,17 @@
     transition: none;
   }
 }
+
+/* In the week's panel: the labels in a column, what they say next to them. */
+.row[data-line] .toggle {
+  min-height: var(--tap);
+  font-size: var(--text-s);
+}
+
+.row[data-line] .title {
+  min-width: 4rem;
+}
+
+.row[data-line] .summary {
+  text-align: left;
+}

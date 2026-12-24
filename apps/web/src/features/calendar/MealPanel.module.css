@@ -1,0 +1,283 @@
+/* The panel of a meal in the week (docs/design.md, «Il pannello di un pasto»): the photo from edge to
+   edge, then what it is and what one does with it, who is there, a line for each other thing, and the
+   comments. `--pad` comes from the panel (calendar.module.css). */
+.hero {
+  height: 184px;
+  margin-inline: calc(-1 * var(--pad, 0px));
+}
+
+.hero .photo {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface-raised);
+}
+
+.hero .photo > img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.hero .photo svg {
+  width: 112px;
+  height: 112px;
+}
+
+/* No room of its own: over the photo, and over what scrolls under it. */
+.close {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
+  margin-inline: calc(-1 * var(--pad, 0px));
+}
+
+.close > button {
+  margin: var(--space-3) var(--space-3) 0 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.close > button:hover {
+  background: var(--surface-raised);
+}
+
+.when {
+  margin: var(--space-4) 0 0;
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+
+.when:focus {
+  outline: none;
+}
+
+.when:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.body > :empty {
+  display: none;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: var(--weight-heavy);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.facts {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.portions:focus {
+  outline: none;
+}
+
+.acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-2);
+}
+
+.opened,
+.unsaved {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.opened[hidden] {
+  display: none;
+}
+
+.unsaved {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* What one does to the meal in the calendar: an icon over a word, as wide as one another. */
+.quiet {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 60px;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.act:hover,
+.act[aria-expanded="true"] {
+  background: var(--primary-soft);
+}
+
+.act > svg {
+  color: var(--text-muted);
+}
+
+.act[data-danger],
+.act[data-danger] > svg {
+  color: var(--danger);
+}
+
+.act[data-danger]:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.act:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.act:focus-visible,
+.edit:focus-visible,
+.info:focus-visible,
+.line:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.section,
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--pad, 0px));
+  padding: var(--space-2) var(--pad, 0px) 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+
+.edit,
+.info {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin-right: calc(-1 * var(--space-3));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.edit:hover,
+.info:hover,
+.info[aria-expanded="true"] {
+  background: var(--primary-soft);
+  color: var(--text);
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+.lines {
+  margin-inline: calc(-1 * var(--pad, 0px));
+}
+
+/* A row that goes elsewhere, in line with those that open (MealRow.module.css). */
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--pad, 0px);
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  text-decoration: none;
+}
+
+.line:hover {
+  background: var(--primary-soft);
+}
+
+.line > svg {
+  flex: none;
+}
+
+.lineName {
+  min-width: 4rem;
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.lineText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .hero {
+    height: 128px;
+  }
+
+  .hero .photo svg {
+    width: 88px;
+    height: 88px;
+  }
+}

@@ -19,6 +19,7 @@ export function MealRow({
   onToggle,
   level,
   toggleRef,
+  line = false,
   children,
 }: {
   title: string;
@@ -31,13 +32,15 @@ export function MealRow({
   /** The heading it is, under the title of its card. */
   level: 4 | 5;
   toggleRef?: Ref<HTMLButtonElement>;
+  /** In the week's panel: a label and what it says, in line with the labels of the other rows. */
+  line?: boolean;
   children: ReactNode;
 }) {
   const id = useId();
   const summary = unsaved ? "da salvare" : words;
   const Heading = `h${level}` as const;
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-line={line || undefined}>
       <Heading className={styles.heading}>
         <button ref={toggleRef} type="button" className={styles.toggle} aria-expanded={open} aria-controls={id} aria-label={[title, pill, summary].filter(Boolean).join(", ")} onClick={onToggle}>
           <span className={styles.title}>{title}</span>

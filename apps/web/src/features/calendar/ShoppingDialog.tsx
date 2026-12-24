@@ -1,8 +1,8 @@
 import type { CalendarShoppingPreview, CalendarSummary, Meal, ShoppingList } from "@boh/contracts";
 import { daysFrom, shoppingRangeProblem } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShoppingCart, X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { ChevronRight, ShoppingCart, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -21,6 +21,7 @@ import fill from "./fill.module.css";
 import { MealPicker } from "./MealPicker.tsx";
 import { defaultDays, freeEntryText, holdingLists, holdingText, joinsByItself, mealsLabel, needsNumbers, offeredByDay, SHOP_BUTTON, SHOP_TITLE, shoppingLead, shoppingSummary } from "./shopping.ts";
 import styles from "./shopping.module.css";
+import own from "./MealPanel.module.css";
 
 const RANGE_ERROR = {
   past: "La spesa si fa da oggi in avanti.",
@@ -31,14 +32,12 @@ const RANGE_ERROR = {
 /**
  * «Crea la lista della spesa» (docs/algoritmi/calendario.md §8.1, §13): the page's main action, and its dialog.
  * `quiet`: a panel is open with a main action of its own, so this one steps back to an outline.
- * `children`: the button beside it, «Riempi i giorni vuoti».
  * The words say what comes out, a list, not an errand (owner, 24/12/2026: «non si capisce affatto»).
  */
-export function ShopForDays({ calendar, monday, today, quiet, children }: { calendar: CalendarSummary; monday: string; today: string; quiet: boolean; children?: ReactNode }) {
+export function ShopForDays({ calendar, monday, today, quiet }: { calendar: CalendarSummary; monday: string; today: string; quiet: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={styles.bar}>
-      {children}
       <Button variant={quiet ? "secondary" : "primary"} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon as={ShoppingCart} />
         {SHOP_BUTTON}
@@ -271,7 +270,7 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
   );
 }
 
-/** «In lista: Spesa di sabato», with the way there, in the panel of a meal (§8.3). */
+/** «In lista: Spesa di sabato», with the way there, in a card of the day (§8.3). */
 export function InLists({ meal }: { meal: Meal }) {
   if (!meal.inLists?.length) return null;
   return (
@@ -285,4 +284,15 @@ export function InLists({ meal }: { meal: Meal }) {
       ))}
     </p>
   );
+}
+
+/** The same in the week's panel: a row for each list, that goes there. */
+export function InListsRows({ meal }: { meal: Meal }) {
+  return meal.inLists?.map((l) => (
+    <Link key={l.id} to={`/liste/${l.id}`} className={own.line} aria-label={`Spesa, già in lista: ${l.name}`}>
+      <span className={own.lineName}>Spesa</span>
+      <span className={own.lineText}>Già in «{l.name}»</span>
+      <Icon as={ChevronRight} size={20} />
+    </Link>
+  ));
 }

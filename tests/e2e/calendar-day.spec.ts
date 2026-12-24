@@ -1,16 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
-import { openRow } from "./meal.ts";
+import { dayRow, openRow } from "./meal.ts";
 
 for (const width of [390, 1440]) {
   test(`vista Giorno: navigazione e pasto modificabile a ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await signIn(page, "/calendario");
-    // Phones have the strip of the days; on desktop the headers of the grid are the links.
-    const days = width < 1024 ? page.getByRole("navigation", { name: "Giorni della settimana" }) : page.getByRole("table", { name: "Pasti della settimana" });
-    const first = days.getByRole("link").first();
-    await first.click();
+    // The name of each day is the way to it, at any width.
+    await dayRow(page).getByRole("link", { name: /^Apri lunedì/ }).click();
     await expect(page).toHaveURL(/vista=giorno/);
     const address = page.url();
     const checkWidth = await watchPageWidth(page);

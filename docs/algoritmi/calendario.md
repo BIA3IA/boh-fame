@@ -762,13 +762,16 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 > (`decisions.md`, «Calendario: scheda, testata e settimana»). In §13.2, §13.3 e §13.4 restano validi il
 > comportamento e i contenuti; dove descrivono righe, «Aggiungi», «Altri posti», badge e pulsanti
 > dell'«A tavola» o la posizione dei selettori, vale il nuovo aspetto.
+>
+> **Dal 24/12/2026** la settimana è un'agenda, una riga per giorno, a ogni larghezza, e il pannello di un
+> pasto ha un ordine nuovo (`decisions.md`, «La settimana come un'agenda»). §13.2 e §13.3 dicono com'è adesso.
 
 ### 13.2 Telefono (390 px)
 
 - **In alto**: il titolo «Boh, calendario», il selettore «Mie · Casa Milano», la settimana («21–27
   dicembre») con «Settimana prima» e «Settimana dopo» (icone Lucide con l'etichetta per i lettori di
-  schermo), e sotto una fila di sette giorni da toccare per saltare (raggio `--radius-inner`), con
-  oggi segnato in melanzana.
+  schermo). (Fino al 24/12/2026 sotto c'era una fila di sette giorni da toccare per saltare: con le righe
+  basse dell'agenda la settimana si scorre in fretta.)
 - **Gli avvisi**, uno sotto l'altro, solo se ci sono: «Lunedì: carbonara. L'hai cucinato?»; «3
   commenti nuovi questa settimana».
 - **I giorni**, uno sotto l'altro. Ogni giorno è un titolo («Lunedì 21») con le righe dei posti. Una
@@ -776,31 +779,34 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   servono: «Cucinata», «Avanzi della carbonara di lunedì», «Non nella spesa», «Giulia non c'è»,
   l'icona dei commenti con il numero e «2 nuovi» (pillola melanzana). Un posto vuoto è una riga
   «Aggiungi» in testo melanzana. Pranzo e cena sempre; gli altri posti con «Altri posti».
-  (Dal 22/12/2026: i posti vuoti non si vedono, e ogni giorno ha un solo «Aggiungi» accanto al titolo.)
+  (Dal 22/12/2026: i posti vuoti non si vedono, e ogni giorno ha un solo «Aggiungi» accanto al titolo. Dal
+  24/12/2026 «2 persone», «Non nella spesa» e il numero dei commenti sono solo nel pannello: §13.3.)
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
   persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
   sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
-  cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4). (Dal 24/12/2026 «Elimina il pasto» sta
-  in fondo al pannello, fuori da «Modifica»: `decisions.md`, «Eliminare un pasto dal pannello».)
+  cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4). (Dal 24/12/2026 porzioni e azioni
+  stanno in alto, prima di «A tavola», con «Elimina il pasto» in vista e le più rare in «Altro»:
+  `decisions.md`, «La settimana come un'agenda».)
 - **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Crea la lista della spesa»
-  (zucca), e accanto «Riempi i giorni vuoti» a contorno.
+  (zucca). (Fino al 24/12/2026 accanto c'era «Riempi i giorni vuoti», ora un'icona accanto all'ingranaggio.)
 
 ### 13.3 Desktop (1440 px)
 
-- Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per ognuno dei cinque posti.
-  Ogni riga si apre e si chiude dal suo nome: aperta mostra le voci, ognuna con la sua foto; chiusa una foto
-  piccola per piatto, giorno per giorno, e ci si può ancora lasciare sopra un pasto trascinato
-  (le foto piccole invece non si trascinano: si apre la riga). All'inizio sono aperti pranzo,
-  cena e i posti che hanno qualcosa o sono fissati; poi vale la scelta fatta su quel dispositivo. (Fino al
-  24/12/2026 gli altri posti si aprivano tutti insieme con «Mostra colazione, merenda e dolce».)
+- Larghezza `--page-wide`. **Un'agenda**: una riga per giorno, con solo i posti che hanno qualcosa e le loro
+  voci, ognuna con la sua foto. Il nome di un posto lo chiude in tutta la settimana: chiuso resta una
+  foto piccola per piatto, e ci si può ancora lasciare sopra un pasto trascinato. All'inizio sono
+  aperti pranzo, cena e i posti che hanno qualcosa o sono fissati; poi vale la scelta fatta su quel
+  dispositivo. Ogni giorno ha un solo «Aggiungi», che chiede il posto. (Fino al 24/12/2026 era una griglia:
+  sette colonne e una riga per ognuno dei cinque posti.)
 - **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
-  stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
+  stesso contenuto del foglio del telefono e i commenti. Sta sopra la settimana, che non cambia; Esc,
   «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
-- **Trascinare** una voce in un'altra cella la sposta, con le regole di «Sposta» (§4.4); se la cella è
-  piena si aggiunge, prima o dopo le altre dove dice una riga, e nella sua cella cambia l'ordine. Non
-  scambia mai: per quello c'è «Scambia». Un avviso con «Annulla» rimette tutto com'era. «Sposta» resta
+- **Trascinare** una voce su un altro giorno la sposta, con le regole di «Sposta» (§4.4): resta nel suo posto,
+  dopo le altre, o va in quello su cui si lascia, prima o dopo le altre dove dice una riga; nel suo posto
+  cambia l'ordine. I posti liberi di un giorno, tra quelli che la settimana usa, compaiono mentre si
+  trascina. Non scambia mai: per quello c'è «Scambia». Un avviso con «Annulla» rimette tutto com'era. «Sposta» resta
   nel pannello per tastiera e lettori di schermo. (Fino al 24/12/2026 qui c'era scritto che su una voce la scambiava, con una conferma.)
 - **In alto a destra**, sulla riga di Settimana | Giorno, dopo l'ingranaggio, «Riempi i giorni vuoti» come icona con la
   stessa cornice (il nome sta nel suggerimento al passaggio e al fuoco) e «Crea la lista della spesa» (zucca, con il
@@ -840,9 +846,9 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 
 ### 13.6 Stati
 
-- **Settimana vuota**: il disegno della pagina vuota (`EmptyArt`) con «Nessun pasto in questa
-  settimana» e due righe che nominano «Aggiungi» e «Riempi i giorni vuoti». I due pulsanti sono già sulla
-  pagina, quindi il riquadro non li ripete.
+- **Settimana vuota**: una riga, «Nessun pasto in questa settimana», che nomina «Riempi i giorni vuoti», sopra i
+  sette giorni con il loro «Aggiungi». (Fino al 24/12/2026 c'era il disegno della pagina vuota, che resta
+  per un giorno vuoto.)
 - **Ospite**: il pannello d'accesso, come Dispensa.
 - **Uscita dalla casa a pagina aperta**: la richiesta successiva risponde 404, la pagina dice «Non sei
   più in Casa Milano» e torna a «Mie» (`condivisione.md` §3.3).
@@ -850,7 +856,7 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - **Conflitto**: «Giulia ha appena cambiato questo pasto», il pasto si ricarica.
 
 Prima del commit di ogni passo con le pagine: screenshot telefono e desktop, scuro e chiaro
-(design, regola 21), e a 1280, 1440, 1920 e 2560 px per la griglia.
+(design, regola 21), e a 1280, 1440, 1920 e 2560 px per la settimana.
 
 ## 14. Ordine di lavoro
 

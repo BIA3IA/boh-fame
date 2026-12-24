@@ -1,25 +1,14 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
-import { openRow } from "./meal.ts";
+import { addTo, dayRow, openRow, placeOf } from "./meal.ts";
 
 /**
  * The personal calendar, step 1 of docs/algoritmi/calendario.md §14: «una settimana a mano».
- * A new account fills its week by hand on the desktop grid: a free entry and a recipe in
- * Monday's lunch, moves the recipe to dinner, deletes the free entry and takes it back with
- * «Annulla», then reloads and finds the week as it left it. On a phone the same week is a
- * list of days that never gets wider than the screen.
+ * A new account fills its week by hand: a free entry and a recipe in Monday's lunch, moves the
+ * recipe to dinner, deletes the free entry and takes it back with «Annulla», then reloads and
+ * finds the week as it left it. On a phone the same days never get wider than the screen.
  */
-
-/** The cell of the grid for a place (row) on the first day of the week. */
-function mondayCell(page: Page, slot: "Pranzo" | "Cena"): Locator {
-  return page
-    .getByRole("table", { name: "Pasti della settimana" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name: slot }) })
-    .getByRole("cell")
-    .first();
-}
 
 test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", async ({ page }) => {
   test.setTimeout(90_000);
@@ -38,17 +27,15 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   await expect(page.getByRole("button", { name: "Questa settimana" })).toBeVisible();
 
   // A free entry in Monday's lunch.
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
+  let panel = await addTo(page, "Pranzo");
   await panel.getByLabel("Cosa mangiate").fill("pizza fuori");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(panel).toHaveCount(0);
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
   await expect(page.getByText("Nessun pasto in questa settimana")).toHaveCount(0);
 
-  // A recipe from the catalog in the same place, for three: from the «+» under the meal already there.
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
+  // A recipe from the catalog in the same place, for three.
+  panel = await addTo(page, "Pranzo");
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   const people = panel.getByRole("textbox", { name: "Persone" });
@@ -58,14 +45,13 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   await expect(people).toHaveValue("3");
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
   await expect(panel).toHaveCount(0);
-  const carbonara = mondayCell(page, "Pranzo").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" });
+  const carbonara = placeOf(page, "Pranzo").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" });
   await expect(carbonara).toBeVisible();
 
   // Move it to Monday's dinner from the panel (the keyboard way, §13.3).
   await carbonara.click();
   panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
-  await expect(panel.getByRole("link", { name: "Spaghetti alla carbonara" })).toBeVisible();
-  await openRow(panel, "Modifica");
+  await expect(panel.getByRole("link", { name: "Apri la ricetta" })).toBeVisible();
   await panel.getByRole("button", { name: "Sposta in un altro giorno" }).click();
   // Fields in a column are as tall as what they hold, whichever stylesheet loads first: the label
   // «Pasto» and its button, not 220px.
@@ -80,31 +66,31 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   // The panel stays open on the moved meal, so its title becomes «Cena, …».
   panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
   await expect(panel.getByRole("status")).toHaveText(/^Spostato a cena di lunedì/);
-  await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /carbonara/ })).toHaveCount(0);
+  await expect(placeOf(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: /carbonara/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Delete the free entry, then take it back.
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
+  await placeOf(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
   panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
-  // «Elimina il pasto» is at the bottom of the panel, without opening «Modifica».
+  // «Elimina il pasto» is in sight, with the other actions.
   await panel.getByRole("button", { name: "Elimina il pasto" }).click();
   await expect(page.getByText("Hai eliminato «pizza fuori».")).toBeVisible();
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toHaveCount(0);
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Annulla" }).click();
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toBeVisible();
 
   // The server kept all of it.
   await page.reload();
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
-  await expect(mondayCell(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
+  await expect(placeOf(page, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
 
-  // On a phone the week is a list of days, no wider than the screen.
+  // On a phone the days are the same, no wider than the screen.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("table", { name: "Pasti della settimana" })).toHaveCount(0);
-  const monday = page.getByRole("region", { name: /^Lunedì/ });
+  const monday = dayRow(page);
+  await expect(monday).toHaveAccessibleName(/^Lunedì/);
   await expect(monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" })).toBeVisible();
-  // Watched once the list has replaced the grid: for a frame after the resize the grid is still there.
+  // Watched once the week is laid out for the phone, a frame after the resize.
   const width = await watchPageWidth(page);
   await monday.getByRole("button", { name: "Spaghetti alla carbonara, 3 porzioni" }).click();
   panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
@@ -114,7 +100,7 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   for (const height of [476, 488, 500, 512]) {
     await page.setViewportSize({ width: 390, height });
     await panel.evaluate((sheet) => sheet.scrollTo(0, 0));
-    await panel.getByRole("button", { name: /^Modifica/ }).focus();
+    await panel.getByRole("button", { name: /^Testo e nota|^Nota/ }).focus();
     await page.keyboard.press("Tab");
     const note = panel.getByRole("textbox", { name: "Nota" });
     await expect(note).toBeFocused();

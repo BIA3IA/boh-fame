@@ -10,16 +10,9 @@
   gap: var(--space-2);
 }
 
-/* The two share the line; where the words don't fit they stack, as wide as each other. */
 .bar > button {
   flex: 1 1 auto;
   box-shadow: var(--shadow-m);
-}
-
-/* An outline over the meals that scroll below needs a ground of its own. */
-.bar > .onMeals,
-.bar > .onMeals:hover {
-  background-color: var(--surface);
 }
 
 /* What takes the focus stops above this bar too, not only above the one of the site (base.css). */
@@ -39,14 +32,6 @@
   .bar > button {
     flex: none;
     box-shadow: none;
-  }
-
-  .bar > .onMeals {
-    background-color: transparent;
-  }
-
-  .bar > .onMeals:hover {
-    background-color: var(--primary-soft);
   }
 }
 

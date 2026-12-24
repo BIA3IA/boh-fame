@@ -1,6 +1,6 @@
-import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
-import { openRow } from "./meal.ts";
+import { addTo, expectHouse, openRow, placeOf } from "./meal.ts";
 
 /**
  * Comments on the meals of the house calendar, step 4 of docs/algoritmi/calendario.md §14.
@@ -15,16 +15,6 @@ const HOUSE_URL = /\/casa\/[0-9a-f-]{36}$/;
 async function person(browser: Browser, baseURL: string | undefined): Promise<Page> {
   const ctx = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
   return ctx.newPage();
-}
-
-/** The cell of the grid for a place (row) on the first day of the week. */
-function mondayCell(page: Page, slot: "Pranzo" | "Cena"): Locator {
-  return page
-    .getByRole("table", { name: "Pasti della settimana" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name: slot }) })
-    .getByRole("cell")
-    .first();
 }
 
 // The house calendar and an open meal's comments ask again every 15 s (CALENDAR_LIMITS.housePollSeconds).
@@ -55,23 +45,22 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   // Bruno opens next week of the house calendar and leaves it open.
   await bruno.goto("/calendario");
   await bruno.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
-  await expect(bruno.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();
+  await expectHouse(bruno, house);
   await bruno.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(bruno).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
   await expect(bruno.getByText("Nessun pasto in questa settimana")).toBeVisible();
 
   // Anna puts next Monday's dinner in the house's week and writes the first comment.
   await anna.getByRole("link", { name: "Calendario di casa" }).click();
-  await expect(anna.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();
+  await expectHouse(anna, house);
   await anna.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(anna).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
-  await mondayCell(anna, "Cena").getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
+  let panel = await addTo(anna, "Cena");
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
   await expect(panel).toHaveCount(0);
-  await mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni" }).click();
+  await placeOf(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni" }).click();
   panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
   await openRow(panel, "Commenti");
   await panel.getByLabel("Scrivi un commento").fill("Compro io il pesce");
@@ -82,7 +71,7 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await anna.keyboard.press("Escape");
 
   // It reaches Bruno by itself: on the meal, and in the line at the top.
-  await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 1 commento, 1 nuovo" })).toBeVisible(POLL);
+  await expect(placeOf(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 1 commento, 1 nuovo" })).toBeVisible(POLL);
   const news = bruno.getByRole("status").filter({ hasText: "1 commento nuovo questa settimana" });
   await expect(news).toBeVisible();
   await news.getByRole("button", { name: "Vedi" }).click();
@@ -101,10 +90,10 @@ test("i commenti sui pasti di casa: due persone, «nuovi» e risposta arrivano d
   await bruno.keyboard.press("Escape");
   // Read: the line stays, so the days below do not jump, and says so.
   await expect(bruno.getByText("Hai letto tutte le novità.")).toBeVisible();
-  await expect(mondayCell(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti" })).toBeVisible();
+  await expect(placeOf(bruno, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti" })).toBeVisible();
 
   // Anna sees the answer arrive the same way.
-  const annaMeal = mondayCell(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti, 1 nuovo" });
+  const annaMeal = placeOf(anna, "Cena").getByRole("button", { name: "Spaghetti alla carbonara, 2 porzioni, 2 commenti, 1 nuovo" });
   await expect(annaMeal).toBeVisible(POLL);
   await annaMeal.click();
   panel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });

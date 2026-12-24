@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Ellipsis, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button, Keyboard, Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-components";
 import { Icon } from "./Icon.tsx";
 import s from "./Menu.module.css";
@@ -17,15 +17,20 @@ export interface MenuAction {
 /**
  * «⋯»: actions needed now and then, behind one button (React Aria: arrows, Esc, first letter).
  * `from`: the edge of the button the list starts from, «start» where the button is on the left.
+ * `text`: the word under the dots, for a button in a row of others with theirs; its look is `className`.
  */
 export function ActionMenu({
   label,
+  text,
+  buttonRef,
   items,
   from = "end",
   className,
   "data-part": part,
 }: {
   label: string;
+  text?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
   items: readonly MenuAction[];
   from?: "start" | "end";
   className?: string;
@@ -33,8 +38,9 @@ export function ActionMenu({
 }) {
   return (
     <MenuTrigger>
-      <Button aria-label={label} className={[s.dots, className].filter(Boolean).join(" ")} data-part={part}>
+      <Button ref={buttonRef} aria-label={text ? undefined : label} className={[text ? undefined : s.dots, className].filter(Boolean).join(" ")} data-part={part}>
         <Icon as={Ellipsis} />
+        {text}
       </Button>
       <Popover className={s.popover} placement={`bottom ${from}`} offset={4}>
         <Menu aria-label={label} className={s.menu}>

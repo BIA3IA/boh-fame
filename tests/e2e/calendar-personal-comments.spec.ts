@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
-import { openRow } from "./meal.ts";
+import { addTo, openRow, placeOf } from "./meal.ts";
 
 // Run on Drago Bianco against synthetic data, after the production build.
 test("appunti personali: modifica, elimina, Annulla e persistenza", async ({ page }, testInfo) => {
@@ -10,15 +10,14 @@ test("appunti personali: modifica, elimina, Annulla e persistenza", async ({ pag
   // A Monday ahead: a day gone by has no «+» in the week.
   await page.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
-  const cell = page.getByRole("table", { name: "Pasti della settimana" }).getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Pranzo" }) }).getByRole("cell").first();
-  await cell.getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  let panel = page.getByRole("dialog");
+  const lunch = placeOf(page, "Pranzo");
+  let panel = await addTo(page, "Pranzo");
   await panel.getByLabel("Cosa mangiate").fill("Appunto personale");
   await panel.getByRole("button", { name: "Aggiungi", exact: true }).click();
-  await cell.getByRole("button", { name: /^Appunto personale/ }).click();
+  await lunch.getByRole("button", { name: /^Appunto personale/ }).click();
   panel = page.getByRole("dialog");
   await openRow(panel, "Commenti");
-  await expect(panel.getByText(/lo leggi solo tu/)).toBeVisible();
+  await expect(panel.getByText(/li leggi solo tu/)).toBeVisible();
   await panel.getByLabel("Scrivi un commento").fill("La prossima volta meno pepe");
   await panel.getByRole("button", { name: "Invia", exact: true }).click();
   const list = panel.getByRole("list", { name: "Commenti" });
@@ -36,7 +35,7 @@ test("appunti personali: modifica, elimina, Annulla e persistenza", async ({ pag
   await panel.getByRole("button", { name: "Annulla", exact: true }).click();
   await expect(list.getByText("Meno sale", { exact: true })).toBeVisible();
   await page.reload();
-  await cell.getByRole("button", { name: /^Appunto personale/ }).click();
+  await lunch.getByRole("button", { name: /^Appunto personale/ }).click();
   // In sight as soon as the panel opens.
   await expect(panel.getByRole("heading", { name: "Commenti (1)" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Commenti" }).getByText("Meno sale", { exact: true })).toBeVisible();

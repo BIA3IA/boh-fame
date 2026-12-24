@@ -1,7 +1,7 @@
-import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
-import { openRow } from "./meal.ts";
+import { addTo, expectHouse, fromMore, openRow, placeOf } from "./meal.ts";
 
 /**
  * The meal to be decided, step 4a of docs/algoritmi/calendario-proposte.md §14 (the votes and the
@@ -21,20 +21,12 @@ async function person(browser: Browser, baseURL: string | undefined): Promise<Pa
   return ctx.newPage();
 }
 
-/** The dinner of the first day of the week, in the grid. */
-const mondayDinner = (page: Page): Locator =>
-  page
-    .getByRole("table", { name: "Pasti della settimana" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name: "Cena" }) })
-    .getByRole("cell")
-    .first();
 const dinnerPanel = (page: Page) => page.getByRole("dialog", { name: /^Cena, lunedì/ });
 
 async function openNextWeek(page: Page, house: string) {
   await page.goto("/calendario");
   await page.getByRole("group", { name: "Di chi è il calendario" }).getByRole("button", { name: house }).click();
-  await expect(page.getByText(`Il calendario di ${house}`, { exact: false })).toBeVisible();
+  await expectHouse(page, house);
   await page.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
 }
@@ -61,8 +53,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
 
   // Anna puts Monday's dinner.
   await openNextWeek(anna, house);
-  await mondayDinner(anna).getByRole("button", { name: /^Aggiungi cena/ }).click();
-  let panel = anna.getByRole("dialog", { name: /^Aggiungi a cena/ });
+  let panel = await addTo(anna, "Cena");
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();
   await panel.getByRole("button", { name: "Metti in calendario" }).click();
@@ -70,9 +61,9 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
 
   // Bruno proposes something else: the dinner goes back to be decided, with both.
   await openNextWeek(bruno, house);
-  await mondayDinner(bruno).getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
+  await placeOf(bruno, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
   panel = dinnerPanel(bruno);
-  await panel.getByRole("button", { name: "Proponi un altro piatto" }).click();
+  await fromMore(bruno, panel, "Proponi un altro piatto");
   const sheet = panel.getByRole("region", { name: "Proponi un altro piatto" });
   await sheet.getByLabel("Voce libera").fill("Pizza fuori");
   await sheet.getByRole("button", { name: "Proponi", exact: true }).click();
@@ -82,7 +73,7 @@ test("in casa: un'alternativa, le opzioni di due persone, la scelta e il suo «A
   await expect(brunoOptions.getByRole("listitem").first()).toContainText("C'era già");
 
   // It reaches Anna by itself; she adds one, and what is there already is not added twice.
-  const undecided = mondayDinner(anna).getByRole("button", { name: /^Da decidere, 2 opzioni: Spaghetti alla carbonara · Pizza fuori/ });
+  const undecided = placeOf(anna, "Cena").getByRole("button", { name: /^Da decidere, 2 opzioni: Spaghetti alla carbonara · Pizza fuori/ });
   await expect(undecided).toBeVisible(POLL);
   await undecided.click();
   const annaPanel = dinnerPanel(anna);
@@ -160,7 +151,9 @@ test.describe("telefono", () => {
 
     await panel.getByRole("button", { name: "Scegli questa: Spaghetti alla carbonara" }).click();
     await expect(panel.getByText("Scelto tra le tue opzioni.")).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Aggiungi un'alternativa" })).toBeVisible();
+    await panel.getByRole("button", { name: "Altro", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Aggiungi un'alternativa" })).toBeVisible();
+    await page.keyboard.press("Escape");
     const { scrollWidth, screenWidth } = await width.widest();
     expect(scrollWidth).toBeLessThanOrEqual(screenWidth);
     await page.keyboard.press("Escape");

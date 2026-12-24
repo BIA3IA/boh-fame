@@ -22,14 +22,14 @@ import styles from "./calendar.module.css";
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
 
 /** Under the title of some leftovers: the meal they come from or why the shopping doesn't count them. */
-export function LeftoversLine({ meal, writable }: { meal: Meal; writable: boolean }) {
+export function LeftoversLine({ meal, writable, from = "Modifica" }: { meal: Meal; writable: boolean; from?: "Modifica" | "Altro" }) {
   if (meal.kind !== "leftovers" || meal.leftoversProblem === undefined) return null;
   const problem = originProblemText(meal);
   if (!problem) return meal.leftoversOf ? <p className={f.hint}>{originText(meal.leftoversOf)}</p> : null;
   return (
     <div role="note">
       <p className={styles.warn}>{problem}</p>
-      {writable && !meal.cooked ? <p className={f.hint}>Da «Modifica» li colleghi a un altro pasto o ne fai una voce libera.</p> : null}
+      {writable && !meal.cooked ? <p className={f.hint}>Da «{from}» li colleghi a un altro pasto o ne fai una voce libera.</p> : null}
     </div>
   );
 }

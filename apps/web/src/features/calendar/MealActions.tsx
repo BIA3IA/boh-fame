@@ -1,9 +1,12 @@
 import type { Meal, MealSlot } from "@boh/contracts";
 import { MEAL_SLOTS } from "@boh/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpToLine, CalendarDays, Copy, Link2, type LucideIcon, Replace, Trash2, Type } from "lucide-react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
+import { ActionMenu, type MenuAction } from "../../components/ui/Menu.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api } from "../../lib/api.ts";
 import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
@@ -16,6 +19,7 @@ import { canLeavePlace, moveMeal, movedNotice, reorderedText } from "./move.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
+import own from "./MealPanel.module.css";
 
 /** The one whose form takes the place of the actions. */
 export type EditAction = "recipe" | "link" | "free" | "move" | "copy" | "delete";
@@ -23,10 +27,11 @@ export type EditAction = "recipe" | "link" | "free" | "move" | "copy" | "delete"
 const SLOT_OPTIONS = MEAL_SLOTS.map((s) => ({ value: s, label: SLOT_LABEL[s] }));
 
 /**
- * What can be done to a meal, inside its «Modifica» (docs/algoritmi/calendario-giornaliero.md §4.2):
- * a short grid of soft buttons. The one pressed gives its place to its form (a title, the fields,
- * «Lascia stare»), so nothing opens out of sight below; closed, the grid is back and the focus
- * goes to the button that was pressed.
+ * What can be done to a meal (docs/algoritmi/calendario-giornaliero.md §4.2). In a card of the day, inside
+ * its «Modifica», a short grid of soft buttons; in the panel (`more`) a row always in sight, an icon
+ * over a word: moving, changing the recipe, deleting, and «Altro» for what one needs now and then.
+ * The one pressed gives its place to its form (a title, the fields, «Lascia stare»), so nothing
+ * opens out of sight below; closed, the buttons are back and the focus goes to the one pressed.
  */
 export function MealActions({
   meal,
@@ -40,7 +45,8 @@ export function MealActions({
   onDeleted,
   onSwap,
   onDraft,
-  withDelete = true,
+  more,
+  moreRef,
 }: {
   meal: Meal;
   slotSize: number;
@@ -54,8 +60,9 @@ export function MealActions({
   onSwap: (meal: Meal) => void;
   /** A day or a place chosen, not moved or copied to yet. */
   onDraft: (dirty: boolean) => void;
-  /** False in the panel of a meal, which has «Elimina il pasto» at its bottom (`RemoveMeal`). */
-  withDelete?: boolean;
+  /** In the panel: what else goes in «Altro», before the rest. */
+  more?: MenuAction[] | undefined;
+  moreRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const formId = useId();
   const titleId = useId();
@@ -69,7 +76,7 @@ export function MealActions({
     last.current = action;
     // The button pressed is gone, with the grid: the form says where one is.
     if (action) title.current?.focus();
-    if (before && !action && document.activeElement === document.body) buttons.current.get(before)?.focus({ preventScroll: true });
+    if (before && !action && document.activeElement === document.body) (buttons.current.get(before) ?? moreRef?.current)?.focus({ preventScroll: true });
   }, [action]);
 
   const patch = (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } });
@@ -187,6 +194,59 @@ export function MealActions({
   // Two to a row, even on a phone; an odd one out takes the whole row.
   // What was cooked stays what and when it was (calendario.md §4.4).
   const cooked = !!meal.cooked;
+  if (more) {
+    const button = (a: EditAction, icon: LucideIcon, label: string, name: string, onPress = () => onAction(a)) => (
+      <button
+        type="button"
+        ref={(el) => {
+          if (el) buttons.current.set(a, el);
+          else buttons.current.delete(a);
+        }}
+        className={own.act}
+        data-danger={a === "delete" || undefined}
+        disabled={a === "delete" && remove.isPending}
+        aria-label={name}
+        title={name}
+        onClick={onPress}
+      >
+        <Icon as={icon} />
+        {label}
+      </button>
+    );
+    const canLeave = canLeavePlace(meal);
+    const order = (id: string, label: string, icon: LucideIcon, position: number, possible: boolean): MenuAction => ({
+      id,
+      label: `${label} ${SLOT_IN_SENTENCE[meal.slot]}`,
+      icon,
+      disabled: !possible || reorder.isPending,
+      onAction: () => reorder.mutate(position),
+    });
+    const items: MenuAction[] = [
+      ...more,
+      ...(meal.kind === "leftovers" && !cooked
+        ? [
+            { id: "link", label: TITLE.link, icon: Link2, onAction: () => onAction("link") },
+            { id: "free", label: TITLE.free, icon: Type, onAction: () => onAction("free") },
+          ]
+        : []),
+      ...(canLeave ? [{ id: "swap", label: "Scambia con un altro pasto", icon: ArrowLeftRight, onAction: () => onSwap(meal) }] : []),
+      { id: "copy", label: "Copia in un altro giorno", icon: Copy, onAction: () => onAction("copy") },
+      ...(slotSize > 1
+        ? [
+            order("before", "Metti prima", ArrowUpToLine, meal.position - 1, meal.position > 0),
+            order("after", "Metti dopo", ArrowDownToLine, meal.position + 1, meal.position < slotSize - 1),
+          ]
+        : []),
+    ];
+    return (
+      <div className={own.quiet}>
+        {canLeave ? button("move", CalendarDays, "Sposta", "Sposta in un altro giorno") : null}
+        {meal.kind === "recipe" && !cooked ? button("recipe", Replace, "Cambia", "Cambia ricetta") : null}
+        {button("delete", Trash2, "Elimina", DELETE_LABEL, () => (goesWithIt.length ? onAction("delete") : remove.mutate()))}
+        <ActionMenu label="Altre azioni sul pasto" text="Altro" buttonRef={moreRef} items={items} className={own.act} />
+      </div>
+    );
+  }
   const pairs = [
     ...(meal.kind === "recipe" && !cooked ? [opener("recipe", "Cambia ricetta")] : []),
     ...(!canLeavePlace(meal) ? [] : [opener("move", "Sposta", "quiet", "Sposta in un altro giorno"), swap]),
@@ -211,17 +271,15 @@ export function MealActions({
           {step("Dopo", meal.position + 1, meal.position < slotSize - 1)}
         </div>
       ) : null}
-      {withDelete ? (
-        <div className={styles.actionWide}>
-          {goesWithIt.length ? (
-            opener("delete", DELETE_LABEL, "danger")
-          ) : (
-            <Button variant="danger" className={styles.action} onClick={() => remove.mutate()} disabled={remove.isPending}>
-              {DELETE_LABEL}
-            </Button>
-          )}
-        </div>
-      ) : null}
+      <div className={styles.actionWide}>
+        {goesWithIt.length ? (
+          opener("delete", DELETE_LABEL, "danger")
+        ) : (
+          <Button variant="danger" className={styles.action} onClick={() => remove.mutate()} disabled={remove.isPending}>
+            {DELETE_LABEL}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -268,62 +326,6 @@ function DeleteChoice({ lines, pending, onDelete, onCancel }: { lines: string[];
         </Button>
       </div>
     </>
-  );
-}
-
-/**
- * «Elimina il pasto» at the bottom of the panel of a meal, in sight without opening a row
- * (decisions.md, «Eliminare un pasto dal pannello»). With nothing going with it the meal goes at
- * once, and the page offers «Annulla»; with comments or options the question takes the place of
- * the button, and «Lascia stare» brings it back with the focus.
- */
-export function RemoveMeal({
-  meal,
-  onNotice,
-  onChanged,
-  onDeleted,
-}: {
-  meal: Meal;
-  onNotice: (n: PanelNotice | null) => void;
-  onChanged: () => Promise<unknown>;
-  onDeleted: (meal: Meal) => void;
-}) {
-  const goesWithIt = deleteLines(meal);
-  const remove = useRemoveMeal(meal, { onNotice, onChanged, onDeleted });
-  const [asking, setAsking] = useState(false);
-  const titleId = useId();
-  const title = useRef<HTMLParagraphElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const was = useRef(asking);
-  useEffect(() => {
-    const before = was.current;
-    was.current = asking;
-    if (asking) title.current?.focus();
-    else if (before) button.current?.focus({ preventScroll: true });
-  }, [asking]);
-  // It stays also when what went with the meal is gone meanwhile: never a question without answers.
-  if (asking) {
-    return (
-      <div className={styles.removeMeal} role="group" aria-labelledby={titleId}>
-        <p ref={title} id={titleId} tabIndex={-1} className={styles.actionTitle}>
-          {DELETE_QUESTION}
-        </p>
-        <DeleteChoice lines={goesWithIt} pending={remove.isPending} onDelete={() => remove.mutate()} onCancel={() => setAsking(false)} />
-      </div>
-    );
-  }
-  return (
-    <div className={styles.removeMeal}>
-      <Button
-        ref={button}
-        variant="danger"
-        className="fill-narrow"
-        disabled={remove.isPending}
-        onClick={() => (goesWithIt.length ? setAsking(true) : remove.mutate())}
-      >
-        {DELETE_LABEL}
-      </Button>
-    </div>
   );
 }
 
