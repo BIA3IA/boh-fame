@@ -5,16 +5,46 @@ import { unitLabel } from "./units.ts";
 
 export type ScalingStrategy = "linear" | "fixed" | "to_taste" | "manual";
 
+/** «Dosi per 32», «per 32» and «32» say the same. */
+const lead = (text: string) => text.toLowerCase().replace(/^dosi\s+(?:per\s*:?\s*)?/, "per ");
+
+/**
+ * The most people a number without a word is taken for. Sites that write only «4» or «8» mean
+ * people, and home recipes seldom feed more than a full table of twelve; «24», «32» or «40» alone
+ * are almost always meatballs or biscuits. Read as people they would divide doses and cost by ten.
+ */
+export const MOST_PEOPLE_UNSAID = 12;
+
+/**
+ * A yield that is only a number, or a range, with no word for what it counts: «32», «per 6»,
+ * «30-32». `people`: small enough to be read as people. Null when it says anything else.
+ */
+export function bareYield(raw: string | null | undefined): { text: string; people: boolean } | null {
+  const m = /^(?:per\s+)?((\d+)(?:\s*(?:-|–|a|o)\s*\d+)?)$/.exec(lead((raw ?? "").replace(/\s+/g, " ").trim()));
+  return m && { text: m[1]!, people: Number(m[2]) >= 1 && Number(m[2]) <= MOST_PEOPLE_UNSAID };
+}
+
+/** A yield read as people before `MOST_PEOPLE_UNSAID`, or by a page opened before it: its number has no unit. */
+export function withoutGuessedPeople(y: RecipeYield): RecipeYield {
+  return y.kind === "servings" && bareYield(y.raw)?.people === false ? { raw: y.raw, kind: "unknown", value: null } : y;
+}
+
+/** What to ask of a number without a unit. */
+export const askYieldUnit = (text: string): string => `La fonte scrive solo «${text}»: sono persone o pezzi? Scegli tu, così le dosi si potranno cambiare.`;
+
 /**
  * Yield parsing (spec §7.4). "12 biscotti" stays 12 pieces and never becomes 12
- * people; ranges and unclear text keep a null value instead of a guess.
+ * people; ranges and unclear text keep a null value instead of a guess. A bare
+ * number is people only up to `MOST_PEOPLE_UNSAID`.
  */
 export function parseYield(raw: string | null | undefined): RecipeYield {
   const text = (raw ?? "").replace(/\s+/g, " ").trim();
   if (text === "") return { raw: null, kind: "unknown", value: null };
 
-  const lower = text.toLowerCase().replace(/^dosi\s+(?:per\s*:?\s*)?/, "per ");
-  const people = /^(?:per\s+)?(\d+)\s*(?:persone|persona|porzioni|porzione|coperti|commensali)?$/.exec(lower);
+  if (bareYield(text)?.people === false) return { raw: text, kind: "unknown", value: null };
+
+  const lower = lead(text);
+  const people = /^(?:per\s+)?(\d+)\s*(?:persone|persona|porzioni|porzione|coperti|commensali|servings?|people|portions?)?$/.exec(lower);
   if (people) return { raw: text, kind: "servings", value: people[1]! };
   if (/^(?:per\s+)?\d+\s*(?:-|–|a|o)\s*\d+\s*(?:persone|porzioni)?$/.test(lower)) {
     return { raw: text, kind: "servings", value: null };

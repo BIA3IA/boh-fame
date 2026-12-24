@@ -1,4 +1,5 @@
 import { ATTRIBUTE_LABELS, Attribute, CATEGORY_LABELS, CATEGORY_REQUIRED_MESSAGE, Category, DIFFICULTY_LABELS, OCCASION_LABELS, Occasion, type OwnRecipeVisibility, type RecipeBookmark, type RecipeDetail, type RecipeInput, type ReviewNote } from "@boh/contracts";
+import { bareYield } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, CircleAlert } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -507,7 +508,7 @@ function useLeaveGuard(dirty: boolean) {
 /** A few words by the field; why is said once, with the other things to check. */
 const TO_CHECK = {
   title: () => "Dagli un titolo tuo.",
-  yield: () => "Per quante persone è?",
+  yield: (s: FormState) => (bareYield(s.yieldText) ? "Sono persone o pezzi?" : "Per quante persone è?"),
   ingredients: (s: FormState) => (s.ingredients.every(isBlank) ? "Mancano gli ingredienti." : "Confrontali con l'originale."),
   steps: (s: FormState) => (s.steps.every(isBlank) ? "Manca il procedimento." : "Confrontalo con l'originale."),
   times: (s: FormState) => (totalOf(s).totalMinutes === null ? "Mancano i tempi." : "Il totale non torna con le fasi."),

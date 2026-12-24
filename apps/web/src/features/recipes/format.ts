@@ -1,5 +1,5 @@
 import type { RecipeTimes, RecipeYield } from "@boh/contracts";
-import { formatNumberIt } from "@boh/domain";
+import { bareYield, formatNumberIt } from "@boh/domain";
 
 export function formatMinutes(min: number): string {
   if (min < 60) return `${min} min`;
@@ -32,6 +32,9 @@ export function totalTime(times: RecipeTimes): { text: string; restSaid: boolean
   return { text: `${formatMinutes(total)}, ma le fasi insieme fanno ${allPhases ? "" : "almeno "}${formatMinutes(known)}`, restSaid: false };
 }
 
+/** «32», when the source never says of what and it can't be people: never shown as a number alone. */
+export const unitlessYield = (y: RecipeYield): string | null => (y.kind === "unknown" ? (bareYield(y.raw)?.text ?? null) : null);
+
 /** «Dosi per 4 persone», «per 4»: said by the label already. Only before a number: «per il ripieno» stays. */
 const YIELD_LEAD = /^(?:dosi\s+)?(?:per(?:\s*:\s*|\s+)|dosi\s*:?\s*)?(?=(?:circa\s+)?\d)/i;
 /** «6», «2,5», «4-6», «4 o 6»: the source forgot to say of what. */
@@ -42,6 +45,8 @@ const BARE = /^\d+(?:[.,]\d+)?(?:\s*(?:-|–|a|o)\s*\d+(?:[.,]\d+)?)?$/;
  * «12 biscotti», «500 g». A bare number («6», «4-6») gets its unit.
  */
 export function yieldLabel(y: RecipeYield): string {
+  const unitless = unitlessYield(y);
+  if (unitless) return `${unitless}, senza unità`;
   const said = y.raw?.trim().replace(YIELD_LEAD, "");
   if (said && !BARE.test(said)) return said;
   const n = said || (y.value === null ? null : formatNumberIt(y.value, null).text);
@@ -55,7 +60,7 @@ export function yieldLabel(y: RecipeYield): string {
 /** The same with its label: «Ricetta per: 6 persone», but «Dosi: non indicate» or «Dosi: per una teglia». */
 export function yieldFact(y: RecipeYield): { label: "Ricetta per" | "Dosi"; text: string } {
   const text = yieldLabel(y);
-  return { label: /\d/.test(text) ? "Ricetta per" : "Dosi", text };
+  return { label: /\d/.test(text) && !unitlessYield(y) ? "Ricetta per" : "Dosi", text };
 }
 
 /** The same where there is no label: «6 persone», «dosi non indicate». */

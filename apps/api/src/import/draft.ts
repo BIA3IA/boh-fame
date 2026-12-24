@@ -7,10 +7,11 @@ import {
   type FieldResolution,
   RecipeInput,
   RecipeLimits,
+  type RecipeYield,
   type ReviewNote,
   type StepInput,
 } from "@boh/contracts";
-import { parseIngredientsText, parseIsoDurationMinutes, parseYield, stripStepPhotoMarkers } from "@boh/domain";
+import { askYieldUnit, bareYield, parseIngredientsText, parseIsoDurationMinutes, parseItalianNumber, parseYield, stripStepPhotoMarkers, toDecimalString } from "@boh/domain";
 import type { ExtractedRecipe } from "./jsonld.ts";
 import { CATEGORY_MAP, inferCategory, inferDifficulty, normalizeLabel } from "./tags.ts";
 
@@ -39,6 +40,60 @@ function declaredOnly(labels: string[]): Category[] {
 const DIET_MAP: Record<string, Attribute> = { VegetarianDiet: "vegetariano", VeganDiet: "vegano" };
 
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
+
+const readable = (y: RecipeYield) => y.kind !== "unknown" && y.value !== null;
+
+/**
+ * The yield among what the page declares: a candidate that says what it counts wins over a bare
+ * number (["6", "6 pezzi"]), first of all with that same number. «1 torta» next to «6» says less
+ * than the six people, so it comes last.
+ */
+function chooseYield(candidates: string[]): RecipeYield | null {
+  const read = candidates.map((c) => ({ y: parseYield(c), bare: bareYield(c) })).filter(({ y, bare }) => bare || readable(y));
+  const numbers = new Set(read.flatMap(({ bare }) => bare?.text ?? []));
+  const said = read.filter(({ bare }) => !bare).map(({ y }) => y);
+  const one = (y: RecipeYield) => y.kind === "pieces" && y.value === "1";
+  return (
+    said.find((y) => numbers.has(y.value!)) ??
+    said.find((y) => !one(y)) ??
+    read.find(({ y, bare }) => bare && readable(y))?.y ??
+    said[0] ??
+    null
+  );
+}
+
+/**
+ * The unit of a number too big for people, when the title or the description say it of that same
+ * number: «per circa 32 pezzi». Two different words are no answer.
+ */
+function unitInWords(n: string, texts: Array<string | null>): RecipeYield | null {
+  const found = texts.flatMap((t) => [...(t ?? "").matchAll(/(?<!\d\s?(?:[.,–-]|[ao]\s)\s?)(?<!\d)(\d+)\s+(persone|porzioni|coperti|commensali|pezzi)(?!\p{L})/giu)]).filter((m) => m[1] === n);
+  const read = found.map((m) => parseYield(`${m[1]} ${m[2]!.toLowerCase()}`));
+  return read[0] && read.every((y) => y.kind === read[0]!.kind) ? read[0] : null;
+}
+
+/**
+ * The yield as the import read it until 24/12/2026, only for `sourceContentHash`: with today's
+ * reading every saved page would look changed. Never change it.
+ */
+function yieldInHash(candidates: string[]): RecipeYield {
+  const read = (raw: string): RecipeYield => {
+    const text = raw.replace(/\s+/g, " ").trim();
+    if (text === "") return { raw: null, kind: "unknown", value: null };
+    const lower = text.toLowerCase().replace(/^dosi\s+(?:per\s*:?\s*)?/, "per ");
+    const people = /^(?:per\s+)?(\d+)\s*(?:persone|persona|porzioni|porzione|coperti|commensali)?$/.exec(lower);
+    if (people) return { raw: text, kind: "servings", value: people[1]! };
+    if (/^(?:per\s+)?\d+\s*(?:-|–|a|o)\s*\d+\s*(?:persone|porzioni)?$/.test(lower)) return { raw: text, kind: "servings", value: null };
+    const weight = /^(\d+(?:[.,]\d+)?)\s*(g|gr|grammi|kg)\b/.exec(lower);
+    const n = weight && parseItalianNumber(weight[1]!);
+    if (n) return { raw: text, kind: "weight", value: toDecimalString(weight[2] === "kg" ? n.times(1000) : n) };
+    const pieces = /^(?:circa\s+)?(\d+)\s+([a-zà' ]+)$/.exec(lower);
+    if (pieces && !/circa/.test(lower)) return { raw: text, kind: "pieces", value: pieces[1]! };
+    return { raw: text, kind: "unknown", value: null };
+  };
+  const all = candidates.map(read);
+  return all.find(readable) ?? all[0] ?? { raw: null, kind: "unknown", value: null };
+}
 
 /** Where the extracted fields come from: method names and the wording of "not found" notes. */
 export interface DraftOrigin {
@@ -98,22 +153,28 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   resolutions.title = { original: x.title, method: origin.methods.title, status: title ? "confirmed" : "unresolved" };
   if (!title) notes.push({ field: "title", level: "warning", message: "La pagina non indica un titolo: scrivilo tu." });
 
-  // Yield: the first candidate we can read; otherwise the text stays, without a value (spec §7.4).
-  const parsedYields = x.yieldCandidates.map((c) => parseYield(c));
-  const readable = parsedYields.find((y) => y.kind !== "unknown" && y.value !== null);
-  const yieldValue = readable ?? parsedYields[0] ?? parseYield(null);
+  // Yield: the candidate that says the most; otherwise the text stays, without a value (spec §7.4).
+  const chosen = chooseYield(x.yieldCandidates);
+  const unsaid = chosen ? null : (x.yieldCandidates.map(bareYield).find((b) => b?.people === false) ?? null);
+  const inWords = unsaid && unitInWords(unsaid.text, [x.title, x.description]);
+  const yieldValue = chosen ?? inWords ?? parseYield(unsaid ? x.yieldCandidates.find((c) => bareYield(c)?.people === false) : x.yieldCandidates[0]);
   resolutions.yield = {
     original: x.yieldCandidates.join(" | ") || null,
-    method: "parseYield",
-    status: readable ? "inferred" : "unresolved",
+    method: inWords ? "yield-unit-from-text" : "parseYield",
+    status: chosen || inWords ? "inferred" : "unresolved",
   };
-  if (!readable) {
+  if (inWords) {
+    const what = inWords.kind === "servings" ? "persone" : "pezzi";
+    notes.push({ field: "yield", level: "info", message: `La fonte scrive solo «${unsaid!.text}»: dal titolo o dalla descrizione sono ${what}. Controlla che sia giusto.` });
+  } else if (!chosen) {
     notes.push({
       field: "yield",
       level: "warning",
-      message: x.yieldCandidates.length
-        ? `Non abbiamo capito per quante persone è («${clip(x.yieldCandidates[0]!, 60)}»): correggilo per poter ridimensionare le dosi.`
-        : "La fonte non dice per quante persone è: indicalo per poter ridimensionare le dosi.",
+      message: unsaid
+        ? askYieldUnit(unsaid.text)
+        : x.yieldCandidates.length
+          ? `Non abbiamo capito per quante persone è («${clip(x.yieldCandidates[0]!, 60)}»): correggilo per poter ridimensionare le dosi.`
+          : "La fonte non dice per quante persone è: indicalo per poter ridimensionare le dosi.",
     });
   }
 
@@ -260,6 +321,6 @@ export function buildDraft(x: ExtractedRecipe, origin: DraftOrigin = JSONLD_ORIG
   // look like a change of the source (re-imports of unchanged pages stay «already imported»).
   // Steps as the page has them, photo numbers included: cleaning them is our doing too.
   const rawSteps = steps.map((st, i) => ({ ...st, text: clip(kept[i]!.text, RecipeLimits.stepText) }));
-  const asExtracted: RecipeInput = { ...recipe, times: { ...recipe.times, totalMinutes: declaredTotal }, steps: rawSteps, difficulty: "unknown", categories: declaredOnly(x.categories) };
+  const asExtracted: RecipeInput = { ...recipe, yield: yieldInHash(x.yieldCandidates), times: { ...recipe.times, totalMinutes: declaredTotal }, steps: rawSteps, difficulty: "unknown", categories: declaredOnly(x.categories) };
   return { recipe, resolutions, notes, sourceContentHash: createHash("sha256").update(JSON.stringify(asExtracted)).digest("hex") };
 }

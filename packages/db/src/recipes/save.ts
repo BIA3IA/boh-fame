@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { RecipeInputParsed } from "@boh/contracts";
-import { aliasNameOf, canLearnPrivateAlias, normalizeIngredientName } from "@boh/domain";
+import { aliasNameOf, canLearnPrivateAlias, normalizeIngredientName, withoutGuessedPeople } from "@boh/domain";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Tx } from "../client.ts";
 import { holdVocabulary, loadEffectiveIngredients } from "../ingredients.ts";
@@ -59,6 +59,8 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
     ingredientsOf,
   );
 
+  // A page opened before the change, or an older draft, can still send «32» as people.
+  const made = withoutGuessedPeople(input.yield);
   const [version] = await tx
     .insert(s.recipeVersions)
     .values({
@@ -67,9 +69,9 @@ export async function saveRecipeVersion(tx: Tx, args: SaveVersionArgs): Promise<
       title: input.title,
       description: input.description,
       author: args.author ?? null,
-      yieldRaw: input.yield.raw,
-      yieldKind: input.yield.kind,
-      yieldValue: input.yield.value,
+      yieldRaw: made.raw,
+      yieldKind: made.kind,
+      yieldValue: made.value,
       prepMinutes: input.times.prepMinutes,
       cookMinutes: input.times.cookMinutes,
       restMinutes: input.times.restMinutes,
