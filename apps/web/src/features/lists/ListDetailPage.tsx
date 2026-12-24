@@ -26,7 +26,7 @@ import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { ListChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, departmentCost, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
+import { asksPantry, DEPARTMENT_OPTIONS, departmentCost, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
 import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
@@ -215,7 +215,12 @@ function ListDetailPageContent() {
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
   };
   const groups = groupByDepartment(shown.filter((i) => i.state === "needed"));
-  const aisles = aislesView(groups.filter((g) => g.items.every((i) => !inList.has(i.id) || isChecked(i))).map((g) => g.department));
+  const here = (g: (typeof groups)[number]) => g.items.filter((i) => inList.has(i.id));
+  const aisles = aislesView(groups.filter((g) => here(g).length > 0 && here(g).every(isChecked)).map((g) => g.department));
+  // A row that asks something (a notice, «C'è?», «Controlla») keeps its aisle open: closed, nobody would see it.
+  const asks = (g: (typeof groups)[number]) =>
+    g.items.some((i) => notices.some((n) => n.itemId === i.id) || (inList.has(i.id) && (asksPantry(i, isChecked(i)) || (i.toCheck && i.state === "needed"))));
+  const isOpen = (g: (typeof groups)[number]) => aisles.isOpen(g.department) || asks(g);
   const anyOpen = groups.some((g) => aisles.isOpen(g.department));
   // One source for every price: said once under the list, with its licence, instead of in each row.
   const credits = needed.flatMap((i) => (i.content?.product ? [i.content.product.attribution ?? null] : []));
@@ -240,7 +245,7 @@ function ListDetailPageContent() {
         onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
         reserved={l.status === "active" ? reservedText(i, l.calendar?.reserved) : null}
         compact
-        creditBelow={sharedCredit !== null}
+        creditBelow={sharedCredit !== null && i.state === "needed"}
         notice={n && isSayable(n) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
       />
     );
@@ -472,7 +477,7 @@ function ListDetailPageContent() {
                   className={`${styles.department} ${styles.aisle}`}
                   title={g.label}
                   aside={[countOf(g.items), cost].filter(Boolean).join(DOT)}
-                  open={aisles.isOpen(g.department)}
+                  open={isOpen(g)}
                   onOpenChange={(o) => aisles.set([g.department], o)}
                 >
                   <ul className={styles.items}>{g.items.map(row)}</ul>

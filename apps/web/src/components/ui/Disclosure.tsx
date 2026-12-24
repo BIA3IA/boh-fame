@@ -9,7 +9,7 @@ import { Icon } from "./Icon.tsx";
  * below. `box` stands on its own like a panel; `plain` lies on the page or inside a panel,
  * between two thin lines.
  *
- * With `heading` it is a section instead: its title is a heading, and the row a button with
+ * With `heading` it is a block with a heading instead: its title is a heading, and the row a button with
  * `aria-expanded` inside it, so a long page can be read and jumped through by its titles. Closed,
  * its content stays mounted and hidden; `printOpen` prints it anyway.
  */
@@ -96,7 +96,8 @@ function HeadingDisclosure({
   const isOpen = open ?? own;
   return (
     // Named by its title alone: the rest of the row changes as it is used.
-    <section className={cls} aria-labelledby={`${id}-title`} data-print-open={printOpen || undefined}>
+    // Not a landmark: a list has a dozen of them, and the heading already names it.
+    <div className={cls} data-print-open={printOpen || undefined}>
       <Heading className={styles.heading}>
         <button
           type="button"
@@ -121,6 +122,6 @@ function HeadingDisclosure({
       <div id={`${id}-body`} className={styles.body} hidden={!isOpen}>
         {children}
       </div>
-    </section>
+    </div>
   );
 }

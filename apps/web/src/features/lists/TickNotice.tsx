@@ -114,7 +114,7 @@ function focusAfter(button: HTMLElement) {
   const page = row?.closest("article");
   if (!row || !page) return;
   // Not in a closed aisle: there it would not be seen.
-  const rows = [...page.querySelectorAll(`section.${styles.department} li.${styles.item}`)].filter((r) => !r.closest("[hidden]"));
+  const rows = [...page.querySelectorAll(`.${styles.department} li.${styles.item}`)].filter((r) => !r.closest("[hidden]"));
   const at = rows.indexOf(row);
   const near = row.nextElementSibling ?? row.previousElementSibling ?? rows[at + 1] ?? rows[at - 1];
   focusOn(near?.querySelector("input[type=checkbox], button") ?? page.querySelector("h1"));

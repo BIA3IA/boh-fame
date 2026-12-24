@@ -131,7 +131,7 @@ describe("aisles that close", { timeout: 20_000 }, () => {
     expect(fruit).toHaveTextContent("0/2 · circa 3,70 €");
     expect(aisle(/^Latticini/)).toHaveTextContent("0/1");
     expect(aisle(/^Latticini/)).not.toHaveTextContent("€");
-    expect(screen.getByRole("region", { name: "Ortofrutta" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Ortofrutta/, level: 2 })).toBeInTheDocument();
   });
 
   it("closes from its header, is remembered on this device for this list, and survives a refresh", async () => {
@@ -169,6 +169,15 @@ describe("aisles that close", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("checkbox", { name: /^Spaghetti/ }));
     await waitFor(() => expect(aisle(/^Dispensa/)).toHaveTextContent("1/1"));
     expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("an aisle with a row that asks something stays open, even closed by hand", async () => {
+    window.localStorage.setItem(`boh:list-aisles:${LIST}`, JSON.stringify({ latticini_uova: false, dispensa: false }));
+    const asking = { ...row(4, "parmigiano", "latticini_uova", { cents: 300 }), toCheck: true };
+    open([row(1, "pomodori", "ortofrutta"), row(3, "spaghetti", "dispensa"), asking]);
+    expect(await screen.findByRole("button", { name: /^Latticini/ }, LAZY)).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Basta così: parmigiano" })).toBeVisible();
+    expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "false");
   });
 
   it("«Copia testo» copies the closed aisles too", async () => {

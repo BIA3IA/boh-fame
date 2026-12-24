@@ -135,7 +135,7 @@ export function ItemRow({
       {need && (!compact || product) ? <span className={styles.muted}>{keepDots(need)}</span> : null}
       {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
       {offer && !notNeeded && !compact ? <span className={styles.muted}>{offer}</span> : null}
-      {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
+      {choice && !notNeeded && !compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
       {(compact || showRecipes) && item.content && item.content.recipes.length > 0 ? (
         <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
       ) : null}
@@ -186,6 +186,8 @@ export function ItemRow({
               <span className={styles.muted}>{item.addedToPantry.by ? `messa in dispensa da ${authorLabel(item.addedToPantry.by)}` : "in dispensa"}</span>
             ) : null}
             {offer && !notNeeded && compact ? <span className={styles.muted}>{offer}</span> : null}
+            {/* «La tua marca qui non c'è…»: it changes what goes in the cart, so it stays in sight. */}
+            {choice && !notNeeded && compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {compact ? null : paidText}
@@ -239,6 +241,12 @@ export function ItemRow({
         <p id={`${id}-edit`} className={`${f.hint} ${styles.itemClosed}`} role="note">
           La stanza non è più aperta: la lista non si può più cambiare.
           {unsaved ? " Quello che avevi scritto qui non è stato salvato." : ""}
+          {compact ? (
+            <span className={`${styles.itemDetail} ${styles.itemFacts}`}>
+              {facts}
+              {paidText}
+            </span>
+          ) : null}
         </p>
       ) : editing ? (
         <form

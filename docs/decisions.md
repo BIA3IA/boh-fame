@@ -7506,12 +7506,15 @@ le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/202
   prezzo non diventa zero.
 - **All'inizio sono aperti**, tranne i reparti già tutti nel carrello quando si apre la pagina. Un reparto finito mentre si
   spunta resta aperto: chiuderlo da solo farebbe saltare la pagina sotto il dito. Si chiude alla prossima apertura.
+- **Un reparto con una riga che chiede qualcosa resta aperto** («C'è?», «Controlla», una spunta non salvata), anche se
+  l'avevi chiuso: chiuso, nessuno la vedrebbe. Come già «Già acquistato».
 - **«Chiudi tutti i reparti» / «Apri tutti i reparti»** sopra i reparti, quando ce n'è più di uno.
 - **Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
   del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.
 - **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, «per quali ricette», «aggiunta a
   mano» e quanto hai pagato stanno nei dettagli della riga (il «⋯», ora «Dettagli di …»), insieme a quello che si modifica.
-  Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa» e il dubbio sul prezzo.
+  Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa», il dubbio sul prezzo
+  e «la tua marca qui non c'è».
 - **La fonte dei prezzi una volta sola**: se tutte le righe con un prezzo vengono dalla stessa fonte, la fonte e la licenza
   si scrivono una volta sotto i reparti, non su ogni riga. Con fonti diverse resta su ogni riga.
 - **«Spunta con il codice» si apre nella finestra** (`Window`), come «In calendario», non dentro la pagina. «Gestisci lista»
