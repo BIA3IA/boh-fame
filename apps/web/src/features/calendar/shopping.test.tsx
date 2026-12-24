@@ -5,9 +5,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { changeLines, defaultDays, freeEntryText, mealWhen, needsNumbers, shoppingSummary } from "./shopping.ts";
+import { changeLines, defaultDays, freeEntryText, mealWhen, needsNumbers, shoppingLead, shoppingSummary } from "./shopping.ts";
 
-/** «Fai la spesa» and «Il calendario è cambiato» (docs/algoritmi/calendario.md §8, §13.5). */
+/** «Crea la lista della spesa» and «Il calendario è cambiato» (docs/algoritmi/calendario.md §8, §13.5). */
 
 const CAL = "11111111-1111-4111-8111-111111111111";
 const LIST = "33333333-3333-4333-8333-333333333333";
@@ -28,6 +28,16 @@ describe("the words of the shopping", () => {
     expect(defaultDays("2026-12-21", "2026-12-24")).toEqual({ from: "2026-12-24", to: "2026-12-27" });
     expect(defaultDays("2026-12-28", "2026-12-24")).toEqual({ from: "2026-12-28", to: "2027-01-03" });
     expect(defaultDays("2026-12-07", "2026-12-24")).toEqual({ from: "2026-12-24", to: "2026-12-27" });
+  });
+
+  it("says at once which days, how many meals and which list", () => {
+    const days = { from: "2026-12-21", to: "2026-12-27" };
+    expect(shoppingLead({ ...days, count: 8, list: null })).toBe("Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una nuova lista.");
+    expect(shoppingLead({ from: "2026-12-24", to: "2026-12-24", count: 1, list: "Spesa di sabato" })).toBe("Gli ingredienti di 1 pasto, di giovedì 24, vanno nella lista «Spesa di sabato».");
+    // While counting, or with nothing to put in, no number: the summary below says it.
+    expect(shoppingLead({ ...days, count: null, list: null })).toBe("Gli ingredienti dei pasti da lunedì 21 a domenica 27 vanno in una nuova lista.");
+    expect(shoppingLead({ ...days, count: 0, list: null })).toBe("Gli ingredienti dei pasti da lunedì 21 a domenica 27 vanno in una nuova lista.");
+    expect(shoppingLead({ from: "", to: "", count: null, list: null })).toBe("Gli ingredienti dei pasti dei giorni scelti vanno in una nuova lista.");
   });
 
   it("sums up what goes in", () => {
@@ -166,7 +176,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("«Fai la spesa»", { timeout: 20_000 }, () => {
+describe("«Crea la lista della spesa»", { timeout: 20_000 }, () => {
   const PREVIEW = `GET /calendars/${CAL}/shopping-list/preview`;
   const CREATE = `POST /calendars/${CAL}/shopping-list`;
 
@@ -184,12 +194,13 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
       [`GET /shopping-lists/${LIST}`]: () => json(list()),
     });
     expect((await screen.findAllByRole("button", { name: /in lista: Spesa di lunedì/ }, LAZY)).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Fai la spesa" }));
-    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    await user.click(screen.getByRole("button", { name: "Crea la lista della spesa" }));
+    const dialog = await screen.findByRole("dialog", { name: "Lista della spesa dai pasti" });
     expect(await within(dialog).findByText("2 pasti, 1 voce non nella spesa, 1 pasto già in un'altra lista")).toBeInTheDocument();
     expect(within(dialog).getByText(/Non nella spesa: .*, pizza fuori\./)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("checkbox", { name: /Domenica cena è già in «Spesa di lunedì»/ }));
     expect(within(dialog).getByText("3 pasti, 1 voce non nella spesa")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Gli ingredienti di 3 pasti, .*, vanno in una nuova lista\.$/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Crea la lista" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Spesa di domenica" }, LAZY)).toBeInTheDocument();
     expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toEqual([
@@ -208,8 +219,8 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
         [CREATE]: () => json(list(), 201),
         [`GET /shopping-lists/${LIST}`]: () => json(list()),
       });
-      await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
-      const create = within(await screen.findByRole("dialog", { name: "Fai la spesa" })).getByRole("button", { name: "Crea la lista" });
+      await user.click(await screen.findByRole("button", { name: "Crea la lista della spesa" }, LAZY));
+      const create = within(await screen.findByRole("dialog", { name: "Lista della spesa dai pasti" })).getByRole("button", { name: "Crea la lista" });
       await waitFor(() => expect(create).toBeEnabled());
       await user.click(create);
       await waitFor(() => expect(bodies("POST", `/calendars/${CAL}/shopping-list`)).toMatchObject([{ pantryId: own.pantry?.id ?? null }]));
@@ -224,8 +235,8 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
       [PREVIEW]: () => json({ ...summary, mealCount: version - 2, lists: [{ id: OTHER, name: "Spesa di lunedì", version }] }),
       [CREATE]: () => apiError(409, "VERSION_CONFLICT", "Il calendario o le liste sono appena cambiati. Riprova."),
     });
-    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
-    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    await user.click(await screen.findByRole("button", { name: "Crea la lista della spesa" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Lista della spesa dai pasti" });
     await within(dialog).findByText("2 pasti");
     await user.click(within(dialog).getByRole("button", { name: /Lista/ }));
     await user.click(await screen.findByRole("option", { name: "Spesa di lunedì" }));
@@ -246,15 +257,15 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
   it("a meal that another list may already have says so", async () => {
     const user = userEvent.setup();
     render("/calendario", { [PREVIEW]: () => json({ ...summary, mealCount: 0, alreadyListed: [{ meal: { id: M1, date: sunday, slot: "dinner", title: "Carbonara" }, lists: [{ id: OTHER, name: "Spesa di lunedì" }], unsure: true }] }) });
-    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
+    await user.click(await screen.findByRole("button", { name: "Crea la lista della spesa" }, LAZY));
     expect(await screen.findByRole("checkbox", { name: /Domenica cena forse è già in «Spesa di lunedì», che non sa più per quali pasti/ })).not.toBeChecked();
   });
 
   it("Escape with the choices open closes them, not the dialog", async () => {
     const user = userEvent.setup();
     render("/calendario", { [PREVIEW]: () => json(summary) });
-    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
-    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    await user.click(await screen.findByRole("button", { name: "Crea la lista della spesa" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Lista della spesa dai pasti" });
     const choices = within(dialog).getByRole("button", { name: /Lista/ });
     await user.click(choices);
     expect(await screen.findByRole("option", { name: "Nuova lista" })).toBeInTheDocument();
@@ -270,8 +281,8 @@ describe("«Fai la spesa»", { timeout: 20_000 }, () => {
   it("has nothing to create when no meal goes in", async () => {
     const user = userEvent.setup();
     render("/calendario", { [PREVIEW]: () => json({ ...summary, mealCount: 0 }) });
-    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
-    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    await user.click(await screen.findByRole("button", { name: "Crea la lista della spesa" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Lista della spesa dai pasti" });
     expect(await within(dialog).findByText("Nessun pasto in questi giorni.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Crea la lista" })).toBeDisabled();
   });
@@ -292,8 +303,8 @@ describe("the same press twice", { timeout: 20_000 }, () => {
         return keys.length < 3 ? Promise.reject(new TypeError("Failed to fetch")) : apiError(500, "INTERNAL", "Riprova.");
       },
     });
-    await user.click(await screen.findByRole("button", { name: "Fai la spesa" }, LAZY));
-    const dialog = await screen.findByRole("dialog", { name: "Fai la spesa" });
+    await user.click(await screen.findByRole("button", { name: "Crea la lista della spesa" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Lista della spesa dai pasti" });
     await within(dialog).findByText(/^2 pasti/);
     const asked = previews;
     const press = async (n: number) => {
@@ -358,6 +369,7 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
       [`POST /shopping-lists/${LIST}/recalculate`]: () => json(preview, 201),
     });
     expect(await screen.findByText("Giovedì 24, a cena", undefined, LAZY)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Ricette, negozio e dispensa/ }));
     // The last meal can go too: a calendar list may be left with rows by hand only.
     expect(screen.getByRole("button", { name: /Togli\s*Carbonara/ })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: /Togli\s*Carbonara/ }));

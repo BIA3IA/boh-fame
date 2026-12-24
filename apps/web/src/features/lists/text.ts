@@ -170,6 +170,20 @@ export function groupByDepartment(items: ShoppingItem[]) {
   );
 }
 
+/**
+ * The price of an aisle, in its header: the sum of the prices its rows show, with «circa» when one is
+ * indicative and « + ?» when a row has none. Null when none has a price: never a zero.
+ */
+export function departmentCost(items: ShoppingItem[]): string | null {
+  const products = items.flatMap((i) => (i.content?.product ? [i.content.product] : []));
+  if (products.length === 0) return null;
+  // A row bought in another row's package costs nothing of its own.
+  const unpriced = items.some((i) => !i.content?.product && i.content?.uncertainty !== "in_other_package");
+  const estimated = products.some((p) => p.costCents === null);
+  const cents = products.reduce((sum, p) => sum + (p.costCents ?? p.estimatedCostCents), 0);
+  return `${estimated ? "circa " : ""}${euro(cents)}${unpriced ? " + ?" : ""}`;
+}
+
 /** A row that waits for «C'è» or «Da comprare». One in the cart, or bought before, was decided already. */
 export const asksPantry = (item: ShoppingItem, checked: boolean): boolean =>
   isPantryQuestion(item) && !checked && !item.topUp && !item.toCheck && !item.addedToPantry;

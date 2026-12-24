@@ -194,7 +194,10 @@ describe("owner selector and house lists", () => {
     expect(screen.getByText(/tutti in casa la vedono, la spuntano e la cambiano/)).toBeInTheDocument();
     expect(screen.getByText(/La dispensa con cui era calcolata non è di questa casa/)).toBeInTheDocument();
     expect(screen.getByText(/^spuntata da Giulia \(non è più in casa\) (alle|il)/)).toBeInTheDocument();
-    expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeInTheDocument();
+    // Who added it is in the row's details, in its aisle that starts closed (all in the cart).
+    fireEvent.click(screen.getByRole("button", { name: /^Altro/, expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Dettagli di latte" }));
+    expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeVisible();
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
     fireEvent.click(screen.getByRole("button", { name: "Gestisci lista" }));
     expect(screen.getByRole("button", { name: "Archivia" })).toBeInTheDocument();
@@ -229,7 +232,9 @@ describe("owner selector and house lists", () => {
       [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
       [`PUT /shopping-lists/${LIST}/items/${ROW}/check`]: unavailable,
     });
-    const box = await screen.findByRole("checkbox", { name: /^Latte/ }, { timeout: 3000 });
+    // All in the cart when the page opened, its aisle starts closed.
+    fireEvent.click(await screen.findByRole("button", { name: /^Altro/, expanded: false }, { timeout: 3000 }));
+    const box = screen.getByRole("checkbox", { name: /^Latte/ });
     fireEvent.click(box);
     expect(await screen.findByText("non ancora salvata")).toBeInTheDocument();
     await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith("/check") && init?.method === "PUT")).toBe(true));

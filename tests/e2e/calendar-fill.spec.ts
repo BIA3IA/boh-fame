@@ -113,7 +113,7 @@ test("«Riempi i giorni vuoti» sul telefono: i due pulsanti in vista, il dialog
   await signIn(page, "/calendario");
   const button = page.getByRole("button", { name: "Riempi i giorni vuoti" });
   await expect(button).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Fai la spesa" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Crea la lista della spesa" })).toBeInViewport({ ratio: 1 });
   const width = await watchPageWidth(page);
   await button.click();
   const dialog = page.getByRole("dialog", { name: "Boh, riempi i giorni vuoti" });

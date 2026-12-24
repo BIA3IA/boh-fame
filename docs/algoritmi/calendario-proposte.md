@@ -34,7 +34,7 @@ In breve:
    suo, e a parità resta il suo: nessuno si trova la cena cambiata di nascosto.
 6. **Anche nel calendario personale** si può avere un pasto da decidere, per sé: opzioni e ruota,
    senza voti e senza scadenza.
-7. **Un pasto da decidere non entra nella spesa** e non si cucina: «Fai la spesa» lo dice.
+7. **Un pasto da decidere non entra nella spesa** e non si cucina: «Crea la lista della spesa» lo dice.
 
 ## 1. Parole
 
@@ -549,7 +549,7 @@ posto e chi è a tavola, ognuna con «Aggiungi come opzione» (un tocco) e la su
 
 ### 9.4 La spesa
 
-- **Un pasto da decidere non entra nella spesa.** In «Fai la spesa» il riepilogo lo dice prima di
+- **Un pasto da decidere non entra nella spesa.** In «Crea la lista della spesa» il riepilogo lo dice prima di
   creare la lista: «1 pasto da decidere (giovedì cena): non entra nella spesa finché non lo decidete».
   Non c'è un interruttore per metterlo lo stesso: non sappiamo cosa comprare.
 - Non prenota la dispensa (spesa §4.4).
@@ -816,7 +816,7 @@ Messaggi:
 | Scadenza già passata dopo uno spostamento | «La scadenza era già passata: lo decidete voi» |
 | Cucinare un pasto da decidere | «Prima decidete cosa cucinare» |
 | Cambiare ricetta a un pasto da decidere | «Questo pasto è in votazione: scegli un'opzione o aggiungine una» |
-| «Fai la spesa» | «1 pasto da decidere (giovedì cena): non entra nella spesa finché non lo decidete» |
+| «Crea la lista della spesa» | «1 pasto da decidere (giovedì cena): non entra nella spesa finché non lo decidete» |
 | In cima al calendario | «2 pasti da decidere questa settimana, 1 aspetta il tuo voto» |
 | In cima, giorno passato | «Giovedì cena è rimasta da decidere» |
 | Pagina Casa | «Pasti da decidere nel calendario» |
@@ -897,7 +897,7 @@ abilitare i pasti da decidere. Solo dopo che questa versione è stata unita e di
   colonne `vote_round` e `decided_*` di `meals`, i valori nuovi di `meal_comment_kind`. Creare un
   pasto da decidere, proporre e ritirare (con «Annulla»), i doppioni, «Proponi un'alternativa»,
   «Scegli questa», «Annulla» della decisione, «Riproponi», la tendina delle scartate, spostare, copiare,
-  eliminare e ripristinare, le righe del sistema nei commenti, «Fai la spesa» che lo salta, nessun «Ho
+  eliminare e ripristinare, le righe del sistema nei commenti, «Crea la lista della spesa» che lo salta, nessun «Ho
   cucinato», il personale. Senza voti: in casa l'ordine è quello di proposta e si sceglie a mano.
   Pagine: la riga nella settimana, il pannello, il foglio delle opzioni, la tendina. Test: dominio
   (stati, doppioni), proprietà delle scartate, API (matrice, corse, idempotenza, «Annulla»).

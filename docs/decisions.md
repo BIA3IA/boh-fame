@@ -7557,6 +7557,28 @@ aglio in «0,7 pz». Deciso su delega della proprietaria, 24/12/2026, si può ca
   e i giorni ai bordi, a mezzanotte e mezza a Roma (`list-completeness.test.ts`). Ogni pasto entra e ogni riga nomina
   tutte le sue ricette: non era un errore. La differenza vista veniva da un calendario cambiato dopo la lista.
 
+## La barra del calendario: icona e lista della spesa (24/12/2026)
+
+La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fai la spesa non si capisce affatto». Il come
+è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **«Riempi i giorni vuoti» diventa un'icona su desktop** (il calendario con il più), accanto all'ingranaggio, con la stessa
+  cornice e la stessa altezza. Il nome accessibile resta «Riempi i giorni vuoti», e lo stesso nome compare in un
+  suggerimento al passaggio del mouse e al fuoco della tastiera (React Aria `Tooltip`, si chiude con Esc).
+- **Sul telefono, e dove non c'è il mouse (un tablet), resta scritto.** Senza passaggio del mouse un calendario con il più non si capisce, e si confonderebbe con
+  «Aggiungi» dei giorni; in fondo alla pagina lo spazio per le parole c'è.
+- **«Fai la spesa» diventa «Crea la lista della spesa»**, con il carrello: dice quello che esce, una lista, non un'uscita
+  al supermercato. Solo icona sarebbe ancora meno chiaro, ed è l'azione principale della pagina. La parola è la stessa
+  ovunque: il titolo del dialogo è «Lista della spesa dai pasti», i testi d'aiuto e i test dicono «Crea la lista della
+  spesa».
+- **Il dialogo dice subito cosa succede**, nella prima riga sotto il titolo: quanti pasti, quali giorni, quale lista
+  («Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una nuova lista.»; con una lista aperta scelta,
+  «nella lista «…»»). Il riepilogo sotto i campi resta per i dettagli (voci libere, pasti già in un'altra lista).
+- **Niente «Apri la lista» al posto del pulsante** quando i pasti di quei giorni sono già in una lista: un pulsante che
+  cambia nome e azione secondo lo stato si ritrova male, e la lista si apre già da «In lista» del pasto. Il dialogo
+  continua a proporre di aggiungere a una lista aperta.
+- Il calcolo delle liste non cambia: solo nomi, testi e la forma dei pulsanti.
+
 ## La spesa q.b. ha il prezzo di una confezione (24/12/2026)
 
 La proprietaria, su una lista «Spesa» dal calendario (Esselunga, senza dispensa): 38 righe su 84
@@ -7613,3 +7635,32 @@ si riesegue non cambia nulla. Le copie dentro i preventivi già salvati restano 
 rifanno al prossimo calcolo. Si è scelta una migrazione e non una pulizia a ogni lettura perché il
 nome sbagliato non deve restare nel database né arrivare a chi legge i dati per altre strade.
 Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+## Reparti che si chiudono (24/12/2026)
+
+La proprietaria, sulla lista della spesa: «qui la ui é un po' difficile da capire nella lista, magari rendere card chiudibili
+le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **Ogni reparto è una scheda che si chiude** (`Disclosure` con `heading="h2"`): il titolo è un vero titolo con dentro un
+  pulsante largo quanto la scheda, con `aria-expanded`. Dice il reparto, quante righe sono nel carrello («2/5») e, quando c'è
+  almeno un prezzo, quanto costa il reparto: «circa» se un prezzo è indicativo, «+ ?» se una riga non ne ha. Una riga senza
+  prezzo non diventa zero.
+- **All'inizio sono aperti**, tranne i reparti già tutti nel carrello quando si apre la pagina. Un reparto finito mentre si
+  spunta resta aperto: chiuderlo da solo farebbe saltare la pagina sotto il dito. Si chiude alla prossima apertura.
+- **Un reparto con una riga che chiede qualcosa resta aperto** («C'è?», «Controlla», una spunta non salvata), anche se
+  l'avevi chiuso: chiuso, nessuno la vedrebbe. Come già «Già acquistato».
+- **«Chiudi tutti i reparti» / «Apri tutti i reparti»** sopra i reparti, quando ce n'è più di uno.
+- **Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
+  del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.
+- **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, «per quali ricette», «aggiunta a
+  mano» e quanto hai pagato stanno nei dettagli della riga (il «⋯», ora «Dettagli di …»), insieme a quello che si modifica.
+  Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa», il dubbio sul prezzo
+  e «la tua marca qui non c'è».
+- **La fonte dei prezzi una volta sola**: se tutte le righe con un prezzo vengono dalla stessa fonte, la fonte e la licenza
+  si scrivono una volta sotto i reparti, non su ogni riga. Con fonti diverse resta su ogni riga.
+- **«Spunta con il codice» si apre nella finestra** (`Window`), come «In calendario», non dentro la pagina. «Gestisci lista»
+  resta lì dove si apre: dentro c'è la copia in un'altra casa, che deve ricordare la sua richiesta se la si chiude e riapre.
+- **«Aggiungi a mano», «Ricette, negozio e dispensa», «Altri negozi», «Già in dispensa» e «Già acquistato»** sono schede
+  uguali ai reparti. Nessuna scheda dentro un'altra.
+- **Stampa e «Copia testo»** contengono anche i reparti chiusi (in stampa si aprono tutti).
+- Gli avvisi su cosa è cambiato nella lista restano sopra il totale, dove sono già.

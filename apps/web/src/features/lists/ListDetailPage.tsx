@@ -10,6 +10,7 @@ import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
+import { Window } from "../../components/ui/Window.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
@@ -19,12 +20,13 @@ import { dayLong } from "../calendar/data.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
 import f from "../forms.module.css";
 import { observedLabel } from "../pricing/format.ts";
+import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { DosesChanged, ListChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
+import { asksPantry, DEPARTMENT_OPTIONS, departmentCost, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
 import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
@@ -33,6 +35,7 @@ import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseKeys, houseLabel, housePoll, LIST_NOTICES, LIST_POLL_MS } from "../houses/data.ts";
 import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
+import { useAisles } from "./useAisles.ts";
 import { useChecks } from "./useChecks.ts";
 import { inPurchases, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
 
@@ -126,7 +129,7 @@ function ListDetailPageContent() {
   const [recipesOpen, setRecipesOpen] = useState(pendingAdd !== null);
   const [coveredOpen, setCoveredOpen] = useState(false);
   const [notNeededOpen, setNotNeededOpen] = useState(false);
-  const printing = usePrinting();
+  const aislesView = useAisles(listId);
 
   const patchList = useMutation({
     mutationFn: (body: { name?: string; status?: "active" | "archived" }) =>
@@ -211,6 +214,17 @@ function ListDetailPageContent() {
     const here = items.filter((i) => inList.has(i.id));
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
   };
+  const groups = groupByDepartment(shown.filter((i) => i.state === "needed"));
+  const here = (g: (typeof groups)[number]) => g.items.filter((i) => inList.has(i.id));
+  const aisles = aislesView(groups.filter((g) => here(g).length > 0 && here(g).every(isChecked)).map((g) => g.department));
+  // A row that asks something (a notice, «C'è?», «Controlla») keeps its aisle open: closed, nobody would see it.
+  const asks = (g: (typeof groups)[number]) =>
+    g.items.some((i) => notices.some((n) => n.itemId === i.id) || (inList.has(i.id) && (asksPantry(i, isChecked(i)) || (i.toCheck && i.state === "needed"))));
+  const isOpen = (g: (typeof groups)[number]) => aisles.isOpen(g.department) || asks(g);
+  const anyOpen = groups.some((g) => aisles.isOpen(g.department));
+  // One source for every price: said once under the list, with its licence, instead of in each row.
+  const credits = needed.flatMap((i) => (i.content?.product ? [i.content.product.attribution ?? null] : []));
+  const sharedCredit = credits.length > 0 && credits.every((c) => c && c.providerKey === credits[0]!.providerKey) ? credits[0]! : null;
   const goneRow = (n: TickNotice) => <GoneRow key={n.itemId} notice={n} list={l} covered="in dispensa" onDismiss={() => dismiss(n.itemId)} />;
   const neverSeen = notices.filter((n) => !n.was && !inList.has(n.itemId));
   const row = (i: ShoppingItem) => {
@@ -230,6 +244,8 @@ function ListDetailPageContent() {
         onPatch={patchRow(i)}
         onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
         reserved={l.status === "active" ? reservedText(i, l.calendar?.reserved) : null}
+        compact
+        creditBelow={sharedCredit !== null && i.state === "needed"}
         notice={n && isSayable(n) ? <RowNotice notice={n} item={i} onReapply={() => reapply(i, n)} onDismiss={() => dismiss(i.id)} /> : null}
       />
     );
@@ -306,7 +322,16 @@ function ListDetailPageContent() {
           </Button>
         ) : null}
         {needed.length > 0 ? (
-          <Button variant="secondary" className="fill-narrow" aria-expanded={scanning} aria-controls={scanning ? "scan-list" : undefined} onClick={() => setScanning((v) => !v)}>
+          <Button
+            variant="secondary"
+            className="fill-narrow"
+            aria-haspopup="dialog"
+            onClick={(e) => {
+              // Safari doesn't focus a pressed button, and the window gives the focus back to what had it.
+              e.currentTarget.focus();
+              setScanning(true);
+            }}
+          >
             <Icon as={ScanBarcode} /> Spunta con il codice
           </Button>
         ) : null}
@@ -315,18 +340,22 @@ function ListDetailPageContent() {
         </Button>
       </div>
       {scanning && needed.length > 0 ? (
-        <ScanToCheck
-          key={l.id}
-          id="scan-list"
-          list={l}
-          path={`/shopping-lists/${l.id}`}
-          shared={house !== null}
-          onCheck={check}
-          onAdded={(next) => {
-            qc.setQueryData(queryKeys.list(l.id), next);
-            void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
-          }}
-        />
+        // Over the list, which stays where it was (docs/design.md, «La finestra»).
+        <Window title="Spunta con il codice" onClose={() => setScanning(false)}>
+          <ScanToCheck
+            key={l.id}
+            id="scan-list"
+            flat
+            list={l}
+            path={`/shopping-lists/${l.id}`}
+            shared={house !== null}
+            onCheck={check}
+            onAdded={(next) => {
+              qc.setQueryData(queryKeys.list(l.id), next);
+              void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
+            }}
+          />
+        </Window>
       ) : null}
       {/* Closed it stays mounted: the copy keeps its idempotency key, so a retry never copies twice. */}
       <div id="manage-list" className={styles.manage} hidden={!managing}>
@@ -429,15 +458,39 @@ function ListDetailPageContent() {
         <div className={styles.itemsCol}>
           {neverSeen.length > 0 ? <ul className={styles.items}>{neverSeen.map(goneRow)}</ul> : null}
           {needed.length === 0 ? <p className={styles.allSet}>Non manca niente: hai già tutto quello che serve.</p> : null}
-          {groupByDepartment(shown.filter((i) => i.state === "needed")).map((g) => (
-            <section key={g.department} className={styles.department} aria-labelledby={`dep-${g.department}`}>
-              <h2 id={`dep-${g.department}`} className={styles.departmentTitle}>
-                {g.label}
-                <span className={styles.departmentCount}>{countOf(g.items)}</span>
-              </h2>
-              <ul className={styles.items}>{g.items.map(row)}</ul>
-            </section>
-          ))}
+          {groups.length > 1 ? (
+            <div className={styles.aislesBar}>
+              <Button variant="quiet" className={`fill-narrow ${styles.noPrint}`} onClick={() => aisles.set(groups.map((g) => g.department), !anyOpen)}>
+                {anyOpen ? "Chiudi tutti i reparti" : "Apri tutti i reparti"}
+              </Button>
+            </div>
+          ) : null}
+          {/* One card per aisle: open at the start, closed by pressing its whole header, remembered on this device. Printed open. */}
+          <div className={styles.aisles}>
+            {groups.map((g) => {
+              const cost = departmentCost(g.items.filter((i) => inList.has(i.id)));
+              return (
+                <Disclosure
+                  key={g.department}
+                  look="box"
+                  heading="h2"
+                  printOpen
+                  className={`${styles.department} ${styles.aisle}`}
+                  title={g.label}
+                  aside={[countOf(g.items), cost].filter(Boolean).join(DOT)}
+                  open={isOpen(g)}
+                  onOpenChange={(o) => aisles.set([g.department], o)}
+                >
+                  <ul className={styles.items}>{g.items.map(row)}</ul>
+                </Disclosure>
+              );
+            })}
+          </div>
+          {sharedCredit ? (
+            <p className={styles.listCredit}>
+              <PriceCredit attribution={sharedCredit} prefix="Prezzi da " />
+            </p>
+          ) : null}
 
           <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
 
@@ -446,10 +499,12 @@ function ListDetailPageContent() {
 
         {/* Everything that is not buying, in closed rows (spesa.md §3.6): beside the list on a wide screen, under it on a phone. */}
         <aside className={styles.sideCol} aria-label="Altro della lista">
-          <Disclosure title="Aggiungi a mano" hint="Una cosa che non viene da una ricetta" className={styles.noPrint}>
+          <Disclosure look="box" heading="h2" title="Aggiungi a mano" hint="Una cosa che non viene da una ricetta" className={styles.noPrint}>
             <AddManual list={l} />
           </Disclosure>
           <Disclosure
+            look="box"
+            heading="h2"
             title="Ricette, negozio e dispensa"
             hint={[recipesLabel(l.selections.length), l.context.storeName ?? "senza negozio", l.context.pantryName ? `dispensa «${l.context.pantryName}»` : "senza dispensa"].join(DOT)}
             open={recipesOpen}
@@ -465,17 +520,20 @@ function ListDetailPageContent() {
           {l.selections.length > 0 ? <StoreComparison list={l} /> : null}
           {l.coveredByPantry.length > 0 ? (
             // Printed open: on paper it is what not to buy.
-            <Disclosure title="Già in dispensa" hint={countLabel(l.coveredByPantry.length)} open={printing || coveredOpen} onOpenChange={(o) => (printing ? undefined : setCoveredOpen(o))}>
+            <Disclosure look="box" heading="h2" printOpen title="Già in dispensa" hint={countLabel(l.coveredByPantry.length)} open={coveredOpen} onOpenChange={setCoveredOpen}>
               <p className={styles.covered}>{l.coveredByPantry.map(cap).join(", ")}.</p>
             </Disclosure>
           ) : null}
           {notNeeded.length > 0 ? (
             // Open while a row in it has something to say.
             <Disclosure
+              look="box"
+              heading="h2"
+              printOpen
               title="Già acquistato, non più necessario"
               hint={countLabel(notNeeded.length)}
-              open={printing || notNeededOpen || notNeeded.some((i) => notices.some((n) => n.itemId === i.id))}
-              onOpenChange={(o) => (printing ? undefined : setNotNeededOpen(o))}
+              open={notNeededOpen || notNeeded.some((i) => notices.some((n) => n.itemId === i.id))}
+              onOpenChange={setNotNeededOpen}
             >
               <p className={f.hint}>Le hai prese prima dell'ultimo aggiornamento: restano qui, puoi toglierle quando vuoi.</p>
               <ul className={styles.items}>{notNeeded.map(row)}</ul>
@@ -485,22 +543,6 @@ function ListDetailPageContent() {
       </div>
     </article>
   );
-}
-
-/** True while the page is being printed: the closed rows worth having on paper open for it. */
-function usePrinting(): boolean {
-  const [printing, setPrinting] = useState(false);
-  useEffect(() => {
-    const on = () => setPrinting(true);
-    const off = () => setPrinting(false);
-    window.addEventListener("beforeprint", on);
-    window.addEventListener("afterprint", off);
-    return () => {
-      window.removeEventListener("beforeprint", on);
-      window.removeEventListener("afterprint", off);
-    };
-  }, []);
-  return printing;
 }
 
 function ListDetailPageContentKeyed() {
