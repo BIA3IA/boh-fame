@@ -23,11 +23,15 @@ import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
-import { contextName, contextPlace, coverageLabel, distanceLabel, SHOP_KIND } from "./labels.ts";
-import styles from "./pricing.module.css";
+import { coverageLabel, contextName, distanceLabel, SHOP_KIND } from "./labels.ts";
+import { freshLabel, groupStores, LEVEL_LABEL, nameInChain, priceLevel, type StoreGroup, richestOf } from "./storeGroups.ts";
+import { PriceMeter } from "./PriceMeter.tsx";
+import styles from "./stores.module.css";
 
-/** How many shops a list shows, and how many more each «Mostra altri» brings. */
-const STORES_STEP = 5;
+/** How many shops a list shows, and how many more each «Mostra altri» brings: three rows of three. */
+const STORES_STEP = 9;
+/** With fewer stores than this a visitor reads them all: there is nothing to look for. */
+const WORTH_FILTERING = 6;
 
 /** Where the last search was centred: kept in memory only, to search again with another radius. */
 type Origin = { position: Coordinates; label: string | null } | { place: string };
@@ -71,86 +75,130 @@ export function matchingStores(stores: readonly SalesContext[], text: string): S
     .sort((a, b) => Number(priced(b)) - Number(priced(a)));
 }
 
-/** One store of a list: what it is on the left, «Usa» on the right. */
-function StoreRow({ name, facts, inUse, action }: { name: ReactNode; facts: ReactNode[]; inUse: boolean; action: ReactNode }) {
+/** One store: what it is on the left, «Usa» on the right. */
+function StoreRow({ children, inUse, action }: { children: ReactNode; inUse: boolean; action: ReactNode }) {
   return (
-    <li tabIndex={-1} className={styles.store}>
-      <div className={styles.storeText}>
-        {name}
-        <Pieces className={styles.storeFacts} parts={facts} />
-      </div>
+    <div className={styles.store}>
+      <div className={styles.storeText}>{children}</div>
       {inUse ? <Badge tone="success">In uso</Badge> : action}
-    </li>
+    </div>
   );
 }
 
-/** The stores the site already knows: public ones and one's own. */
+/** Where it is, without what its name already says. */
+function placeOf(ctx: SalesContext, title: string): string[] {
+  const said = fold(title);
+  return [ctx.address, ctx.city && !said.includes(fold(ctx.city)) ? [ctx.postalCode, ctx.city].filter(Boolean).join(" ") : null].filter((x): x is string => !!x && !said.includes(fold(x)));
+}
+
+function KnownStore({ ctx, title, richest, inUse, onUse }: { ctx: SalesContext; title: string; richest: boolean; inUse: boolean; onUse: (ctx: SalesContext) => void }) {
+  const level = priceLevel(ctx);
+  const place = placeOf(ctx, title);
+  return (
+    <StoreRow
+      inUse={inUse}
+      action={
+        <Button variant="secondary" onClick={() => onUse(ctx)} aria-label={`Usa ${contextName(ctx)} per le stime`}>
+          Usa
+        </Button>
+      }
+    >
+      <span className={styles.storeHead}>
+        <Link to={`/negozi/${ctx.id}`} className={styles.storeName} aria-label={title === contextName(ctx) ? undefined : contextName(ctx)}>
+          {title}
+        </Link>
+        {richest ? <Badge>Il più completo</Badge> : null}
+        {ctx.dataMode === "demo" ? <Badge tone="demo">Demo</Badge> : null}
+      </span>
+      {place.length ? <Pieces className={styles.storeFacts} parts={place} /> : null}
+      <span className={styles.level}>
+        <PriceMeter level={level} />
+        {LEVEL_LABEL[level]}
+      </span>
+      {level > 0 || ctx.scope === "private" ? (
+        <Pieces className={styles.storeFacts} parts={[level > 0 ? coverageLabel(ctx) : null, freshLabel(ctx), ctx.scope === "private" ? "Lo vedi solo tu" : null].filter(Boolean)} />
+      ) : null}
+      {ctx.channel === "online" ? <span className={styles.storeFacts}>È il sito della catena: nel tuo negozio i prezzi possono cambiare.</span> : null}
+    </StoreRow>
+  );
+}
+
+/** Under the name of a chain: how many of its stores, and why in this order. */
+const chainNote = (n: number) => `${n} negozi, prima quelli con più prezzi.`;
+
+/** The stores the site already knows, public ones and one's own: a card per chain, or per store alone. */
 function KnownStores({
-  items,
+  groups,
   currentId,
   cut,
   focus,
   onUse,
 }: {
-  items: SalesContext[];
+  groups: StoreGroup[];
   currentId: string | null;
   cut: boolean;
   /** Back from the shops nearby: the button pressed is gone, the list takes the focus. */
   focus: boolean;
   onUse: (ctx: SalesContext) => void;
 }) {
-  const titleId = useId();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (focus) section.current?.focus();
     // Only when it appears.
   }, []);
   const [limit, setLimit] = useState(STORES_STEP);
-  const shown = items.slice(0, limit);
-  const rows = useFirstNewRow<HTMLUListElement>(shown.length, "");
+  // A chain is never cut in two: the card that passes the limit is shown whole.
+  let count = 0;
+  const visible = groups.filter((g) => {
+    const fits = count < limit;
+    if (fits) count += g.stores.length;
+    return fits;
+  });
+  const total = groups.reduce((n, g) => n + g.stores.length, 0);
+  const cards = useFirstNewRow<HTMLUListElement>(visible.length, "");
   return (
-    <section ref={section} tabIndex={-1} className={styles.results} aria-labelledby={titleId}>
-      <h3 id={titleId} className={styles.resultsTitle}>
-        Tutti i negozi
-      </h3>
-      <ul ref={rows.ref} className={styles.storeList} aria-label="Negozi">
-        {shown.map((ctx) => (
-          <StoreRow
-            key={ctx.id}
-            inUse={ctx.id === currentId}
-            name={
-              <span className={styles.storeHead}>
-                <Link to={`/negozi/${ctx.id}`} className={styles.storeName}>
-                  {contextName(ctx)}
-                </Link>
-                {ctx.dataMode === "demo" ? <Badge tone="demo">Demo</Badge> : null}
-              </span>
-            }
-            facts={[
-              ...contextPlace(ctx),
-              <span className={priced(ctx) ? styles.hasPrices : undefined}>{coverageLabel(ctx)}</span>,
-              ctx.scope === "private" ? "Lo vedi solo tu" : null,
-            ].filter(Boolean)}
-            action={
-              <Button variant="secondary" onClick={() => onUse(ctx)} aria-label={`Usa ${contextName(ctx)} per le stime`}>
-                Usa
-              </Button>
-            }
-          />
-        ))}
+    <section ref={section} tabIndex={-1} className={styles.results} aria-label="Tutti i negozi">
+      <ul ref={cards.ref} className={styles.cards} aria-label="Negozi">
+        {visible.map((group) => {
+          const richest = richestOf(group);
+          const several = group.stores.length > 1 && group.chain !== null;
+          const row = (ctx: SalesContext) => (
+            <KnownStore key={ctx.id} ctx={ctx} title={several ? nameInChain(ctx, group.chain!) : contextName(ctx)} richest={ctx === richest} inUse={ctx.id === currentId} onUse={onUse} />
+          );
+          if (!several) {
+            return (
+              <li key={group.key} tabIndex={-1} className={styles.card}>
+                {row(group.stores[0]!)}
+              </li>
+            );
+          }
+          return (
+            <li key={group.key} tabIndex={-1} className={styles.card} data-stores={Math.min(group.stores.length, 3)}>
+              <div className={styles.chainHead}>
+                <h3 className={styles.chainName}>{group.chain}</h3>
+                <p className={styles.storeFacts}>{chainNote(group.stores.length)}</p>
+              </div>
+              <ul className={styles.chainStores} aria-label={`Negozi ${group.chain}`}>
+                {group.stores.map((ctx) => (
+                  <li key={ctx.id}>{row(ctx)}</li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
       </ul>
       <More
-        shown={shown.length}
-        total={items.length}
+        shown={count}
+        total={total}
         atLeast={cut}
         what="negozi"
         onMore={() => {
-          rows.mark();
-          setLimit((l) => l + STORES_STEP);
+          cards.mark();
+          setLimit(count + STORES_STEP);
         }}
       />
       <p className="visually-hidden" role="status">
-        {`Ne vedi ${shown.length} su ${cut ? "almeno " : ""}${items.length}`}
+        {`Ne vedi ${count} su ${cut ? "almeno " : ""}${total}`}
       </p>
     </section>
   );
@@ -249,7 +297,9 @@ export function StoreFinder({
   const result = origin && !search.isPending && !search.isError ? search.data : undefined;
   const typed = text.trim();
   // The store in use is already at the top of the page; what is typed looks for it like any other.
-  const known = matchingStores(stores, typed).filter((ctx) => (typed !== "" || ctx.id !== currentId));
+  // Beside the others of its chain it stays, to compare them.
+  const known = groupStores(matchingStores(stores, typed)).filter((g) => typed !== "" || g.stores.length > 1 || g.stores[0]!.id !== currentId);
+  const knownCount = known.reduce((n, g) => n + g.stores.length, 0);
   const cut = stores.length >= SALES_CONTEXTS_MAX;
 
   return (
@@ -257,7 +307,7 @@ export function StoreFinder({
       <div className={styles.ask}>
         {title}
         {/* A visitor only narrows the list down: with a short one there is nothing to look for. */}
-        {canSearch || stores.length > STORES_STEP ? (
+        {canSearch || stores.length >= WORTH_FILTERING ? (
           <form className={styles.finder} role="search" aria-label="Cerca un negozio" onSubmit={submit} noValidate>
             <div className={styles.place}>
               <label htmlFor={inputId} className={f.label}>
@@ -307,7 +357,7 @@ export function StoreFinder({
       <div className={styles.answers}>
         {/* One short line for screen readers when the results change, not the whole list. */}
         <p className="visually-hidden" role="status">
-          {result ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : typed && !origin && known.length ? (known.length === 1 ? "1 negozio in elenco" : `${known.length} negozi in elenco`) : ""}
+          {result ? (result.items.length === 1 ? "1 negozio trovato" : `${result.items.length} negozi trovati`) : typed && !origin && knownCount ? (knownCount === 1 ? "1 negozio in elenco" : `${knownCount} negozi in elenco`) : ""}
         </p>
         {/* One list at a time: the shops of a place, or the ones the site knows. */}
         {origin ? (
@@ -347,7 +397,7 @@ export function StoreFinder({
             {choose.isError ? <ErrorState error={choose.error} /> : null}
           </section>
         ) : known.length > 0 ? (
-          <KnownStores key={typed} items={known} currentId={currentId} cut={cut} focus={returned && !typed} onUse={onUse} />
+          <KnownStores key={typed} groups={known} currentId={currentId} cut={cut} focus={returned && !typed} onUse={onUse} />
         ) : problem || !listed ? null : typed ? (
           <p className={f.hint} role="status">
             {canSearch ? "Nell'elenco non c'è. Premi «Cerca» per vedere i negozi di quella zona." : "Nessun negozio trovato: prova con un altro nome o comune."}
@@ -404,32 +454,37 @@ function NearbyList({
         </Empty>
       ) : (
         <>
-          <ul ref={rows.ref} className={styles.storeList} aria-label="Negozi vicini">
+          <ul ref={rows.ref} className={styles.cards} aria-label="Negozi vicini">
             {shown.map((s) => (
-              <StoreRow
-                key={s.osmId}
-                inUse={s.contextId !== null && s.contextId === currentId}
-                name={<p className={styles.storeName}>{s.name}</p>}
-                facts={[
-                  <data className="num" value={s.distanceMeters}>
-                    {distanceLabel(s.distanceMeters)}
-                  </data>,
-                  s.brand && s.brand !== s.name ? s.brand : null,
-                  s.kind === "convenience" ? SHOP_KIND[s.kind] : null,
-                  s.address,
-                  s.city,
-                ].filter(Boolean)}
-                action={
-                  // A shop we have no prices for only says that it exists (docs/decisions.md, «Un listino per catena»).
-                  !s.hasPrices && s.contextId === null ? (
-                    <span className={f.hint}>Nessun prezzo</span>
-                  ) : (
-                    <Button variant="secondary" onClick={() => onPick(s)} disabled={!!picking} aria-label={`Usa ${s.name}${s.address ? `, ${s.address}` : ""} per le stime`}>
-                      {picking === s.osmId ? "Un attimo…" : "Usa"}
-                    </Button>
-                  )
-                }
-              />
+              <li key={s.osmId} tabIndex={-1} className={styles.card}>
+                <StoreRow
+                  inUse={s.contextId !== null && s.contextId === currentId}
+                  action={
+                    // A shop we have no prices for only says that it exists (docs/decisions.md, «Un listino per catena»).
+                    !s.hasPrices && s.contextId === null ? (
+                      <span className={f.hint}>Nessun prezzo</span>
+                    ) : (
+                      <Button variant="secondary" onClick={() => onPick(s)} disabled={!!picking} aria-label={`Usa ${s.name}${s.address ? `, ${s.address}` : ""} per le stime`}>
+                        {picking === s.osmId ? "Un attimo…" : "Usa"}
+                      </Button>
+                    )
+                  }
+                >
+                  <p className={styles.storeName}>{s.name}</p>
+                  <Pieces
+                    className={styles.storeFacts}
+                    parts={[
+                      <data className="num" value={s.distanceMeters}>
+                        {distanceLabel(s.distanceMeters)}
+                      </data>,
+                      s.brand && s.brand !== s.name ? s.brand : null,
+                      s.kind === "convenience" ? SHOP_KIND[s.kind] : null,
+                      s.address,
+                      s.city,
+                    ].filter(Boolean)}
+                  />
+                </StoreRow>
+              </li>
             ))}
           </ul>
           <More

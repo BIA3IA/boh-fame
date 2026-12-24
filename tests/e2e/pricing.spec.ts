@@ -65,7 +65,7 @@ test("pantry → demo store → recipe: one amount, what it leaves out, update o
   // 300 g in the pantry against 360 g: spaghetti are only partly covered.
   await expect(cost.getByRole("listitem").filter({ hasText: /spaghetti/i }).first()).toContainText("una parte ce l'hai in dispensa");
 
-  const big = cost.locator("p", { hasText: /^Circa .+ €$/ }).first();
+  const big = cost.locator("p", { hasText: /^Circa .+\s€$/ }).first();
   const before = await big.textContent();
   await page.getByLabel("Più persone").click();
   await page.getByLabel("Più persone").click();

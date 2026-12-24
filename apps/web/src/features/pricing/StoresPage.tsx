@@ -1,8 +1,10 @@
 import type { ManualContextCreate, SalesContext } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Store } from "lucide-react";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
 import { Pieces } from "../../components/ui/Pieces.tsx";
@@ -14,56 +16,89 @@ import { GATES, SignInPanel } from "../account/AccountGate.tsx";
 import { useAccess } from "../account/account.ts";
 import { useStoreChoice } from "../decide/resolved.ts";
 import f from "../forms.module.css";
-import { observedLabel } from "./format.ts";
 import { contextName, contextPlace, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
+import { PriceMeter } from "./PriceMeter.tsx";
 import { StoreFinder } from "./StoreFinder.tsx";
-import styles from "./pricing.module.css";
+import { chainOf, freshLabel, fullerThan, LEVEL_LABEL, nameInChain, priceLevel } from "./storeGroups.ts";
+import styles from "./stores.module.css";
 
-/** What the store in use is good for today, and so what to do next. */
+/** How complete its prices are, in a sentence that says what to expect of the sums. */
 function pricesNow(ctx: SalesContext, canPrice: boolean): string {
-  const last = ctx.coverage?.lastObservedAt;
-  if (ctx.coverage?.pricedProducts) return `${coverageLabel(ctx)}${last ? `, l'ultimo visto il ${observedLabel(last, "date").replaceAll(" ", "\u00a0")}` : ""}.`;
-  const next = canPrice ? "Inserisci quelli che vedi quando fai la spesa, anche pochi alla volta" : "Con un account li inserisci tu";
-  return `Qui non c'è ancora nessun prezzo, quindi non possiamo dirti quanto spendi. ${next}.`;
+  const foods = coverageLabel(ctx);
+  switch (priceLevel(ctx)) {
+    case 3:
+      return `${foods}: per quasi tutto quello che cucini sappiamo quanto spendi.`;
+    case 2:
+      return `${foods}: a qualche ricetta può mancarne uno.`;
+    case 1:
+      return `Solo ${foods}: a molte ricette ne manca qualcuno.`;
+    default:
+      return `Qui non c'è ancora nessun prezzo, quindi non possiamo dirti quanto spendi. ${canPrice ? "Inserisci quelli che vedi quando fai la spesa, anche pochi alla volta" : "Con un account li inserisci tu"}.`;
+  }
 }
 
-/** Room for two columns: the store in use on one side, the others on the other. */
-const TWO_COLUMNS = "(min-width: 768px)";
+/** With room, the other stores are in view under the one in use, without a button to open them. */
+const WITH_THE_OTHERS = "(min-width: 768px)";
 
 function CurrentStore({
   ctx,
   section,
   suggested,
   canPrice,
+  fuller,
   second,
 }: {
   ctx: SalesContext;
   section: RefObject<HTMLElement | null>;
   suggested: boolean;
   canPrice: boolean;
+  /** Another store of its chain, with many more prices. */
+  fuller: SalesContext | null;
   /** The button beside the next step. */
   second: ReactNode;
 }) {
   const empty = !ctx.coverage?.pricedProducts;
-  const place = contextPlace(ctx);
+  // «Esselunga Borgo Finto» already says the chain.
+  const place = contextPlace(ctx).filter((part) => !contextName(ctx).startsWith(part));
+  const level = priceLevel(ctx);
+  const fresh = freshLabel(ctx);
   return (
-    <section ref={section} tabIndex={-1} className={styles.currentStore} aria-labelledby="current-store">
-      <h2 className={styles.sectionTitle} id="current-store">
-        Il tuo negozio
-      </h2>
-      <div className={styles.current}>
-        <div className={styles.currentText}>
-          <p className={styles.currentName}>
-            {contextName(ctx)} {ctx.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
+    <section ref={section} tabIndex={-1} className={`${styles.current} brand-surface`} aria-labelledby="current-store">
+      <div className={styles.currentStore}>
+        <h2 className={styles.currentLabel} id="current-store">
+          <Icon as={Store} size={18} />
+          Il tuo negozio
+        </h2>
+        <p className={styles.currentName}>
+          {contextName(ctx)} {ctx.dataMode === "demo" ? <Badge tone="demo">Demo: prezzi inventati</Badge> : null}
+        </p>
+        {place.length ? <Pieces className={styles.currentPlace} parts={place} /> : null}
+      </div>
+      <div className={styles.currentPrices}>
+        <p className={styles.currentLevel}>
+          <PriceMeter level={level} large />
+          {LEVEL_LABEL[level]}
+        </p>
+        <p>{pricesNow(ctx, canPrice)}</p>
+        {fresh ? <p className={styles.currentFresh}>{fresh}.</p> : null}
+        {fuller ? (
+          <p>
+            Nella stessa catena «{nameInChain(fuller, chainOf(fuller)!)}» è più completo: {coverageLabel(fuller)}.
           </p>
-          {place.length ? <Pieces className={styles.storeFacts} parts={place} /> : null}
-          <p className={styles.currentPrices}>{pricesNow(ctx, canPrice)}</p>
-          {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
-        </div>
-        <div className="fill-rows">
-          {empty && canPrice ? <ButtonLink to={`/negozi/${ctx.id}#prezzo`}>Inserisci un prezzo</ButtonLink> : <ButtonLink to={`/negozi/${ctx.id}`}>Vedi i prezzi</ButtonLink>}
-          {second}
-        </div>
+        ) : null}
+        {suggested ? <p className={styles.currentFresh}>{ONLY_STORE_HINT}</p> : null}
+      </div>
+      <div className={`fill-rows ${styles.currentActions}`}>
+        {empty && canPrice ? (
+          <ButtonLink variant="accent" to={`/negozi/${ctx.id}#prezzo`}>
+            Inserisci un prezzo
+          </ButtonLink>
+        ) : (
+          <ButtonLink variant="accent" to={`/negozi/${ctx.id}`}>
+            Vedi i prezzi
+          </ButtonLink>
+        )}
+        {second}
       </div>
     </section>
   );
@@ -141,15 +176,16 @@ function AddStoreForm({ onCreated, onCancel }: { onCreated: (ctx: SalesContext) 
 
 /**
  * «Boh, negozio e prezzi» asks one thing at a time (docs/decisions.md, «Negozio e prezzi, da
- * capo»): without a store, where one shops; with a store, what it is good for and what to do next,
- * beside it the other stores; on a phone those come only when «Cambia negozio» asks for them.
+ * capo» and «I negozi, più belli»): without a store, where one shops; with a store, what it is good
+ * for and what to do next, under it the other stores by chain; on a phone those come only when
+ * «Cambia negozio» asks for them.
  */
 export function StoresPage() {
   const { contexts, contextId: currentId, suggested, setContextId } = useStoreChoice();
   const access = useAccess();
   const qc = useQueryClient();
   const { hash } = useLocation();
-  const twoColumns = useWideScreen(TWO_COLUMNS);
+  const roomy = useWideScreen(WITH_THE_OTHERS);
   // «Trova un negozio vicino», from /scegli or the cost, comes here to look for one.
   const [changing, setChanging] = useState(hash === "#vicini");
   // One primary action per view (docs/design.md): the open form's «Aggiungi negozio» wins.
@@ -193,7 +229,7 @@ export function StoresPage() {
 
   // Until it is known whether there is a store, neither half: one would take the place of the other.
   const waiting = access === "loading" || (currentId ? current.isPending || gone : contexts.isPending);
-  const looking = !waiting && (!currentId || changing || twoColumns || (!store && current.isError));
+  const looking = !waiting && (!currentId || changing || roomy || (!store && current.isError));
   const stores = contexts.data?.items ?? [];
 
   // The finder appears too late for the router's own scroll to the hash.
@@ -209,7 +245,7 @@ export function StoresPage() {
 
   const canSearch = access === "account";
   const none = (
-    <Button variant="secondary" onClick={useNone}>
+    <Button variant="quiet" onClick={useNone}>
       Non usare un negozio
     </Button>
   );
@@ -220,58 +256,60 @@ export function StoresPage() {
       <div className={styles.storesPage}>
         {waiting ? <Loading /> : null}
         {!waiting && currentId && !store && current.isError ? <ErrorState error={current.error} onRetry={() => void current.refetch()} /> : null}
-        <div className={store && looking ? styles.sideBySide : undefined}>
-          {!waiting && store ? (
-            <CurrentStore
-              ctx={store}
-              section={card}
-              suggested={suggested}
-              canPrice={canSearch}
-              second={
-                twoColumns ? (
-                  none
-                ) : (
-                  <Button variant="secondary" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
-                    Cambia negozio
-                  </Button>
-                )
-              }
-            />
-          ) : null}
+        {!waiting && store ? (
+          <CurrentStore
+            ctx={store}
+            section={card}
+            suggested={suggested}
+            canPrice={canSearch}
+            fuller={fullerThan(store, stores)}
+            second={
+              roomy ? (
+                none
+              ) : (
+                <Button variant="secondary" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                  Cambia negozio
+                </Button>
+              )
+            }
+          />
+        ) : null}
 
-          {looking ? (
-            <section ref={finder} tabIndex={-1} id="vicini" className={`${styles.findStore} ${store ? "" : canSearch ? styles.sideBySide : styles.visitor}`} aria-labelledby="find-store" onClickCapture={keepOpen} onChangeCapture={keepOpen}>
-              <StoreFinder
-                // A choice made: the search starts afresh.
-                key={currentId ?? ""}
-                stores={stores}
-                listed={contexts.isSuccess}
-                currentId={currentId}
-                canSearch={canSearch}
-                primary={!currentId && !adding}
-                onUse={use}
-                notice={contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
-                title={
+        {looking ? (
+          <section ref={finder} tabIndex={-1} id="vicini" className={styles.findStore} aria-labelledby="find-store" onClickCapture={keepOpen} onChangeCapture={keepOpen}>
+            <StoreFinder
+              // A choice made: the search starts afresh.
+              key={currentId ?? ""}
+              stores={stores}
+              listed={contexts.isSuccess}
+              currentId={currentId}
+              canSearch={canSearch}
+              primary={!currentId && !adding}
+              onUse={use}
+              notice={contexts.isError ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
+              title={
+                <div className={styles.question}>
                   <h2 id="find-store" className={styles.sectionTitle}>
                     {currentId ? "Scegli un altro negozio" : "Dove fai la spesa?"}
                   </h2>
-                }
-              >
-                {canSearch ? (
-                  <OpenInPlace label="Non c'è? Aggiungilo tu" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
-                    {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
-                  </OpenInPlace>
-                ) : (
-                  /* Nearby stores and private stores need an account; public ones stay open to everybody. */
-                  <SignInPanel title={GATES.stores.title} compact>
-                    {GATES.stores.text}
-                  </SignInPanel>
-                )}
-                {currentId && !(store && twoColumns) ? none : null}
-              </StoreFinder>
-            </section>
-          ) : null}
-        </div>
+                  <p className={f.hint}>Più prezzi conosciamo, più i conti sono precisi.</p>
+                </div>
+              }
+            >
+              {canSearch ? (
+                <OpenInPlace label="Non c'è? Aggiungilo tu" lead="Lo vedi solo tu. Poi potrai inserire i prezzi che leggi sullo scaffale o sullo scontrino." onOpenChange={setAdding}>
+                  {(close) => <AddStoreForm onCreated={use} onCancel={close} />}
+                </OpenInPlace>
+              ) : (
+                /* Nearby stores and private stores need an account; public ones stay open to everybody. */
+                <SignInPanel title={GATES.stores.title} compact>
+                  {GATES.stores.text}
+                </SignInPanel>
+              )}
+              {currentId && !(store && roomy) ? none : null}
+            </StoreFinder>
+          </section>
+        ) : null}
 
         <p className={`${f.hint} ${styles.sources}`}>I prezzi delle catene vengono dai loro siti e volantini, una volta alla settimana. Altri vengono da cataloghi caricati, altri ancora li inserisci tu.</p>
       </div>
