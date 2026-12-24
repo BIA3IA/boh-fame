@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quantity, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
+import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quantity, type Quote, type SufficiencyConfirmation, type Unit } from "@boh/contracts";
 import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadPublicIngredientsByKey, loadSubstitutes, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   commitPantry,
   computeQuote,
+  dimensionOf,
   doubtOldFood,
   ENGINE_VERSION,
   isPastUsualLife,
@@ -22,7 +23,7 @@ import {
   type Reservation,
   shoppingTime,
 } from "@boh/domain";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { QuoteRecipeInput as QuoteRecipeInputSchema } from "@boh/contracts";
 import type { Config } from "../config.ts";
@@ -369,9 +370,15 @@ export async function loadMarket(db: Db, config: Config, ctx: ContextRow, princi
  * a merge moves them, and one that stays behind duplicates the target's own and waits for review
  * (alimenti.md §3.6). Only those for any size: a line does not store its size yet, so «uovo
  * grande ≈ 58 g» waits for one (docs/decisions.md, «Catalogo, passo 7»).
+ * A child without a density of its own has its parent's («latte intero» weighs as «latte»), and
+ * nothing else of the parent's: not its pieces, not its spoons (alimenti.md §5.2).
  */
 export async function loadConversions(db: Db, ingredientIds: string[]): Promise<EngineConversion[]> {
   if (ingredientIds.length === 0) return [];
+  const parents = new Map(
+    (await db.select({ id: s.ingredients.id, parentId: s.ingredients.parentId }).from(s.ingredients).where(and(inArray(s.ingredients.id, ingredientIds), isNotNull(s.ingredients.parentId)))).map((r) => [r.id, r.parentId!]),
+  );
+  const asked = new Set(ingredientIds);
   const rows = await db
     .select()
     .from(s.unitConversions)
@@ -379,11 +386,14 @@ export async function loadConversions(db: Db, ingredientIds: string[]): Promise<
       and(
         eq(s.unitConversions.status, "approved"),
         isNull(s.unitConversions.size),
-        or(isNull(s.unitConversions.ingredientId), inArray(s.unitConversions.ingredientId, ingredientIds)),
+        or(isNull(s.unitConversions.ingredientId), inArray(s.unitConversions.ingredientId, [...new Set([...asked, ...parents.values()])])),
       ),
     )
     .orderBy(asc(s.unitConversions.id));
-  return rows.map((cv) => ({
+  const densities = new Map<string, typeof rows>();
+  for (const cv of rows) if (cv.ingredientId && isDensity(cv)) densities.set(cv.ingredientId, [...(densities.get(cv.ingredientId) ?? []), cv]);
+  const inherited = [...parents].flatMap(([id, parentId]) => (densities.has(id) ? [] : (densities.get(parentId) ?? []).map((cv) => ({ ...cv, ingredientId: id }))));
+  return [...rows.filter((cv) => cv.ingredientId === null || asked.has(cv.ingredientId)), ...inherited].map((cv) => ({
     ingredientId: cv.ingredientId,
     fromUnit: cv.fromUnit,
     fromUnitText: cv.fromUnitText,
@@ -392,6 +402,9 @@ export async function loadConversions(db: Db, ingredientIds: string[]): Promise<
     provenance: cv.provenance,
   }));
 }
+
+/** Between a mass and a volume. */
+const isDensity = (cv: { fromUnit: Unit | null; toUnit: Unit }) => cv.fromUnit !== null && [dimensionOf(cv.fromUnit), dimensionOf(cv.toUnit)].sort().join() === "mass,volume";
 
 /** Tap water is excluded from food cost, with the assumption written (spec §12.9). */
 export async function loadExclusions(db: Db): Promise<EngineInput["excludedIngredients"]> {
