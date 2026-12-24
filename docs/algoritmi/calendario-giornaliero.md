@@ -199,8 +199,9 @@ anche nel pannello, sopra il titolo e bassa, con sotto «Apri la ricetta».
 
 Il giorno è largo come la pagina, una colonna sola nell'ordine della giornata: da 600 px la foto a sinistra
 (al massimo 320 per 240 px) e il resto della scheda a destra, sul telefono la foto sopra. Gli altri posti
-stanno dietro «Mostra colazione, merenda e dolce», che dice i nomi di quelli nascosti, qui e nella griglia
-della settimana; nella settimana del telefono si scelgono nel modulo di «Aggiungi».
+stanno dietro «Mostra colazione, merenda e dolce», che dice i nomi di quelli nascosti; nella settimana del
+telefono si scelgono nel modulo di «Aggiungi». (Nella griglia della settimana, dal 24/12/2026, ogni posto è una
+riga che si apre e si chiude dal suo nome: `decisions.md`, «La settimana: pasti chiudibili».)
 L'ordine nel DOM è quello che si vede.
 
 ## 5. Le foto

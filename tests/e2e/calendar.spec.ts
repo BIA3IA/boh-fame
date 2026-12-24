@@ -46,10 +46,8 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: "pizza fuori, non nella spesa" })).toBeVisible();
   await expect(page.getByText("Nessun pasto in questa settimana")).toHaveCount(0);
 
-  // A recipe from the catalog in the same place, for three: from the panel of the meal already there.
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi/ })).toHaveCount(0);
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
-  await page.getByRole("dialog", { name: /^Pranzo, lunedì/ }).getByRole("button", { name: "Aggiungi un altro pasto a pranzo" }).click();
+  // A recipe from the catalog in the same place, for three: from the «+» under the meal already there.
+  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
   panel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
   await panel.getByLabel("Cerca tra le ricette").fill("carbonara");
   await panel.getByRole("list", { name: "Ricette trovate" }).getByRole("button", { name: "Spaghetti alla carbonara" }).click();

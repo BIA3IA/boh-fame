@@ -108,8 +108,11 @@ calendario.
 Ogni giorno ha cinque posti, nell'ordine: **colazione, pranzo, merenda, cena, dolce**. Li ha chiesti
 la proprietaria.
 
-- **Pranzo e cena si vedono sempre.** Colazione, merenda e dolce si vedono quando hanno qualcosa;
-  per aggiungerne uno c'è «Mostra colazione, merenda e dolce», una volta per la settimana. Nelle impostazioni del calendario si possono
+- **Pranzo e cena si vedono sempre** (nella settimana sono aperti finché non li si chiude). Colazione, merenda e dolce si vedono quando hanno qualcosa;
+  nella settimana su schermo largo ogni posto è una riga che si apre e si chiude dal suo nome (chiusa mostra le foto
+  piccole dei piatti e senza «+»: per aggiungere si apre, o ci si trascina sopra un pasto); la scelta resta su quel dispositivo. (Fino al
+  24/12/2026 c'era «Mostra colazione, merenda e dolce», una volta per la settimana: `decisions.md`, «La settimana:
+  pasti chiudibili».) Nelle impostazioni del calendario si possono
   fissare («Mostra sempre: colazione»). Sette giorni per cinque posti su un telefono sono
   trentacinque righe: quasi tutte vuote.
 - **Il dolce è un posto a sé**, dopo la cena, non legato a un pasto: la torta della domenica è il
@@ -781,9 +784,12 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 
 ### 13.3 Desktop (1440 px)
 
-- Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per posto, pranzo e
-  cena sempre, gli altri in una riga «Altri posti» che si apre. Ogni cella mostra le sue voci, con gli
-  stessi segni del telefono, più compatti.
+- Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per ognuno dei cinque posti.
+  Ogni riga si apre e si chiude dal suo nome: aperta mostra le voci, ognuna con la sua foto; chiusa una foto
+  piccola per piatto, giorno per giorno, e ci si può ancora lasciare sopra un pasto trascinato
+  (le foto piccole invece non si trascinano: si apre la riga). All'inizio sono aperti pranzo,
+  cena e i posti che hanno qualcosa o sono fissati; poi vale la scelta fatta su quel dispositivo. (Fino al
+  24/12/2026 gli altri posti si aprivano tutti insieme con «Mostra colazione, merenda e dolce».)
 - **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
   stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
   «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)

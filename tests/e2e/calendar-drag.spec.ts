@@ -4,7 +4,7 @@ import { signIn } from "./account.ts";
 /**
  * Dragging a meal in the week with the real mouse and the browser's own drag and drop
  * (docs/decisions.md, «Calendario: trascinare i pasti»): to another day and place, onto a filled
- * place, in order, and back with «Annulla». The server keeps each of them.
+ * place, in order, onto a closed place, and back with «Annulla». The server keeps each of them.
  */
 
 function cell(page: Page, slot: "Pranzo" | "Cena", day: number): Locator {
@@ -32,7 +32,7 @@ async function carry(page: Page, meal: Locator, to: Locator, height = 0.5) {
   await page.mouse.move(x + 1, y);
 }
 
-test("trascina un pasto a un altro giorno, su un posto pieno, in ordine, e annulla", async ({ page }) => {
+test("trascina un pasto a un altro giorno, su un posto pieno, in ordine, su un pasto chiuso, e annulla", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, "/calendario");
@@ -83,7 +83,20 @@ test("trascina un pasto a un altro giorno, su un posto pieno, in ordine, e annul
   await expect(pizza).toBeVisible();
   expect(await titles(cell(page, "Cena", 1))).toEqual(["pizza", "zuppa"]);
 
+  // Onto a closed place: it takes it, after its own, and it shows as a small picture.
+  const grid = page.getByRole("table", { name: "Pasti della settimana" });
+  await grid.getByRole("button", { name: "Pranzo", exact: true }).click();
+  await expect(grid.getByRole("button", { name: "Pranzo", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await carry(page, pizza, cell(page, "Pranzo", 3));
+  await expect(cell(page, "Pranzo", 3)).toHaveAttribute("data-drop", "true");
+  await page.mouse.up();
+  await expect(page.getByText(/^Spostato a pranzo di giovedì/)).toBeVisible();
+  await page.reload();
+  // Still closed after reloading: the device remembers it.
+  await expect(grid.getByRole("button", { name: "Pranzo", exact: true })).toHaveAttribute("aria-expanded", "false");
+  expect(await titles(cell(page, "Pranzo", 3))).toEqual(["pizza"]);
+
   // A click still opens it.
   await pizza.click();
-  await expect(page.getByRole("dialog", { name: /^Cena, martedì/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Pranzo, giovedì/ })).toBeVisible();
 });
