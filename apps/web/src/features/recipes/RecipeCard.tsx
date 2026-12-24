@@ -55,7 +55,8 @@ export function RecipeCard({
           </div>
           <div>
             <dt>{yieldFact(recipe.yield).label}</dt>
-            <dd>{yieldFact(recipe.yield).text}</dd>
+            {/* The number stays with its word: «4 persone» on one line. */}
+            <dd>{yieldFact(recipe.yield).text.replace(/(\d) (?=\p{L})/gu, "$1\u00a0")}</dd>
           </div>
         </dl>
         {cost ? (

@@ -83,7 +83,7 @@ function RuleFields({ calendarId, place, rule, busy = false, onSaved, onSaving, 
           {missing ? "Scegli almeno una cosa." : noticeOf(change.error).text}
         </p>
       ) : null}
-      <div className="fill-rows">
+      <div className={`fill-rows ${own.buttons}`}>
         <Button aria-disabled={waits || undefined} onClick={() => (foods.size === 0 ? setMissing(true) : send({ put: { slot: place.slot, weekday: place.weekday, foods: RULE_FOODS.filter((x) => foods.has(x)) } }))}>
           {change.isPending ? "Salvo…" : "Salva la regola"}
         </Button>
@@ -127,7 +127,7 @@ function AddRule({ calendarId, rules, onSaved, onSaving, onCancel }: { calendarI
         value={String(weekday ?? "")}
         onChange={(v) => setWeekday(v === "" ? null : Number(v))}
         options={[null, 0, 1, 2, 3, 4, 5, 6].map((d) => ({ value: String(d ?? ""), label: ruleDay(d) }))}
-        className={styles.pantrySelect}
+        className={own.when}
       />
       {same ? <p className={f.hint}>C'è già «{ruleSentence(same)}»: questa prende il suo posto.</p> : null}
       <RuleFields calendarId={calendarId} place={{ slot, weekday }} onSaved={onSaved} onSaving={onSaving} onCancel={onCancel} />
