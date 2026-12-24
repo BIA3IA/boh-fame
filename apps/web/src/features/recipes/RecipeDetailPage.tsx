@@ -19,6 +19,7 @@ import { CostPanel } from "../pricing/CostPanel.tsx";
 import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
 import { houseLabel, housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
+import { authorBeside } from "./attribution.ts";
 import { tagsOf, withTags } from "./detailInput.ts";
 import { formatMinutes, totalTime, yieldFact, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
@@ -54,10 +55,11 @@ export function Attribution({ r, short = false }: { r: RecipeDetail; short?: boo
   }
   if (r.attribution.sourceKey === "boh-fame") return <p className={styles.attribution}>Ricetta di prova di Boh, fame.</p>;
   // Imported recipes always credit the source, the author and the original link (spec §8.5).
+  const author = authorBeside(r.attribution.sourceName, r.attribution.author);
   return (
     <p className={styles.attribution}>
       Da {r.attribution.sourceName}
-      {r.attribution.author ? ` · ${r.attribution.author}` : ""}
+      {author ? ` · ${author}` : ""}
       {r.attribution.url && !short ? (
         <>
           {" · "}
@@ -488,6 +490,7 @@ function PrivateSwitch({ r }: { r: RecipeDetail }) {
 
 /** Where the recipe comes from, its original text and its revisions: the last part of the page. */
 function Credits({ r }: { r: RecipeDetail }) {
+  const author = authorBeside(r.attribution.sourceName, r.attribution.author);
   return (
     <section aria-labelledby="credits-title" className={styles.credits}>
       <h2 id="credits-title">Fonte e crediti</h2>
@@ -500,7 +503,7 @@ function Credits({ r }: { r: RecipeDetail }) {
               : "Scritta da una persona che usa Boh, fame. e l'ha resa pubblica."
           : r.attribution.sourceKey === "boh-fame"
             ? "Ricetta di prova scritta per Boh, fame.: esiste solo in sviluppo e nei test."
-            : `${r.attribution.sourceKey === "tiktok" ? "Letta dalla didascalia di un video di" : "Importata da"} ${r.attribution.sourceName}${r.attribution.author ? `, di ${r.attribution.author}` : ""}. Testo e foto restano dell'originale: qui c'è il link.`}
+            : `${r.attribution.sourceKey === "tiktok" ? "Letta dalla didascalia di un video di" : "Importata da"} ${r.attribution.sourceName}${author ? `, di ${author}` : ""}. Testo e foto restano dell'originale: qui c'è il link.`}
       </p>
       {r.attribution.url ? (
         <p className={styles.creditsLink}>

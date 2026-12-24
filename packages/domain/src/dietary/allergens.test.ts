@@ -73,12 +73,18 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
     // Beans one letter from a pasta, peanuts named like hazelnuts, a cut named like a stock cube.
     expect(has("400 g di fagioli cannellini")).toEqual([]);
     expect(allergensInName("400 g di fagioli cannellini").mayContain).toEqual([]);
+    // One letter from «insalata russa», but it is radicchio.
+    expect(has("insalata rossa di Chioggia 1 cespo")).toEqual([]);
+    expect(allergensInName("insalata rossa 200 g").mayContain).toEqual([]);
+    expect(has("insalata russa 200 g")).toContain("uova");
+    for (const line of ["polvere di aglio 2 g", "polvere d'aglio 2 g", "polvere di cipolla 2 g"])
+      expect(allergensInName(line).mayContain).toEqual(expect.arrayContaining(["sedano", "senape"]));
     expect(has("50 g di noccioline")).toEqual(["arachidi"]);
     for (const line of ["2 carote a dadi", "3 patate (tagliate a dadi)", "1 zucchina a dadini"]) {
       expect(allergensInName(line), line).toEqual({ contains: [], mayContain: [], declaredFree: [] });
     }
     // Bread is still bread.
-    for (const line of ["4 fette di pane casereccio", "2 panini", "pane raffermo", "1 fetta di panettone"]) expect(has(line), line).toEqual(["glutine"]);
+    for (const line of ["4 fette di pane casereccio", "2 panini", "pane raffermo"]) expect(has(line), line).toEqual(["glutine"]);
   });
 
   it("reads composite foods and long words with one typo", () => {
@@ -148,6 +154,21 @@ describe("allergensInName (lines with no catalogue ingredient)", () => {
       expect(has(line), line).toContain("frutta_a_guscio");
     }
     expect(has("burro 1 noce")).toEqual(["latte"]);
+  });
+
+  it("names the allergens of the foods added on 24/12/2026, also when the line is not recognised", () => {
+    const may = (name: string) => allergensInName(name).mayContain;
+    expect(has("pane mollica grattugiata")).toEqual(["glutine"]);
+    expect(may("aglio in polvere")).toEqual(expect.arrayContaining(["sedano", "senape"]));
+    expect(may("aglio")).toEqual([]);
+    expect(has("nutella")).toEqual(expect.arrayContaining(["frutta_a_guscio", "latte", "soia"]));
+    expect(has("panettone")).toEqual(expect.arrayContaining(["glutine", "uova", "latte"]));
+    expect(has("farina di senape")).toEqual(["senape"]);
+    expect(has("noce di vitello")).toEqual([]);
+    expect(has("noce")).toEqual(["frutta_a_guscio"]);
+    expect(has("mozzarella per pizza")).toEqual(["latte"]);
+    expect(has("sale grosso per le vongole")).toEqual([]);
+    expect(has("vongole")).toEqual(["molluschi"]);
   });
 
   it("nameMentions matches whole words", () => {

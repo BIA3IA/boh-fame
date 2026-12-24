@@ -1,25 +1,25 @@
 {
-  "recorded": "2026-12-23",
-  "reader": "parseIngredientsText + matchLine v2 sul catalogo di packages/db/seed-data/ingredients.json",
+  "recorded": "2026-12-24",
+  "reader": "parseIngredientsText + matchLine v3 sul catalogo di packages/db/seed-data/ingredients.json",
   "fingerprints": {
-    "sviluppo": "1d49d8d3",
+    "sviluppo": "6b69a6b3",
     "tenute-da-parte": "337e420c"
   },
   "parts": {
     "sviluppo": {
-      "rows": 330,
-      "foodRows": 291,
-      "auto": 280,
-      "autoCorrect": 280,
+      "rows": 336,
+      "foodRows": 297,
+      "auto": 286,
+      "autoCorrect": 286,
       "asks": 18,
-      "askCorrect": 329,
+      "askCorrect": 335,
       "missedAsks": 0,
-      "foodCorrect": 330,
-      "quantityCorrect": 330,
+      "foodCorrect": 336,
+      "quantityCorrect": 336,
       "allergenErrors": 0,
       "zeroErrors": 0,
-      "notesCorrect": 325,
-      "optionalCorrect": 330
+      "notesCorrect": 330,
+      "optionalCorrect": 336
     },
     "tenute-da-parte": {
       "rows": 110,

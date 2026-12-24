@@ -90,6 +90,7 @@ describe("what a row is called and where it comes from", () => {
     expect(rowSource({ url: "https://ricette.giallozafferano.it/A.html", sourceName: "GialloZafferano", author: "Autrice Finta" })).toEqual(["GialloZafferano"]);
     expect(rowSource({ url: "https://www.tiktok.com/@cuoca.finta/video/7000000000000000001", sourceName: "TikTok" })).toEqual(["TikTok", "@cuoca.finta"]);
     expect(rowSource({ url: "https://vm.tiktok.com/ZN8xk2/", sourceName: "TikTok", author: "@cuoca.finta" })).toEqual(["TikTok", "@cuoca.finta"]);
+    expect(rowSource({ url: "https://vm.tiktok.com/ZN8xk2/", sourceName: "TikTok", author: " tiktok " })).toEqual(["TikTok"]);
     expect(rowSource({ url: "https://www.altro-sito.it/x", sourceName: null })).toEqual(["altro-sito.it"]);
     expect(rowSource({ url: "non è un link", sourceName: null })).toEqual([]);
   });
