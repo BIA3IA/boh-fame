@@ -7290,6 +7290,8 @@ né prodotto né prezzo. Il resto è deciso su delega della proprietaria, 24/12/
   tutti, sotto il prodotto quando non lo sono.
 - La quantità si dice **con le parole della ricetta** («1 rotolo», «2 pizzichi»): «q.b.» solo dove
   la ricetta non ne dice una. Al posto di «unità non convertibile» c'è «non sappiamo quanto pesa».
+- **Sotto i totali si legge «5 di 7 ingredienti nel conto»**, non più «con prezzo»: adesso il prezzo si vede anche per quelli da
+  confermare. Tolta la riga «Da comprare: da 5 a 6 ingredienti», che contava anche quelli e non tornava con i gruppi.
 - `ENGINE_VERSION` passa a 4. I preventivi già salvati restano come sono; le liste si aggiornano
   quando si ricalcolano.
 

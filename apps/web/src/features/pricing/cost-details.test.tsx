@@ -72,10 +72,10 @@ describe("«Dettaglio per ingrediente»", () => {
   });
 
   it("several packages: what one spends, and the price of each", () => {
-    show(quote({ requirements: [requirement("Latte", { status: "partial", required: "2000" })], purchaseLines: [bought("Latte", "Latte finto", 129, { packages: 2, estimatedCostCents: 258 })] }));
+    show(quote({ requirements: [requirement("Latte", { status: "partial", required: "2000", missing: "1500" })], purchaseLines: [bought("Latte", "Latte finto", 129, { packages: 2, estimatedCostCents: 258 })] }));
     expect(row("Latte")).toHaveTextContent("2,58");
     expect(row("Latte")).toHaveTextContent("2 confezioni da 1,29");
-    expect(row("Latte")).toHaveTextContent("una parte ce l'hai in dispensa");
+    expect(row("Latte")).toHaveTextContent(/una parte ce l'hai in dispensa: da comprare 1,5\skg/);
   });
 
   it("what can only be a possible purchase is never under «Da comprare», and says why", () => {

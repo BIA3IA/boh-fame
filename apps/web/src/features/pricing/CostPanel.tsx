@@ -84,7 +84,7 @@ function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; titl
         {metric.totalGroups > 0 ? (
           <span className={styles.coverage}>
             {" "}
-            · {metric.coveredGroups}/{metric.totalGroups} ingredienti con prezzo
+            · {metric.coveredGroups} di {metric.totalGroups} ingredienti nel conto
           </span>
         ) : null}
       </p>
@@ -99,6 +99,9 @@ function needLabel(r: Requirement) {
   if (known && r.hasUnknownPart) return `${known} + ${unmeasuredLabel(r.unmeasured)}`;
   return known ?? unmeasuredLabel(r.unmeasured);
 }
+
+/** «: da comprare 140 g»: how much of it is still to buy, when it is known. */
+const missingLabel = (r: Requirement) => (r.missing !== null && Number(r.missing) > 0 ? `: da comprare ${qtyLabel({ value: r.missing, unit: r.baseUnit })}` : "");
 
 /** «rotolo», «pezzo»: the word the recipe counts packages with. */
 const perPackage = (r: Requirement) => (r.unmeasured?.amounts ?? []).map((a) => unitLabel(a.unit, false)).join(" o ");
@@ -161,7 +164,7 @@ function linesFor(quote: Quote, requirementId: string): PurchaseLine[] {
 const GROUPS: Array<{ title: string; hint: string | null; has: RequirementStatus[] }> = [
   { title: "Da comprare", hint: null, has: ["to_buy", "partial"] },
   { title: "Da confermare", hint: "Non sono in «Da spendere»: qui vedi quanto costano se li compri.", has: ["to_confirm"] },
-  { title: "In dispensa", hint: "Non serve comprarli.", has: ["available"] },
+  { title: "In dispensa", hint: "Non serve comprarli: qui vedi quanto costano se li ricompri.", has: ["available"] },
 ];
 
 /** Its group. One with nothing but a possible purchase is in no total: it is not «Da comprare», whatever the pantry says. */
@@ -253,7 +256,7 @@ export function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; opti
           ))}
           {lines.length === 0 ? <span className={styles.muted}>{reason ? REASON[reason] : r.status === "available" ? "ce l'hai già" : "nessun prodotto da mostrare"}</span> : null}
           {lines.length > 0 && reason === "unit_not_convertible" ? <span className={styles.note}>{REASON[reason]}</span> : null}
-          {r.status === "partial" ? <span className={styles.note}>una parte ce l'hai in dispensa</span> : null}
+          {r.status === "partial" ? <span className={styles.note}>una parte ce l'hai in dispensa{missingLabel(r)}</span> : null}
           {r.status === "to_confirm" && lines.length > 0 && r.presenceUnknownLotIds.length > 0 ? <span className={styles.note}>ce l'hai in dispensa, ma non sappiamo se basta</span> : null}
           {r.confirmation?.valid ? (
             <Button variant="secondary" className={styles.undo} onClick={() => onUndo(r.requirementId)}>
@@ -524,13 +527,6 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                     : budget.status === "over"
                       ? `Oltre il budget di ${euro(budget.totalBudgetCents ?? budget.amountCents)}.`
                       : `Budget: non possiamo ancora dirlo${budget.reason ? `. ${budget.reason}` : "."}`}
-                </p>
-              ) : null}
-
-              {q.extras.extraMax > 0 ? (
-                <p className={f.hint}>
-                  Da comprare: {q.extras.extraMin === q.extras.extraMax ? q.extras.extraMax : `da ${q.extras.extraMin} a ${q.extras.extraMax}`}{" "}
-                  {q.extras.extraMax === 1 ? "ingrediente" : "ingredienti"}.
                 </p>
               ) : null}
 
