@@ -23,8 +23,8 @@ import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
-import { coverageLabel, contextName, distanceLabel, SHOP_KIND } from "./labels.ts";
-import { freshLabel, groupStores, LEVEL_LABEL, nameInChain, priceLevel, type StoreGroup, richestOf } from "./storeGroups.ts";
+import { CHANNEL, coverageLabel, contextName, distanceLabel, FULFILLMENT, SHOP_KIND } from "./labels.ts";
+import { chainOf, freshLabel, groupStores, LEVEL_LABEL, nameInChain, priceLevel, type StoreGroup, richestOf } from "./storeGroups.ts";
 import { PriceMeter } from "./PriceMeter.tsx";
 import styles from "./stores.module.css";
 
@@ -62,17 +62,13 @@ function currentPosition(): Promise<Coordinates> {
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-const priced = (ctx: SalesContext) => (ctx.coverage?.pricedProducts ?? 0) > 0;
-
-/** The stores with every word typed somewhere in their name or place, the ones with prices first. */
+/** The stores with every word typed somewhere in their name or place. */
 export function matchingStores(stores: readonly SalesContext[], text: string): SalesContext[] {
   const words = fold(text).split(/[\s,;]+/).filter(Boolean);
-  return stores
-    .filter((ctx) => {
-      const about = fold([ctx.storeName, ctx.retailerName, ctx.address, ctx.city, ctx.postalCode, ctx.area].filter(Boolean).join(" "));
-      return words.every((w) => about.includes(w));
-    })
-    .sort((a, b) => Number(priced(b)) - Number(priced(a)));
+  return stores.filter((ctx) => {
+    const about = fold([ctx.storeName, ctx.retailerName, ctx.address, ctx.city, ctx.postalCode, ctx.area].filter(Boolean).join(" "));
+    return words.every((w) => about.includes(w));
+  });
 }
 
 /** One store: what it is on the left, «Usa» on the right. */
@@ -85,10 +81,11 @@ function StoreRow({ children, inUse, action }: { children: ReactNode; inUse: boo
   );
 }
 
-/** Where it is, without what its name already says. */
+/** Where it is, without what its name already says, and how one shops there when it isn't by walking in. */
 function placeOf(ctx: SalesContext, title: string): string[] {
   const said = fold(title);
-  return [ctx.address, ctx.city && !said.includes(fold(ctx.city)) ? [ctx.postalCode, ctx.city].filter(Boolean).join(" ") : null].filter((x): x is string => !!x && !said.includes(fold(x)));
+  const where = [ctx.address, ctx.city && !said.includes(fold(ctx.city)) ? [ctx.postalCode, ctx.city].filter(Boolean).join(" ") : null].filter((x): x is string => !!x && !said.includes(fold(x)));
+  return ctx.fulfillment && ctx.fulfillment !== "in_store" ? [...where, FULFILLMENT[ctx.fulfillment]] : where;
 }
 
 function KnownStore({ ctx, title, richest, inUse, onUse }: { ctx: SalesContext; title: string; richest: boolean; inUse: boolean; onUse: (ctx: SalesContext) => void }) {
@@ -118,7 +115,7 @@ function KnownStore({ ctx, title, richest, inUse, onUse }: { ctx: SalesContext; 
       {level > 0 || ctx.scope === "private" ? (
         <Pieces className={styles.storeFacts} parts={[level > 0 ? coverageLabel(ctx) : null, freshLabel(ctx), ctx.scope === "private" ? "Lo vedi solo tu" : null].filter(Boolean)} />
       ) : null}
-      {ctx.channel === "online" ? <span className={styles.storeFacts}>È il sito della catena: nel tuo negozio i prezzi possono cambiare.</span> : null}
+      {ctx.channel === "online" ? <span className={styles.storeFacts}>{chainOf(ctx) ? "È il sito della catena: nel tuo negozio i prezzi possono cambiare." : `${CHANNEL.online}.`}</span> : null}
     </StoreRow>
   );
 }
@@ -158,7 +155,7 @@ function KnownStores({
   const cards = useFirstNewRow<HTMLUListElement>(visible.length, "");
   return (
     <section ref={section} tabIndex={-1} className={styles.results} aria-label="Tutti i negozi">
-      <ul ref={cards.ref} className={styles.cards} aria-label="Negozi">
+      <ul ref={cards.ref} className={`${styles.cards} ${styles.byChain}`} aria-label="Negozi">
         {visible.map((group) => {
           const richest = richestOf(group);
           const several = group.stores.length > 1 && group.chain !== null;
@@ -409,7 +406,7 @@ export function StoreFinder({
         ) : null}
         {notice}
         <div className={`fill-rows ${styles.otherWays}`}>
-          {origin && stores.length > 0 ? (
+          {origin && stores.some((s) => s.id !== currentId) ? (
             <Button
               variant="secondary"
               onClick={() => {

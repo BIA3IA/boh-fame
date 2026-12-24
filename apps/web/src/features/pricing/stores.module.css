@@ -219,11 +219,22 @@
   --columns: 1;
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  grid-auto-flow: dense;
   gap: var(--space-4);
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* The stores by chain keep their order, which is that of the prices: a line that is not full widens
+   its cards instead of leaving a hole. One pixel less, or rounding would send the last one down. */
+.byChain {
+  --span: 1;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.byChain > .card {
+  flex: var(--span) 1 calc((100% + var(--space-4)) * var(--span) / var(--columns) - var(--space-4) - 1px);
 }
 
 .card {
@@ -270,13 +281,12 @@
 
   .card[data-stores] {
     --inside: 2;
+    --span: 2;
+  }
+
+  .card[data-stores] .chainStores > li:last-child:nth-child(odd) {
     grid-column: span 2;
   }
-}
-
-/* Nothing beside it: no hole where the third store would be. */
-.card[data-stores]:only-child {
-  grid-column: 1 / -1;
 }
 
 @media (min-width: 1080px) {
@@ -286,7 +296,19 @@
 
   .card[data-stores="3"] {
     --inside: 3;
+    --span: 3;
+  }
+
+  .card[data-stores="3"] .chainStores > li:last-child:nth-child(3n) {
+    grid-column: auto;
+  }
+
+  .card[data-stores="3"] .chainStores > li:last-child:nth-child(3n + 1) {
     grid-column: span 3;
+  }
+
+  .card[data-stores="3"] .chainStores > li:last-child:nth-child(3n + 2) {
+    grid-column: span 2;
   }
 }
 

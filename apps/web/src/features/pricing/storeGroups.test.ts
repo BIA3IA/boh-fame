@@ -1,6 +1,6 @@
 import type { SalesContext } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { chainOf, freshLabel, fullerThan, groupStores, nameInChain, priceLevel, richestOf } from "./storeGroups.ts";
+import { chainOf, freshLabel, fullerThan, fullName, groupStores, nameInChain, priceLevel, richestOf } from "./storeGroups.ts";
 
 const store = (storeName: string, pricedProducts: number, over: Partial<SalesContext> = {}): SalesContext =>
   ({
@@ -48,6 +48,8 @@ describe("stores by chain", () => {
     expect(nameInChain(mine, "Esselunga")).toBe("Via Finta 1");
     expect(nameInChain(store("Esselunga", 1), "Esselunga")).toBe("Esselunga");
     expect(nameInChain(store("Mercato Alfa", 1), "Catena Finta")).toBe("Mercato Alfa");
+    expect(fullName(mine)).toBe("Esselunga, Via Finta 1");
+    expect(fullName(store("Esselunga", 1))).toBe("Esselunga");
   });
 
   it("one is the most complete only when it knows more than every other", () => {

@@ -1,4 +1,5 @@
 import type { ManualContextCreate, SalesContext } from "@boh/contracts";
+import { normaliseShopText } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Store } from "lucide-react";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
@@ -19,7 +20,7 @@ import f from "../forms.module.css";
 import { contextName, contextPlace, coverageLabel, ONLY_STORE_HINT } from "./labels.ts";
 import { PriceMeter } from "./PriceMeter.tsx";
 import { StoreFinder } from "./StoreFinder.tsx";
-import { chainOf, freshLabel, fullerThan, LEVEL_LABEL, nameInChain, priceLevel } from "./storeGroups.ts";
+import { freshLabel, fullerThan, fullName, LEVEL_LABEL, priceLevel } from "./storeGroups.ts";
 import styles from "./stores.module.css";
 
 /** How complete its prices are, in a sentence that says what to expect of the sums. */
@@ -27,9 +28,9 @@ function pricesNow(ctx: SalesContext, canPrice: boolean): string {
   const foods = coverageLabel(ctx);
   switch (priceLevel(ctx)) {
     case 3:
-      return `${foods}: per quasi tutto quello che cucini sappiamo quanto spendi.`;
+      return `${foods}: a poche ricette può mancarne uno.`;
     case 2:
-      return `${foods}: a qualche ricetta può mancarne uno.`;
+      return `${foods}: a diverse ricette può mancarne uno.`;
     case 1:
       return `Solo ${foods}: a molte ricette ne manca qualcuno.`;
     default:
@@ -59,7 +60,7 @@ function CurrentStore({
 }) {
   const empty = !ctx.coverage?.pricedProducts;
   // «Esselunga Borgo Finto» already says the chain.
-  const place = contextPlace(ctx).filter((part) => !contextName(ctx).startsWith(part));
+  const place = contextPlace(ctx).filter((part) => !normaliseShopText(contextName(ctx)).startsWith(normaliseShopText(part)));
   const level = priceLevel(ctx);
   const fresh = freshLabel(ctx);
   return (
@@ -83,7 +84,7 @@ function CurrentStore({
         {fresh ? <p className={styles.currentFresh}>{fresh}.</p> : null}
         {fuller ? (
           <p>
-            Nella stessa catena «{nameInChain(fuller, chainOf(fuller)!)}» è più completo: {coverageLabel(fuller)}.
+            Nella stessa catena «{fullName(fuller)}» è più completo: {coverageLabel(fuller)}.
           </p>
         ) : null}
         {suggested ? <p className={styles.currentFresh}>{ONLY_STORE_HINT}</p> : null}

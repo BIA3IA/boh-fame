@@ -58,6 +58,13 @@ export function nameInChain(ctx: SalesContext, chain: string): string {
   return rest ? rest[0]!.toUpperCase() + rest.slice(1) : name;
 }
 
+/** The name of a store away from its chain's card, with where it is: many are called just like the chain. */
+export function fullName(ctx: SalesContext): string {
+  const name = contextName(ctx);
+  const apart = nameInChain(ctx, name);
+  return apart === name ? name : `${name}, ${apart}`;
+}
+
 /** How much of the price list we know, 0 to 3. */
 export type PriceLevel = 0 | 1 | 2 | 3;
 
