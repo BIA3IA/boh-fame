@@ -17,6 +17,11 @@ export interface ListSource {
   requirements: Requirement[];
   purchaseLines: PurchaseLine[];
   missingUnresolved: UnresolvedRequirement[];
+  /**
+   * What one would buy for a need without an amount («q.b.», «un po'»): one package, as in the cost
+   * detail of a recipe. Shown as an estimate on its row, never in the certain total.
+   */
+  possibleLines?: PurchaseLine[];
 }
 
 export interface ListBuildContext {
@@ -32,6 +37,9 @@ export interface BuiltList {
   /** Requirement names fully covered by the pantry (not listed). */
   coveredByPantry: string[];
 }
+
+/** One package of a possible line: the line may hold more needs of the same product, each one package. */
+const onePackCents = (line: PurchaseLine): number => Math.round(line.estimatedCostCents / line.packages);
 
 const keyOf = (requirementIds: readonly string[]) => [...requirementIds].sort().join("|");
 
@@ -65,6 +73,26 @@ function uncertaintyFor(req: Requirement, unresolved: Map<string, UnresolvedRequ
   return reason;
 }
 
+/** The product of a purchase line as a row carries it. */
+const productOf = (line: PurchaseLine): NonNullable<ProposedItem["product"]> => ({
+  productId: line.productId,
+  name: line.productName,
+  brand: line.brand,
+  packageLabel: line.packageLabel,
+  packages: line.packages,
+  purchased: line.purchased,
+  leftover: line.leftover,
+  costCents: line.costCents,
+  estimatedCostCents: line.estimatedCostCents,
+  observedAt: line.observedAt,
+  sourceType: line.sourceType,
+  fresh: line.fresh,
+  // The licence credit travels with the price into the list (ODbL).
+  ...(line.attribution ? { attribution: line.attribution } : {}),
+  ...(line.choice ? { choice: line.choice } : {}),
+  ...(line.offerDay ? { offerDay: line.offerDay } : {}),
+});
+
 /**
  * Shopping rows from one engine run over all the list's recipes (spec §15.1):
  * needs were aggregated before the pantry and the packages (fixture C), so a
@@ -94,31 +122,21 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       hasUnknownPart: reqs.some((r) => r.hasUnknownPart),
       ...unmeasuredIn(reqs),
       gaps: reqs.flatMap(gapOf),
-      product: {
-        productId: line.productId,
-        name: line.productName,
-        brand: line.brand,
-        packageLabel: line.packageLabel,
-        packages: line.packages,
-        purchased: line.purchased,
-        leftover: line.leftover,
-        costCents: line.costCents,
-        estimatedCostCents: line.estimatedCostCents,
-        observedAt: line.observedAt,
-        sourceType: line.sourceType,
-        fresh: line.fresh,
-        // The licence credit travels with the price into the list (ODbL).
-        ...(line.attribution ? { attribution: line.attribution } : {}),
-        ...(line.choice ? { choice: line.choice } : {}),
-        ...(line.offerDay ? { offerDay: line.offerDay } : {}),
-      },
+      product: productOf(line),
       uncertainty: line.variableWeight ? "variable_weight" : line.indicativeSource ? "indicative_source" : line.packagesAssumed ? "package_assumed" : line.availability === "unavailable" ? "unavailable" : null,
       recipes: recipesOf(reqs, ctx),
     });
   }
 
+  // One package of what has no amount (PR #203: the same as the cost detail of a recipe). Always «circa»:
+  // nobody said how much of it is needed, so the price is never certain and never in the certain total.
+  const possible = new Map<string, PurchaseLine>();
+  for (const line of source.possibleLines ?? []) for (const id of line.requirementIds) if (!possible.has(id)) possible.set(id, line);
+
   for (const r of needing) {
     if (covered.has(r.requirementId)) continue;
+    // A food that may be at home asks first («C'è?»): a package is counted only when it surely has to be bought.
+    const onePack = r.extra === "certain" ? possible.get(r.requirementId) : undefined;
     items.push({
       key: keyOf([r.requirementId]),
       requirementIds: [r.requirementId],
@@ -130,7 +148,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       hasUnknownPart: r.hasUnknownPart,
       ...unmeasuredIn([r]),
       gaps: gapOf(r),
-      product: null,
+      product: onePack ? { ...productOf(onePack), packages: 1, purchased: onePack.packages === 1 ? onePack.purchased : onePack.usable, leftover: null, costCents: null, estimatedCostCents: onePackCents(onePack) } : null,
       uncertainty: uncertaintyFor(r, unresolved, ctx) ?? (r.status === "to_confirm" ? (r.presenceUnknownLotIds.length ? "pantry_quantity_unknown" : "quantity_unknown") : null),
       recipes: recipesOf([r], ctx),
     });
