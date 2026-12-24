@@ -1,6 +1,6 @@
 import type { RecipeTimes } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { totalTime, totalTimeLabel, yieldLabel } from "./format.ts";
+import { totalTime, totalTimeLabel, yieldFact, yieldLabel } from "./format.ts";
 
 const times = (totalMinutes: number | null, prepMinutes: number | null, cookMinutes: number | null, restMinutes: number | null, totalIsDerived = false): RecipeTimes => ({
   totalMinutes,
@@ -57,9 +57,23 @@ describe("yieldLabel", () => {
     [{ raw: null, kind: "weight", value: "500" }, "500 g"],
     [{ raw: "1 teglia", kind: "unknown", value: null }, "1 teglia"],
     [{ raw: "circa 20", kind: "unknown", value: null }, "circa 20"],
-    [{ raw: null, kind: "unknown", value: null }, "Dosi non indicate"],
-    [{ raw: " ", kind: "unknown", value: null }, "Dosi non indicate"],
+    [{ raw: null, kind: "unknown", value: null }, "Non indicate"],
+    [{ raw: " ", kind: "unknown", value: null }, "Non indicate"],
+    [{ raw: "6", kind: "servings", value: null }, "6 persone"],
+    [{ raw: "2,5", kind: "servings", value: "2.5" }, "2,5 persone"],
+    [{ raw: "10-12", kind: "pieces", value: null }, "10-12 pezzi"],
+    [{ raw: "1", kind: "pieces", value: "1" }, "1 pezzo"],
+    [{ raw: "500", kind: "weight", value: "500" }, "500 g"],
+    [{ raw: "20", kind: "unknown", value: null }, "20"],
+    [{ raw: "per circa 20 biscotti", kind: "unknown", value: null }, "circa 20 biscotti"],
+    [{ raw: "Per il ripieno: una teglia", kind: "unknown", value: null }, "Per il ripieno: una teglia"],
   ] as const)("%j reads «%s»", (y, text) => {
     expect(yieldLabel(y)).toBe(text);
+  });
+
+  it("is under «Ricetta per» only when there is a number to read after it", () => {
+    expect(yieldFact({ raw: "6", kind: "servings", value: "6" })).toEqual({ label: "Ricetta per", text: "6 persone" });
+    expect(yieldFact({ raw: null, kind: "unknown", value: null })).toEqual({ label: "Dosi", text: "Non indicate" });
+    expect(yieldFact({ raw: "Per il ripieno", kind: "unknown", value: null })).toEqual({ label: "Dosi", text: "Per il ripieno" });
   });
 });

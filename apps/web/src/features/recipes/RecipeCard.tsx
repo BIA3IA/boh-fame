@@ -5,7 +5,7 @@ import { Badge } from "../../components/ui/Page.tsx";
 import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { DOT } from "../../lib/text.ts";
 import { estimateLabel, extrasLabel, toConfirmLabel } from "../decide/estimate.ts";
-import { totalTimeLabel, yieldLabel } from "./format.ts";
+import { totalTimeLabel, yieldFact } from "./format.ts";
 import styles from "./recipes.module.css";
 
 /**
@@ -54,8 +54,8 @@ export function RecipeCard({
             <dd>{DIFFICULTY_LABELS[recipe.difficulty]}</dd>
           </div>
           <div>
-            <dt>Ricetta per</dt>
-            <dd>{yieldLabel(recipe.yield)}</dd>
+            <dt>{yieldFact(recipe.yield).label}</dt>
+            <dd>{yieldFact(recipe.yield).text}</dd>
           </div>
         </dl>
         {cost ? (

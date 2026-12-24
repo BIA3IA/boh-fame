@@ -320,6 +320,14 @@ describe("a rule too strict", { timeout: 20_000 }, () => {
     return dialog;
   };
 
+  it.each([[[fish], true], [[], false]] as const)("«Riempi» says where the rules are changed, when there are some", async (rules, said) => {
+    const user = userEvent.setup();
+    render([...rules]);
+    await user.click(await screen.findByRole("button", { name: "Riempi i giorni vuoti" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Boh, riempi i giorni vuoti" });
+    expect(within(dialog).queryAllByText(/dall'ingranaggio in alto nel calendario/)).toHaveLength(said ? 1 : 0);
+  });
+
   it("«Riempi»: the rule of a day asks again only that day", async () => {
     const user = userEvent.setup();
     const { bodies } = render([rule(R1, { weekday: null }), fish], {

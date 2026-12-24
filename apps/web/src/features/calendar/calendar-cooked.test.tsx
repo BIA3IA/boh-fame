@@ -4,7 +4,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
-import { apiError, json, renderRoutes, stubApi } from "../../test-utils.tsx";
+import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
 import { cookedText } from "./CookSection.tsx";
 import { openRow } from "./test-rows.ts";
 
@@ -380,6 +380,24 @@ describe("la dispensa del calendario", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("option", { name: "Cantina" }));
     expect(await within(dialog).findByText("Da ora il calendario usa la dispensa «Cantina».")).toBeInTheDocument();
     expect(bodies(fetchMock, "PATCH", `/calendars/${CAL}`)).toEqual([{ expectedVersion: 5, pantryId: OTHER }]);
+  });
+
+  it("while it saves the window stays, and a second choice is not sent", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    const { fetchMock } = show({ own: [{ id: PANTRY, name: "Cucina" }, { id: OTHER, name: "Cantina" }], handlers: { [`PATCH /calendars/${CAL}`]: () => answer.promise } });
+    await user.click(await screen.findByRole("button", { name: "Impostazioni del calendario" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Impostazioni del calendario" });
+    const choose = async () => {
+      await user.click(within(dialog).getByRole("button", { name: /Quale usa il calendario/ }));
+      await user.click(await screen.findByRole("option", { name: "Cantina" }));
+    };
+    await choose();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Chiudi" })).toBeDisabled());
+    await choose();
+    expect(bodies(fetchMock, "PATCH", `/calendars/${CAL}`)).toHaveLength(1);
+    answer.resolve(await json({ ...myCalendar, version: 6 }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Chiudi" })).toBeEnabled());
   });
 
   it("says that the one it used was of a house one left, and asks for another", async () => {

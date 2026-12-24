@@ -108,7 +108,7 @@ export function reasonsFor(c: RankCandidate, o: RankOptions): SearchReason[] {
   if (c.budget?.status === "within") out.push({ kind: "budget", text: "Rientra nel budget stimato", tone: "good" });
   if (c.comparableCents !== null) out.push({ kind: "cost", text: c.comparableCents === 0 ? "Non devi spendere niente" : `Da spendere ${formatEuro(c.comparableCents)}`, tone: "neutral" });
   else if (c.approxCents !== null) out.push({ kind: "cost", text: `Da spendere circa ${formatEuro(c.approxCents)}`, tone: "neutral" });
-  if (c.peopleRequested !== null && c.servings === null) out.push({ kind: "yield", text: "Non dice un numero preciso di persone: dosi della ricetta", tone: "warning" });
+  if (c.peopleRequested !== null && c.servings === null) out.push({ kind: "yield", text: "La ricetta non dice un numero preciso di persone: dosi come scritte", tone: "warning" });
   if (c.cookedRecently) out.push({ kind: "recent", text: "Cucinata di recente", tone: "neutral" });
   return out;
 }

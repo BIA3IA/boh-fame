@@ -20,7 +20,7 @@ import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
 import { houseLabel, housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
-import { formatMinutes, totalTime, yieldLabel } from "./format.ts";
+import { formatMinutes, totalTime, yieldFact, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
 import { LineReviews } from "./LineReviews.tsx";
 import { RecipeActions } from "./RecipeActions.tsx";
@@ -99,8 +99,8 @@ export function Times({ r }: { r: RecipeDetail }) {
         <dd>{DIFFICULTY_LABELS[r.difficulty]}</dd>
       </div>
       <div>
-        <dt>Ricetta per</dt>
-        <dd>{yieldLabel(r.yield)}</dd>
+        <dt>{yieldFact(r.yield).label}</dt>
+        <dd>{yieldFact(r.yield).text}</dd>
       </div>
     </dl>
   );
