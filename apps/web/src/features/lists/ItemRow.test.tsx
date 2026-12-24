@@ -126,7 +126,7 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
       },
     });
     renderRoutes(routes, `/liste/${LIST}`);
-    await user.click(await screen.findByRole("button", { name: "Modifica latte" }, { timeout: 8000 }));
+    await user.click(await screen.findByRole("button", { name: "Dettagli di latte" }, { timeout: 8000 }));
     await user.type(screen.getByLabelText("Nota"), "uno");
     await user.click(screen.getByRole("button", { name: "Salva" }));
     await user.type(screen.getByLabelText("Nota"), " due");
@@ -151,8 +151,8 @@ describe("shopping list row edit", { timeout: 20_000 }, () => {
       [`PATCH /shopping-lists/${LIST}/items/${MILK}`]: () => patch.promise,
     });
     renderRoutes(routes, `/liste/${LIST}`);
-    await user.click(await screen.findByRole("button", { name: "Modifica latte" }, { timeout: 8000 }));
-    await user.click(screen.getByRole("button", { name: "Modifica pane" }));
+    await user.click(await screen.findByRole("button", { name: "Dettagli di latte" }, { timeout: 8000 }));
+    await user.click(screen.getByRole("button", { name: "Dettagli di pane" }));
     const [milkSave, breadSave] = screen.getAllByRole("button", { name: /^Salv/ });
 
     await user.type(within(milkSave!.closest("form")!).getByLabelText("Nota"), "intero");
@@ -217,15 +217,21 @@ describe("a «Da ricomprare» row (frigo.md §8.2)", { timeout: 20_000 }, () => 
     });
     renderRoutes(routes, `/liste/${LIST}`);
     const row = (await screen.findByText("Olio", undefined, { timeout: 8000 })).closest("li")!;
+    // All in the cart when the page opened, its aisle starts closed.
+    await user.click(screen.getByRole("button", { name: /^Spezie/, expanded: false }));
+    // How much is in the row; why, in its details.
+    expect(within(row).getByText("da comprare: 1 l")).toBeVisible();
+    expect(within(row).queryByText(/^da ricomprare ·/)).toBeNull();
+    await user.click(within(row).getByRole("button", { name: "Dettagli di olio" }));
     expect(within(row).getByText("da ricomprare · ne risultavano 300 ml, soglia 1 l")).toBeInTheDocument();
-    expect(within(row).getByText("da comprare: 1 l")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Dettagli di olio" }));
 
     // Ticked, it is a purchase to add to the pantry, with its amount.
     await user.click(screen.getByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }));
     expect(await screen.findByText("da ricomprare: 1 l")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }));
 
-    await user.click(within(row).getByRole("button", { name: "Modifica olio" }));
+    await user.click(within(row).getByRole("button", { name: "Dettagli di olio" }));
     await user.click(within(row).getByRole("button", { name: "Togli dalla lista" }));
     await waitFor(() => expect(screen.queryByText("Olio")).toBeNull());
   });
