@@ -4,11 +4,13 @@ import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { deadlineShort, isTied, optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
+import { useDrag } from "react-aria-components";
 import { cap } from "../../lib/text.ts";
 import { houseLabel } from "../houses/data.ts";
 import { cookForText, originSign } from "./leftovers-text.ts";
 import { inListsLabel } from "./shopping.ts";
 import { absentLabel, warningSign } from "./TableSection.tsx";
+import type { WeekDrag } from "./WeekCell.tsx";
 import styles from "./week.module.css";
 
 /** Whether a place of a day takes one more: in «Mie» the house meals don't count for its three (§3.1). */
@@ -40,46 +42,66 @@ export const tileId = (mealId: string) => `tessera-${mealId}`;
  * recipe has one, the title, the portions, then only the signs that ask for something. The whole
  * tile is pressed; what it is short on, a long title included, is whole in its name and in its panel.
  */
-export function MealTiles({ meals, side = false, swapping, selectedId, onMeal }: TileProps & { meals: Meal[]; side?: boolean }) {
+export function MealTiles({ meals, line, ...tile }: TileProps & { meals: Meal[]; side?: boolean; drag?: WeekDrag; line?: { id: string; edge: "before" | "after" } }) {
   if (meals.length === 0) return null;
   // In «Mie», a house meal next to one of mine: «ci sei alla cena di casa?» (§3.1).
   const ownHere = meals.some((m) => !m.readOnly);
   return (
     <ul className={styles.tiles}>
       {meals.map((m) => (
-        <li key={m.id}>
-          <button
-            type="button"
-            id={tileId(m.id)}
-            className={styles.tile}
-            data-side={side || undefined}
-            data-undecided={m.kind === "undecided" || undefined}
-            data-swapping={swapping || undefined}
-            data-open={selectedId === m.id || undefined}
-            disabled={swapping && m.readOnly}
-            aria-label={mealLabel(m, ownHere)}
-            onClick={(e) => onMeal(m, e.currentTarget)}
-          >
-            {m.recipe?.available && m.recipe.imageUrl ? (
-              <span className={styles.photo}>
-                <img src={m.recipe.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
-              </span>
-            ) : null}
-            <span className={styles.text}>
-              <span className={styles.title}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
-              {m.readOnly && m.houseName ? (
-                <span className={styles.house} title={m.houseName}>
-                  <Icon as={House} size={14} />
-                  <span className={styles.houseName}>{m.houseName}</span>
-                </span>
-              ) : null}
-              <Facts meal={m} preview={side} />
-              <Signs meal={m} ownHere={ownHere} />
-            </span>
-          </button>
+        <li key={m.id} data-meal={m.id} data-line={line?.id === m.id ? line.edge : undefined}>
+          <Tile meal={m} ownHere={ownHere} {...tile} />
         </li>
       ))}
     </ul>
+  );
+}
+
+function Tile({ meal: m, ownHere, side = false, swapping, selectedId, onMeal, drag }: TileProps & { meal: Meal; ownHere: boolean; side?: boolean; drag?: WeekDrag }) {
+  const { dragProps, isDragging } = useDrag({
+    getItems: () => [{ "boh-meal": m.id }],
+    getAllowedDropOperations: () => ["move"],
+    // Only the mouse (and a long press on a tablet) drags: Enter and a screen reader's click open the
+    // meal, whose «Sposta» is their way to move it. The «drag button» of react-aria is not there.
+    hasDragButton: true,
+    // The one being dragged stays so to the end, or its end would not be heard.
+    isDisabled: !drag || (drag.meal?.id !== m.id && !drag.canDrag(m)),
+    onDragStart: () => drag?.onDrag(m),
+    onDragEnd: () => drag?.onDrag(null),
+  });
+  return (
+    <button
+      {...dragProps}
+      type="button"
+      id={tileId(m.id)}
+      className={styles.tile}
+      data-side={side || undefined}
+      data-undecided={m.kind === "undecided" || undefined}
+      data-swapping={swapping || undefined}
+      data-open={selectedId === m.id || undefined}
+      data-dragging={isDragging || undefined}
+      disabled={swapping && m.readOnly}
+      aria-label={mealLabel(m, ownHere)}
+      onClick={(e) => onMeal(m, e.currentTarget)}
+    >
+      {m.recipe?.available && m.recipe.imageUrl ? (
+        <span className={styles.photo}>
+          {/* The tile is dragged, not its photo. */}
+          <img src={m.recipe.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} />
+        </span>
+      ) : null}
+      <span className={styles.text}>
+        <span className={styles.title}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
+        {m.readOnly && m.houseName ? (
+          <span className={styles.house} title={m.houseName}>
+            <Icon as={House} size={14} />
+            <span className={styles.houseName}>{m.houseName}</span>
+          </span>
+        ) : null}
+        <Facts meal={m} preview={side} />
+        <Signs meal={m} ownHere={ownHere} />
+      </span>
+    </button>
   );
 }
 

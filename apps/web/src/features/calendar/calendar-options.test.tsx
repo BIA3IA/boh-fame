@@ -862,7 +862,7 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
 
   it("after a move past its time says one decides by hand", async () => {
     const meal = inVote([option(O1, "Carbonara", { votes: votes("Bianca") })], { closeRule: "evening_before", closesAt: eve }, { date: far });
-    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
+    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, slot: "lunch", vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
     const dialog = await press(user, /Da decidere/);
     await user.click(within((await openRow(user, dialog, "Modifica")).content).getByRole("button", { name: "Sposta in un altro giorno" }));
     await user.click(within(dialog).getByRole("button", { name: /^(Cena )?Pasto$|Pasto/ }));

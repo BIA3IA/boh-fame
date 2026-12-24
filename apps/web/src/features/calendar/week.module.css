@@ -74,6 +74,11 @@
   cursor: not-allowed;
 }
 
+/* Being dragged: what stays is where it comes from. */
+.tile[data-dragging] {
+  opacity: 0.45;
+}
+
 /* Low, and the same in every tile: a taste of the dish, not the dish. */
 .photo {
   display: block;
@@ -304,6 +309,47 @@
   min-width: 0;
   padding: var(--space-3) var(--space-1);
   border-top: 1px solid var(--border-soft);
+}
+
+/* Where the dragged meal goes if it is let go now: all the place lights up. Solid, not dashed: that is
+   «Da decidere». Behind the tiles, so nothing in the cell moves. */
+.cell[data-drop] {
+  position: relative;
+  isolation: isolate;
+}
+
+.cell[data-drop]::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-1) 0;
+  z-index: -1;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-m);
+  background: var(--primary-soft);
+  pointer-events: none;
+}
+
+/* With meals already there: before or after which one, in the gap between two tiles. */
+.tiles > [data-line] {
+  position: relative;
+}
+
+.tiles > [data-line]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--primary);
+  pointer-events: none;
+}
+
+.tiles > [data-line="before"]::after {
+  top: -6px;
+}
+
+.tiles > [data-line="after"]::after {
+  bottom: -6px;
 }
 
 /* Days gone by step back: no card behind them, a paler photo. */
