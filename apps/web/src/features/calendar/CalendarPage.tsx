@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
@@ -18,8 +18,8 @@ import { houseKeys, houseLabel, housesQuery, useScope } from "../houses/data.ts"
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, visibleSlots, weekLabel } from "./data.ts";
 import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
-import { RulesRow } from "./CalendarRules.tsx";
-import { PantryNotice, PantryRow } from "./CalendarPantry.tsx";
+import { PantryNotice } from "./CalendarPantry.tsx";
+import { CalendarSettings } from "./CalendarSettings.tsx";
 import { DaySection, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { FillDays } from "./FillDialog.tsx";
@@ -205,14 +205,6 @@ function CalendarContent() {
       ) : (
         <ErrorState error={new ApiError(404, "NOT_FOUND", "Non troviamo il tuo calendario. Ricarica la pagina.")} />
       )}
-      {house && calendar ? (
-        // At the end, after the days: a command on the house is not what one comes here to do.
-        <div className={styles.manageFoot}>
-          <ButtonLink variant="secondary" to={`/casa/${house.id}`} className={`${styles.manageHouse} fill-narrow`}>
-            Gestisci la casa
-          </ButtonLink>
-        </div>
-      ) : null}
     </>
   );
 }
@@ -282,6 +274,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   ]), [qc]);
 
   const data = days.data;
+  // As the days have it, asked again more often; the one of the list until they are here.
+  const current = data?.calendar ?? calendar;
   const today = data?.today ?? todayInRome();
   const meals = data ? data.days.flatMap((d) => d.meals) : [];
   // While the wheel of the open meal turns, its tile behind the panel says what the panel says.
@@ -570,6 +564,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           <div className={styles.view}>
             <Segmented fill label="Vista del calendario" options={VIEWS} value={daily ? "day" : "week"} onChange={(v) => navigateView(v === "day" ? dayToOpen : date, v === "day")} />
           </div>
+          <CalendarSettings calendar={current} house={house} />
           {wide ? shop : null}
         </div>
       </div>
@@ -609,7 +604,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </Button>
           </p>
         ) : null}
-        {data ? <PantryNotice calendar={data.calendar} onNotice={setNotice} /> : null}
+        <PantryNotice calendar={current} onNotice={setNotice} />
         {toConfirm ? (
           <div className={styles.commentsNews} role="group" aria-label="L'hai cucinato?">
             <span>{confirmLine(toConfirm)}</span>
@@ -711,8 +706,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </div>
         ) : null}
         {!wide ? shop : null}
-        {data ? <RulesRow key={data.calendar.id} calendar={data.calendar} onNotice={setNotice} /> : null}
-        {data ? <PantryRow calendar={data.calendar} onNotice={setNotice} /> : null}
       </div>
 
       {!daily && selection?.kind === "meal" && selectedMeal && data ? (

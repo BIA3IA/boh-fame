@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
-import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
@@ -19,7 +18,7 @@ import { FOOD_LABEL, ruleDay, rulePlace, ruleSentence, sameRulePlace } from "./r
 
 /**
  * «Regole dei pasti» (docs/algoritmi/calendario.md §14 step 10): what may be proposed in a place,
- * each rule a sentence. They are written in a closed row under the days, and changed also from a
+ * each rule a sentence. They are written in the settings of the calendar, and changed also from a
  * place they left empty (`ChangeRule`), with the same form.
  */
 
@@ -31,6 +30,8 @@ type Saving = (on: boolean) => void;
 function useRuleChange(calendarId: string, onSaved: Saved, onSaving?: Saving) {
   const qc = useQueryClient();
   return useMutation({
+    // Offline it says so, instead of waiting for the network with the window held open.
+    networkMode: "always",
     mutationFn: (change: Change) =>
       "put" in change
         ? api<CalendarRules>(`/calendars/${calendarId}/rules`, { method: "PUT", body: change.put })
@@ -113,7 +114,7 @@ function EditRule({ rule, ...fields }: { calendarId: string; rule: CalendarRule;
   );
 }
 
-function AddRule({ calendarId, rules, onSaved, onCancel }: { calendarId: string; rules: readonly CalendarRule[]; onSaved: Saved; onCancel: () => void }) {
+function AddRule({ calendarId, rules, onSaved, onSaving, onCancel }: { calendarId: string; rules: readonly CalendarRule[]; onSaved: Saved; onSaving: Saving; onCancel: () => void }) {
   const [slot, setSlot] = useState<RuleSlot>("dinner");
   const [weekday, setWeekday] = useState<number | null>(null);
   const name = useId();
@@ -129,17 +130,18 @@ function AddRule({ calendarId, rules, onSaved, onCancel }: { calendarId: string;
         className={styles.pantrySelect}
       />
       {same ? <p className={f.hint}>C'è già «{ruleSentence(same)}»: questa prende il suo posto.</p> : null}
-      <RuleFields calendarId={calendarId} place={{ slot, weekday }} onSaved={onSaved} onCancel={onCancel} />
+      <RuleFields calendarId={calendarId} place={{ slot, weekday }} onSaved={onSaved} onSaving={onSaving} onCancel={onCancel} />
     </>
   );
 }
 
-/** The rules of the calendar on screen: a closed row after the days. */
-export function RulesRow({ calendar, onNotice }: { calendar: CalendarSummary; onNotice: (n: PanelNotice | null) => void }) {
+/** The rules of the calendar on screen, in its settings (`CalendarSettings`). */
+export function RulesSection({ calendar, onNotice, onSaving }: { calendar: CalendarSummary; onNotice: (n: PanelNotice | null) => void; onSaving: Saving }) {
   const [editing, setEditing] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const add = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const { rules } = calendar;
   // Missing from a server of before.
   if (!rules) return null;
@@ -151,59 +153,62 @@ export function RulesRow({ calendar, onNotice }: { calendar: CalendarSummary; on
     requestAnimationFrame(() => (removed ? (add.current ?? body.current) : buttons.current.get(id))?.focus());
   };
   return (
-    <Disclosure title="Regole dei pasti" hint={rules.length === 0 ? "Nessuna" : rules.length === 1 ? ruleSentence(rules[0]!) : `${rules.length} regole`} className={styles.pantryRow}>
-      <div ref={body} tabIndex={-1} className={own.body}>
-        <p className={f.hint}>Per le ricette proposte e «Riempi i giorni vuoti»: a mano metti quello che vuoi. La regola di un giorno vale al posto di quella di ogni giorno.</p>
-        {rules.length > 0 ? (
-          <ul className={own.list} aria-label="Regole dei pasti">
-            {rules.map((r) => (
-              <li key={r.id}>
-                {editing === r.id ? (
-                  <EditRule
-                    calendarId={calendar.id}
-                    rule={r}
-                    onSaved={(c) => {
-                      close(r.id, "remove" in c);
-                      said(c);
+    <section ref={body} tabIndex={-1} aria-labelledby={titleId} className={own.body}>
+      <h3 id={titleId} className={own.heading}>
+        Regole dei pasti
+      </h3>
+      <p className={f.hint}>Per le ricette proposte e «Riempi i giorni vuoti»: a mano metti quello che vuoi. La regola di un giorno vale al posto di quella di ogni giorno.</p>
+      {rules.length > 0 ? (
+        <ul className={own.list} aria-label="Regole dei pasti">
+          {rules.map((r) => (
+            <li key={r.id}>
+              {editing === r.id ? (
+                <EditRule
+                  calendarId={calendar.id}
+                  rule={r}
+                  onSaving={onSaving}
+                  onSaved={(c) => {
+                    close(r.id, "remove" in c);
+                    said(c);
+                  }}
+                  onCancel={() => close(r.id)}
+                />
+              ) : (
+                <div className={own.rule}>
+                  <span>{ruleSentence(r)}</span>
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      if (el) buttons.current.set(r.id, el);
+                      else buttons.current.delete(r.id);
                     }}
-                    onCancel={() => close(r.id)}
-                  />
-                ) : (
-                  <div className={own.rule}>
-                    <span>{ruleSentence(r)}</span>
-                    <button
-                      type="button"
-                      ref={(el) => {
-                        if (el) buttons.current.set(r.id, el);
-                        else buttons.current.delete(r.id);
-                      }}
-                      className={styles.iconButton}
-                      aria-label={`Cambia la regola: ${rulePlace(r).toLowerCase()}`}
-                      onClick={() => setEditing(r.id)}
-                    >
-                      <Icon as={Pencil} size={18} />
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <OpenInPlace label="Aggiungi una regola" buttonRef={add}>
-          {(done) => (
-            <AddRule
-              calendarId={calendar.id}
-              rules={rules}
-              onSaved={(c) => {
-                done();
-                said(c);
-              }}
-              onCancel={done}
-            />
-          )}
-        </OpenInPlace>
-      </div>
-    </Disclosure>
+                    className={styles.iconButton}
+                    aria-label={`Cambia la regola: ${rulePlace(r).toLowerCase()}`}
+                    onClick={() => setEditing(r.id)}
+                  >
+                    <Icon as={Pencil} size={18} />
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <OpenInPlace label="Aggiungi una regola" level="h4" buttonRef={add}>
+        {(done) => (
+          <AddRule
+            calendarId={calendar.id}
+            rules={rules}
+            onSaving={onSaving}
+            onSaved={(c) => {
+              done();
+              said(c);
+            }}
+            onCancel={done}
+          />
+        )}
+      </OpenInPlace>
+    </section>
   );
 }
 

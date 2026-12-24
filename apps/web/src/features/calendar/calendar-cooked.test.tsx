@@ -365,21 +365,20 @@ describe("«L'hai cucinato?»", { timeout: 20_000 }, () => {
 });
 
 describe("la dispensa del calendario", { timeout: 20_000 }, () => {
-  it("is a closed row, only with more than one to choose from", async () => {
+  it("is in the settings, only with more than one to choose from", async () => {
     const user = userEvent.setup();
     const view = show();
     await screen.findByRole("button", { name: /^Carbonara/ }, LAZY);
     await waitFor(() => expect(bodies(view.fetchMock, "GET", "/pantries").length).toBeGreaterThan(0));
-    expect(screen.queryByText("Dispensa", { selector: "summary *" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Impostazioni del calendario/ })).toBeNull();
     view.unmount();
 
     const { fetchMock } = show({ own: [{ id: PANTRY, name: "Cucina" }, { id: OTHER, name: "Cantina" }], handlers: { [`PATCH /calendars/${CAL}`]: () => json({ ...myCalendar, version: 6, pantry: { ...pantry, id: OTHER, name: "Cantina", houseId: null, houseName: null, chosen: true } }) } });
-    const row = await screen.findByText("Dispensa", { selector: "summary *" }, LAZY);
-    expect(row.closest("details")).not.toHaveAttribute("open");
-    await user.click(row);
-    await user.click(screen.getByRole("button", { name: /Quale usa il calendario/ }));
+    await user.click(await screen.findByRole("button", { name: "Impostazioni del calendario" }, LAZY));
+    const dialog = await screen.findByRole("dialog", { name: "Impostazioni del calendario" });
+    await user.click(within(dialog).getByRole("button", { name: /Quale usa il calendario/ }));
     await user.click(await screen.findByRole("option", { name: "Cantina" }));
-    expect(await screen.findByText("Da ora il calendario usa la dispensa «Cantina».")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Da ora il calendario usa la dispensa «Cantina».")).toBeInTheDocument();
     expect(bodies(fetchMock, "PATCH", `/calendars/${CAL}`)).toEqual([{ expectedVersion: 5, pantryId: OTHER }]);
   });
 

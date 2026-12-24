@@ -6202,7 +6202,8 @@ aperta vale quello che segue: **deciso su delega della proprietaria, 22/12/2026,
 **La dispensa del calendario.**
 
 - `PATCH /calendars/:id` con `pantryId`; `null` torna alla predefinita. La usano «Ho cucinato», le proposte e
-  «Fai la spesa». Si sceglie in una riga chiusa in fondo alla pagina, che c'è solo se le dispense sono più di una.
+  «Fai la spesa». Si sceglie nelle impostazioni del calendario (dal 24/12/2026; prima in una riga chiusa in fondo
+  alla pagina), solo se le dispense sono più di una.
 - **Uscire da una casa** (o venirne tolti) stacca la dispensa di quella casa dal calendario personale e scrive
   `calendars.notice = 'pantry_left_house'`, colonna in più rispetto al documento. Finché l'avviso c'è non si usa
   nessuna predefinita: scalare da una dispensa non scelta sarebbe peggio che chiedere.
@@ -6387,6 +6388,25 @@ antipasto di pesce resta un antipasto. Con poche ricette restano vuoti più post
 
 **Migrazione e ritorno indietro.** Solo una tabella nuova. La versione vecchia non la conosce: propone senza guardare le regole, che
 restano per quando si torna avanti. Provato: i test API del codice di main (66b05cb6) sullo schema nuovo passano tutti, 1663.
+
+## Calendario: l'ingranaggio delle impostazioni (24/12/2026)
+
+La proprietaria, guardando il calendario: «qui quel gestisci una regola non mi piace, dovrebbe essere tipo un ingranaggio da un
+altra parte».
+
+**Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
+
+- **Un ingranaggio accanto a Settimana | Giorno**, su telefono e desktop, apre la finestra «Impostazioni del calendario» con
+  «Regole dei pasti» e, per una casa, «Gestisci la casa». Sotto i giorni non resta né l'una né l'altra.
+- **Ci va anche la dispensa del calendario** (solo se sono più di una): è un'altra scelta che si fa una volta, e sarebbe
+  rimasta da sola sotto la griglia. L'avviso «Scegli una dispensa» resta nella pagina, perché chiede una risposta.
+- **Il numero delle regole attive sta sull'ingranaggio** e nel suo nome accessibile: cambiano le proposte, quindi si deve sapere
+  che ci sono senza aprire. «Riempi i giorni vuoti» lo dice prima di cercare e indica l'ingranaggio; «Cambia la regola» in un
+  posto rimasto vuoto resta dov'era.
+- **«Mostra colazione, merenda e dolce» resta sotto la griglia**: vale per la settimana che si guarda, non è un'impostazione.
+- **Mentre si salva la finestra non si chiude**, e senza rete lo dice subito invece di aspettare.
+
+**Ritorno alla versione precedente.** Cambia solo il sito.
 
 ## «Pistacchi non salati» (23/12/2026)
 

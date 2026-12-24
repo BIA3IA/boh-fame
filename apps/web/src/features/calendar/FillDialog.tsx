@@ -212,6 +212,7 @@ function Fill({ calendar, house, monday, today, onChanged, onDone, onProposing, 
       >
         {head}
         <p className={f.hint}>{whose}: una ricetta per ogni posto vuoto. Le guardi, le cambi, e solo dopo le metti.</p>
+        {calendar.rules?.length ? <p className={f.hint}>Seguiamo le regole dei pasti: si cambiano dall'ingranaggio in alto nel calendario.</p> : null}
         <div className={styles.days}>
           <DateField label="Dal giorno" value={from} onChange={change(setFrom)} min={today} invalid={problem === "past"} />
           <DateField label="Al giorno" value={to} onChange={change(setTo)} min={today} invalid={problem === "order" || problem === "too_long"} />

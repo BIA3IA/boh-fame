@@ -7,9 +7,18 @@
   gap: var(--space-3);
 }
 
+.body {
+  outline: none;
+}
+
 .body > p,
+.heading,
 .title {
   margin: 0;
+}
+
+.heading {
+  font-size: 1.0625rem;
 }
 
 .form {
