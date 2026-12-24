@@ -6389,6 +6389,17 @@ antipasto di pesce resta un antipasto. Con poche ricette restano vuoti più post
 **Migrazione e ritorno indietro.** Solo una tabella nuova. La versione vecchia non la conosce: propone senza guardare le regole, che
 restano per quando si torna avanti. Provato: i test API del codice di main (66b05cb6) sullo schema nuovo passano tutti, 1663.
 
+## Calendario: la foto nel pannello del pasto (24/12/2026)
+
+La proprietaria, sul pannello laterale di un pasto: «qui voglio vedere anche la foto». Il resto è
+**deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **La foto sta sopra il titolo**, in 16:9 e mai più alta di 208 px, così titolo e azioni restano in vista. È quella del
+  riquadro della settimana: collegata dalla fonte, mai copiata. Se manca o non si carica non resta né un buco né un'icona rotta,
+  anche nella vista Giorno.
+- **«Apri la ricetta» è un pulsante** sotto il titolo: il titolo era già un link, ma non si capiva.
+- Un pasto ancora da votare non ha una foto sua: i piatti proposti restano senza miniatura, la foto arriva quando si decide.
+
 ## Calendario: l'ingranaggio delle impostazioni (24/12/2026)
 
 La proprietaria, guardando il calendario: «qui quel gestisci una regola non mi piace, dovrebbe essere tipo un ingranaggio da un

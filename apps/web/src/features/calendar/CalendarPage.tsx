@@ -20,7 +20,7 @@ import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLa
 import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
 import { PantryNotice } from "./CalendarPantry.tsx";
 import { CalendarSettings } from "./CalendarSettings.tsx";
-import { DaySection, mealCardId } from "./DaySection.tsx";
+import { DaySection, MealImage, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { FillDays } from "./FillDialog.tsx";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
@@ -730,6 +730,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 }
               : undefined
           }
+          photo={(shown) => <MealImage meal={shown} panel />}
           showComments={selection.comments}
           showCook={selection.cook}
           onHold={setHeld}
