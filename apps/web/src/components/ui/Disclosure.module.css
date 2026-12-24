@@ -85,3 +85,53 @@
 .plain:last-child > .body {
   padding-bottom: 0;
 }
+
+/* With `heading`: the heading only holds the button, which looks like a summary. */
+.heading {
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.heading > .summary {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-strong);
+  text-align: start;
+}
+
+.heading > .summary:hover .aside {
+  color: var(--text);
+}
+
+.box > .heading > .summary {
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-m);
+}
+
+.aside {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.body[hidden] {
+  display: none;
+}
+
+@media print {
+  [data-print-open] > .body[hidden] {
+    display: grid;
+  }
+
+  .heading > .summary > :global(.disclosure-chevron) {
+    display: none;
+  }
+}

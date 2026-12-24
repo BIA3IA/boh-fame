@@ -1,4 +1,4 @@
-/* «Fai la spesa» (docs/algoritmi/calendario.md §13.2, §13.3, §13.5). */
+/* «Crea la lista della spesa» (docs/algoritmi/calendario.md §13.2, §13.3, §13.5). */
 
 /* Phones: still at the bottom of the page, above the fixed bar. */
 .bar {
@@ -97,6 +97,13 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.25rem;
+}
+
+/* What happens, right under the title. */
+.lead {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--weight-strong);
 }
 
 .close {

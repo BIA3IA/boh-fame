@@ -41,6 +41,7 @@ export function ScanToCheck({
   shared,
   onCheck,
   onAdded,
+  flat = false,
 }: {
   id: string;
   /** With the ticks not sent yet already on its rows. */
@@ -51,6 +52,8 @@ export function ScanToCheck({
   shared: boolean;
   onCheck: (item: ShoppingItem, checked: boolean, gtin?: string) => void;
   onAdded: (list: ShoppingList) => void;
+  /** In a window, which is its frame already. */
+  flat?: boolean;
 }) {
   const [found, setFound] = useState<Found | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
@@ -138,7 +141,7 @@ export function ScanToCheck({
   const ticked = said?.ticked ? needed.find((i) => i.id === said.ticked && i.checked) : undefined;
 
   return (
-    <div ref={panelRef} id={id} tabIndex={-1} role="group" aria-label="Spunta con il codice" className={styles.scan}>
+    <div ref={panelRef} id={id} tabIndex={-1} role="group" aria-label="Spunta con il codice" className={flat ? `${styles.scan} ${styles.scanFlat}` : styles.scan}>
       <BarcodeButton onStart={() => reset()} onCode={onCode} />
       <div className={styles.scanSaid}>
         <p role="status">{searching ? <>Cerco il codice <CodeDigits code={searching} />…</> : said?.text}</p>

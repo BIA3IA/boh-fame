@@ -136,3 +136,15 @@
     flex: 1 1 100%;
   }
 }
+
+/* The name of the icon beside the gear, on hover and on focus: dark on light, light on dark. */
+.tip {
+  max-width: 16rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-inner);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--text-s);
+  line-height: 1.3;
+  box-shadow: var(--shadow-s);
+}

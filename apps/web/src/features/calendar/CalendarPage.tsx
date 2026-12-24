@@ -250,6 +250,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     if (goneHouse) onGone(house.name);
   }, [goneHouse, house, onGone]);
   const wide = useWideScreen();
+  const hover = useWideScreen("(hover: hover)");
   const qc = useQueryClient();
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
@@ -550,11 +551,13 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
-  // «Fai la spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
-  // Beside it, in outline, «Riempi i giorni vuoti».
+  // «Crea la lista della spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
+  // Before it «Riempi i giorni vuoti»: an icon like the gear on wide screens with a mouse, words where there is no hover
+  // to show its name (phones, tablets).
   const shop = (
     <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen}>
       <FillDays
+        compact={wide && hover}
         calendar={calendar}
         house={house}
         monday={shownMonday}

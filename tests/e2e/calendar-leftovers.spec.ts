@@ -47,8 +47,8 @@ test("avanzi: 2 + 2 nella spesa, l'origine eliminata, «Mangiati»", async ({ pa
   await expect(left).toHaveAccessibleName(/2 porzioni/);
 
   await page.goto(`/calendario?settimana=${monday}`);
-  await page.getByRole("button", { name: "Fai la spesa" }).click();
-  const dialog = page.getByRole("dialog", { name: "Fai la spesa" });
+  await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lista della spesa dai pasti" });
   await expect(dialog.getByRole("status")).toHaveText("1 pasto");
   await dialog.getByRole("button", { name: "Crea la lista" }).click();
   await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);

@@ -70,7 +70,7 @@ function listedText(listed: CalendarShoppingPreview["alreadyListed"]): string | 
     maybe ? (maybe === 1 ? "1 pasto forse è già in un'altra lista" : `${maybe} pasti forse sono già in un'altra lista`) : null,
   ].filter(Boolean);
   if (!parts.length) return null;
-  return `${parts.join(", ")}: ${listed.length === 1 ? "resta fuori" : "restano fuori"}. Per comprarli lo stesso, «Fai la spesa» dal calendario.`;
+  return `${parts.join(", ")}: ${listed.length === 1 ? "resta fuori" : "restano fuori"}. Per comprarli lo stesso, «Crea la lista della spesa» dal calendario.`;
 }
 
 /** The first line written by hand that can't go in: too long, or past the last allowed. */
@@ -120,7 +120,7 @@ function GuidedForm({ owner, calendar, today, freeText, setFreeText, storePick, 
   const calendarShown = calendar !== null && (preview.isError || mealCount > 0 || (p?.alreadyListed.length ?? 0) > 0);
   const calendarBlocked = calendar !== null && (!validDays || looking || preview.isError);
 
-  // The calendar's pantry when its meals go in, else the one in use (condivisione.md §7.4), like «Fai la spesa».
+  // The calendar's pantry when its meals go in, else the one in use (condivisione.md §7.4), like «Crea la lista della spesa».
   const [pantryPick, setPantryPick] = useState<string | null | undefined>(undefined);
   // Without its meals the calendar's pantry is only the last resort, when none is in use.
   const calendarPantry = calendar?.pantry && pantryOptions.some((o) => o.value === calendar.pantry!.id) ? calendar.pantry.id : null;

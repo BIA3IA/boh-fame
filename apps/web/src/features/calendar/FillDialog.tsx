@@ -2,9 +2,9 @@ import type { CalendarFillPreview, CalendarFillPreviewRequest, CalendarFillResul
 import { MEAL_SLOTS } from "@boh/contracts";
 import { daysFrom, shoppingRangeProblem } from "@boh/domain";
 import { useMutation } from "@tanstack/react-query";
-import { RefreshCw, X } from "lucide-react";
+import { CalendarPlus, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { Button as AriaButton, Dialog, Heading, Modal, ModalOverlay, Tooltip, TooltipTrigger } from "react-aria-components";
 import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -14,6 +14,7 @@ import f from "../forms.module.css";
 import { houseLabel } from "../houses/data.ts";
 import { formatMinutes } from "../recipes/format.ts";
 import { ChangeRule } from "./CalendarRules.tsx";
+import gear from "./CalendarSettings.module.css";
 import { dayTitle, SLOT_LABEL } from "./data.ts";
 import { chosenRows, emptiedBy, fillDone, type FillRow, fillRow, mealsCount, regenerated } from "./fill.ts";
 import own from "./fill.module.css";
@@ -38,11 +39,13 @@ interface Props {
   onDone: (notice: PanelNotice, days: string[]) => void;
 }
 
+const FILL = "Riempi i giorni vuoti";
+
 /**
  * «Riempi i giorni vuoti» (docs/algoritmi/calendario.md §4.3): days and meals, then a proposal for
  * each empty place, to change or take out one by one. Nothing is saved before the last button.
  */
-export function FillDays(props: Props) {
+export function FillDays({ compact = false, ...props }: Props & { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   // With proposals on screen a tap outside would throw them away: Escape and the cross remain.
   const [proposing, setProposing] = useState(false);
@@ -54,9 +57,22 @@ export function FillDays(props: Props) {
   };
   return (
     <>
-      <Button variant="secondary" className={styles.onMeals} aria-haspopup="dialog" onClick={() => change(true)}>
-        Riempi i giorni vuoti
-      </Button>
+      {compact ? (
+        // Wide screens: an icon beside the gear, as big as it, with its name on hover and focus.
+        <TooltipTrigger delay={300} closeDelay={0}>
+          <AriaButton className={gear.gear} aria-label={FILL} aria-haspopup="dialog" onPress={() => change(true)}>
+            <Icon as={CalendarPlus} size={22} />
+          </AriaButton>
+          <Tooltip className={own.tip} placement="bottom" offset={6}>
+            {FILL}
+          </Tooltip>
+        </TooltipTrigger>
+      ) : (
+        // Phones have no hover: the words stay.
+        <Button variant="secondary" className={styles.onMeals} aria-haspopup="dialog" onClick={() => change(true)}>
+          {FILL}
+        </Button>
+      )}
       <ModalOverlay className={styles.overlay} isOpen={open} onOpenChange={(next) => (next || !saving.current) && change(next)} isDismissable={!proposing}>
         <Modal className={`${styles.modal} ${own.modal}`}>
           <Dialog className={styles.dialog}>
