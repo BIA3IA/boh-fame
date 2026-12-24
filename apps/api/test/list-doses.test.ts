@@ -41,6 +41,20 @@ describe("a recipe that writes only a number goes in the list as written", () =>
     expect(row(list, "aglio").content!.required).toEqual({ value: "0.2", unit: "piece" });
   });
 
+  // The owner's calendar: two such recipes, each planned for 9, took 9/400 and 9/34 of the recipe.
+  it("«400» and «34» planned for 9 people: neither 9/400 nor 9/34 of the recipe, the whole of it", async () => {
+    const c = await ctx.account();
+    const cal = await calendarOf(c, "me");
+    const mousse = await bare(c, "400", "200 g di salmone affumicato");
+    const nuggets = await bare(c, "34", "500 g di petto di pollo");
+    await put(c, cal.id, "2026-12-28", "dinner", mousse, 9);
+    await put(c, cal.id, "2026-12-29", "dinner", nuggets, 9);
+    const list = await shop(c, cal.id, { from: "2026-12-28", to: "2026-12-29" });
+    expect(row(list, "salmone").content!.required).toEqual({ value: "200", unit: "g" });
+    expect(row(list, "pollo").content!.required).toEqual({ value: "500", unit: "g" });
+    for (const name of ["salmone", "pollo"]) expect(row(list, name).content!.recipes.every((r) => r.asWritten)).toBe(true);
+  });
+
   it("a recipe for 4 people still scales to 2, and its rows don't say anything", async () => {
     const c = await ctx.account();
     const cal = await calendarOf(c, "me");
@@ -79,7 +93,7 @@ describe("lists made before 24/12 with such a recipe say their doses are wrong",
     expect(now.notice).toBe("doses_changed");
     expect(now.version).toBe(old.version + 1);
 
-    const res = await c.req("POST", `/shopping-lists/${old.id}/recalculate`, { recipes: now.selections.map((x) => ({ recipeVersionId: x.recipeVersionId, targetYield: x.targetYield, mealId: x.meal?.id ?? null })) });
+    const res = await c.req("POST", `/shopping-lists/${old.id}/recalculate`, { recipes: now.selections.map((x) => ({ recipeVersionId: x.recipeVersionId, targetYield: x.input.targetYield, mealId: x.meal?.id ?? null })) });
     expect(res.status, JSON.stringify(res.json)).toBe(201);
     const after = await apply(c, now, res.json as Recalculation);
     expect(after.notice).toBeNull();
