@@ -370,7 +370,7 @@ export function MealPanel({
               {meal.recipe.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile"}: resta il titolo, e il pasto non entra nella spesa.
             </p>
           ) : null}
-          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
+          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La ricetta non dice un numero preciso di persone: le dosi restano quelle scritte.</p> : null}
           {warnings.length ? (
             <div role="note">
               {warnings.map((w) => (

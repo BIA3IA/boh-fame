@@ -152,8 +152,8 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
 - Nel **personale** di default sono le persone che usi di solito (quelle del contesto della
   ricerca, spec §4.2), e si cambiano a mano. La pagina le manda; se una richiesta arriva senza, il
   server usa la resa della ricetta quando è in persone, altrimenti 2.
-- Una ricetta con la resa non in persone (pezzi, teglie) resta con l'avviso «La resa non è in
-  persone: dosi originali», come oggi (consigli §4).
+- Una ricetta con la resa non in persone (pezzi, teglie) resta con l'avviso «Non dice un numero
+  preciso di persone: dosi della ricetta», come oggi (consigli §4).
 
 **La nota.** Ogni voce, anche nel personale, può avere una nota di 200 caratteri: «scongela il
 pesce la sera prima», «con l'insalata». Fa parte del pasto: chi può cambiare il pasto la cambia, e

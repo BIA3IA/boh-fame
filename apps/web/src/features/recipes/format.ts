@@ -32,9 +32,20 @@ export function totalTime(times: RecipeTimes): { text: string; restSaid: boolean
   return { text: `${formatMinutes(total)}, ma le fasi insieme fanno ${allPhases ? "" : "almeno "}${formatMinutes(known)}`, restSaid: false };
 }
 
+/** «Dosi per 4 persone», «per 4»: the page already says «Ricetta per». */
+const YIELD_LEAD = /^(?:(?:dosi\s+)?per(?:\s*:\s*|\s+)|dosi\s*:?\s*(?=\d))/i;
+
+/**
+ * What the recipe is written for, in the source's own words when they say it: «6 persone»,
+ * «12 biscotti», «500 g». A bare number («6», «4-6») gets its unit.
+ */
 export function yieldLabel(y: RecipeYield): string {
-  if (y.raw) return y.raw;
-  if (y.value === null) return "Resa non indicata";
+  const said = y.raw?.trim().replace(YIELD_LEAD, "");
+  if (said) {
+    if (y.kind === "servings" && /^\d+\s*(?:-|–|a|o)\s*\d+$/.test(said)) return `${said} persone`;
+    if (!/^\d+$/.test(said) || y.value === null) return said;
+  }
+  if (y.value === null) return "Dosi non indicate";
   const n = formatNumberIt(y.value, null).text;
   if (y.kind === "servings") return `${n} ${y.value === "1" ? "persona" : "persone"}`;
   if (y.kind === "weight") return `${n} g`;

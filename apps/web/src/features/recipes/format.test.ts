@@ -1,6 +1,6 @@
 import type { RecipeTimes } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { totalTime, totalTimeLabel } from "./format.ts";
+import { totalTime, totalTimeLabel, yieldLabel } from "./format.ts";
 
 const times = (totalMinutes: number | null, prepMinutes: number | null, cookMinutes: number | null, restMinutes: number | null, totalIsDerived = false): RecipeTimes => ({
   totalMinutes,
@@ -36,5 +36,30 @@ describe("totalTime", () => {
     expect(totalTime(times(20, 15, 20, null)).text).toBe("20 min, ma le fasi insieme fanno 35 min");
     // The cooking time is unknown: the rest may or may not be in the total.
     expect(totalTime(times(40, 15, null, 30))).toEqual({ text: "40 min, ma le fasi insieme fanno almeno 45 min", restSaid: false });
+  });
+});
+
+describe("yieldLabel", () => {
+  it.each([
+    [{ raw: "6", kind: "servings", value: "6" }, "6 persone"],
+    [{ raw: "1", kind: "servings", value: "1" }, "1 persona"],
+    [{ raw: "per 4", kind: "servings", value: "4" }, "4 persone"],
+    [{ raw: "Dosi per 4 persone", kind: "servings", value: "4" }, "4 persone"],
+    [{ raw: "Dosi per: 4 persone", kind: "servings", value: "4" }, "4 persone"],
+    [{ raw: "Dosi 4 persone", kind: "servings", value: "4" }, "4 persone"],
+    [{ raw: "4 porzioni", kind: "servings", value: "4" }, "4 porzioni"],
+    [{ raw: null, kind: "servings", value: "2" }, "2 persone"],
+    [{ raw: "4-6", kind: "servings", value: null }, "4-6 persone"],
+    [{ raw: "per 4 o 6 persone", kind: "servings", value: null }, "4 o 6 persone"],
+    [{ raw: "12 biscotti", kind: "pieces", value: "12" }, "12 biscotti"],
+    [{ raw: null, kind: "pieces", value: "12" }, "12 pezzi"],
+    [{ raw: "500 g", kind: "weight", value: "500" }, "500 g"],
+    [{ raw: null, kind: "weight", value: "500" }, "500 g"],
+    [{ raw: "1 teglia", kind: "unknown", value: null }, "1 teglia"],
+    [{ raw: "circa 20", kind: "unknown", value: null }, "circa 20"],
+    [{ raw: null, kind: "unknown", value: null }, "Dosi non indicate"],
+    [{ raw: " ", kind: "unknown", value: null }, "Dosi non indicate"],
+  ] as const)("%j reads «%s»", (y, text) => {
+    expect(yieldLabel(y)).toBe(text);
   });
 });

@@ -54,7 +54,7 @@ export function RecipeCard({
             <dd>{DIFFICULTY_LABELS[recipe.difficulty]}</dd>
           </div>
           <div>
-            <dt>Resa</dt>
+            <dt>Ricetta per</dt>
             <dd>{yieldLabel(recipe.yield)}</dd>
           </div>
         </dl>
