@@ -1,10 +1,11 @@
-import type { Database } from "@boh/db";
+import { schema as s, type Database } from "@boh/db";
 import { parseBarcode } from "@boh/domain";
-import { OFF_PER_MINUTE, type OpenFoodFacts } from "../providers/open-food-facts.ts";
+import { eq } from "drizzle-orm";
+import { OFF_PER_MINUTE, OFF_PROVIDER_KEY, type OpenFoodFacts } from "../providers/open-food-facts.ts";
 import { foodFromOff } from "./service.ts";
 
 /**
- * A trial by hand of Open Food Facts, that works with the source on or off (docs/sources.md, «open-food-facts»):
+ * A trial by hand of Open Food Facts, while the site doesn't ask them (docs/sources.md, «open-food-facts»):
  * the codes of products she has in front of her, one at a time and slowly. Nothing is kept, the
  * codes appear only on her screen.
  */
@@ -12,6 +13,17 @@ import { foodFromOff } from "./service.ts";
 export const OFF_TRIAL_MAX = 30;
 /** A little over what the limit asks. */
 const PACE_MS = Math.ceil(60_000 / OFF_PER_MINUTE) + 500;
+
+/**
+ * Why the trial can't start, or null. It runs in its own process and doesn't know what the site is asking:
+ * together they would go over their limit. And after a refusal nobody asks again before a person looks.
+ */
+export async function trialRefusal(db: Database, lookupsOn: boolean): Promise<string | null> {
+  const [row] = await db.select({ status: s.priceProviders.status }).from(s.priceProviders).where(eq(s.priceProviders.key, OFF_PROVIDER_KEY));
+  if (row?.status === "degraded") return "Open Food Facts ci ha rifiutato (stato «degraded»): prima va capito perché.";
+  if (row?.status === "enabled" && lookupsOn) return `Il sito sta già usando Open Food Facts e insieme supereremmo il loro limite: prima «provider-status ${OFF_PROVIDER_KEY} disabled», e dopo la prova «enabled».`;
+  return null;
+}
 
 /** Codes separated by spaces, commas or new lines, each one once. */
 export const readTrialCodes = (args: string[]): string[] => [...new Set(args.flatMap((a) => a.split(/[\s,;]+/)).filter(Boolean))];
@@ -75,7 +87,7 @@ export async function offTrial(
   }
   print("");
   print(`Chiesti: ${totals.asked}. Trovati: ${totals.found}. Con la quantità: ${totals.withQuantity}. Con un alimento proposto: ${totals.withFood}. Senza risposta: ${totals.unanswered}.`);
-  print("Conta tu quante proposte sono giuste: è il numero che decide se accendere.");
+  print("Conta tu quante proposte sono giuste: è il numero che dice se la fonte è utile.");
   if (totals.found) print("Dati di Open Food Facts (openfoodfacts.org), licenza ODbL.");
   return totals;
 }

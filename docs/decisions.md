@@ -7951,16 +7951,25 @@ leggibile e quante volte l'alimento proposto è quello giusto. Vale solo per Ope
 
 Quello che c'era già e resta com'è:
 
-- **l'alimento e la quantità sono una proposta**: in dispensa entra solo quello che la persona conferma;
+- **l'alimento e la quantità sono una proposta**: in dispensa entra solo quello che la persona conferma. Nella lista no: se il
+  codice porta a una riga sola la spunta subito, con «Annulla». Una proposta sbagliata può quindi spuntare la riga sbagliata;
 - **gli allergeni portano scritto da chi vengono**, con il link alla pagina del prodotto; se non ne dichiarano, si dice di
   guardare l'etichetta;
 - **parte solo per chi ha un account**, un codice alla volta, al massimo 10 al minuto per tutto il sito, con la pausa dopo
-  `429` e `503`. A loro arriva il codice e nient'altro;
-- la pagina Fonti dice che questi dati non li abbiamo controllati su prodotti veri.
+  `429` e `503`. A loro arriva il codice e nient'altro.
+
+Aggiunto con l'accensione, **deciso su delega della proprietaria, 24/12/2026, si può cambiare**:
+
+- **«Controlla comunque l'etichetta»** anche quando Open Food Facts dichiara degli allergeni: prima lo dicevamo solo se
+  non ne dichiarava;
+- **chi aspetta in fila non parte** se intanto ci hanno rifiutato o qualcuno ha spento la fonte;
+- **`ops.js off-trial` non parte mentre il sito li interroga**, o dopo un rifiuto: è un programma a parte, e insieme
+  supererebbero il limite di 15 al minuto;
+- la pagina Privacy dice che il codice può arrivare a Open Food Facts.
 
 **Due interruttori.** Questa modifica porta lo stato `enabled`, nel registro e con la migrazione 0052 per il database che c'è
 già. La migrazione cambia solo una fonte in valutazione, come la 0041: se qualcuno l'ha spenta, o se loro ci hanno
-rifiutato, resta così. Senza `OFF_LOOKUP_ENABLED=true` sul server non parte nessuna richiesta.
+rifiutato, resta così. Senza `OFF_LOOKUP_ENABLED=true` sul server il sito non chiede niente a nessuno.
 
 **Ritorno alla versione precedente.** Il seed non cambia lo stato di una fonte che c'è già, quindi la fonte resterebbe
 accesa: per spegnerla basta `ops.js provider-status open-food-facts disabled`.

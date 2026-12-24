@@ -870,8 +870,8 @@ rifiuta l'indirizzo del server, la fonte passa a `degraded` e si ferma da sola.
      non vedono codici veri di nessuno), con quanti trovati, quanti con quantità leggibile, quanti con l'alimento
      proposto giusto: **non fatta, la proprietaria vi ha rinunciato il 24/12/2026** (`docs/decisions.md`, «Codice a barre
      acceso senza la prova a mano»). È una rinuncia, non una verifica: quanti prodotti si trovano, e quanto spesso
-     l'alimento proposto è giusto, non lo sappiamo. Il comando resta (`ops.js off-trial`, `docs/deploy.md`): chiede con gli
-     stessi limiti e non salva niente. Se un giorno si fa, qui si scrivono solo i conteggi, mai i codici;
+     l'alimento proposto è giusto, non lo sappiamo. Il comando resta (`ops.js off-trial`, `docs/deploy.md`): va
+     lento quanto il sito, non salva niente e non parte mentre il sito li interroga. Se un giorno si fa, qui si scrivono solo i conteggi, mai i codici;
   4. i due interruttori di `docs/deploy.md`: lo stato nel registro (migrazione 0052) e `OFF_LOOKUP_ENABLED=true`.
 
 ## Luoghi

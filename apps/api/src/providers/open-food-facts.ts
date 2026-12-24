@@ -158,7 +158,7 @@ export class OpenFoodFacts {
   }
 
   /**
-   * For the owner's trial by hand before switching it on (docs/sources.md): one request, whatever the switches
+   * For a trial by hand, with the site's own lookups off (docs/sources.md): one request, whatever the switches
    * say. Nothing is written, not even in the registry; whoever calls keeps to `OFF_PER_MINUTE`. With `stop` they
    * told us to go away: no more requests.
    */
@@ -211,8 +211,8 @@ export class OpenFoodFacts {
   }
 
   private async send(gtin: string): Promise<OffFacts | null> {
-    // Again: whoever was before in the line may have found them down.
-    if (this.paused()) return null;
+    // Again: whoever was before in the line may have found them down, or been refused.
+    if (this.paused() || (await this.status()) !== "enabled") return null;
     const at = this.now().getTime();
     this.sent = this.sent.filter((t) => at - t < MINUTE_MS);
     if (this.sent.length >= OFF_PER_MINUTE) {

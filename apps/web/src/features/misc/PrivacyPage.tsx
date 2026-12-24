@@ -92,6 +92,11 @@ export function PrivacyPage() {
           registrata. Per prepararla, il testo dei passi esce da Boh, fame: solo quello delle ricette pubbliche, senza dire chi le
           cucina o le ha in calendario. Le ricette private restano fuori.
         </p>
+        <h2>I codici a barre</h2>
+        <p>
+          Quando leggi un codice a barre che qui nessuno conosce, possiamo chiedere a Open Food Facts che prodotto è. Mandiamo solo il
+          codice, dal nostro server: mai chi sei o cosa hai in dispensa. La foto della fotocamera resta sul tuo dispositivo.
+        </p>
         <h2>La tua posizione</h2>
         <p>
           «Usa la mia posizione», in Negozio e prezzi, la chiede al browser solo quando premi il pulsante. Serve a calcolare la
