@@ -7516,3 +7516,37 @@ La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fa
   cambia nome e azione secondo lo stato si ritrova male, e la lista si apre già da «In lista» del pasto. Il dialogo
   continua a proporre di aggiungere a una lista aperta.
 - Il calcolo delle liste non cambia: solo nomi, testi e la forma dei pulsanti.
+
+## La settimana: pasti chiudibili, ogni piatto con la foto (24/12/2026)
+
+La proprietaria voleva una settimana più compatta, con pranzo e cena visibili insieme su un portatile. Tra due bozze ha
+scelto «tutto con la foto»: ogni piatto ha la sua tessera con la foto, nessuno nascosto sotto «Altri N», e i pasti
+(Pranzo, Cena, …) si chiudono dentro la griglia (**decisione della proprietaria, 24/12/2026**). Il resto è **deciso su
+delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **Ogni posto è una riga che si apre e si chiude dal suo nome**, un pulsante con la freccia e `aria-expanded`. Chiusa
+  mostra una foto piccola per ogni piatto, giorno per giorno; ogni foto è un pulsante che apre il pasto, con il nome del
+  pasto per i lettori di schermo e nel suggerimento. Con un solo piatto accanto alla foto c'è anche il nome.
+- **La scelta resta sul dispositivo** (`localStorage`, `boh:settimana-pasti`), solo per i posti toccati: gli altri
+  seguono la regola di prima (pranzo e cena aperti, gli altri aperti se hanno qualcosa o sono fissati nelle
+  impostazioni). Non va sul server: su telefono e portatile si vogliono cose diverse.
+- **«Mostra colazione, merenda e dolce» non c'è più nella settimana**: colazione, merenda e dolce sono righe chiuse
+  come le altre, e si aprono una per una. Nel giorno resta.
+- **Su una riga chiusa si trascina ancora** (#207): il pasto va in fondo a quella cella, con lo stesso avviso e
+  «Annulla». La riga resta chiusa.
+- **Ogni tessera ha un'immagine.** Senza foto, o se la foto non si carica, c'è il disegno della categoria
+  (`RecipeArt`), grande uguale e **fermo**: una settimana di disegni che si muovono sarebbe troppo. Il «niente
+  segnaposto» di `design.md` è superato.
+- **Con più piatti nello stesso posto le tessere si abbassano**: la foto va di lato e il titolo ha tre righe, ma non si
+  toglie nessuna foto.
+- **«In lista», nota e commenti diventano piccole icone**, con il nome nel suggerimento e nel nome accessibile della
+  tessera; per i commenti resta il numero.
+- **Sotto l'ultimo piatto c'è un «+» basso** finché il posto ha spazio (tre pasti). Prima il secondo pasto si
+  aggiungeva solo dal pannello del primo: con le tessere più basse un «+» lì è più diretto, e il pannello lo offre
+  ancora.
+- **L'intestazione dei giorni è più bassa**: nome e numero sulla stessa riga. Ogni riga dei pasti è un riquadro tenue
+  con gli angoli tondi, al posto dei filetti.
+- **Sul telefono** i posti vuoti continuano a non vedersi; quelli con qualcosa hanno il nome con la freccia e si
+  chiudono allo stesso modo, con le foto piccole in fila.
+- Su un portatile 1440×900, con le scelte di partenza, pranzo si vede intero e cena comincia in fondo; chiudendo
+  colazione (se ha qualcosa) si vedono entrambi.
