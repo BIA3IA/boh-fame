@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { expectTaken, openOptions } from "./list.ts";
 
 /**
  * The barcode reader in a pantry (docs/algoritmi/codice-a-barre.md §1–§2, «Per chi scrive il
@@ -193,6 +194,7 @@ test("the list, ticked with the code: at once, undone, and added when it was not
   await send("PUT", "/barcode-foods", { code: TYPED, ingredientId: butter.id, name: "Burro di prova" });
 
   await page.goto(`/liste/${list.id}`);
+  await openOptions(page);
   await page.getByRole("button", { name: "Spunta con il codice" }).click();
   const panel = page.getByRole("group", { name: "Spunta con il codice" });
   const field = panel.getByLabel("Oppure scrivi il numero");
@@ -200,7 +202,7 @@ test("the list, ticked with the code: at once, undone, and added when it was not
   await field.fill(TYPED);
   await field.press("Enter");
   await expect(panel.getByRole("status")).toContainText("Spuntato: Burro");
-  await expect(row).toBeChecked();
+  await expectTaken(page, /burro/i);
   await panel.getByRole("button", { name: "Annulla" }).click();
   await expect(row).not.toBeChecked();
 
@@ -212,12 +214,10 @@ test("the list, ticked with the code: at once, undone, and added when it was not
   await panel.getByLabel("Lo aggiungo come già preso?").fill("Tovaglioli");
   await panel.getByRole("button", { name: "Aggiungi come preso" }).click();
   await expect(panel.getByRole("status")).toContainText("Aggiunto come già preso: «Tovaglioli».");
-  await expect(page.getByRole("checkbox", { name: /Tovaglioli/ })).toBeChecked();
+  await expectTaken(page, /Tovaglioli/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
   await page.reload();
-  // A department with everything taken opens closed.
-  await page.getByRole("button", { name: "Altro 1/1" }).click();
-  await expect(page.getByRole("checkbox", { name: /Tovaglioli/ })).toBeChecked();
+  await expectTaken(page, /Tovaglioli/);
   await expect(page.getByRole("checkbox", { name: /burro/i })).not.toBeChecked();
 });

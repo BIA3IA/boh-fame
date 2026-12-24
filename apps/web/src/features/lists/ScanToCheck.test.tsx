@@ -90,6 +90,7 @@ async function open(kind: Kind, items: ShoppingItem[], { lookup = () => json(kno
     ),
   });
   renderRoutes(routes, kind === "room" ? `/gruppi/${ROOM}/lista` : `/liste/${LIST}`);
+  if (kind !== "room") await user.click(await screen.findByRole("button", { name: "Opzioni" }, LAZY));
   await user.click(await screen.findByRole("button", { name: "Spunta con il codice" }, LAZY));
   const panel = screen.getByRole("group", { name: "Spunta con il codice" });
   const scan = async (code = CODE) => {

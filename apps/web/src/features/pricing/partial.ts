@@ -12,13 +12,19 @@ export function gapsText({ prices, toConfirm }: CostGaps, of?: number): string {
 }
 
 /**
- * The part of an incomplete cost we have a price for: «circa» when some of it is indicative. null
+ * An approximate sum, for a glance: «156 €», in cents only under 10 €. The cents of a sum of indicative
+ * prices would promise a precision that is not there.
+ */
+export const aboutEuro = (cents: number): string => (cents < 1000 ? euro(cents) : `${Math.round(cents / 100).toLocaleString("it-IT")}\u00a0€`);
+
+/**
+ * The part of an incomplete cost we have a price for: «circa» when some of it is indicative (then it can be
+ * too high, and «almeno» would be wrong), «almeno» when every price in it is certain. null
  * when there is none: the engine counts what the pantry covers as covered with nothing to pay, so
  * a zero here is never a price.
  */
-export function partialCost(m: Pick<CostMetric, "knownSubtotalCents" | "estimatedSubtotalCents">): { amount: string; approx: boolean } | null {
+export function partialCost(m: Pick<CostMetric, "knownSubtotalCents" | "estimatedSubtotalCents">): string | null {
   const cents = m.estimatedSubtotalCents ?? m.knownSubtotalCents;
   if (cents === 0) return null;
-  const approx = cents !== m.knownSubtotalCents;
-  return { amount: approx ? `circa ${euro(cents)}` : euro(cents), approx };
+  return `${cents !== m.knownSubtotalCents ? "circa" : "almeno"} ${euro(cents)}`;
 }

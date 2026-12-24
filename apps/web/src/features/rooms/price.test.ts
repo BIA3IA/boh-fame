@@ -10,7 +10,7 @@ describe("the price of a room's candidate", () => {
     expect(label({ totalCents: 250, estimatedTotalCents: 250 })).toBe("2,50 € di spesa");
     expect(label({ estimatedTotalCents: 250 })).toBe("circa 2,50 € di spesa");
     expect(label({ knownSubtotalCents: 250, estimatedSubtotalCents: 250, gaps: { prices: 0, toConfirm: 2 } })).toBe("almeno 2,50 € (2 ingredienti da confermare)");
-    expect(label({ knownSubtotalCents: 100, estimatedSubtotalCents: 250, gaps: { prices: 1, toConfirm: 0 } })).toBe("circa 2,50 € + ? (manca 1 prezzo)");
+    expect(label({ knownSubtotalCents: 100, estimatedSubtotalCents: 250, gaps: { prices: 1, toConfirm: 0 } })).toBe("circa 2,50 € (manca 1 prezzo)");
     expect(label({ estimatedSubtotalCents: 0, gaps: { prices: 2, toConfirm: 1 } })).toBe("mancano 2 prezzi · 1 ingrediente da confermare");
     expect(priceLabel(null)).toBeNull();
   });
