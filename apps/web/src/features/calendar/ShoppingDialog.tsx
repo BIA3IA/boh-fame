@@ -1,7 +1,7 @@
 import type { CalendarShoppingPreview, CalendarSummary, Meal, ShoppingList } from "@boh/contracts";
 import { daysFrom, shoppingRangeProblem } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ShoppingCart, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
@@ -17,7 +17,7 @@ import f from "../forms.module.css";
 import { houseKeys, useScope } from "../houses/data.ts";
 import { restockNames } from "../lists/PutInList.tsx";
 import { calendarKeys } from "./data.ts";
-import { defaultDays, freeEntryText, listNames, mealWhen, needsNumbers, shoppingSummary } from "./shopping.ts";
+import { defaultDays, freeEntryText, listNames, mealWhen, needsNumbers, SHOP_BUTTON, SHOP_TITLE, shoppingLead, shoppingSummary } from "./shopping.ts";
 import styles from "./shopping.module.css";
 
 const RANGE_ERROR = {
@@ -27,9 +27,10 @@ const RANGE_ERROR = {
 } as const;
 
 /**
- * «Fai la spesa» (docs/algoritmi/calendario.md §8.1, §13): the page's main action, and its dialog.
+ * «Crea la lista della spesa» (docs/algoritmi/calendario.md §8.1, §13): the page's main action, and its dialog.
  * `quiet`: a panel is open with a main action of its own, so this one steps back to an outline.
  * `children`: the button beside it, «Riempi i giorni vuoti».
+ * The words say what comes out, a list, not an errand (owner, 24/12/2026: «non si capisce affatto»).
  */
 export function ShopForDays({ calendar, monday, today, quiet, children }: { calendar: CalendarSummary; monday: string; today: string; quiet: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -37,7 +38,8 @@ export function ShopForDays({ calendar, monday, today, quiet, children }: { cale
     <div className={styles.bar}>
       {children}
       <Button variant={quiet ? "secondary" : "primary"} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        Fai la spesa
+        <Icon as={ShoppingCart} />
+        {SHOP_BUTTON}
       </Button>
       {/* React Aria's modal, not a native <dialog>: the date and list popovers must open above it. */}
       <ModalOverlay className={styles.overlay} isOpen={open} onOpenChange={setOpen} isDismissable>
@@ -136,12 +138,14 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
     >
       <div className={styles.head}>
         <Heading slot="title" className={styles.title}>
-          Fai la spesa
+          {SHOP_TITLE}
         </Heading>
         <Button variant="secondary" className={styles.close} aria-label="Chiudi" onClick={onClose}>
           <Icon as={X} />
         </Button>
       </div>
+      {/* What happens, said at once: which days, how many meals, which list. */}
+      <p className={styles.lead}>{shoppingLead({ from, to, count: p && !preview.isPlaceholderData ? count : null, list: target?.name ?? null })}</p>
       {!houseId && houses.length > 0 ? (
         <p className={f.hint}>{houses.length === 1 ? `I pasti di ${houses[0]!.name} vanno nella spesa di casa.` : "I pasti delle tue case vanno nella spesa di ciascuna casa."}</p>
       ) : null}

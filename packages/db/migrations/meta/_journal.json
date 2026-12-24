@@ -351,6 +351,13 @@
       "when": 1798058849484,
       "tag": "0049_released-meals",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798117047209,
+      "tag": "0050_product-names-entities",
+      "breakpoints": true
     }
   ]
 }

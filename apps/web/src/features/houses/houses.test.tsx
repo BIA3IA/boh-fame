@@ -194,7 +194,10 @@ describe("owner selector and house lists", () => {
     expect(screen.getByText(/tutti in casa la vedono, la spuntano e la cambiano/)).toBeInTheDocument();
     expect(screen.getByText(/La dispensa con cui era calcolata non è di questa casa/)).toBeInTheDocument();
     expect(screen.getByText(/^spuntata da Giulia \(non è più in casa\) (alle|il)/)).toBeInTheDocument();
-    expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeInTheDocument();
+    // Who added it is in the row's details, in its aisle that starts closed (all in the cart).
+    fireEvent.click(screen.getByRole("button", { name: /^Altro/, expanded: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Dettagli di latte" }));
+    expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeVisible();
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
     fireEvent.click(screen.getByRole("button", { name: "Gestisci lista" }));
     expect(screen.getByRole("button", { name: "Archivia" })).toBeInTheDocument();
@@ -229,7 +232,9 @@ describe("owner selector and house lists", () => {
       [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
       [`PUT /shopping-lists/${LIST}/items/${ROW}/check`]: unavailable,
     });
-    const box = await screen.findByRole("checkbox", { name: /^Latte/ }, { timeout: 3000 });
+    // All in the cart when the page opened, its aisle starts closed.
+    fireEvent.click(await screen.findByRole("button", { name: /^Altro/, expanded: false }, { timeout: 3000 }));
+    const box = screen.getByRole("checkbox", { name: /^Latte/ });
     fireEvent.click(box);
     expect(await screen.findByText("non ancora salvata")).toBeInTheDocument();
     await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith("/check") && init?.method === "PUT")).toBe(true));
@@ -244,7 +249,7 @@ describe("owner selector and house lists", () => {
 
   it("a tick on an amount that changed meanwhile: said with before and now, the list read again, the other ticks kept (issue #130)", async () => {
     const OTHER = "99999999-9999-4999-8999-999999999999";
-    const amount = (quantityText: string) => ({ required: null, missing: null, hasUnknownPart: false, quantityText });
+    const amount = (quantityText: string) => ({ required: null, missing: null, hasUnknownPart: false, quantityText, packages: null });
     const row = { ...item, name: "birre", quantityText: "2 bottiglie" as string | null, checked: false, checkedAt: null as string | null, checkedBy: null };
     let items = [row, { ...row, id: OTHER, name: "pane", quantityText: null }];
     const busy = () => json({ error: { code: "DEPENDENCY_UNAVAILABLE", message: "Riprova.", fieldErrors: {}, retryable: true, requestId: "r" } }, 503);

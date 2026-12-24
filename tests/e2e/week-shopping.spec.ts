@@ -4,7 +4,7 @@ import { watchPageWidth } from "./layout.ts";
 import { openRow } from "./meal.ts";
 
 /**
- * «Fai la spesa», step 6 of docs/algoritmi/calendario.md §14 (§8, §13.5). Next week has a dinner
+ * «Crea la lista della spesa», step 6 of docs/algoritmi/calendario.md §14 (§8, §13.5). Next week has a dinner
  * from a recipe and a free entry: the list takes the first and names the second. Then the dinner
  * is for more people: the list says so, shows what changes, and changes only when told, keeping
  * the row already ticked. On a phone the button and its dialog fit the screen.
@@ -48,8 +48,8 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(panel).toHaveCount(0);
 
   // The dialog starts from the week on screen and says what goes in before creating.
-  await page.getByRole("button", { name: "Fai la spesa" }).click();
-  const dialog = page.getByRole("dialog", { name: "Fai la spesa" });
+  await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lista della spesa dai pasti" });
   await expect(dialog.getByRole("status")).toHaveText("1 pasto, 1 voce non nella spesa");
   await expect(dialog.getByText("Non nella spesa: lunedì, pizza fuori.")).toBeVisible();
   await dialog.getByRole("button", { name: "Crea la lista" }).click();
@@ -70,8 +70,10 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   // The meal says which list has it, and shopping again would leave it out.
   await page.goto(week);
   const meal = mondayCell(page, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
-  await expect(mondayCell(page, "Cena").getByText("In lista", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Fai la spesa" }).click();
+  // An icon on the tile, with the list in its name and on hover.
+  await expect(meal.getByTitle(/^In lista: /)).toBeVisible();
+  await expect(meal).toHaveAccessibleName(/, in lista: /);
+  await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
   await expect(dialog.getByRole("status")).toHaveText("0 pasti, 1 voce non nella spesa, 1 pasto già in un'altra lista");
   await expect(dialog.getByRole("button", { name: "Crea la lista" })).toBeDisabled();
   await dialog.getByRole("checkbox", { name: /Lunedì cena è già in/ }).check();
@@ -109,14 +111,14 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(changed).toHaveCount(0);
 });
 
-test("«Fai la spesa» sul telefono: a portata di pollice, senza allargare la pagina", async ({ page }) => {
+test("«Crea la lista della spesa» sul telefono: a portata di pollice, senza allargare la pagina", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, "/calendario");
-  const button = page.getByRole("button", { name: "Fai la spesa" });
+  const button = page.getByRole("button", { name: "Crea la lista della spesa" });
   await expect(button).toBeInViewport();
   const width = await watchPageWidth(page);
   await button.click();
-  const dialog = page.getByRole("dialog", { name: "Fai la spesa" });
+  const dialog = page.getByRole("dialog", { name: "Lista della spesa dai pasti" });
   await expect(dialog.getByText("Nessun pasto in questi giorni.")).toBeVisible();
   // All of it fits: the actions are there without scrolling.
   await expect(dialog.getByRole("button", { name: "Annulla" })).toBeInViewport({ ratio: 1 });

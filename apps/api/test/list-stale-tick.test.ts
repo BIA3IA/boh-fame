@@ -35,7 +35,7 @@ async function week() {
   await put(c, cal.id, MON, "dinner", pasta, 2);
   const list = await shop(c, cal.id, { from: MON, to: SAT, pantryId: null });
   const spaghetti = row(list, "spaghetti");
-  expect(seenOf(spaghetti)).toEqual({ required: g("200"), missing: g("200"), hasUnknownPart: false, quantityText: null });
+  expect(seenOf(spaghetti)).toEqual({ required: g("200"), missing: g("200"), hasUnknownPart: false, quantityText: null, packages: null });
   return { c, cal, list, spaghetti, seen: seenOf(spaghetti), eggs: row(list, "uov"), more: () => put(c, cal.id, TUE, "dinner", big, 6) };
 }
 
@@ -49,7 +49,7 @@ describe("a tick from a page that is behind", () => {
     const stale = await check(w.c, w.list, w.spaghetti.id, { checked: true, seen: w.seen });
     expect(stale.status).toBe(409);
     // Not retryable: sent again by itself it would only fail again.
-    expect(stale.json.error).toMatchObject({ code: "VERSION_CONFLICT", retryable: false, details: { now: { required: g("800"), missing: g("800"), hasUnknownPart: false, quantityText: null } } });
+    expect(stale.json.error).toMatchObject({ code: "VERSION_CONFLICT", retryable: false, details: { now: { required: g("800"), missing: g("800"), hasUnknownPart: false, quantityText: null, packages: null } } });
     expect(await now(w.c, w.list, w.spaghetti.id)).toMatchObject({ checked: false, checkVersion: 0, content: { missing: g("800") } });
     expect(await now(w.c, w.list, w.eggs.id)).toMatchObject({ checked: true });
 

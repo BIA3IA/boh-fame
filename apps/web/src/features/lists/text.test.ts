@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, rowQtyLabel, uncertaintyText, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -68,6 +68,20 @@ describe("list text", () => {
     const rolls = { ...spaghetti.content!, required: null, missing: null, hasUnknownPart: true, unmeasured: { amounts: [{ unit: "rotolo", value: "2" }], toTaste: false } };
     expect(needText(item({ origin: "recipe", content: rolls }))).toBe("2\u00a0rotoli");
     expect(needText(item({ origin: "recipe", content: { ...rolls, unmeasured: undefined } }))).toBe("q.b.");
+  });
+
+  it("counts pieces in the recipe's own word, rounded up to whole ones (docs/decisions.md, «Lista: dosi scritte e pezzi interi»)", () => {
+    const garlic = { unit: "spicchio", pieces: "0.1" };
+    expect(rowQtyLabel({ value: "0.7", unit: "piece" }, garlic)).toBe("7\u00a0spicchi");
+    expect(rowQtyLabel({ value: "0.1", unit: "piece" }, garlic)).toBe("1\u00a0spicchio");
+    expect(rowQtyLabel({ value: "0.65", unit: "piece" }, garlic)).toBe("7\u00a0spicchi");
+    expect(rowQtyLabel({ value: "6.75", unit: "piece" }, { unit: "foglia", pieces: "1" })).toBe("7\u00a0foglie");
+    expect(rowQtyLabel({ value: "2.5", unit: "piece" })).toBe("3\u00a0pz");
+    expect(rowQtyLabel({ value: "3", unit: "piece" })).toBe("3\u00a0pz");
+    expect(rowQtyLabel({ value: "540", unit: "g" }, garlic)).toBe("540\u00a0g");
+    const leaves = item({ origin: "recipe", content: { ...spaghetti.content!, required: { value: "6.75", unit: "piece" }, missing: { value: "6.5", unit: "piece" }, countUnit: { unit: "foglia", pieces: "1" } } });
+    // 6,75 and 6,5 are both 7 leaves to buy: one number is enough.
+    expect(needText(leaves)).toBe("servono 7\u00a0foglie");
   });
 
   it("keeps a number with its unit, in a package label too", () => {
@@ -239,5 +253,33 @@ describe("what is at home for the meals before the shopping (spesa.md §4.4)", (
     expect(reservedText(kept(g("a", "200")), [])).toBeNull();
     expect(reservedText(kept(g("a", "200")), [meal("a", "2026-12-23", true)])).toBeNull();
     expect(reservedText(spaghetti, undefined)).toBeNull();
+  });
+});
+
+describe("departmentCost", () => {
+  const priced = (costCents: number | null, estimatedCostCents = 100) =>
+    item({ ...spaghetti, content: { ...spaghetti.content!, product: { ...spaghetti.content!.product!, costCents, estimatedCostCents } } });
+  const plain = (s: string | null) => s?.replaceAll("\u00a0", " ") ?? null;
+
+  it("sums the aisle; «circa» when a price is indicative, «+ ?» when a row has none", () => {
+    expect(plain(departmentCost([priced(119), priced(200)]))).toBe("3,19 €");
+    expect(plain(departmentCost([priced(119), priced(null, 80)]))).toBe("circa 1,99 €");
+    expect(plain(departmentCost([priced(119), item({})]))).toBe("1,19 € + ?");
+  });
+
+  it("a row in another row's package costs nothing of its own; no price at all is no amount, never zero", () => {
+    const inOther = item({ ...spaghetti, content: { ...spaghetti.content!, product: null, uncertainty: "in_other_package" } });
+    expect(plain(departmentCost([priced(119), inOther]))).toBe("1,19 €");
+    expect(departmentCost([item({}), inOther])).toBeNull();
+  });
+});
+
+describe("uncertaintyText", () => {
+  it("a q.b. with a product says its price is one package, estimated; without a product, as before", () => {
+    const content = spaghetti.content!;
+    const qb = item({ ...spaghetti, content: { ...content, required: null, missing: null, hasUnknownPart: true, uncertainty: "quantity_unknown" } });
+    expect(uncertaintyText(qb)).toBe("quantità da completare: prezzo stimato di una confezione");
+    expect(uncertaintyText(item({ ...qb, content: { ...qb.content!, product: null } }))).toBe("quantità da completare");
+    expect(uncertaintyText(spaghetti)).toBeNull();
   });
 });

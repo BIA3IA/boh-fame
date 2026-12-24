@@ -6605,6 +6605,43 @@ cambia.
 **Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
 toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
 
+## Cheddar, formaggi stranieri e il peso di una fetta (24/12/2026)
+
+Nello smash burger per 2 della proprietaria «Cheddar», 4 fette, era «ingrediente non riconosciuto», e il costo
+diceva «6 ingredienti da confermare» su 9 con il listino Esselunga caricato. Le scelte sono **decise su delega della
+proprietaria, 24/12/2026, si può cambiare**.
+
+- **Formaggi nuovi**, tutti a peso, reparto latticini e uova, con latte certo: cheddar, gouda, camembert, maasdam
+  (anche «leerdammer»), fontal, halloumi, manchego, roquefort, raclette, montasio, quartirolo, primo sale, fiocchi di
+  latte (anche «cottage cheese»). Il catalogo arriva a 515. Feta, brie, emmental, edamer, groviera, asiago, fontina
+  c'erano già. Sinonimi nuovi: «sottiletta» e «sottilette» sono formaggio a fette, «philadelphia» è formaggio
+  spalmabile, «gruyere» senza accento è groviera. Prima «fiocchi di latte» finiva vicino al sale in fiocchi, con un
+  avviso sul latte.
+- **«A fette» e «affettato» si tolgono** anche per cheddar, gouda, maasdam, fontal e groviera, come per gli altri
+  formaggi da taglio. «Cheddar grattugiato», «salsa cheddar» e «2 fette di formaggio» restano non riconosciuti: non
+  si sa quale prodotto.
+- **Una fetta di formaggio confezionato pesa circa 20 g**: formaggio a fette, cheddar, emmental, edamer, gouda,
+  maasdam, fontal, provola, scamorza, provolone, asiago, fontina, groviera. È una conversione dell'alimento come la
+  fetta di pane o di prosciutto, con provenienza «stima editoriale», e il preventivo la scrive tra le ipotesi della
+  riga. Le confezioni da 150–200 g in vendita hanno 8–10 fette. Non la mozzarella: una fetta tagliata da una
+  mozzarella non ha un peso tipico. Anche **una sottiletta è un pezzo da 20 g**, così «4 sottilette» ha un prezzo.
+- **Una foglia di lattuga pesa circa 15 g** (stima editoriale): con il cespo da 300 g già registrato, «2 foglie» di
+  insalata sono un decimo di cespo, e si compra un cespo.
+- Nei listini i formaggi nuovi stanno sullo scaffale dei formaggi e con le marche dei formaggi
+  (`product-shelves.ts`, `product-brands.ts`). «Fontal» nel corpus dei prodotti adesso è fontal, non più una trappola.
+- L'abbinatore passa alla versione 4.
+
+**I 6 da confermare.** Ricostruiti con prodotti inventati, uno per alimento, tutti con un prezzo
+(`packages/domain/src/cost/smash-burger.test.ts`): erano il cheddar non riconosciuto, «2 foglie» di insalata senza un
+peso per foglia, e i quattro «q.b.» (pepe nero, cetriolini, maionese, ketchup). Nessuno era una scelta tra prodotti:
+non c'era un «caso chiaro» da scegliere da soli. Adesso ne restano 4, i «q.b.». Contarli come una confezione
+ciascuno sarebbe inventare una quantità, e il 24/12 si era già deciso che restano da confermare con il prezzo di una
+confezione in grigio («Un rotolo è una confezione»): resta così. I 2 prezzi mancanti dipendono dal listino di
+produzione, che qui non si apre.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
+toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
+
 ## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
 
 Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
@@ -7494,6 +7531,176 @@ cambiare**.
   aperte); il server decide comunque.
 - **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
   sarebbe un muro.
+
+## Lista: dosi scritte e pezzi interi (24/12/2026)
+
+La proprietaria, sulla sua «Spesa»: dosi sbagliate per le ricette importate che scrivono solo un numero («400», «34») e
+aglio in «0,7 pz». Deciso su delega della proprietaria, 24/12/2026, si può cambiare. Si appoggia alla regola della #209
+(«Dosi per: 32» non sono persone sopra le 12).
+
+- **Le dosi restano quelle scritte.** Una ricetta che non dice per quante persone è entra nella lista con le quantità
+  della ricetta, qualunque sia il numero di persone del pasto: non si divide né si moltiplica. Prove con 400, 34, 750,
+  260, 50, 32, 30, 24, 18, 15 e 14 (`scaling.test.ts`, `list-doses.test.ts`).
+- **La riga lo dice**: «dosi scritte in «Titolo»: non dice per quante persone è». Il segno (`asWritten`) sta nella riga
+  salvata, così resta vero finché la lista non si ricalcola.
+- **Le liste fatte prima**: all'avvio, una lista ancora aperta calcolata prima che la #209 fosse in linea (24/12/2026, 13:00 UTC) con una di quelle ricette
+  riceve l'avviso «Dosi da rifare», con «Vedi cosa cambia» e l'anteprima di sempre; applicarla toglie l'avviso. Non si
+  riscrive da sola: chi l'ha già spuntata vede prima cosa cambia. Una lista fatta in quei minuti può ricevere l'avviso
+  lo stesso: l'anteprima allora non cambia nulla. Le liste archiviate non si toccano, e nemmeno quelle che hanno già un
+  avviso della dispensa (un avviso alla volta): la loro anteprima rifà anche le dosi. Spostare la lista in una casa non
+  toglie l'avviso.
+- **Pezzi in parole loro, arrotondati in su.** Se ogni ricetta di una riga conta l'alimento nella stessa parola
+  («spicchio», «foglia») e l'alimento ha la conversione, la riga dice «servono 7 spicchi» e non «0,7 pz»; senza una
+  parola, «3 pz». Si arrotonda sempre in su al pezzo intero (non si compra mezzo spicchio). Solo quel che si legge:
+  quantità e costi restano esatti. «ne mancano» si scrive solo se il numero intero è diverso da «servono».
+- **Completezza**: verificata con un calendario 28/12–3/1 con pasti spostati, sostituiti, due piatti nello stesso pasto
+  e i giorni ai bordi, a mezzanotte e mezza a Roma (`list-completeness.test.ts`). Ogni pasto entra e ogni riga nomina
+  tutte le sue ricette: non era un errore. La differenza vista veniva da un calendario cambiato dopo la lista.
+
+## La barra del calendario: icona e lista della spesa (24/12/2026)
+
+La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fai la spesa non si capisce affatto». Il come
+è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **«Riempi i giorni vuoti» diventa un'icona su desktop** (il calendario con il più), accanto all'ingranaggio, con la stessa
+  cornice e la stessa altezza. Il nome accessibile resta «Riempi i giorni vuoti», e lo stesso nome compare in un
+  suggerimento al passaggio del mouse e al fuoco della tastiera (React Aria `Tooltip`, si chiude con Esc).
+- **Sul telefono, e dove non c'è il mouse (un tablet), resta scritto.** Senza passaggio del mouse un calendario con il più non si capisce, e si confonderebbe con
+  «Aggiungi» dei giorni; in fondo alla pagina lo spazio per le parole c'è.
+- **«Fai la spesa» diventa «Crea la lista della spesa»**, con il carrello: dice quello che esce, una lista, non un'uscita
+  al supermercato. Solo icona sarebbe ancora meno chiaro, ed è l'azione principale della pagina. La parola è la stessa
+  ovunque: il titolo del dialogo è «Lista della spesa dai pasti», i testi d'aiuto e i test dicono «Crea la lista della
+  spesa».
+- **Il dialogo dice subito cosa succede**, nella prima riga sotto il titolo: quanti pasti, quali giorni, quale lista
+  («Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una nuova lista.»; con una lista aperta scelta,
+  «nella lista «…»»). Il riepilogo sotto i campi resta per i dettagli (voci libere, pasti già in un'altra lista).
+- **Niente «Apri la lista» al posto del pulsante** quando i pasti di quei giorni sono già in una lista: un pulsante che
+  cambia nome e azione secondo lo stato si ritrova male, e la lista si apre già da «In lista» del pasto. Il dialogo
+  continua a proporre di aggiungere a una lista aperta.
+- Il calcolo delle liste non cambia: solo nomi, testi e la forma dei pulsanti.
+
+## La spesa q.b. ha il prezzo di una confezione (24/12/2026)
+
+La proprietaria, su una lista «Spesa» dal calendario (Esselunga, senza dispensa): 38 righe su 84
+senza prezzo, tra cui le «q.b., quantità da completare» come aneto e basilico. Il dettaglio dei
+costi della ricetta per le stesse righe mostra già il prezzo di una confezione («Un rotolo è una
+confezione»), la lista no: costruiva le righe solo dalle confezioni da comprare e lasciava fuori
+`possibleLines`. Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+- Una riga q.b. (o con una quantità che non si confronta con il prodotto, «3 pezzi» di una cosa a
+  peso) mostra il prodotto del negozio e il prezzo di **una confezione**, con «circa» e la nota
+  «quantità da completare: prezzo stimato di una confezione».
+- **Nel totale conta come stima**: entra nella cifra «circa» di «Da spendere», mai nel totale certo,
+  e la lista con una riga così non è mai «completa». Non c'è una terza cifra «stimati» a parte: la
+  lista ha già un totale certo e uno «circa», e le confezioni assunte («1 rotolo») stanno lì.
+- **Se l'alimento può essere in dispensa**, la riga chiede «C'è?» come prima e non mostra il prezzo:
+  contarlo sarebbe comprarne una in più.
+- Le liste già salvate lo vedono con «Aggiorna i prezzi» (da nessun prezzo a «circa»).
+
+## Erbe e spezie del listino: secche tra le spezie, fresche tra la verdura (24/12/2026)
+
+Nella stessa lista, l'alloro e altre erbe avevano «Nessun prodotto in questo negozio». Il listino arriva
+con nome, marca e categoria; il riconoscimento non sapeva che sullo scaffale delle spezie un'erba è
+secca (le erbe secche del catalogo non erano tra le spezie), lasciava in dubbio ogni barattolo di
+alloro (alimento «fresco o no») e riconosceva le erbe fresche solo sotto una categoria detta «Aromi».
+Un prodotto né sicuro né in dubbio non viene nemmeno salvato. Deciso su delega della proprietaria,
+24/12/2026, si può cambiare.
+
+- **Spezie**: tra le spezie «Rosmarino 20 g» è il rosmarino secco, e così salvia, timo, basilico,
+  prezzemolo, menta e maggiorana. Senza categoria vale lo stesso se il nome lo dice («essiccato»,
+  «secco», «disidratato», «liofilizzato») o se la marca fa solo spezie (Cannamela e le altre della lista).
+- **Alloro**: nel catalogo è un alimento solo, fresco o secco; una ricetta usa l'uno o l'altro e i
+  negozi lo vendono secco. Un barattolo di alloro è alloro.
+- **Erbe fresche**: anche sotto «Erbe aromatiche» o «Aromi freschi» di frutta e verdura. Senza
+  categoria, basilico, prezzemolo, menta, coriandolo, aneto ed erba cipollina col solo nome e da 25 g
+  in su sono freschi (le erbe secche pesano pochi grammi); rosmarino, salvia e timo no, perché il
+  barattolo secco pesa come la vaschetta.
+- **Altri nomi sicuri**: «zafferano» (la polvere in bustine), «peperoncino macinato», «farina di semola
+  rimacinata». «Dado vegetale» resta in dubbio, come prima.
+- Un'erba fresca chiesta dalla ricetta non prende il prezzo di quella secca: sono alimenti diversi.
+  Se il negozio ha solo quella secca, la riga resta senza prodotto.
+- I prodotti già salvati si ricollegano con la rilettura notturna (versione 7 del riconoscimento);
+  quelli scartati prima tornano con il prossimo listino settimanale.
+
+## Nomi dei prodotti leggibili (24/12/2026)
+
+Alcuni listini mandano il nome con le entità HTML e il produttore ripetuto
+(«Pelosi S. &amp;amp; C. s.r.l. Alloro … Pelosi S. &amp;amp; C. s.r.l.»). Quando un listino arriva,
+`cleanProductText` (`packages/domain/src/text/product-name.ts`) decodifica le entità (anche quelle
+codificate due volte), toglie gli spazi doppi e lascia il produttore una volta sola, alla prima
+occorrenza e solo come parola intera («Coop» non tocca «Cooperativa»). Il nome pulito è anche quello
+che legge il matcher. Per i prodotti già salvati c'è la migrazione `0050_product-names-entities`, che
+fa la stessa cosa in SQL su `products` e sul prodotto copiato nelle righe delle liste salvate; se la
+si riesegue non cambia nulla. Le copie dentro i preventivi già salvati restano come sono: si
+rifanno al prossimo calcolo. Si è scelta una migrazione e non una pulizia a ogni lettura perché il
+nome sbagliato non deve restare nel database né arrivare a chi legge i dati per altre strade.
+Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+## Reparti che si chiudono (24/12/2026)
+
+La proprietaria, sulla lista della spesa: «qui la ui é un po' difficile da capire nella lista, magari rendere card chiudibili
+le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **Ogni reparto è una scheda che si chiude** (`Disclosure` con `heading="h2"`): il titolo è un vero titolo con dentro un
+  pulsante largo quanto la scheda, con `aria-expanded`. Dice il reparto, quante righe sono nel carrello («2/5») e, quando c'è
+  almeno un prezzo, quanto costa il reparto: «circa» se un prezzo è indicativo, «+ ?» se una riga non ne ha. Una riga senza
+  prezzo non diventa zero.
+- **All'inizio sono aperti**, tranne i reparti già tutti nel carrello quando si apre la pagina. Un reparto finito mentre si
+  spunta resta aperto: chiuderlo da solo farebbe saltare la pagina sotto il dito. Si chiude alla prossima apertura.
+- **Un reparto con una riga che chiede qualcosa resta aperto** («C'è?», «Controlla», una spunta non salvata), anche se
+  l'avevi chiuso: chiuso, nessuno la vedrebbe. Come già «Già acquistato».
+- **«Chiudi tutti i reparti» / «Apri tutti i reparti»** sopra i reparti, quando ce n'è più di uno.
+- **Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
+  del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.
+- **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, «per quali ricette», «aggiunta a
+  mano» e quanto hai pagato stanno nei dettagli della riga (il «⋯», ora «Dettagli di …»), insieme a quello che si modifica.
+  Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa», il dubbio sul prezzo
+  e «la tua marca qui non c'è».
+- **La fonte dei prezzi una volta sola**: se tutte le righe con un prezzo vengono dalla stessa fonte, la fonte e la licenza
+  si scrivono una volta sotto i reparti, non su ogni riga. Con fonti diverse resta su ogni riga.
+- **«Spunta con il codice» si apre nella finestra** (`Window`), come «In calendario», non dentro la pagina. «Gestisci lista»
+  resta lì dove si apre: dentro c'è la copia in un'altra casa, che deve ricordare la sua richiesta se la si chiude e riapre.
+- **«Aggiungi a mano», «Ricette, negozio e dispensa», «Altri negozi», «Già in dispensa» e «Già acquistato»** sono schede
+  uguali ai reparti. Nessuna scheda dentro un'altra.
+- **Stampa e «Copia testo»** contengono anche i reparti chiusi (in stampa si aprono tutti).
+- Gli avvisi su cosa è cambiato nella lista restano sopra il totale, dove sono già.
+
+## La settimana: pasti chiudibili, ogni piatto con la foto (24/12/2026)
+
+La proprietaria voleva una settimana più compatta, con pranzo e cena visibili insieme su un portatile. Tra due bozze ha
+scelto «tutto con la foto»: ogni piatto ha la sua tessera con la foto, nessuno nascosto sotto «Altri N», e i pasti
+(Pranzo, Cena, …) si chiudono dentro la griglia (**decisione della proprietaria, 24/12/2026**). Il resto è **deciso su
+delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **Ogni posto è una riga che si apre e si chiude dal suo nome**, un pulsante con la freccia e `aria-expanded`. Chiusa
+  mostra una foto piccola per ogni piatto, giorno per giorno; ogni foto è un pulsante che apre il pasto, con il nome del
+  pasto per i lettori di schermo e nel suggerimento. Con un solo piatto accanto alla foto c'è anche il nome.
+- **La scelta resta sul dispositivo** (`localStorage`, `boh:settimana-pasti`), solo per i posti toccati: gli altri
+  seguono la regola di prima (pranzo e cena aperti, gli altri aperti se hanno qualcosa o sono fissati nelle
+  impostazioni). Non va sul server: su telefono e portatile si vogliono cose diverse. Quindi un posto mai toccato
+  può cambiare da una settimana all'altra (la colazione aperta nella settimana in cui c'è, chiusa in quella dopo),
+  come prima si vedeva o no: chi lo vuole fermo lo apre o lo chiude una volta.
+- **Una riga chiusa non ha «+»** e le sue foto piccole non si trascinano: per aggiungere o spostare da lì si apre.
+- **«Mostra colazione, merenda e dolce» non c'è più nella settimana**: colazione, merenda e dolce sono righe chiuse
+  come le altre, e si aprono una per una. Nel giorno resta.
+- **Su una riga chiusa si lascia ancora un pasto trascinato** (#207): il pasto va in fondo a quella cella, con lo stesso avviso e
+  «Annulla». La riga resta chiusa.
+- **Ogni tessera ha un'immagine.** Senza foto, o se la foto non si carica, c'è il disegno della categoria
+  (`RecipeArt`), grande uguale e **fermo**: una settimana di disegni che si muovono sarebbe troppo. Il «niente
+  segnaposto» di `design.md` è superato.
+- **Con più piatti nello stesso posto le tessere si abbassano**: la foto va di lato e il titolo ha tre righe, ma non si
+  toglie nessuna foto.
+- **«In lista», nota e commenti diventano piccole icone**, con il nome nel suggerimento e nel nome accessibile della
+  tessera; per i commenti resta il numero.
+- **Sotto l'ultimo piatto c'è un «+» basso** finché il posto ha spazio (tre pasti). Prima il secondo pasto si
+  aggiungeva solo dal pannello del primo: con le tessere più basse un «+» lì è più diretto, e il pannello lo offre
+  ancora.
+- **L'intestazione dei giorni è più bassa**: nome e numero sulla stessa riga. Ogni riga dei pasti è un riquadro tenue
+  con gli angoli tondi, al posto dei filetti.
+- **Sul telefono** i posti vuoti continuano a non vedersi; quelli con qualcosa hanno il nome con la freccia e si
+  chiudono allo stesso modo, con le foto piccole in fila.
+- Su un portatile 1440×900, con le scelte di partenza, pranzo si vede intero e cena comincia in fondo; chiudendo
+  colazione (se ha qualcosa) si vedono entrambi.
 
 ## Il costo della ricetta, da capo (24/12/2026)
 

@@ -79,11 +79,22 @@
   opacity: 0.45;
 }
 
-/* Low, and the same in every tile: a taste of the dish, not the dish. */
+/* Low, and the same in every tile: a taste of the dish, not the dish. Every tile has one: the photo,
+   or the still drawing of its category in the same box (owner's choice, 24/12/2026). */
 .photo {
   display: block;
-  height: 4.75rem;
+  height: 3.75rem;
   background: var(--surface-raised);
+}
+
+.art svg {
+  width: 44px;
+  height: 44px;
+}
+
+.artSmall svg {
+  width: 26px;
+  height: 26px;
 }
 
 .photo img {
@@ -112,8 +123,8 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--text);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -155,6 +166,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px var(--space-2);
+  color: var(--text-muted);
 }
 
 .mark {
@@ -178,9 +190,9 @@
 .tile[data-side] .photo {
   position: relative;
   flex: none;
-  width: 104px;
+  width: 88px;
   height: auto;
-  min-height: 72px;
+  min-height: 64px;
 }
 
 .tile[data-side] .photo img {
@@ -191,7 +203,44 @@
 .tile[data-side] .text {
   flex: 1;
   justify-content: center;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+/* Desktop, two or three dishes in one place: the photo at the side, a square, and the place stays
+   low; a dish alone keeps its photo on top. */
+.grid .tiles[data-dense] .tile {
+  display: flex;
+  align-items: stretch;
+}
+
+.grid .tiles[data-dense] .photo {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: auto;
+  min-height: 3.25rem;
+}
+
+.grid .tiles[data-dense] .photo img {
+  position: absolute;
+  inset: 0;
+}
+
+.grid .tiles[data-dense] .art svg {
+  width: 28px;
+  height: 28px;
+}
+
+.grid .tiles[data-dense] .text {
+  flex: 1;
+  justify-content: center;
+  padding: var(--space-1) var(--space-2);
+}
+
+.grid .tiles[data-dense] .title {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: var(--text-s);
 }
 
 .tile[data-side] .title {
@@ -219,6 +268,12 @@
     color var(--dur-fast) ease;
 }
 
+/* Under the dishes of a place: low, so it doesn't make the row taller than a tile would. */
+.plus[data-under] {
+  flex: none;
+  min-height: 28px;
+}
+
 .plus:hover,
 .plus:focus-visible {
   background: var(--primary-soft);
@@ -235,6 +290,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: center;
   min-height: var(--tap);
   padding: var(--space-2);
   border-radius: var(--radius-control);
@@ -277,18 +333,41 @@
   font-weight: 500;
 }
 
-/* Desktop: a column of places, then seven days (§13.3). No vertical rules: the columns do it. */
+/* Desktop: a column of places, then seven days (§13.3). Each place is a card across the seven days,
+   whose name opens and closes it; no vertical rules, the columns do it. The days on one low line. */
 .grid {
   display: grid;
-  grid-template-columns: 4.5rem repeat(7, minmax(0, 1fr));
+  grid-template-columns: 5.5rem repeat(7, minmax(0, 1fr));
+  row-gap: var(--space-2);
 }
 
-.row {
+.headRow {
   display: contents;
 }
 
+.grid .dayLink {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding-block: var(--space-1);
+}
+
+.grid .number {
+  font-size: 1.25rem;
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+}
+
 .day {
-  padding: 0 var(--space-1) var(--space-2);
+  padding: 0 var(--space-1);
 }
 
 .slot {
@@ -298,8 +377,54 @@
 }
 
 .grid .slot {
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-1);
+}
+
+/* The name of a place, pressed to open or close it: the arrow turns, like every row that opens. */
+.slotToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slotToggle:hover {
+  background: var(--primary-soft);
+}
+
+.slotToggle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform var(--dur-fast) ease;
+}
+
+[aria-expanded="false"] > .chevron {
+  transform: rotate(-90deg);
+}
+
+.slotCount {
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
 .cell {
@@ -307,8 +432,106 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-3) var(--space-1);
-  border-top: 1px solid var(--border-soft);
+  padding: var(--space-2) var(--space-1);
+}
+
+.cell[data-closed] {
+  justify-content: center;
+  padding-block: var(--space-1);
+}
+
+/* A closed place: a small picture per dish, side by side; a dish alone has its name after it. */
+.thumbs {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.thumbs > li {
+  display: flex;
+  min-width: 0;
+}
+
+.thumbs > li:only-child {
+  flex: 1;
+}
+
+.thumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A finger needs the whole 44 px, not the 40 of the picture. */
+@media (pointer: coarse) {
+  .thumb {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+}
+
+.thumb:hover:not(:disabled),
+.thumb[data-open],
+.thumb[data-swapping]:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.thumb:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.thumb:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.thumbPhoto {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: var(--surface-raised);
+}
+
+.thumb[data-undecided] .thumbPhoto {
+  outline: 1px dashed var(--text-muted);
+  outline-offset: -1px;
+}
+
+.thumbPhoto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumbName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-past] .thumbPhoto {
+  opacity: 0.6;
 }
 
 /* Where the dragged meal goes if it is let go now: all the place lights up. Solid, not dashed: that is
@@ -321,7 +544,7 @@
 .cell[data-drop]::before {
   content: "";
   position: absolute;
-  inset: var(--space-1) 0;
+  inset: 2px 0;
   z-index: -1;
   border: 2px solid var(--primary);
   border-radius: var(--radius-m);
@@ -438,6 +661,34 @@
   gap: var(--space-2);
 }
 
+/* The name of a place opens and closes it; closed, its pictures follow on the same line. */
+.listSlotHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.listSlotHead .slotToggle {
+  flex: none;
+  margin-left: calc(-1 * var(--space-1));
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.listSlotHead .slotCount {
+  padding-inline: var(--space-1) 0;
+}
+
+.listSlotHead .thumbs {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+
+.listSlotHead .thumbs > li {
+  flex-shrink: 1;
+}
+
 /* A quiet button (`Button`): seven of them in a week would be a wall of outlines. */
 .addToDay {
   flex: none;
@@ -447,7 +698,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tile,
-  .plus {
+  .plus,
+  .chevron {
     transition: none;
   }
 }

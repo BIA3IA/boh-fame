@@ -12,7 +12,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, UNCERTAINTY } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, uncertaintyText } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -31,6 +31,8 @@ export function ItemRow({
   productsOf = null,
   notice = null,
   reserved = null,
+  compact = false,
+  creditBelow = false,
 }: {
   item: ShoppingItem;
   checked: boolean;
@@ -55,6 +57,13 @@ export function ItemRow({
   notice?: ReactNode;
   /** `reservedText`: what is at home for other meals. */
   reserved?: string | null;
+  /**
+   * The shopping list: at a glance only the name, how much to buy, its price and what asks for
+   * something; why and for which recipes are in the panel the «…» button opens, over the form.
+   */
+  compact?: boolean;
+  /** The source of the price is said once under the list, the same for every row. */
+  creditBelow?: boolean;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -84,6 +93,7 @@ export function ItemRow({
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
+  const asWritten = item.content?.recipes.filter((r) => r.asWritten) ?? [];
   const cost = costText(item);
   const choice = choiceText(item, house);
   const offer = item.content?.product ? offerText(item.content.product) : null;
@@ -113,6 +123,42 @@ export function ItemRow({
       .finally(() => setSaving(false));
   };
 
+  const credit =
+    item.content?.product?.attribution && !creditBelow ? (
+      <span className={styles.muted}>
+        <PriceCredit attribution={item.content.product.attribution} prefix="prezzo da " />
+      </span>
+    ) : null;
+  // What is worth reading, not acting on: in the row, or in its panel when `compact`.
+  const facts = (
+    <>
+      {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
+      {need && (!compact || product) ? <span className={styles.muted}>{keepDots(need)}</span> : null}
+      {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
+      {offer && !notNeeded && !compact ? <span className={styles.muted}>{offer}</span> : null}
+      {choice && !notNeeded && !compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
+      {(compact || showRecipes) && item.content && item.content.recipes.length > 0 ? (
+        <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
+      ) : null}
+      {asWritten.length > 0 && !notNeeded ? (
+        <span className={styles.warn}>dosi scritte in {asWritten.map((r) => `«${r.title}»`).join(", ")}: non dice per quante persone è</span>
+      ) : null}
+      {item.origin === "manual" ? (
+        <span className={styles.muted}>{item.addedBy ? `aggiunta a mano da ${authorLabel(item.addedBy)}` : "aggiunta a mano"}</span>
+      ) : null}
+    </>
+  );
+  const ticked =
+    !pending && item.checkedBy ? (
+      // House lists say who ticked, so two people in different aisles see what happened (§10.1).
+      <span className={styles.muted}>
+        {item.checked
+          ? `spuntata da ${authorLabel(item.checkedBy)}${item.checkedAt ? ` ${whenLabel(item.checkedAt)}` : ""}`
+          : `spunta tolta da ${authorLabel(item.checkedBy)}`}
+      </span>
+    ) : null;
+  const paidText = item.paidCents !== null ? <span className={styles.muted}>pagato {euro(item.paidCents)}</span> : null;
+
   return (
     <li className={styles.item} data-checked={checked || undefined} data-pending={pending || undefined} data-item={item.id}>
       <div className={styles.itemMain}>
@@ -135,39 +181,21 @@ export function ItemRow({
             </span>
           ) : null}
           <span id={`${id}-detail`} className={styles.itemDetail}>
-            {product ? <span>{keepDots(product)}</span> : null}
-            {item.content?.product?.attribution ? (
-              <span className={styles.muted}>
-                <PriceCredit attribution={item.content.product.attribution} prefix="prezzo da " />
-              </span>
-            ) : null}
-            {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
-            {need ? <span className={styles.muted}>{keepDots(need)}</span> : null}
-            {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
-            {offer && !notNeeded ? <span className={styles.muted}>{offer}</span> : null}
-            {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
-            {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
-            {showRecipes && item.content && item.content.recipes.length > 0 ? (
-              <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
-            ) : null}
+            {/* Without a product, what is needed is how much to buy. */}
+            {product ? <span>{keepDots(product)}</span> : compact && need ? <span>{keepDots(need)}</span> : null}
+            {credit}
+            {compact ? null : facts}
+            {/* What happened to the row stays in sight: in the pantry already, who ticked it. */}
             {item.addedToPantry ? (
               <span className={styles.muted}>{item.addedToPantry.by ? `messa in dispensa da ${authorLabel(item.addedToPantry.by)}` : "in dispensa"}</span>
             ) : null}
-            {item.origin === "manual" ? (
-              <span className={styles.muted}>{item.addedBy ? `aggiunta a mano da ${authorLabel(item.addedBy)}` : "aggiunta a mano"}</span>
-            ) : null}
+            {offer && !notNeeded && compact ? <span className={styles.muted}>{offer}</span> : null}
+            {/* «La tua marca qui non c'è…»: it changes what goes in the cart, so it stays in sight. */}
+            {choice && !notNeeded && compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
+            {uncertainty && !question ? <span className={styles.warn}>{uncertaintyText(item)}</span> : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
-            {item.paidCents !== null ? <span className={styles.muted}>pagato {euro(item.paidCents)}</span> : null}
-            {pending ? (
-              <span className={styles.warn}>non ancora salvata</span>
-            ) : item.checkedBy ? (
-              // House lists say who ticked, so two people in different aisles see what happened (§10.1).
-              <span className={styles.muted}>
-                {item.checked
-                  ? `spuntata da ${authorLabel(item.checkedBy)}${item.checkedAt ? ` ${whenLabel(item.checkedAt)}` : ""}`
-                  : `spunta tolta da ${authorLabel(item.checkedBy)}`}
-              </span>
-            ) : null}
+            {compact ? null : paidText}
+            {pending ? <span className={styles.warn}>non ancora salvata</span> : ticked}
           </span>
         </label>
         <div className={styles.itemSide}>
@@ -178,7 +206,7 @@ export function ItemRow({
             className={styles.more}
             aria-expanded={editing}
             aria-controls={`${id}-edit`}
-            aria-label={`Modifica ${item.name}`}
+            aria-label={compact ? `Dettagli di ${item.name}` : `Modifica ${item.name}`}
             onClick={() => {
               setSaveError(null);
               setEditing((v) => !v);
@@ -217,6 +245,12 @@ export function ItemRow({
         <p id={`${id}-edit`} className={`${f.hint} ${styles.itemClosed}`} role="note">
           La stanza non è più aperta: la lista non si può più cambiare.
           {unsaved ? " Quello che avevi scritto qui non è stato salvato." : ""}
+          {compact ? (
+            <span className={`${styles.itemDetail} ${styles.itemFacts}`}>
+              {facts}
+              {paidText}
+            </span>
+          ) : null}
         </p>
       ) : editing ? (
         <form
@@ -229,6 +263,12 @@ export function ItemRow({
             save();
           }}
         >
+          {compact ? (
+            <p className={`${styles.itemDetail} ${styles.itemFacts}`}>
+              {facts}
+              {paidText}
+            </p>
+          ) : null}
           {productsOf && canChangeProduct(item, checked) ? <ChangeProduct item={item} listId={productsOf} house={house} disabled={busy || saving} /> : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-note`}>

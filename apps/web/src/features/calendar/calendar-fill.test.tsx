@@ -151,6 +151,21 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("«Riempi i giorni vuoti»", { timeout: 20_000 }, () => {
+  it("on wide screens is an icon beside the gear, named, with a tooltip on focus", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const user = userEvent.setup();
+    render(WEEK, {});
+    const button = await screen.findByRole("button", { name: "Riempi i giorni vuoti" }, LAZY);
+    expect(button).toHaveTextContent("");
+    expect(screen.getByRole("button", { name: "Crea la lista della spesa" })).toBeInTheDocument();
+    // Keyboard focus shows the name, as hovering does.
+    for (let i = 0; i < 60 && document.activeElement !== button; i++) await user.tab();
+    expect(button).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Riempi i giorni vuoti");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog", { name: "Boh, riempi i giorni vuoti" })).toBeInTheDocument();
+  });
+
   const two: CalendarFillPreview = { places: [place(monday, "lunch", carbonara), place(monday, "dinner", zuppa)] };
 
   it("proposes, changes one, leaves one out, and saves only at the end", async () => {

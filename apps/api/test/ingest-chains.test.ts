@@ -253,6 +253,13 @@ describe("a store of the chain", () => {
     expect(q.costs.fullPurchase).toMatchObject({ totalCents: null, estimatedTotalCents: 60 });
   });
 
+  it("a name with HTML entities and the producer twice is saved readable", async () => {
+    const sent = await send([{ ...SPAGHETTI, externalId: "pelosi", name: "Pelosi S. &amp; C. Spaghetti 500 g Pelosi S. &amp; C.", brand: "Pelosi S. &amp; C." }]);
+    expect(sent).toMatchObject({ stored: 1 });
+    const [saved] = await ctx.db.select({ name: s.products.name, brand: s.products.brand }).from(s.products).where(sql`${s.products.name} ilike '%pelosi%'`);
+    expect(saved).toEqual({ name: "Pelosi S. & C. Spaghetti 500 g", brand: "Pelosi S. & C." });
+  });
+
   it("«Altri negozi» counts the lists, and offers only while they last", async () => {
     const a = await ctx.account();
     const [here, there] = [await nearby(a, "Lidl"), await nearby(a)];

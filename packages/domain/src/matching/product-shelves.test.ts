@@ -32,6 +32,11 @@ describe("the shelf says what the name leaves out", () => {
     expect(food("Formaggi > Mozzarelle", "Mozzarella 125 g", { amount: 125 })).toBe("mozzarella");
     expect(food(null, "Mozzarella 125 g", { amount: 125 })).toBeNull();
   });
+  it("sliced foreign cheeses on the cheese shelf link to their own food", () => {
+    expect(food("Formaggi", "Cheddar a fette 200 g", { amount: 200 })).toBe("cheddar");
+    expect(food("Formaggi", "Maasdam a fette 150 g", { amount: 150 })).toBe("maasdam");
+    expect(food("Formaggi", "Gouda olandese 250 g", { amount: 250 })).toBe("gouda");
+  });
 });
 
 describe("the shelf never turns one food into another", () => {
@@ -120,4 +125,41 @@ describe("other shops' words for the same shelves", () => {
 it("a category nobody has listed leaves the name to decide, as without one", () => {
   expect(shelfOf("Reparto inventato")).toBeNull();
   for (const brand of [null, "Marca Inventata"]) expect(food("Reparto inventato", "Farina 00 1 kg", { brand, amount: 1000 })).toBe(food(null, "Farina 00 1 kg", { brand, amount: 1000 }));
+});
+
+describe("a store's price list, family by family", () => {
+  const essel = (category: string, name: string, amount: number, unit: ProductInput["unit"] = "g", brand = "Esselunga") => food(category, name, { amount, unit, brand });
+  it("herbs: dried ones among the spices, fresh ones among fruit and vegetables", () => {
+    expect(essel("Dispensa > Spezie", "Alloro foglie 8 g", 8, "g", "Cannamela")).toBe("alloro");
+    expect(essel("Dispensa > Sale, spezie e aromi", "Alloro in foglie 10 g", 10)).toBe("alloro");
+    expect(essel("Dispensa > Spezie ed erbe aromatiche", "Rosmarino 20 g", 20)).toBe("rosmarino-secco");
+    expect(essel("Spezie", "Salvia tritata 15 g", 15)).toBe("salvia-secca");
+    expect(essel("Spezie", "Basilico 10 g", 10)).toBe("basilico-secco");
+    expect(essel("Spezie", "Timo essiccato 15 g", 15)).toBe("timo-secco");
+    for (const category of ["Frutta e verdura > Aromi", "Frutta e verdura > Erbe aromatiche", "Verdura > Aromi freschi"]) {
+      expect(essel(category, "Basilico 40 g", 40)).toBe("basilico");
+      expect(essel(category, "Rosmarino 20 g", 20)).toBe("rosmarino");
+      expect(essel(category, "Alloro 15 g", 15)).toBe("alloro");
+    }
+  });
+  it("spices", () => {
+    expect(essel("Spezie", "Zafferano 3 bustine 0,3 g", 0.3)).toBe("zafferano");
+    expect(essel("Spezie", "Peperoncino macinato 40 g", 40)).toBe("peperoncino-secco");
+    expect(essel("Spezie", "Noce moscata 30 g", 30)).toBe("noce-moscata");
+    expect(essel("Spezie", "Pepe nero macinato 50 g", 50)).toBe("pepe-nero");
+  });
+  it("broth and stock", () => {
+    expect(essel("Dispensa > Dado e brodo", "Brodo vegetale 1 l", 1, "l")).toBe("brodo-vegetale");
+    expect(essel("Dispensa > Dado e brodo", "Dado classico 10 cubetti 100 g", 100)).toBe("dado");
+  });
+  it("flour, oil and vinegar", () => {
+    expect(essel("Farine", "Farina di grano tenero tipo 00 1 kg", 1, "kg")).toBe("farina-00");
+    expect(essel("Olio", "Olio extravergine di oliva 1 l", 1, "l")).toBe("olio-evo");
+    expect(essel("Aceto", "Aceto di vino bianco 1 l", 1, "l")).toBe("aceto-vino");
+  });
+  it("what is not that food stays unknown", () => {
+    expect(essel("Spezie", "Insaporitore per arrosti 80 g", 80)).toBeNull();
+    expect(essel("Spezie", "Spezie miste per vin brulè 30 g", 30)).toBeNull();
+    expect(essel("Frutta e verdura > Aromi", "Zenzero 200 g", 200)).toBeNull();
+  });
 });

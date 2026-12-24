@@ -23,7 +23,6 @@ import { CalendarSettings } from "./CalendarSettings.tsx";
 import { DaySection, MealImage, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { FillDays } from "./FillDialog.tsx";
-import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { hasRoom, placesFor, tileId } from "./MealTile.tsx";
 import { leftoversLost } from "./leftovers-text.ts";
@@ -32,6 +31,7 @@ import { noticeOf, type PanelNotice } from "./notice.ts";
 import { ShopForDays } from "./ShoppingDialog.tsx";
 import { addableFromWeek, type DayLink, WeekGrid } from "./WeekGrid.tsx";
 import { DayStrip, WeekList } from "./WeekList.tsx";
+import { useOpenSlots } from "./week-slots.ts";
 import styles from "./calendar.module.css";
 
 /**
@@ -250,6 +250,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     if (goneHouse) onGone(house.name);
   }, [goneHouse, house, onGone]);
   const wide = useWideScreen();
+  const hover = useWideScreen("(hover: hover)");
   const qc = useQueryClient();
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
@@ -549,12 +550,16 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const elsewhere = daily ? date !== today : monday !== thisWeek;
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
+  // The week: which places are open, by device (owner's choice, 24/12/2026).
+  const openSlots = useOpenSlots(data?.days ?? [], calendar.settings.pinnedSlots);
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
-  // «Fai la spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
-  // Beside it, in outline, «Riempi i giorni vuoti».
+  // «Crea la lista della spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
+  // Before it «Riempi i giorni vuoti»: an icon like the gear on wide screens with a mouse, words where there is no hover
+  // to show its name (phones, tablets).
   const shop = (
     <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen}>
       <FillDays
+        compact={wide && hover}
         calendar={calendar}
         house={house}
         monday={shownMonday}
@@ -716,7 +721,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               })} /> : wide ? (
               <WeekGrid
                 data={shown!}
-                slots={slots}
+                open={openSlots}
                 today={today}
                 selectedId={selectedMeal?.id ?? null}
                 swapping={swapFrom !== null}
@@ -729,6 +734,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               <WeekList
                 data={shown!}
                 slots={slots}
+                open={openSlots}
                 today={today}
                 swapping={swapFrom !== null}
                 onMeal={onMealPress}
@@ -742,10 +748,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
               <div className={styles.saidBelow}>
                 <Notice notice={said.notice} />
               </div>
-            ) : null}
-            {/* On phones the form of «Aggiungi» has all the places already. */}
-            {!daily && wide && canAddHere ? (
-              <HiddenSlotsToggle slots={visibleSlots(data.days, calendar.settings.pinnedSlots, false)} open={allSlots} onToggle={(all) => setAllSlotsWeek(all ? monday : null)} />
             ) : null}
             {/* No «Aggiungi» on the days gone by; an empty week all in the past says it above. */}
             {!daily && !swapFrom && !(meals.length === 0 && sunday < today) && data.days.some((d) => d.date < today && d.date >= data.writableFrom) ? (

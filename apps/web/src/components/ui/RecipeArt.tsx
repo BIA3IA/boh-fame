@@ -130,17 +130,20 @@ export function RecipeArt({
   className,
   size = "normal",
   seed,
+  still = false,
 }: {
   categories: readonly string[];
   className?: string;
   size?: keyof typeof ART_PX;
   seed?: string;
+  /** Not moving: a week of tiles would move all over the screen. */
+  still?: boolean;
 }) {
   const art = DRAWINGS[categories[0] ?? ""] ?? CUTLERY;
   const px = ART_PX[size];
   const style = { "--phase": `-${seed ? phaseOf(seed) : 0}ms` } as CSSProperties;
   return (
-    <span className={[styles.art, className].filter(Boolean).join(" ")} data-tone={art.tone} style={style} aria-hidden="true">
+    <span className={[styles.art, className].filter(Boolean).join(" ")} data-tone={art.tone} data-still={still || undefined} style={style} aria-hidden="true">
       <svg className={styles.drawing} width={px} height={px} viewBox="0 0 64 64" focusable="false" aria-hidden="true">
         {art.draw(styles)}
       </svg>

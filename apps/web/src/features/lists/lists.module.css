@@ -267,6 +267,44 @@
   container-type: inline-size;
   display: grid;
   align-content: start;
+  gap: var(--space-3);
+}
+
+/* The aisles, one card each (docs/decisions.md, «Reparti che si chiudono»): the header is the whole
+   row that opens it, with what is in the cart and what it costs at its end. */
+.aisles {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.aislesBar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
+}
+
+.aisles > .department {
+  margin-bottom: 0;
+}
+
+/* The rows fill the card; the card's own edge closes the last one. */
+.aisle .item:last-child {
+  border-bottom: 0;
+}
+
+.listCredit {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* «Spunta con il codice» in its window: the window is the frame. */
+.scanFlat {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  margin-bottom: 0;
 }
 
 .sideCol .addForm,
@@ -510,7 +548,17 @@
   padding: 0 0 var(--space-4) 40px;
 }
 
+.itemFacts {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.itemFacts:empty {
+  display: none;
+}
+
 .itemEdit > :last-child,
+.itemEdit > .itemFacts,
 .itemEdit > .change {
   grid-column: 1 / -1;
 }

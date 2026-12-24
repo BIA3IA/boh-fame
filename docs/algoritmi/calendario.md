@@ -108,8 +108,11 @@ calendario.
 Ogni giorno ha cinque posti, nell'ordine: **colazione, pranzo, merenda, cena, dolce**. Li ha chiesti
 la proprietaria.
 
-- **Pranzo e cena si vedono sempre.** Colazione, merenda e dolce si vedono quando hanno qualcosa;
-  per aggiungerne uno c'è «Mostra colazione, merenda e dolce», una volta per la settimana. Nelle impostazioni del calendario si possono
+- **Pranzo e cena si vedono sempre** (nella settimana sono aperti finché non li si chiude). Colazione, merenda e dolce si vedono quando hanno qualcosa;
+  nella settimana su schermo largo ogni posto è una riga che si apre e si chiude dal suo nome (chiusa mostra le foto
+  piccole dei piatti e senza «+»: per aggiungere si apre, o ci si trascina sopra un pasto); la scelta resta su quel dispositivo. (Fino al
+  24/12/2026 c'era «Mostra colazione, merenda e dolce», una volta per la settimana: `decisions.md`, «La settimana:
+  pasti chiudibili».) Nelle impostazioni del calendario si possono
   fissare («Mostra sempre: colazione»). Sette giorni per cinque posti su un telefono sono
   trentacinque righe: quasi tutte vuote.
 - **Il dolce è un posto a sé**, dopo la cena, non legato a un pasto: la torta della domenica è il
@@ -525,9 +528,9 @@ Mercoledì 23, cena, amatriciana per 4 (Bianca, Giulia, Marco e Sara ospiti).
 Il percorso dai pasti alla lista è tutto in `spesa.md`: fabbisogni (§3), dispensa (§4), prodotti
 (§5), costo (§6), dove comprare (§7), ricalcolo (§8). Qui c'è solo quello che fa il calendario.
 
-### 8.1 «Fai la spesa»
+### 8.1 «Crea la lista della spesa»
 
-Nel calendario c'è «Fai la spesa», che chiede:
+Nel calendario c'è «Crea la lista della spesa», che chiede:
 
 - **i giorni**: di default da oggi a domenica, al massimo 14 giorni. Una lista nasce da più giorni
   del calendario (spesa §3.1);
@@ -562,7 +565,7 @@ La dispensa: quella del calendario (§9.2). Una lista di casa usa solo dispense 
 
 ### 8.2 Esempio, continua
 
-Domenica 20 Bianca preme «Fai la spesa» in Casa Milano, da lunedì 21 a sabato 26. Entrano la
+Domenica 20 Bianca preme «Crea la lista della spesa» in Casa Milano, da lunedì 21 a sabato 26. Entrano la
 carbonara di lunedì (2), l'amatriciana di mercoledì (4) e la frittata di venerdì (2). Il panettone
 farcito è domenica, fuori dai giorni scelti. «da mamma» e «pizza fuori» vanno in «Non nella spesa». Da qui in poi è
 l'esempio di `spesa.md` §3.5 e §4.5: 600 g di spaghetti meno i 500 g in dispensa, le uova da
@@ -699,7 +702,7 @@ la domanda sparisce: il pasto resta com'è, né cucinato né saltato.
 | Giorni in cui si scrive | Da 14 giorni fa a 180 giorni avanti | Il passato recente si sistema, quello lontano è memoria |
 | Giorni letti in una richiesta | 42 (sei settimane) | Una vista mese, non di più |
 | «Riempi i giorni vuoti» | 14 giorni; 30 anteprime e 30 salvataggi ogni 10 minuti per persona | Il motore lavora per ogni posto |
-| «Fai la spesa» | 14 giorni | Una lista oltre due settimane non è una spesa |
+| «Crea la lista della spesa» | 14 giorni | Una lista oltre due settimane non è una spesa |
 | Voce libera | 1–80 caratteri | «pizza fuori», non un diario |
 | Nota del pasto | 200 caratteri | |
 | Persone | 1–50 | Come le stanze e le liste |
@@ -776,14 +779,17 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   in fondo al pannello, fuori da «Modifica»: `decisions.md`, «Eliminare un pasto dal pannello».)
 - **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
-- **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
+- **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Crea la lista della spesa»
   (zucca), e accanto «Riempi i giorni vuoti» a contorno.
 
 ### 13.3 Desktop (1440 px)
 
-- Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per posto, pranzo e
-  cena sempre, gli altri in una riga «Altri posti» che si apre. Ogni cella mostra le sue voci, con gli
-  stessi segni del telefono, più compatti.
+- Larghezza `--page-wide`. **Una griglia**: sette colonne (i giorni) e una riga per ognuno dei cinque posti.
+  Ogni riga si apre e si chiude dal suo nome: aperta mostra le voci, ognuna con la sua foto; chiusa una foto
+  piccola per piatto, giorno per giorno, e ci si può ancora lasciare sopra un pasto trascinato
+  (le foto piccole invece non si trascinano: si apre la riga). All'inizio sono aperti pranzo,
+  cena e i posti che hanno qualcosa o sono fissati; poi vale la scelta fatta su quel dispositivo. (Fino al
+  24/12/2026 gli altri posti si aprivano tutti insieme con «Mostra colazione, merenda e dolce».)
 - **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
   stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
   «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
@@ -791,7 +797,10 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   piena si aggiunge, prima o dopo le altre dove dice una riga, e nella sua cella cambia l'ordine. Non
   scambia mai: per quello c'è «Scambia». Un avviso con «Annulla» rimette tutto com'era. «Sposta» resta
   nel pannello per tastiera e lettori di schermo. (Fino al 24/12/2026 qui c'era scritto che su una voce la scambiava, con una conferma.)
-- **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
+- **In alto a destra**, sulla riga di Settimana | Giorno, dopo l'ingranaggio, «Riempi i giorni vuoti» come icona con la
+  stessa cornice (il nome sta nel suggerimento al passaggio e al fuoco) e «Crea la lista della spesa» (zucca, con il
+  carrello). (Fino al 24/12/2026 «Riempi i giorni vuoti» era scritto e l'altro si chiamava «Fai la spesa»:
+  `decisions.md`, «La barra del calendario: icona e lista della spesa».)
 - **L'ingranaggio**, accanto a Settimana | Giorno anche sul telefono, apre le impostazioni del calendario:
   «Regole dei pasti» (§4.3), la dispensa (§9.2) e, per una casa, «Gestisci la casa».
 
@@ -813,14 +822,15 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - Chiuso alla scrittura (7 giorni dopo il pasto): al posto del campo «Non si commenta più: il pasto
   è di più di una settimana fa».
 
-### 13.5 «Riempi i giorni vuoti» e «Fai la spesa»
+### 13.5 «Riempi i giorni vuoti» e «Crea la lista della spesa»
 
 - **Riempi**: un dialogo (`--radius-l`). Dal giorno al giorno (`DateField`), i posti (caselle: Pranzo
   e Cena già scelte), «Proponi». L'anteprima è una pagina di righe per giorno, con la frase del perché
   sotto ogni ricetta, «Rigenera» e «Togli» su ogni riga, e in fondo «Metti nel calendario (8 pasti)»
   (zucca).
-- **Fai la spesa**: un dialogo. I giorni, «Nuova lista» o una lista aperta (`Select`), il riepilogo
-  (§8.1), «Crea la lista» (zucca). Poi si va alla lista.
+- **Crea la lista della spesa**: un dialogo, «Lista della spesa dai pasti». La prima riga dice subito cosa succede
+  («Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una nuova lista.»), poi i giorni, «Nuova lista»
+  o una lista aperta (`Select`), il riepilogo (§8.1), «Crea la lista» (zucca). Poi si va alla lista.
 
 ### 13.6 Stati
 
@@ -888,7 +898,7 @@ al momento, dopo quelle già in `main` (oggi l'ultima è la `0024`).
    passo 6»). È il passo 1 di spesa §11, visto dal calendario. Migrazione:
    `shopping_lists.calendar_id`, `plan_days`, `excluded_meal_ids`, `free_entries` e `list_recipe_selections.meal_id`,
    `meal_version`, `meal_servings`.
-   «Fai la spesa», i pasti già in un'altra lista, «Non nella spesa», l'avviso «Il calendario è
+   «Crea la lista della spesa», i pasti già in un'altra lista, «Non nella spesa», l'avviso «Il calendario è
    cambiato» con il ricalcolo di spesa §8; il ricalcolo di una lista con una ricetta non più
    condivisa tiene le sue righe invece di rispondere 404 (`decisions.md`, «Calendario, passo 2»).
    Poi spesa §11 passo 2 (prenotazioni) parte da qui. Test:
@@ -1232,7 +1242,7 @@ Tutte sotto `/api/v1`. Le creazioni chiedono `Idempotency-Key`; le modifiche `ex
 | `POST /calendars/:id/fill/preview` | Anteprima di «Riempi»: `{ from, to, slots, regenerate? }` |
 | `POST /calendars/:id/fill` | Salva le proposte scelte: `{ items: [{ date, slot, recipeId, servings }] }`; risponde con le voci create e quelle saltate |
 | `GET /calendars/:id/shopping-list/preview?from&to&listId?` | Il riepilogo del §8.1: quanti pasti, «Non nella spesa», quelli già in un'altra lista, le liste aperte a cui aggiungere |
-| `POST /calendars/:id/shopping-list` | «Fai la spesa»: `{ from, to, listId?, expectedVersion?, name?, includeListedMealIds, pantryId, salesContextId, loyaltyEligibility, restock }`; `listId` solo di una lista dello stesso calendario o senza calendario, con la sua `expectedVersion` |
+| `POST /calendars/:id/shopping-list` | «Crea la lista della spesa»: `{ from, to, listId?, expectedVersion?, name?, includeListedMealIds, pantryId, salesContextId, loyaltyEligibility, restock }`; `listId` solo di una lista dello stesso calendario o senza calendario, con la sua `expectedVersion` |
 | `POST /shopping-lists/:id/recalculate-from-calendar` | `{ listedMealIds? }`, la risposta sui pasti `unclear`. L'anteprima di «Aggiorna la lista» (§8.3); si applica con `apply-recalculation`, come ogni ricalcolo |
 | `GET /meals/:id/comments` | I commenti, dal più vecchio |
 | `POST /meals/:id/comments` | Nuovo commento |

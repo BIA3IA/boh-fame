@@ -1,6 +1,8 @@
 import type { Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS, MEAL_SLOTS } from "@boh/contracts";
-import { House, MessageCircle, MessageSquareText, Plus } from "lucide-react";
+import { House, ListChecks, MessageCircle, MessageSquareText, Plus } from "lucide-react";
+import { useState } from "react";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { deadlineShort, isTied, optionsLabel, optionsOf, optionsPreview } from "./choice.ts";
 import { commentsLabel, dayTitle, mealsIn, newLabel, portionsLabel, SLOT_LABEL, unavailableLabel } from "./data.ts";
@@ -46,8 +48,9 @@ export function MealTiles({ meals, line, ...tile }: TileProps & { meals: Meal[];
   if (meals.length === 0) return null;
   // In «Mie», a house meal next to one of mine: «ci sei alla cena di casa?» (§3.1).
   const ownHere = meals.some((m) => !m.readOnly);
+  // Two or three in one place: the photo at the side, so the place stays low (24/12/2026).
   return (
-    <ul className={styles.tiles}>
+    <ul className={styles.tiles} data-dense={meals.length > 1 || undefined}>
       {meals.map((m) => (
         <li key={m.id} data-meal={m.id} data-line={line?.id === m.id ? line.edge : undefined}>
           <Tile meal={m} ownHere={ownHere} {...tile} />
@@ -84,12 +87,7 @@ function Tile({ meal: m, ownHere, side = false, swapping, selectedId, onMeal, dr
       aria-label={mealLabel(m, ownHere)}
       onClick={(e) => onMeal(m, e.currentTarget)}
     >
-      {m.recipe?.available && m.recipe.imageUrl ? (
-        <span className={styles.photo}>
-          {/* The tile is dragged, not its photo. */}
-          <img src={m.recipe.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} />
-        </span>
-      ) : null}
+      <DishPhoto meal={m} className={styles.photo} />
       <span className={styles.text}>
         <span className={styles.title}>{m.kind === "undecided" ? "Da decidere" : m.title}</span>
         {m.readOnly && m.houseName ? (
@@ -103,6 +101,24 @@ function Tile({ meal: m, ownHere, side = false, swapping, selectedId, onMeal, dr
       </span>
     </button>
   );
+}
+
+/**
+ * Every dish has its picture (owner's choice, 24/12/2026): the photo of the recipe, or, with none or
+ * a link that fails, the drawing of its category in the same place, still. Decorative: the name of
+ * the tile says the dish.
+ */
+export function DishPhoto({ meal: m, className, small = false }: { meal: Meal; className?: string; small?: boolean }) {
+  const src = m.recipe?.available ? m.recipe.imageUrl : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && failed !== src)
+    return (
+      <span className={className}>
+        {/* The tile is dragged, not its photo. */}
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={() => setFailed(src)} />
+      </span>
+    );
+  return <RecipeArt categories={m.recipe?.categories ?? []} size="small" still seed={m.id} className={`${className ?? ""} ${small ? styles.artSmall : styles.art}`} />;
 }
 
 /** «si decide mer 20:00», where there is room for it; «si sta decidendo» is a sentence already. */
@@ -148,19 +164,23 @@ function Signs({ meal: m, ownHere }: { meal: Meal; ownHere: boolean }) {
       {originSign(m) ? <span className={styles.warn}>{originSign(m)}</span> : null}
       {absent ? <span className={styles.warn}>{absent}</span> : null}
       {m.readOnly && ownHere ? <span>Hai anche un pasto tuo</span> : null}
-      {inListsLabel(m) ? <span>In lista</span> : null}
-      {m.note || comments > 0 || m.comments?.unread ? (
+      {inListsLabel(m) || m.note || comments > 0 || m.comments?.unread ? (
+        // Icons, with their words in the name of the tile and on hover: a row of them stays one line.
         <span className={styles.marks}>
+          {inListsLabel(m) ? (
+            <span className={styles.mark} title={inListsLabel(m)!}>
+              <Icon as={ListChecks} size={14} />
+            </span>
+          ) : null}
           {m.note ? (
-            <span className={styles.mark}>
+            <span className={styles.mark} title="Ha una nota">
               <Icon as={MessageSquareText} size={14} />
-              nota
             </span>
           ) : null}
           {comments > 0 ? (
-            <span className={`${styles.mark} num`}>
+            <span className={`${styles.mark} num`} title={commentsLabel(comments)}>
               <Icon as={MessageCircle} size={14} />
-              {commentsLabel(comments)}
+              {comments}
             </span>
           ) : null}
           {m.comments && m.comments.unread > 0 ? <span className={styles.new}>{newLabel(m.comments)}</span> : null}
@@ -200,14 +220,50 @@ function mealLabel(m: Meal, ownHere = false): string {
   return parts.join(", ");
 }
 
+/**
+ * A closed place of the week: a small picture for each dish, side by side, each one opening its meal
+ * as its tile would. With a single dish its name follows, on one line.
+ */
+export function Thumbs({ meals, swapping, selectedId, onMeal }: TileProps & { meals: Meal[] }) {
+  if (meals.length === 0) return null;
+  const ownHere = meals.some((m) => !m.readOnly);
+  return (
+    <ul className={styles.thumbs}>
+      {meals.map((m) => (
+        <li key={m.id}>
+          <button
+            type="button"
+            id={tileId(m.id)}
+            className={styles.thumb}
+            data-undecided={m.kind === "undecided" || undefined}
+            data-swapping={swapping || undefined}
+            data-open={selectedId === m.id || undefined}
+            disabled={swapping && m.readOnly}
+            aria-label={mealLabel(m, ownHere)}
+            title={m.kind === "undecided" ? "Da decidere" : m.title}
+            onClick={(e) => onMeal(m, e.currentTarget)}
+          >
+            <DishPhoto meal={m} className={styles.thumbPhoto} small />
+            {meals.length === 1 ? <span className={styles.thumbName}>{m.kind === "undecided" ? "Da decidere" : m.title}</span> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export type OnAdd = (date: string, slot: MealSlot, el: HTMLElement) => void;
 
-/** An empty place of the grid: just a faint «+», with no box until one gets to it. */
-export function AddButton({ date, slot, onAdd }: { date: string; slot: MealSlot; onAdd: OnAdd }) {
+/**
+ * A place of the grid with room: just a faint «+», with no box until one gets to it. `under`: below
+ * the dishes already there, low, so a second or third is added where it goes.
+ */
+export function AddButton({ date, slot, onAdd, under = false }: { date: string; slot: MealSlot; onAdd: OnAdd; under?: boolean }) {
   return (
     <button
       type="button"
       className={styles.plus}
+      data-under={under || undefined}
       aria-label={`Aggiungi ${SLOT_LABEL[slot].toLowerCase()}, ${dayTitle(date).toLowerCase()}`}
       onClick={(e) => onAdd(date, slot, e.currentTarget)}
     >

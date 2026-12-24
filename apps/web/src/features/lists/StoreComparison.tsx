@@ -199,7 +199,7 @@ export function StoreComparison({ list }: { list: ShoppingList }) {
   );
 
   return (
-    <Disclosure title="Altri negozi" hint="Quanto costa la stessa lista altrove" open={open} onOpenChange={setOpen} className={styles.noPrint}>
+    <Disclosure look="box" heading="h2" title="Altri negozi" hint="Quanto costa la stessa lista altrove" open={open} onOpenChange={setOpen} className={styles.noPrint}>
       <div ref={box} tabIndex={-1} role="group" aria-label="Altri negozi">
         {preview ? (
           <Preview
