@@ -1,5 +1,5 @@
 import { type Me, type RecipeDetail, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
@@ -78,7 +78,18 @@ async function openCost(items: SalesContext[]) {
   const quoted = stubStores(items);
   renderRoutes(routes, `/ricette/${id(1)}/pane`);
   const panel = await screen.findByRole("region", { name: "Costo" }, LAZY);
-  return { panel, quoted, trigger: () => within(panel).getByRole("button", { name: /Negozio/ }) };
+  // With a store in use the picker is behind «Cambia», in a window; without one it is in the box.
+  const trigger = () => {
+    const dialog = screen.queryByRole("dialog");
+    if (dialog) return within(dialog).getByRole("button", { name: /Negozio/ });
+    const change = within(panel).queryByRole("button", { name: "Cambia" });
+    if (change) {
+      fireEvent.click(change);
+      return within(screen.getByRole("dialog")).getByRole("button", { name: /Negozio/ });
+    }
+    return within(panel).getByRole("button", { name: /Negozio/ });
+  };
+  return { panel, quoted, trigger };
 }
 
 function stubStores(items: SalesContext[]) {
@@ -122,6 +133,7 @@ describe("the store in «Costo»", { timeout: 20_000 }, () => {
   it("is the only one with prices when none was ever chosen: it says so and saves nothing", async () => {
     const { panel, quoted, trigger } = await openCost([EMPTY, PRICED]);
     expect(await within(panel).findByText(HINT, {}, LAZY)).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Cambia" })).toBeInTheDocument();
     expect(trigger()).toHaveTextContent("Bottega Finta");
     await waitFor(() => expect(quoted).toContain(PRICED.id), LAZY);
     expect(readPreference("salesContextId")).toBeNull();

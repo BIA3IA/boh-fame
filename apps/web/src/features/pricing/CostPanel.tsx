@@ -1,24 +1,11 @@
-import type {
-  BudgetMode,
-  CostMetric,
-  PurchaseLine,
-  Quote,
-  QuoteRequest,
-  RecipeDetail,
-  Requirement,
-  RequirementStatus,
-  SufficiencyConfirmation,
-  UnresolvedReason,
-} from "@boh/contracts";
-import { costGaps, packagesNeeded, unitLabel } from "@boh/domain";
+import type { BudgetMode, PurchaseLine, Quote, QuoteRequest, RecipeDetail, Requirement, SufficiencyConfirmation, UnresolvedReason } from "@boh/contracts";
+import { packagesNeeded, unitLabel } from "@boh/domain";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
-import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge } from "../../components/ui/Page.tsx";
-import { Select } from "../../components/ui/Select.tsx";
+import { Pieces } from "../../components/ui/Pieces.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api, ApiError } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -26,73 +13,27 @@ import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, meQuery, queryKeys } from "../../lib/queries.ts";
 import { keepUnits } from "../../lib/text.ts";
 import { useAllPantries } from "../houses/data.ts";
-import { SignInHint } from "../account/AccountGate.tsx";
-import { useAccess } from "../account/account.ts";
 import { useStoreChoice } from "../decide/resolved.ts";
 import type { IngredientChoices } from "../recipes/IngredientList.tsx";
 import f from "../forms.module.css";
 import { costSummary } from "./costSummary.ts";
-import { euro, observedLabel, parseEuroToCents, qtyLabel, unmeasuredLabel } from "./format.ts";
+import { answerOf, type HaveOrBuy, headline, linesFor, namesText, rowChoice, sideNotes } from "./costView.ts";
+import { CostSettings, StorePicker } from "./CostSettings.tsx";
+import { euro, observedLabel, ONE_PACKAGE_ESTIMATE, parseEuroToCents, qtyLabel, unmeasuredLabel } from "./format.ts";
+import { HaveOrBuyChoice, LinePrice } from "./ItemPrice.tsx";
 import { contextName, ONLY_STORE_HINT } from "./labels.ts";
 import styles from "./cost.module.css";
-import { LoyaltyCheck } from "./LoyaltyCheck.tsx";
-import { gapsText, partialCost } from "./partial.ts";
 import { PriceCredit } from "./PriceCredit.tsx";
 
 const REASON: Record<UnresolvedReason, string> = {
   ingredient_unresolved: "ingrediente non riconosciuto",
   quantity_unknown: "quantità non indicata",
-  unit_not_convertible: "non sappiamo quanto pesa",
-  pantry_quantity_unknown: "non sappiamo se quello in dispensa basta",
+  unit_not_convertible: "non sappiamo a quanto corrisponde nel formato di questo negozio",
+  pantry_quantity_unknown: "in dispensa c'è, ma non sappiamo se basta",
   no_product: "nessun prodotto in questo negozio",
   missing_price: "prezzo mancante",
   unavailable: "esaurito",
 };
-
-const METRICS = [
-  { key: "missingPurchase", title: "Da spendere", hint: "Solo quello che manca, in confezioni intere." },
-  { key: "fullPurchase", title: "Spesa partendo da zero", hint: "Tutto in confezioni intere, senza dispensa." },
-  { key: "consumption", title: "Valore degli ingredienti usati", hint: "Solo la parte che finisce nel piatto." },
-] as const;
-
-function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; title: string; hint: string; primary?: boolean }) {
-  const partial = partialCost(metric);
-  let value: string;
-  let note: string;
-  if (metric.totalCents !== null) {
-    value = euro(metric.totalCents);
-    note = metric.totalGroups === 0 || (primary && metric.totalCents === 0) ? "Hai già tutto" : "Completo";
-  } else if (metric.estimatedTotalCents !== null) {
-    value = `circa ${euro(metric.estimatedTotalCents)}`;
-    note = "Alcuni prezzi sono indicativi";
-  } else {
-    value = partial ? `${partial.amount} + ?` : "Non calcolabile";
-    note = gapsText(costGaps(metric));
-  }
-  return (
-    <div
-      role="group"
-      aria-label={title}
-      className={styles.tile}
-      data-primary={primary || undefined}
-      data-complete={metric.coverage === "complete" || undefined}
-    >
-      <p className={styles.tileTitle}>{title}</p>
-      <p className={styles.tileValue}>{value}</p>
-      <p className={styles.tileNote}>
-        {note}
-        {metric.totalGroups > 0 ? (
-          <span className={styles.coverage}>
-            {" "}
-            · {metric.coveredGroups} di {metric.totalGroups} {metric.totalGroups === 1 ? "ingrediente" : "ingredienti"} nel conto
-          </span>
-        ) : null}
-      </p>
-      {metric.freshness === "stale" || metric.freshness === "mixed" ? <Badge tone="warning">Alcuni prezzi non sono recenti</Badge> : null}
-      <p className={styles.tileHint}>{hint}</p>
-    </div>
-  );
-}
 
 function needLabel(r: Requirement) {
   const known = r.required !== null && Number(r.required) > 0 ? qtyLabel({ value: r.required, unit: r.baseUnit }) : null;
@@ -100,101 +41,8 @@ function needLabel(r: Requirement) {
   return known ?? unmeasuredLabel(r.unmeasured);
 }
 
-/** «: da comprare 140 g»: how much of it is still to buy, when it is known. */
-const missingLabel = (r: Requirement) => (r.missing !== null && Number(r.missing) > 0 ? `: da comprare ${qtyLabel({ value: r.missing, unit: r.baseUnit })}` : "");
-
 /** «rotolo», «pezzo»: the word the recipe counts packages with. */
 const perPackage = (r: Requirement) => (r.unmeasured?.amounts ?? []).map((a) => unitLabel(a.unit, false)).join(" o ");
-
-/** There is nothing one can count for it: what the shop has is loose, or by weight. */
-const notConvertible = (quote: Quote, requirementId: string) =>
-  [...quote.costs.missingPurchase.unresolved, ...quote.costs.fullPurchase.unresolved].some((u) => u.requirementId === requirementId && u.reason === "unit_not_convertible");
-
-/** To settle by hand: also what is missing but can't be counted, «1 confezione» of what the shop sells loose or «3 pezzi» of what it sells by weight. */
-const toSettle = (quote: Quote, r: Requirement) =>
-  r.status === "to_confirm" || (r.confirmation !== null && !r.confirmation.valid) || (r.status === "to_buy" && notConvertible(quote, r.requirementId));
-
-function Confirm({ req, onePackage, uncountable, onConfirm }: { req: Requirement; onePackage: boolean; uncountable: boolean; onConfirm: (kind: SufficiencyConfirmation["kind"] | null) => void }) {
-  // «Non basta», already said, is not asked again.
-  const inPantry = req.presenceUnknownLotIds.length > 0 && !(req.confirmation?.valid && req.confirmation.kind === "not_enough");
-  const invalid = req.confirmation && !req.confirmation.valid;
-  return (
-    <li className={styles.confirm}>
-      <p className={styles.confirmTitle}>{req.name}</p>
-      <p className={f.hint}>
-        {invalid
-          ? "Le dosi sono cambiate dall'ultima conferma: confermi di nuovo?"
-          : inPantry
-            ? "Hai questo ingrediente, ma non sappiamo se basta."
-            : req.ingredient === null
-              ? "Non sappiamo quale prodotto corrisponde a questa riga."
-              : uncountable
-                ? `Per la ricetta: ${needLabel(req)}. Non sappiamo a quanto corrisponde nel formato di questo negozio.`
-                : `Serve ${needLabel(req)}: quanto ne usi lo decidi tu.`}
-      </p>
-      {req.ingredient !== null ? (
-        <div className="fill-rows" role="group" aria-label={`Conferma per ${req.name}`}>
-          <Button variant="secondary" onClick={() => onConfirm("sufficient")}>
-            {inPantry ? "Basta" : "Ce l'ho, basta"}
-          </Button>
-          {/* «1 rotolo» already says how many to buy: there the answer is «Non basta». Not when the shop has it loose. */}
-          {onePackage ? (
-            <Button variant="secondary" onClick={() => onConfirm("one_package")}>
-              Compro una confezione
-            </Button>
-          ) : null}
-          {inPantry ? (
-            <Button variant="secondary" onClick={() => onConfirm("not_enough")}>
-              Non basta
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-/** What only a person can say: whether the pantry has enough, or how much to buy. */
-export function ToConfirm({ quote, onConfirm }: { quote: Quote; onConfirm: (r: Requirement) => (kind: SufficiencyConfirmation["kind"] | null) => void }) {
-  const titleId = useId();
-  const rows = quote.requirements.filter((r) => toSettle(quote, r));
-  if (rows.length === 0) return null;
-  return (
-    <section aria-labelledby={titleId} className={styles.confirmBox}>
-      <h3 id={titleId} className={styles.subTitle}>
-        Da confermare
-      </h3>
-      <ul className={styles.confirmList}>
-        {rows.map((r) => {
-          const uncountable = notConvertible(quote, r.requirementId);
-          return <Confirm key={r.requirementId} req={r} uncountable={uncountable} onePackage={r.hasUnknownPart && (packagesNeeded(r) === null || uncountable)} onConfirm={onConfirm(r)} />;
-        })}
-      </ul>
-    </section>
-  );
-}
-
-const linesOf = (lines: PurchaseLine[] | undefined, requirementId: string) => (lines ?? []).filter((l) => l.requirementIds.includes(requirementId));
-
-/** The lines to show for a need: what is counted, or what one would buy for it, which is in no total. */
-function linesFor(quote: Quote, requirementId: string): PurchaseLine[] {
-  const all = linesOf(quote.purchaseLines, requirementId);
-  const missing = all.filter((l) => l.metric === "missing_purchase");
-  if (missing.length > 0) return missing;
-  return all.length > 0 ? all : linesOf(quote.possibleLines, requirementId);
-}
-
-const GROUPS: Array<{ title: string; hint: string | null; has: RequirementStatus[] }> = [
-  { title: "Da comprare", hint: null, has: ["to_buy", "partial"] },
-  { title: "Da confermare", hint: "Non sono in «Da spendere»: qui vedi quanto costano se li compri.", has: ["to_confirm"] },
-  { title: "In dispensa", hint: "Non serve comprarli. Il prezzo è quello che spenderesti a ricomprarli.", has: ["available"] },
-];
-
-/** Its group. One with nothing but a possible purchase is in no total: it is not «Da comprare», whatever the pantry says. */
-function groupOf(quote: Quote, r: Requirement): RequirementStatus {
-  const counted = linesOf(quote.purchaseLines, r.requirementId).length > 0;
-  return r.status !== "available" && !counted && linesOf(quote.possibleLines, r.requirementId).length > 0 ? "to_confirm" : r.status;
-}
 
 /** When and where a price was seen. */
 function Seen({ line }: { line: PurchaseLine }) {
@@ -208,135 +56,169 @@ function Seen({ line }: { line: PurchaseLine }) {
 }
 const seenKey = (l: PurchaseLine) => JSON.stringify([observedLabel(l.observedAt, l.observedAtPrecision), l.sourceType, l.attribution ?? null, l.fresh]);
 
-function PriceOf({ line }: { line: PurchaseLine }) {
-  const estimate = line.variableWeight || line.indicativeSource || line.packagesAssumed;
-  return (
-    <span className={styles.price}>
-      <span className={styles.priceValue}>
-        {estimate ? "circa " : ""}
-        {euro(line.estimatedCostCents)}
-      </span>
-      <span className={styles.note}>
-        {line.variableWeight ? `${qtyLabel(line.purchased)} a peso` : line.packages === 1 ? "1\u00a0confezione" : `${line.packages}\u00a0confezioni da ${euro(line.appliedPriceCents)}`}
-        {line.appliedPriceCents < line.basePriceCents ? (
-          <>
-            {" · in offerta, prima "}
-            <s>{euro(line.basePriceCents)}</s>
-          </>
-        ) : null}
-        {line.indicativeSource ? " · prezzo indicativo" : ""}
-      </span>
-    </span>
-  );
-}
+/** «Sesamo finto · 250 g»: many names already end with the size. */
+const productText = (l: PurchaseLine) => (l.productName.includes(l.packageLabel) ? l.productName : `${l.productName} · ${keepUnits(l.packageLabel)}`);
 
-/** What each ingredient needs, what one buys for it and at what price, in groups: to buy, to confirm, at home. */
-export function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; optionalLineIds: Set<string>; onUndo: (id: string) => void }) {
-  const id = useId();
+export type Answers = Record<string, SufficiencyConfirmation>;
+
+/**
+ * What one buys, one light row per ingredient: the ingredient and how much, the product and its
+ * package, the price. What has no amount (q.b.) sits in the same list with the price of one package
+ * and «Ce l'ho» / «Lo compro». What the pantry already covers is one line under the list.
+ */
+export function CostLines({
+  quote,
+  optionalLineIds,
+  answers,
+  onAnswer,
+}: {
+  quote: Quote;
+  optionalLineIds: Set<string>;
+  answers: Answers;
+  onAnswer: (r: Requirement, answer: HaveOrBuy | null, buy: SufficiencyConfirmation["kind"] | null) => void;
+}) {
   const unresolved = new Map<string, UnresolvedReason>();
   for (const u of [...quote.costs.missingPurchase.unresolved, ...quote.costs.fullPurchase.unresolved]) {
     if (!unresolved.has(u.requirementId)) unresolved.set(u.requirementId, u.reason);
   }
-  const shown = quote.requirements.flatMap((r) => linesFor(quote, r.requirementId));
+  const names = new Map(quote.requirements.map((r) => [r.requirementId, r.name]));
+  const answered = (r: Requirement) => !!answers[r.requirementId];
+  const atHome = quote.requirements.filter((r) => r.status === "available" && !answered(r));
+  const rows = quote.requirements.filter((r) => !atHome.includes(r));
+  const shown = rows.flatMap((r) => linesFor(quote, r.requirementId).lines);
+  // Which row shows the price of a package that serves several: the first one in the list that buys it.
+  const paidBy = new Map<string, string>();
+  const has = (r: Requirement) => answers[r.requirementId]?.kind === "sufficient";
+  for (const r of [...rows.filter((r) => !has(r)), ...rows.filter(has)]) {
+    for (const l of linesFor(quote, r.requirementId).lines) if (!paidBy.has(l.productId)) paidBy.set(l.productId, r.requirementId);
+  }
   // The same day and source for every price: said once, under the list.
   const seenOnce = shown.length > 0 && new Set(shown.map(seenKey)).size === 1 ? shown[0]! : null;
-  const names = new Map(quote.requirements.map((r) => [r.requirementId, r.name]));
 
   const row = (r: Requirement) => {
-    const lines = linesFor(quote, r.requirementId);
+    const { lines, counted } = linesFor(quote, r.requirementId);
     const reason = unresolved.get(r.requirementId);
-    const optional = r.lineIds.length > 0 && r.lineIds.every((lineId) => optionalLineIds.has(lineId));
+    const choice = rowChoice(quote, r, answered(r));
+    // Stale until answered again: a new answer, still on its way, already counts.
+    const mine = answers[r.requirementId];
+    const stale = r.confirmation !== null && !r.confirmation.valid && !(mine && mine.scale === r.scale && mine.requiredQuantity === r.required);
+    const answer = stale ? null : answerOf(answers[r.requirementId]);
+    const optional = r.lineIds.length > 0 && r.lineIds.every((id) => optionalLineIds.has(id));
+    const notes: Array<{ text: React.ReactNode; warn?: boolean }> = [];
+    if (optional) notes.push({ text: "facoltativo" });
+    if (stale) notes.push({ text: "le dosi sono cambiate: scegli di nuovo", warn: true });
+    else if (r.status === "partial") {
+      notes.push({ text: `una parte ce l'hai in dispensa${r.missing !== null && Number(r.missing) > 0 ? `: da comprare ${qtyLabel({ value: r.missing, unit: r.baseUnit })}` : ""}` });
+    } else if (!answer && r.presenceUnknownLotIds.length > 0 && r.confirmation?.kind !== "not_enough") notes.push({ text: REASON.pantry_quantity_unknown });
+    if (reason && reason !== "pantry_quantity_unknown" && reason !== "quantity_unknown" && (lines.length === 0 || reason === "unit_not_convertible")) notes.push({ text: REASON[reason] });
+    // q.b.: the price of one package, said as the shopping list says it.
+    const onePackage = choice?.buy === "one_package" && lines.length > 0;
+    if (onePackage && answer !== "have") notes.push({ text: ONE_PACKAGE_ESTIMATE });
+    for (const l of lines) {
+      if (l.packagesAssumed && perPackage(r)) notes.push({ text: `una confezione per ogni ${perPackage(r)}: controlla il formato` });
+      if (l.requirementIds.length > 1) {
+        const others = l.requirementIds.filter((x) => x !== r.requirementId).map((x) => names.get(x) ?? "un'altra riga");
+        const first = paidBy.get(l.productId);
+        notes.push({
+          text: first && first !== r.requirementId ? `è nella stessa confezione di ${namesText([names.get(first) ?? "un'altra riga"])}` : `la stessa confezione serve anche per ${namesText(others, Infinity)}: la paghi una volta`,
+        });
+      }
+      if (l.promotion && l.promotion.status !== "applied" && l.promotion.status !== "not_cheaper") notes.push({ text: "offerta non applicata" });
+      if (l.availability === "unavailable") notes.push({ text: "esaurito", warn: true });
+      if (l.indicativeSource) notes.push({ text: "prezzo indicativo" });
+      if (!seenOnce) {
+        notes.push({
+          text: (
+            <>
+              visto il <Seen line={l} />
+              {l.fresh ? "" : ": può essere cambiato"}
+            </>
+          ),
+          warn: !l.fresh,
+        });
+      }
+    }
     return (
-      <li key={r.requirementId} className={styles.need}>
-        <div className={styles.needWhat}>
-          <span className={styles.reqName}>{r.name}</span>
-          <span className={styles.note}>
-            {needLabel(r)}
-            {optional ? " · facoltativo" : ""}
+      <li key={r.requirementId} className={styles.line} data-choice={choice ? "" : undefined}>
+        <div className={styles.what}>
+          <span className={styles.name}>
+            <span className={styles.ingredient}>{r.name}</span> <span className={`${styles.need} num`}>{needLabel(r)}</span>
           </span>
-        </div>
-        <div className={styles.needBuy}>
           {lines.map((l) => (
             <span key={l.productId} className={styles.product}>
-              {l.productName}
-              {/* Many names already end with the size. */}
-              {l.productName.includes(l.packageLabel) ? null : <span className={styles.muted}> · {keepUnits(l.packageLabel)}</span>}
-              {l.packagesAssumed && perPackage(r) ? <span className={styles.note}>una confezione per ogni {perPackage(r)}: controlla il formato</span> : null}
-              {l.requirementIds.length > 1 ? (
-                <span className={styles.note}>
-                  la stessa confezione serve anche per {l.requirementIds.filter((x) => x !== r.requirementId).map((x) => names.get(x) ?? "un'altra riga").join(", ")}: la paghi una volta
-                </span>
-              ) : null}
-              {l.promotion && l.promotion.status !== "applied" && l.promotion.status !== "not_cheaper" ? <span className={styles.note}>offerta non applicata</span> : null}
-              {l.availability === "unavailable" ? <span className={styles.note}>esaurito</span> : null}
-              {seenOnce ? null : (
-                <span className={`${styles.note} ${l.fresh ? "" : styles.stale}`}>
-                  visto il <Seen line={l} />
-                  {l.fresh ? "" : ": può essere cambiato"}
-                </span>
-              )}
+              {productText(l)}
             </span>
           ))}
-          {lines.length === 0 ? <span className={styles.muted}>{reason ? REASON[reason] : r.status === "available" ? "ce l'hai già" : "nessun prodotto da mostrare"}</span> : null}
-          {lines.length > 0 && reason === "unit_not_convertible" ? <span className={styles.note}>{REASON[reason]}</span> : null}
-          {r.status === "partial" ? <span className={styles.note}>una parte ce l'hai in dispensa{missingLabel(r)}</span> : null}
-          {r.status === "to_confirm" && lines.length > 0 && r.presenceUnknownLotIds.length > 0 ? <span className={styles.note}>ce l'hai in dispensa, ma non sappiamo se basta</span> : null}
-          {r.confirmation?.valid ? (
-            <Button variant="secondary" className={styles.undo} onClick={() => onUndo(r.requirementId)}>
-              Annulla conferma
-            </Button>
-          ) : null}
+          {notes.map((n, i) => (
+            <span key={i} className={styles.note} data-warn={n.warn || undefined}>
+              {n.text}
+            </span>
+          ))}
         </div>
-        <div className={styles.needPrice}>
-          {lines.length > 0 ? lines.map((l) => <PriceOf key={l.productId} line={l} />) : r.status === "available" ? null : <span className={styles.muted}>senza prezzo</span>}
+        <div className={styles.cost}>
+          {answer === "have" ? (
+            <span className={styles.muted}>ce l'hai</span>
+          ) : lines.length > 0 ? (
+            lines.map((l) =>
+              // A package shared by several rows has its price once, on the first of them.
+              (paidBy.get(l.productId) ?? r.requirementId) === r.requirementId ? (
+                <LinePrice key={l.productId} line={l} counted={counted} approx={onePackage} />
+              ) : (
+                <span key={l.productId} className={styles.muted}>
+                  già contata
+                </span>
+              ),
+            )
+          ) : (
+            <span className={styles.muted}>senza prezzo</span>
+          )}
         </div>
+        {choice ? (
+          <HaveOrBuyChoice
+            name={r.name}
+            value={answer}
+            canBuy={choice.buy !== null || answer === "buy"}
+            onChange={(v) => onAnswer(r, v, choice.buy ?? (mine && mine.kind !== "sufficient" ? mine.kind : null))}
+          />
+        ) : null}
       </li>
     );
   };
 
   return (
-    <>
-      {GROUPS.map((g, i) => {
-        const rows = quote.requirements.filter((r) => g.has.includes(groupOf(quote, r)));
-        if (rows.length === 0) return null;
-        return (
-          <section key={g.title} aria-labelledby={`${id}-${i}`} data-counted={g.has.includes("to_buy") || undefined} className={styles.needGroup}>
-            <h3 id={`${id}-${i}`} className={styles.subTitle}>
-              {g.title}
-            </h3>
-            {g.hint ? <p className={f.hint}>{g.hint}</p> : null}
-            <ul className={styles.needs}>{rows.map(row)}</ul>
-          </section>
-        );
-      })}
+    <div className={styles.linesBox}>
+      {rows.length > 0 ? <ul className={styles.lines}>{rows.map(row)}</ul> : null}
+      {atHome.length > 0 ? (
+        <p className={styles.footNote}>
+          Già in dispensa: {namesText(atHome.map((r) => r.name), Infinity)}.
+        </p>
+      ) : null}
       {seenOnce ? (
-        <p className={`${f.hint} ${seenOnce.fresh ? "" : styles.stale}`}>
+        <p className={styles.footNote} data-warn={!seenOnce.fresh || undefined}>
           Prezzi visti il <Seen line={seenOnce} />
           {seenOnce.fresh ? "" : ": possono essere cambiati"}.
         </p>
       ) : null}
-    </>
+    </div>
   );
 }
 
 /**
  * What the recipe costs at a store: one closed row with the answer or what is missing for it
- * (docs/design.md, «La pagina di una ricetta»). Inside, the result first, then what it depends on.
+ * (docs/design.md, «La pagina di una ricetta»). Inside: one amount, what it leaves out, what one
+ * buys for it, and behind «Cambia» what it depends on.
  */
 export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; target: string; choices: IngredientChoices }) {
   const me = useQuery(meQuery);
-  const access = useAccess();
   const { contexts, contextId, suggested, setContextId } = useStoreChoice();
   const [pantryId, setPantryId] = usePreference("pantryId");
   const [loyalty] = usePreference("loyalty");
   const pantries = useAllPantries();
-  const [confirmations, setConfirmations] = useState<Record<string, SufficiencyConfirmation>>({});
+  const [answers, setAnswers] = useState<Answers>({});
   const [budgetText, setBudgetText] = useState("");
-  // Open by the person's hand, not by what the field holds: emptying it to retype keeps it open.
-  const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetMode, setBudgetMode] = useState<BudgetMode>("total");
   const [requested, setRequested] = useState(false);
-  const ids = { budget: useId(), budgetFields: useId(), details: useId() };
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const contextKnown = contexts.data?.items.some((c) => c.id === contextId) ?? false;
   useEffect(() => {
@@ -365,6 +247,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
   const budgetCents = budgetText.trim() ? parseEuroToCents(budgetText) : null;
   const budgetInvalid = budgetText.trim() !== "" && budgetCents === null;
   const scalable = recipe.capabilities.canScale && recipe.yield.kind !== "unknown" && target !== (recipe.yield.value ?? "1");
+  const people = recipe.yield.kind === "servings" && Number(target) > 0 && Number.isInteger(Number(target)) ? Number(target) : null;
 
   const request: QuoteRequest | null =
     contextId && contextKnown && !pantryPending
@@ -381,7 +264,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
           pantryId: pantryKnown ? pantryId : null,
           salesContextId: contextId,
           loyaltyEligibility: loyalty === "1",
-          sufficiencyConfirmations: Object.values(confirmations),
+          sufficiencyConfirmations: Object.values(answers),
           budget: budgetCents !== null ? { amountCents: budgetCents, mode: budgetMode } : null,
         }
       : null;
@@ -397,47 +280,27 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
       return api<Quote>("/quotes", { method: "POST", body: JSON.parse(requestKey!) as QuoteRequest, signal });
     },
     enabled,
-    staleTime: Infinity,
+    // It updates by itself when anything changes; coming back later reads the prices again.
+    staleTime: 10 * 60_000,
     gcTime: 5 * 60_000,
     retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
   });
-
-  // "Aggiorna stima": recompute with the latest prices and show what changed.
-  const before = useRef<{ id: string; cents: number | null } | null>(null);
-  const [delta, setDelta] = useState<string | null>(null);
   const q = quote.data;
-  useEffect(() => {
-    if (!q || !before.current || before.current.id === q.quoteId) return;
-    const m = q.costs.missingPurchase;
-    const now = m.totalCents ?? m.estimatedTotalCents;
-    const prev = before.current.cents;
-    before.current = null;
-    if (now === null || prev === null) setDelta("Stima aggiornata.");
-    else if (now === prev) setDelta("Stima aggiornata: nessuna variazione.");
-    else setDelta(`Stima aggiornata: ${now > prev ? "+" : "−"}${euro(Math.abs(now - prev))} rispetto a prima.`);
-  }, [q]);
-  const refresh = () => {
-    if (!q) return;
-    const m = q.costs.missingPurchase;
-    before.current = { id: q.quoteId, cents: m.totalCents ?? m.estimatedTotalCents };
-    setDelta(null);
-    void quote.refetch();
-  };
 
-  const confirm = (req: Requirement) => (kind: SufficiencyConfirmation["kind"] | null) =>
-    setConfirmations((c) => {
+  const answer = (r: Requirement, a: HaveOrBuy | null, buy: SufficiencyConfirmation["kind"] | null) =>
+    setAnswers((c) => {
       const next = { ...c };
-      if (kind === null) delete next[req.requirementId];
-      else next[req.requirementId] = { requirementId: req.requirementId, kind, requiredQuantity: req.required, scale: req.scale, packages: packagesNeeded(req) };
+      const kind = a === "have" ? "sufficient" : a === "buy" ? buy : null;
+      if (kind === null) delete next[r.requirementId];
+      else next[r.requirementId] = { requirementId: r.requirementId, kind, requiredQuantity: r.required, scale: r.scale, packages: packagesNeeded(r) };
       return next;
     });
 
   const [open, setOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const result = useRef<HTMLDivElement>(null);
-  const currentContext = contexts.data?.items.find((c) => c.id === contextId);
+  const currentContext = contexts.data?.items.find((c) => c.id === contextId) ?? null;
   // What the closed row says. `settled`: a final answer, worth reading aloud when it changes.
   const row = ((): { main: string; more: string | null; settled: boolean } => {
     const working = { main: "Calcolo…", more: null, settled: false };
@@ -470,9 +333,41 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
     );
   }
 
-  const incomplete = q ? Object.values(q.costs).some((m) => m.coverage !== "complete") : false;
-  const missingPrices = q ? Object.values(q.costs).some((m) => costGaps(m).prices > 0) : false;
+  const store = {
+    stores: contexts.data?.items,
+    storesFailed: contexts.isError && !contexts.data,
+    value: contextId ?? "",
+    onChange: setContextId,
+    suggested,
+  };
+  // «Esselunga, Pavia · senza dispensa · con carta»: what the amount depends on, in one line.
+  const where = currentContext
+    ? [
+        `${contextName(currentContext)}${currentContext.city ? `, ${currentContext.city}` : ""}${currentContext.channel === "online" ? " online" : ""}`,
+        q?.pantry ? `dispensa «${q.pantry.name}»` : pantryKnown ? `dispensa «${pantries.items.find((p) => p.id === pantryId)?.label ?? ""}»` : "senza dispensa",
+        q?.loyaltyEligibility ? "con carta" : null,
+        budgetCents !== null ? `budget ${euro(budgetCents)}${budgetMode === "per_person" ? " a persona" : ""}` : null,
+      ].filter((p): p is string => !!p)
+    : [];
+  const openSettings = (e: MouseEvent<HTMLButtonElement>) => {
+    // Safari doesn't focus a pressed button, and the window gives the focus back to what had it.
+    e.currentTarget.focus();
+    setSettingsOpen(true);
+  };
+  const whereRow = (
+    <div className={styles.where}>
+      <Pieces className={styles.whereText} parts={where} />
+      <Button variant="secondary" className="fill-narrow" aria-haspopup="dialog" onClick={openSettings}>
+        Cambia
+      </Button>
+      {/* A store in use that nobody chose: why this one. */}
+      {suggested ? <p className={styles.whereHint}>{ONLY_STORE_HINT}</p> : null}
+    </div>
+  );
+
+  const h = q ? headline(q, people) : null;
   const budget = q?.budget;
+  const old = q && (q.costs.missingPurchase.freshness === "stale" || q.costs.missingPurchase.freshness === "mixed");
 
   return (
     <section className={styles.panel} aria-label="Costo" aria-busy={quote.isFetching}>
@@ -502,191 +397,100 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
       >
         <div ref={result} tabIndex={-1} className={styles.result}>
           {!contextId || !contextKnown ? (
-            <div className={styles.emptyState}>
-              <p>Scegli il negozio dove fai la spesa: i costi si calcolano solo sui prezzi di quel negozio.</p>
-              {contexts.isError && !contexts.data ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : null}
+            <div className={styles.noStore}>
+              <p>Scegli il negozio dove fai la spesa: il costo si calcola con i suoi prezzi.</p>
+              {contexts.isError && !contexts.data ? <ErrorState error={contexts.error} onRetry={() => void contexts.refetch()} /> : <StorePicker {...store} />}
             </div>
           ) : toAsk ? (
-            <div className={styles.emptyState}>
-              <p>Calcoliamo il costo con i prezzi di {currentContext ? contextName(currentContext) : "questo negozio"}.</p>
-              <Button
-                variant="secondary"
-                className="fill-narrow"
-                onClick={() => {
-                  setRequested(true);
-                  // The button goes away: the focus waits where the answer appears.
-                  result.current?.focus();
-                }}
-              >
-                Calcola il costo
-              </Button>
-            </div>
+            <>
+              <div className={styles.noStore}>
+                <p>Calcoliamo il costo con i prezzi di {currentContext ? contextName(currentContext) : "questo negozio"}.</p>
+                <Button
+                  variant="secondary"
+                  className="fill-narrow"
+                  onClick={() => {
+                    setRequested(true);
+                    // The button goes away: the focus waits where the answer appears.
+                    result.current?.focus();
+                  }}
+                >
+                  Calcola il costo
+                </Button>
+              </div>
+              {whereRow}
+            </>
           ) : quote.isError && !q ? (
-            <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />
-          ) : !q ? (
+            <>
+              <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />
+              {whereRow}
+            </>
+          ) : !q || !h ? (
             <p className={f.hint} role="status">
               Calcolo il costo…
             </p>
           ) : (
             <>
-              {incomplete ? (
-                <p className={styles.partial} role="status">
-                  {missingPrices
-                    ? "Possiamo suggerirti il piatto. Per il costo mancano ancora dei prezzi."
-                    : "Il costo non è ancora completo: guarda gli ingredienti da confermare."}
-                </p>
-              ) : null}
-              <div className={styles.tiles}>
-                {METRICS.map((m, i) => (
-                  <MetricTile key={m.key} metric={q.costs[m.key]} title={m.title} hint={m.hint} primary={i === 0} />
-                ))}
-              </div>
-
-              {budget ? (
-                <p className={styles.budgetStatus} data-status={budget.status} role="status">
-                  {budget.status === "within"
-                    ? `Nel budget: ${euro(budget.totalBudgetCents ?? budget.amountCents)}${budget.mode === "per_person" && budget.people ? ` (${budget.people} persone)` : ""}.`
-                    : budget.status === "over"
-                      ? `Oltre il budget di ${euro(budget.totalBudgetCents ?? budget.amountCents)}.`
-                      : `Budget: non possiamo ancora dirlo${budget.reason ? `. ${budget.reason}` : "."}`}
-                </p>
-              ) : null}
-
-              <ToConfirm quote={q} onConfirm={confirm} />
-
-              <div className={styles.meta}>
-                <p className={f.hint}>
-                  Stimato il {observedLabel(q.createdAt, "instant")} · {q.context.storeName ?? "negozio"}
-                  {q.context.city ? `, ${q.context.city}` : ""} · {q.context.channel === "online" ? "online" : "in negozio"}
-                  {q.pantry ? ` · dispensa «${q.pantry.name}»` : ""}
-                </p>
-                <Button variant="secondary" className="fill-narrow" onClick={refresh} disabled={quote.isFetching}>
-                  {quote.isFetching ? "Aggiorno…" : "Aggiorna stima"}
-                </Button>
-                {delta ? (
-                  <p className={styles.delta} role="status">
-                    {delta}
+              <div className={styles.top}>
+                <div className={styles.answer}>
+                  <p className={styles.big} data-amount={h.isAmount || undefined}>
+                    {h.main}
                   </p>
-                ) : null}
-                {quote.isError ? <ErrorState error={quote.error} /> : null}
+                  {h.perPerson || h.without ? <Pieces className={styles.under} parts={[h.perPerson, h.without].filter((p): p is string => !!p)} /> : null}
+                  {budget ? (
+                    <p className={styles.budgetStatus} data-status={budget.status}>
+                      {budget.status === "within"
+                        ? `Nel budget di ${euro(budget.totalBudgetCents ?? budget.amountCents)}${budget.mode === "per_person" && budget.people ? ` (${budget.people} persone)` : ""}.`
+                        : budget.status === "over"
+                          ? `Oltre il budget di ${euro(budget.totalBudgetCents ?? budget.amountCents)}.`
+                          : `Budget: non possiamo ancora dirlo${budget.reason ? `. ${budget.reason}` : "."}`}
+                    </p>
+                  ) : null}
+                  {old ? <p className={styles.warn}>Alcuni prezzi non sono recenti.</p> : null}
+                </div>
+                {whereRow}
               </div>
-
-              <Button
-                variant="secondary"
-                className={`${styles.opener} fill-narrow`}
-                aria-expanded={detailsOpen}
-                aria-controls={ids.details}
-                onClick={() => setDetailsOpen(!detailsOpen)}
-              >
-                Dettaglio per ingrediente
-                <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-              </Button>
-              <div id={ids.details} className={styles.details} hidden={!detailsOpen}>
-                <Details quote={q} optionalLineIds={optionalLineIds} onUndo={(id) => setConfirmations(({ [id]: _, ...rest }) => rest)} />
-                {q.excluded.length > 0 ? (
-                  <p className={f.hint}>
-                    Non contati:{" "}
-                    {q.excluded
-                      .map(
-                        (e) =>
-                          `${e.name} (${e.reason === "tap_water" ? "acqua del rubinetto" : e.reason === "optional_not_selected" ? "facoltativo non scelto" : "alternativa non scelta"})`,
-                      )
-                      .join(", ")}
-                    .
-                  </p>
-                ) : null}
-                {q.assumptions.length > 0 ? (
-                  <ul className={styles.assumptions}>
-                    {q.assumptions.map((a) => (
-                      <li key={a}>{a}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                <p className={f.hint}>I prezzi valgono solo per questo negozio.</p>
-                <ButtonLink variant="secondary" to={`/negozi/${q.context.salesContextId}`} className={`${styles.fixPrice} fill-narrow`}>
-                  Inserisci o correggi un prezzo
-                </ButtonLink>
-              </div>
+              {sideNotes(q).map((n) => (
+                <p key={n} className={styles.side}>
+                  {n}
+                </p>
+              ))}
+              <CostLines quote={q} optionalLineIds={optionalLineIds} answers={answers} onAnswer={answer} />
+              {q.excluded.length > 0 || q.assumptions.length > 0 ? (
+                <div className={styles.fine}>
+                  {q.excluded.length > 0 ? (
+                    <p>
+                      Non contati:{" "}
+                      {q.excluded
+                        .map(
+                          (e) =>
+                            `${e.name} (${e.reason === "tap_water" ? "acqua del rubinetto" : e.reason === "optional_not_selected" ? "facoltativo non scelto" : "alternativa non scelta"})`,
+                        )
+                        .join(", ")}
+                      .
+                    </p>
+                  ) : null}
+                  {q.assumptions.map((a) => (
+                    <p key={a}>{a}</p>
+                  ))}
+                </div>
+              ) : null}
+              <ButtonLink variant="secondary" to={`/negozi/${q.context.salesContextId}`} className="fill-narrow">
+                Inserisci o correggi un prezzo
+              </ButtonLink>
+              {quote.isError ? <ErrorState error={quote.error} onRetry={() => void quote.refetch()} /> : null}
             </>
           )}
         </div>
-
-        <div className={styles.settings}>
-          <div className={styles.controls}>
-            <Select
-              label="Negozio"
-              value={contextKnown ? contextId! : ""}
-              // "" stays saved: «none» is a choice too.
-              onChange={setContextId}
-              options={[
-                { value: "", label: "Scegli un negozio…" },
-                ...(contexts.data?.items ?? []).map((c) => ({
-                  value: c.id,
-                  label: `${contextName(c)}${c.city ? ` · ${c.city}` : ""}${c.dataMode === "demo" ? " (demo)" : ""}`,
-                })),
-              ]}
-            >
-              {suggested ? <p className={f.hint}>{ONLY_STORE_HINT}</p> : null}
-            </Select>
-            {access === "account" ? (
-              <Select
-                label="Dispensa"
-                value={pantryKnown ? pantryId! : ""}
-                onChange={(v) => setPantryId(v || null)}
-                options={[{ value: "", label: "Nessuna: compro tutto" }, ...pantries.items.map((p) => ({ value: p.id, label: p.label }))]}
-              />
-            ) : access === "visitor" ? (
-              <SignInHint>Il costo conta tutto da comprare: per togliere quello che hai già in dispensa serve un account.</SignInHint>
-            ) : null}
-          </div>
-          {contextKnown ? null : access === "account" ? (
-            <ButtonLink to="/negozi#vicini" variant="secondary" className={`${styles.opener} fill-narrow`}>
-              Trova un negozio vicino
-            </ButtonLink>
-          ) : contexts.data && contexts.data.items.length === 0 ? (
-            <ButtonLink to="/negozi" variant="secondary" className={`${styles.opener} fill-narrow`}>
-              Aggiungi un negozio
-            </ButtonLink>
-          ) : null}
-          <LoyaltyCheck store={contexts.data?.items.find((c) => c.id === contextId) ?? null} />
-          <Button
-            variant="secondary"
-            className={`${styles.opener} fill-narrow`}
-            aria-expanded={budgetOpen}
-            aria-controls={ids.budgetFields}
-            onClick={() => setBudgetOpen(!budgetOpen)}
-          >
-            {budgetCents === null ? "Budget" : `Budget: ${euro(budgetCents)} ${budgetMode === "per_person" ? "a persona" : "in totale"}`}
-            <Icon as={ChevronDown} size={18} className="disclosure-chevron" />
-          </Button>
-          <div id={ids.budgetFields} className={styles.budgetFields} hidden={!budgetOpen}>
-            <div className={f.field}>
-              <label htmlFor={ids.budget} className={f.label}>
-                Quanto vuoi spendere (€)
-              </label>
-              <input
-                id={ids.budget}
-                className={f.input}
-                inputMode="decimal"
-                value={budgetText}
-                placeholder="es. 10"
-                aria-invalid={budgetInvalid}
-                onChange={(e) => setBudgetText(e.target.value)}
-              />
-              {budgetInvalid ? <p className={f.error}>Scrivi una cifra in euro, ad esempio 12,50.</p> : null}
-            </div>
-            <Select
-              label="Il budget è"
-              value={budgetMode}
-              onChange={(v) => setBudgetMode(v as BudgetMode)}
-              options={[
-                { value: "total", label: "in totale" },
-                { value: "per_person", label: "a persona" },
-              ]}
-            />
-          </div>
-        </div>
       </Disclosure>
+      {settingsOpen ? (
+        <CostSettings
+          store={store}
+          current={currentContext}
+          pantry={{ value: pantryKnown ? pantryId! : "", options: pantries.items.map((p) => ({ value: p.id, label: p.label })), onChange: setPantryId }}
+          budget={{ text: budgetText, mode: budgetMode, setText: setBudgetText, setMode: setBudgetMode, invalid: budgetInvalid }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      ) : null}
     </section>
   );
 }

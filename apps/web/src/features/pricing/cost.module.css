@@ -47,17 +47,11 @@
 }
 
 .result,
-.settings,
-.details {
+.settings {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-}
-
-.details[hidden],
-.budgetFields[hidden] {
-  display: none;
 }
 
 /* Reached only when «Calcola il costo» goes away under the finger: nothing to outline. */
@@ -65,35 +59,218 @@
   outline: none;
 }
 
-.settings {
-  gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-soft);
-}
-
-.opener {
-  align-self: flex-start;
-}
-
-.panel[aria-busy="true"] .tiles {
+.panel[aria-busy="true"] .top,
+.panel[aria-busy="true"] .linesBox {
   opacity: 0.65;
   transition: opacity 120ms;
 }
 
-.subTitle {
-  font-size: 1.0625rem;
+.result p {
   margin: 0;
 }
 
-.controls {
+/* No store yet: what to do, and the picker, nothing else. */
+.noStore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 34rem;
+}
+
+/* The answer on the left, what it depends on next to it; one under the other on a phone. */
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.big {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.big[data-amount] {
+  font-size: 2rem;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.under {
+  color: var(--text-muted);
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
+}
+
+.whereText {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.whereHint {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+@container cost (min-width: 640px) {
+  .top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .where {
+    flex: 0 1 22rem;
+    justify-content: flex-end;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+.side {
+  color: var(--text-muted);
+}
+
+.warn,
+.footNote[data-warn] {
+  color: var(--warning);
+}
+
+.budgetStatus {
+  font-weight: 700;
+}
+
+.budgetStatus[data-status="within"] {
+  color: var(--success);
+}
+
+.budgetStatus[data-status="over"] {
+  color: var(--danger);
+}
+
+.budgetStatus[data-status="unknown"] {
+  color: var(--warning);
+}
+
+.linesBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* One light row per ingredient: what, then the price at the end; the choice under them. */
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+}
+
+.line + .line {
+  border-top: 1px solid var(--border-soft);
+}
+
+.line > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+/* On a wide screen the choice is as wide as its words, not as the row. */
+@container cost (min-width: 640px) {
+  .line > :nth-child(3) {
+    justify-self: start;
+    min-width: 18rem;
+  }
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ingredient {
+  display: inline-block;
+  font-weight: 650;
+}
+
+.ingredient::first-letter {
+  text-transform: uppercase;
+}
+
+.need {
+  color: var(--text-muted);
+}
+
+.product {
+  font-size: 0.9375rem;
+}
+
+.note,
+.footNote {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.note[data-warn] {
+  color: var(--warning);
+}
+
+.cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: 12rem;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.fine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* «Negozio, dispensa e budget», in the window. */
+.settings {
   gap: var(--space-3);
 }
 
-@container cost (min-width: 480px) {
-  .controls {
-    grid-template-columns: 1fr 1fr;
-  }
+.budget {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+.budget > * {
+  min-width: 0;
 }
 
 .check {
@@ -112,279 +289,8 @@
   margin: 0;
 }
 
-.budgetFields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-}
-
-/* No dashed frame (docs/design.md, rule 15): what to do, and the action. */
-.emptyState {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.emptyState p {
-  margin: 0;
-}
-
-.partial {
-  margin: 0;
-}
-
-.tiles {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.tile {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tileTitle {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.tileValue {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.tile[data-primary] .tileValue {
-  font-size: 1.75rem;
-  letter-spacing: -0.01em;
-}
-
-.tileNote {
-  margin: 0;
-  font-weight: 600;
-}
-
-.coverage {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.tileHint {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
-.budgetStatus {
-  margin: 0;
-  font-weight: 700;
-}
-
-.budgetStatus[data-status="within"] {
-  color: var(--success);
-}
-
-.budgetStatus[data-status="over"] {
-  color: var(--danger);
-}
-
-.budgetStatus[data-status="unknown"] {
-  color: var(--warning);
-}
-
-.confirmBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.confirmList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.confirm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-block: var(--space-3);
-}
-
-.confirm + .confirm {
-  border-top: 1px solid var(--border-soft);
-}
-
-.confirm p {
-  margin: 0;
-}
-
-.confirmTitle {
-  margin: 0;
-  font-weight: 700;
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.meta > p:first-child {
-  flex: 1 1 220px;
-}
-
-.delta {
-  flex-basis: 100%;
-  margin: 0;
-  font-weight: 650;
-  color: var(--accent);
-}
-
-.needGroup {
-  min-width: 0;
-}
-
-.needGroup > p {
-  margin: var(--space-1) 0 0;
-}
-
-.needs {
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.9375rem;
-}
-
-/* Name and price on the first line, what one buys under them. */
-.need {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-}
-
-.needWhat,
-.needBuy {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.needBuy {
-  grid-row: 2;
-  grid-column: 1 / -1;
-}
-
-.needPrice {
-  max-width: 170px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-@container cost (min-width: 640px) {
-  .need {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(130px, auto);
-  }
-
-  .needBuy {
-    grid-row: auto;
-    grid-column: auto;
-  }
-
-  .needPrice {
-    max-width: 200px;
-  }
-}
-
-.reqName {
-  display: block;
-  font-weight: 700;
-}
-
-.product,
-.price {
-  display: block;
-}
-
-.product + .product,
-.price + .price {
-  margin-top: var(--space-2);
-}
-
-.priceValue {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* A price that is not in the total does not look like the others. */
-.needGroup:not([data-counted]) .priceValue {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.note {
-  display: block;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
-
-.muted {
-  color: var(--text-muted);
-}
-
-.stale {
-  color: var(--warning);
-}
-
-/* One per confirmed row: smaller words, same height for the finger. */
-.undo {
-  margin-top: var(--space-2);
-  padding-inline: var(--space-3);
-  font-size: 0.8125rem;
-}
-
-.fixPrice {
-  place-self: start;
-  margin-top: var(--space-2);
-}
-
-.assumptions {
-  margin: 0;
-  padding-left: var(--space-4);
-  color: var(--text-muted);
-  font-size: 0.875rem;
-}
-
-.controls > *,
-.budgetFields > * {
-  min-width: 0;
-}
-
-.controls select {
-  width: 100%;
-  text-overflow: ellipsis;
-}
-
-.reqName::first-letter,
-.confirmTitle::first-letter {
-  text-transform: uppercase;
-}
-
-@container cost (min-width: 640px) {
-  .tiles {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  /* The smaller totals get the line of the big one, so the three columns stay level. */
-  .tileValue::before {
-    content: "\200b";
-    font-size: 1.75rem;
-  }
+/* Fields in a column: their 220px basis would be a height here (forms.module.css). */
+.noStore > *,
+.settings > * {
+  flex: none;
 }

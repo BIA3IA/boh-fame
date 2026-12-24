@@ -2,7 +2,7 @@ import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, t
 import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, toBase, unitByKey, zonedDate } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
-import { euro, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
+import { euro, ONE_PACKAGE_ESTIMATE, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
 
 export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   quantity_unknown: "quantità da completare",
@@ -23,7 +23,7 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
 export function uncertaintyText(item: ShoppingItem): string | null {
   const u = item.content?.uncertainty;
   if (!u) return null;
-  if (u === "quantity_unknown" && item.content?.product) return "quantità da completare: prezzo stimato di una confezione";
+  if (u === "quantity_unknown" && item.content?.product) return `quantità da completare: ${ONE_PACKAGE_ESTIMATE}`;
   return UNCERTAINTY[u];
 }
 

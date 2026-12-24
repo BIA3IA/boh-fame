@@ -249,7 +249,7 @@ describe("the cost row", { timeout: 20_000 }, () => {
     expect(row()).not.toHaveTextContent("€");
   });
 
-  it("is a heading of the page, so «Da confermare» has one above it", async () => {
+  it("is a heading of the page, for those who move by headings", async () => {
     await open(recipe());
     expect(within(cost()).getByRole("heading", { level: 2, name: "Costo" })).toBeInTheDocument();
   });
