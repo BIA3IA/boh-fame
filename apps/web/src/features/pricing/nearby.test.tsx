@@ -138,9 +138,9 @@ describe("distanceLabel", () => {
 
 describe("matchingStores", () => {
   const priced = { ...CHOSEN, id: "p", storeName: "Bottega di Forlì", retailerName: null, address: null, city: "Forlì", postalCode: "47121", coverage: { pricedProducts: 3, lastObservedAt: null } };
-  it("finds every word in the name or the place, whatever the accents, and puts the stores with prices first", () => {
+  it("finds every word in the name or the place, whatever the accents", () => {
     const ids = (text: string) => matchingStores([CHOSEN, priced], text).map((c) => c.id);
-    expect(ids("")).toEqual(["p", CHOSEN.id]);
+    expect(ids("")).toEqual([CHOSEN.id, "p"]);
     expect(ids("forli bottega")).toEqual(["p"]);
     expect(ids("20121")).toEqual([CHOSEN.id]);
     expect(ids("lunga")).toEqual([CHOSEN.id]);

@@ -1,0 +1,438 @@
+/* «Boh, negozio e prezzi»: the store in use on the plum, then the others as cards, by chain. */
+.storesPage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* The store in use: who it is, what its prices are good for, what to do. */
+.current {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-l);
+}
+
+.current p,
+.current h2 {
+  margin: 0;
+}
+
+.currentStore,
+.currentPrices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.currentLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.current .currentName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
+  font-weight: var(--weight-heavy);
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.currentPlace,
+.current .currentFresh {
+  color: var(--text-muted);
+}
+
+.currentPrices {
+  text-wrap: pretty;
+}
+
+.current .currentLevel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.currentActions {
+  --side-by-side: 30rem;
+}
+
+@media (min-width: 768px) {
+  .current {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-5) var(--space-6);
+    padding: var(--space-6);
+  }
+
+  /* What it is and what to do on one side, its prices on the other. */
+  .current {
+    grid-template-rows: auto 1fr;
+  }
+
+  .currentPrices {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .currentActions {
+    align-self: end;
+  }
+}
+
+/* How much of the price list we know: three bars, always beside the words. */
+.meter {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.meter > span {
+  width: 14px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+.meter > span[data-on] {
+  background: var(--primary);
+}
+
+.meter[data-large] > span {
+  width: 28px;
+  height: 10px;
+}
+
+/* The other stores: a question and its field, the cards, the other ways. */
+.findStore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  scroll-margin-top: var(--space-7);
+}
+
+.sectionTitle {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ask,
+.answers,
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.ask > *,
+.question > *,
+.answers > *,
+.results > * {
+  margin: 0;
+}
+
+/* The search is for when the store isn't among the cards: beside the question, not over them. */
+@media (min-width: 900px) {
+  .ask {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--space-4) var(--space-6);
+  }
+
+  .ask > [role="alert"] {
+    grid-column: 2;
+  }
+}
+
+/* The position goes under the field where the column is narrow, and fills it. */
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-2);
+}
+
+.locate {
+  flex: 1 0 auto;
+}
+
+.place {
+  display: flex;
+  flex: 999 1 22rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.placeRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.placeRow > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.finderNote {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.resultsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.resultsTitle {
+  font-size: 1.0625rem;
+  margin: 0;
+}
+
+/* A card for each chain, or for a store alone; a chain is as wide as its stores. */
+.cards {
+  --columns: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The stores by chain keep their order, which is that of the prices: a line that is not full widens
+   its cards instead of leaving a hole. One pixel less, or rounding would send the last one down. */
+.byChain {
+  --span: 1;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.byChain > .card {
+  flex: var(--span) 1 calc((100% + var(--space-4)) * var(--span) / var(--columns) - var(--space-4) - 1px);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.chainHead {
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.chainHead > * {
+  margin: 0;
+}
+
+.chainName {
+  font-size: 1.25rem;
+}
+
+/* A thin line between the stores of a chain, above and beside: the outer ones are cut away. */
+.chainStores {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(var(--inside, 1), minmax(0, 1fr));
+  list-style: none;
+  margin: 0 0 0 -1px;
+  padding: 0;
+}
+
+.chainStores > li {
+  border-top: 1px solid var(--border-soft);
+  border-left: 1px solid var(--border-soft);
+}
+
+@media (min-width: 700px) {
+  .cards {
+    --columns: 2;
+  }
+
+  .card[data-stores] {
+    --inside: 2;
+    --span: 2;
+  }
+
+  .card[data-stores] .chainStores > li:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1080px) {
+  .cards {
+    --columns: 3;
+  }
+
+  .card[data-stores="3"] {
+    --inside: 3;
+    --span: 3;
+  }
+
+  .card[data-stores="3"] .chainStores > li:last-child:nth-child(3n) {
+    grid-column: auto;
+  }
+
+  .card[data-stores="3"] .chainStores > li:last-child:nth-child(3n + 1) {
+    grid-column: span 3;
+  }
+
+  .card[data-stores="3"] .chainStores > li:last-child:nth-child(3n + 2) {
+    grid-column: span 2;
+  }
+}
+
+/* The action on the right, whatever the length of the name. */
+.store {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: var(--space-4);
+}
+
+.store > :last-child {
+  flex: none;
+}
+
+.storeText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.storeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.storeName {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.0625rem;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* 44 px to press, one line of room in the row. */
+a.storeName {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-block: calc((1.5em - var(--tap)) / 2);
+}
+
+a.storeName:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+
+.level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-2);
+  font-weight: 600;
+}
+
+.storeFacts {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+/* The form of a new store. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* forms.module.css fields grow along a row; in this column they must not. */
+.stack > * {
+  flex: none;
+}
+
+.twoCols {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.twoCols > * {
+  min-width: 0;
+}
+
+@media (min-width: 560px) {
+  .twoCols {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.optional {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* «Non è il posto giusto?» and the other places with that name. */
+.otherPlaces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.credit {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* A new store, or none at all: two buttons in a row; the open form, or the sign-in, takes it all. */
+.otherWays {
+  --side-by-side: 30rem;
+}
+
+.otherWays > section {
+  flex: 1 0 100%;
+}
+
+.otherWays > * + section {
+  margin-top: var(--space-2);
+}
+
+.sources {
+  max-width: var(--page-reading);
+}
