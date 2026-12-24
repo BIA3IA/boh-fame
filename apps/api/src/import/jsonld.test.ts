@@ -108,6 +108,8 @@ describe("JSON-LD extraction (AC-05)", () => {
   });
 });
 
+const HASHED = [["32"], ["6", "6 pezzi"], ["4 servings"], ["circa 20"], ["12 bignè"], ["500 g"], ["4-6 persone"], ["una teglia"], []];
+
 describe("draft normalization", () => {
   const extracted = () => {
     const r = extractRecipeFromPage(page(graphRecipe), "text/html", BASE);
@@ -117,7 +119,7 @@ describe("draft normalization", () => {
 
   it("parses ingredients with sections, yield and separate times without summing them", () => {
     const d = buildDraft(extracted());
-    expect(d.recipe.yield).toEqual({ raw: "8", kind: "servings", value: "8" });
+    expect(d.recipe.yield).toEqual({ raw: "8 persone", kind: "servings", value: "8" });
     expect(d.recipe.times).toMatchObject({ prepMinutes: 30, cookMinutes: 45, totalMinutes: null, totalIsDerived: false });
     expect(d.notes.some((n) => n.field === "times" && /la somma la proponiamo soltanto/.test(n.message))).toBe(true);
     expect(d.recipe.ingredients.map((l) => [l.name, l.section, l.quantityKind])).toEqual([
@@ -194,6 +196,64 @@ describe("draft normalization", () => {
     const d = buildDraft({ ...extracted(), yieldCandidates: ["una teglia"] });
     expect(d.recipe.yield).toEqual({ raw: "una teglia", kind: "unknown", value: null });
     expect(d.notes.some((n) => n.field === "yield" && n.level === "warning")).toBe(true);
+  });
+
+  it.each([
+    [["6", "6 pezzi"], "6 pezzi", "pieces", "6"],
+    [["8", "8 persone"], "8 persone", "servings", "8"],
+    [["4", "4 servings"], "4 servings", "servings", "4"],
+    [["32", "8 persone", "32 pezzi"], "32 pezzi", "pieces", "32"],
+    [["6", "1 torta"], "6", "servings", "6"],
+    [["32", "1 torta"], "1 torta", "pieces", "1"],
+    [["una teglia", "6"], "6", "servings", "6"],
+  ])("the yield that says what it counts wins: %j", (yieldCandidates, raw, kind, value) => {
+    const d = buildDraft({ ...extracted(), yieldCandidates });
+    expect(d.recipe.yield).toEqual({ raw, kind, value });
+    expect(d.notes.filter((n) => n.field === "yield")).toEqual([]);
+  });
+
+  it("a number alone too big for people is asked, not guessed; a small one is people as before", () => {
+    const d = buildDraft({ ...extracted(), yieldCandidates: ["32"] });
+    expect(d.recipe.yield).toEqual({ raw: "32", kind: "unknown", value: null });
+    expect(d.resolutions.yield).toMatchObject({ original: "32", status: "unresolved" });
+    expect(d.notes.filter((n) => n.field === "yield")).toEqual([{ field: "yield", level: "warning", message: expect.stringContaining("La fonte scrive solo «32»: sono persone o pezzi?") }]);
+    expect(buildDraft({ ...extracted(), yieldCandidates: ["6"] }).recipe.yield).toEqual({ raw: "6", kind: "servings", value: "6" });
+    // A small range is people: the old note.
+    expect(buildDraft({ ...extracted(), yieldCandidates: ["4-6"] }).notes.find((n) => n.field === "yield")!.message).toMatch(/^Non abbiamo capito/);
+  });
+
+  it.each([
+    ["Polpette: con queste dosi circa 32 pezzi.", "32 pezzi"],
+    ["Fatte in casa. 32 Pezzi, pronti in poco.", "32 pezzi"],
+    ["Un buffet per 32 persone", "32 persone"],
+    ["Da 30 a 32 pezzi", null],
+    ["Da 30-32 pezzi", null],
+    ["Sono 132 pezzi, o 40 pezzi", null],
+    ["32 pezzi per 32 persone", null],
+    ["Cuocete 32 minuti", null],
+  ])("the description can say what the number is: %s", (description, raw) => {
+    const d = buildDraft({ ...extracted(), description, yieldCandidates: ["32"] });
+    expect(d.recipe.yield.raw).toBe(raw ?? "32");
+    expect(d.recipe.yield.kind === "unknown").toBe(raw === null);
+    expect(d.notes.find((n) => n.field === "yield")!.level).toBe(raw ? "info" : "warning");
+  });
+
+  it("a page imported before these rules has the same hash: still «già importata»", () => {
+    // Computed with the reading in production until 24/12/2026.
+    const hash = (yieldCandidates: string[]) => buildDraft({ ...extracted(), yieldCandidates }).sourceContentHash;
+    expect(Object.fromEntries(HASHED.map((c) => [c.join("|"), hash(c)]))).toMatchInlineSnapshot(`
+      {
+        "": "d88e9c276498be7e9fc574adb2b2cd43538fdd1d177d8858b3e741fb3a61e613",
+        "12 bignè": "734fb4d3f3027ae92eacf6125325913cc57795464b12f445bc1a4829d7e8dc58",
+        "32": "94447777d5bd4b49c14dff51c60dc358ea43c6ced3fcaed03f18b9bdc569f3ea",
+        "4 servings": "e781b67ad295c3addfc79d67405b7b745baf18e365010eb7b30c03c78c73240d",
+        "4-6 persone": "918b0512c668a96261f2141d06847cc73826ff091c27912b7c296e1adcacef28",
+        "500 g": "c2ea54c43092db898e768e0094fdf662c62f98ceff13a5c365213d8b4c0ee2e7",
+        "6|6 pezzi": "1822d49e1c5d236c801b4775816da2ec791fa09fe67c67810d59164198418a32",
+        "circa 20": "f5c5a11b8eafb605a4c88a3ede459ca1d376de6e40406dba65de9ce612fe8e7a",
+        "una teglia": "f5cf94c6e63df3ae56727d2667d784e884b6bd68637766807bc41f0bc7584fee",
+      }
+    `);
   });
 
   it("uses a declared total time as confirmed, and flags an inconsistent one", () => {

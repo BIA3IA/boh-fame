@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { D } from "./decimal.ts";
-import { deriveTotalMinutes, formatQuantityIt, parseYield, scaleFactor, scaleLine, type ScalableLine } from "./scaling.ts";
+import { bareYield, deriveTotalMinutes, formatQuantityIt, MOST_PEOPLE_UNSAID, parseYield, scaleFactor, scaleLine, type ScalableLine, withoutGuessedPeople } from "./scaling.ts";
 
 const line = (over: Partial<ScalableLine>): ScalableLine => ({
   quantityKind: "exact",
@@ -26,6 +26,18 @@ describe("parseYield", () => {
     ["6 persone abbondanti", "unknown", null],
     ["1 kg", "weight", "1000"],
     ["una teglia", "unknown", null],
+    // A number alone is people only while it can be a table.
+    ["1", "servings", "1"],
+    [String(MOST_PEOPLE_UNSAID), "servings", "12"],
+    ["13", "unknown", null],
+    ["32", "unknown", null],
+    ["Dosi per 32", "unknown", null],
+    ["30-32", "unknown", null],
+    ["4-6", "servings", null],
+    ["0", "unknown", null],
+    ["20 persone", "servings", "20"],
+    ["32 pezzi", "pieces", "32"],
+    ["8 servings", "servings", "8"],
     ["", "unknown", null],
   ])("%s → %s %s", (raw, kind, value) => {
     const y = parseYield(raw);
@@ -38,6 +50,18 @@ describe("parseYield", () => {
     expect(y).toEqual({ raw: "12 biscotti", kind: "pieces", value: "12" });
     expect(scaleFactor(y, { kind: "servings", value: "12" })).toBeNull();
     expect(scaleFactor(y, { kind: "pieces", value: "24" })?.toString()).toBe("2");
+  });
+
+  it("a bare number is told apart from one that says what it counts, and keeps its text", () => {
+    expect(bareYield("Dosi per: 32")).toEqual({ text: "32", people: false });
+    expect(bareYield(" 6 ")).toEqual({ text: "6", people: true });
+    for (const said of ["32 pezzi", "20 persone", "2,5", "una teglia", "", null]) expect(bareYield(said)).toBeNull();
+    expect(parseYield("Dosi per 32").raw).toBe("Dosi per 32");
+  });
+
+  it("takes back only the people that were guessed", () => {
+    expect(withoutGuessedPeople({ raw: "32", kind: "servings", value: "32" })).toEqual({ raw: "32", kind: "unknown", value: null });
+    for (const y of [parseYield("20 persone"), parseYield("6"), parseYield("32 pezzi"), { raw: null, kind: "servings" as const, value: "32" }]) expect(withoutGuessedPeople(y)).toBe(y);
   });
 
   it("unknown yield cannot be scaled", () => {

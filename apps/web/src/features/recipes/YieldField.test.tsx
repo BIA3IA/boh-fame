@@ -52,6 +52,32 @@ describe("YieldField", () => {
     expect(screen.getByLabelText(label)).toHaveValue(shown);
   });
 
+  it.each([
+    ["Persone", "Quante persone", "32 persone"],
+    ["Pezzi", "Quanti pezzi", "32 pezzi"],
+    ["Peso", "Quanto pesa", "32 g"],
+  ])("a number that never said of what: one tap on %s carries it, and going back gives it as it was", async (kind, label, text) => {
+    const { onChange, last } = open("32");
+    expect(chosen()[0]).toBe("Altro");
+    expect(screen.getByLabelText("Dosi a parole")).toHaveValue("32");
+    expect(screen.getByLabelText("Dosi a parole")).toHaveAccessibleDescription("32 cosa? Scegli Persone, Pezzi o Peso.");
+    expect(onChange).not.toHaveBeenCalled();
+    await choose(kind);
+    expect(last()).toBe(text);
+    expect(screen.getByLabelText(label)).toHaveValue("32");
+    // The wrong tap costs one more.
+    await choose(kind === "Pezzi" ? "Persone" : "Pezzi");
+    expect(last()).toBe(kind === "Pezzi" ? "32 persone" : "32 pezzi");
+    await choose("Altro");
+    expect(last()).toBe("32");
+  });
+
+  it("a small number alone is still people", () => {
+    open("6");
+    expect(chosen()[0]).toBe("Persone");
+    expect(screen.getByLabelText("Quante persone")).toHaveValue("6");
+  });
+
   it("pieces: the name as written, − and +, and a number without a name is not of people", async () => {
     const { last } = open("12 Biscotti");
     const name = screen.getByLabelText("Che pezzi sono");

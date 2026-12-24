@@ -21,7 +21,7 @@ import { houseLabel, housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { authorBeside } from "./attribution.ts";
 import { tagsOf, withTags } from "./detailInput.ts";
-import { formatMinutes, totalTime, yieldFact, yieldLabel } from "./format.ts";
+import { formatMinutes, totalTime, unitlessYield, yieldFact, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
 import { LineReviews } from "./LineReviews.tsx";
 import { RecipeActions } from "./RecipeActions.tsx";
@@ -113,6 +113,19 @@ function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; set
   // What is being typed: free while typing (empty included, so a phone can clear it), clamped
   // and applied on Enter or when the field is left. «−» and «+» apply at once.
   const [draft, setDraft] = useState<string | null>(null);
+  const unitless = unitlessYield(r.yield);
+  if (unitless) {
+    return (
+      <div className={styles.scaler}>
+        <p className={f.hint}>La ricetta dice solo «{unitless}»: non sappiamo se sono persone o pezzi, quindi le dosi restano quelle scritte.</p>
+        {r.capabilities.canEdit && r.shownVersion.id === r.currentVersion.id ? (
+          <ButtonLink variant="secondary" to={`/ricette/${r.id}/modifica`}>
+            Scegli persone o pezzi
+          </ButtonLink>
+        ) : null}
+      </div>
+    );
+  }
   if (!r.capabilities.canScale) {
     return (
       <p className={f.hint}>

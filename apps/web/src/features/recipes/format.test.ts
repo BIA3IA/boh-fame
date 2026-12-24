@@ -64,7 +64,7 @@ describe("yieldLabel", () => {
     [{ raw: "10-12", kind: "pieces", value: null }, "10-12 pezzi"],
     [{ raw: "1", kind: "pieces", value: "1" }, "1 pezzo"],
     [{ raw: "500", kind: "weight", value: "500" }, "500 g"],
-    [{ raw: "20", kind: "unknown", value: null }, "20"],
+    [{ raw: "20", kind: "unknown", value: null }, "20, senza unità"],
     [{ raw: "per circa 20 biscotti", kind: "unknown", value: null }, "circa 20 biscotti"],
     [{ raw: "Per il ripieno: una teglia", kind: "unknown", value: null }, "Per il ripieno: una teglia"],
   ] as const)("%j reads «%s»", (y, text) => {
@@ -75,5 +75,13 @@ describe("yieldLabel", () => {
     expect(yieldFact({ raw: "6", kind: "servings", value: "6" })).toEqual({ label: "Ricetta per", text: "6 persone" });
     expect(yieldFact({ raw: null, kind: "unknown", value: null })).toEqual({ label: "Dosi", text: "Non indicate" });
     expect(yieldFact({ raw: "Per il ripieno", kind: "unknown", value: null })).toEqual({ label: "Dosi", text: "Per il ripieno" });
+  });
+
+  it("a number that never says of what is not left alone, nor called people", () => {
+    expect(yieldLabel({ raw: "32", kind: "unknown", value: null })).toBe("32, senza unità");
+    expect(yieldLabel({ raw: "Dosi per 32", kind: "unknown", value: null })).toBe("32, senza unità");
+    expect(yieldLabel({ raw: "una teglia", kind: "unknown", value: null })).toBe("una teglia");
+    expect(yieldLabel({ raw: "32 pezzi", kind: "pieces", value: "32" })).toBe("32 pezzi");
+    expect(yieldFact({ raw: "32", kind: "unknown", value: null })).toEqual({ label: "Dosi", text: "32, senza unità" });
   });
 });
