@@ -285,13 +285,14 @@ export const PRICE_PROVIDERS: PriceProviderSeed[] = [
     name: "Open Food Facts (prodotti)",
     adapter: "open-food-facts",
     // Products by barcode, one at a time, when a person scans one (docs/sources.md#open-food-facts).
-    // Not enabled: the check on 20 real codes, by the owner, is missing. No `refresh`: nothing here is
-    // ever scheduled, and it never gives a price. OFF_LOOKUP_ENABLED must be on too.
-    status: "evaluating",
+    // Turned on by the owner on 24/12/2026, who gave up the trial on 20 real codes: nobody checked it.
+    // No `refresh`: nothing here is ever scheduled, and it never gives a price. OFF_LOOKUP_ENABLED must
+    // be on too.
+    status: "enabled",
     isDemo: false,
     capabilities: ["products"],
     // About prices, which it has none of; how long a product is kept is in apps/api/src/providers/open-food-facts.ts.
     policy: { freshnessMaxAgeHours: DEFAULT_FRESHNESS_HOURS },
-    notes: "Nome, marca, quantità e allergeni di un prodotto dal suo codice a barre, scritti dalla comunità (licenza ODbL). Non dà prezzi. Collegata ma spenta: manca la prova su prodotti veri.",
+    notes: "Nome, marca, quantità e allergeni di un prodotto dal suo codice a barre, scritti dalla comunità (licenza ODbL). Non dà prezzi. Non li abbiamo controllati su prodotti veri: per gli allergeni guarda sempre l'etichetta.",
   },
 ];

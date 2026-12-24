@@ -7940,3 +7940,27 @@ Il resto è **deciso su delega della proprietaria, 24/12/2026, si può cambiare*
   ricalcolo da solo non tocca mai il titolo.
 - **La scheda nell'elenco**: titolo, «15 ricette · 29 dic – 1 gen», quanto manca e fino a quattro foto, con «+11». I nomi dei
   piatti sono nella lista. I giorni sono quelli dei pasti presi dal calendario (`days`); senza calendario non ci sono.
+
+## Codice a barre acceso senza la prova a mano (24/12/2026, issue #42)
+
+`docs/sources.md` chiedeva, prima di accendere Open Food Facts, una prova su 20 codici di prodotti veri. Alla proprietaria
+è stato detto che mancava; ha risposto: «accendi codice a barre».
+
+**È una rinuncia, non una prova superata.** Nessuno ha contato quanti prodotti si trovano, quanti hanno una quantità
+leggibile e quante volte l'alimento proposto è quello giusto. Vale solo per Open Food Facts.
+
+Quello che c'era già e resta com'è:
+
+- **l'alimento e la quantità sono una proposta**: in dispensa entra solo quello che la persona conferma;
+- **gli allergeni portano scritto da chi vengono**, con il link alla pagina del prodotto; se non ne dichiarano, si dice di
+  guardare l'etichetta;
+- **parte solo per chi ha un account**, un codice alla volta, al massimo 10 al minuto per tutto il sito, con la pausa dopo
+  `429` e `503`. A loro arriva il codice e nient'altro;
+- la pagina Fonti dice che questi dati non li abbiamo controllati su prodotti veri.
+
+**Due interruttori.** Questa modifica porta lo stato `enabled`, nel registro e con la migrazione 0052 per il database che c'è
+già. La migrazione cambia solo una fonte in valutazione, come la 0041: se qualcuno l'ha spenta, o se loro ci hanno
+rifiutato, resta così. Senza `OFF_LOOKUP_ENABLED=true` sul server non parte nessuna richiesta.
+
+**Ritorno alla versione precedente.** Il seed non cambia lo stato di una fonte che c'è già, quindi la fonte resterebbe
+accesa: per spegnerla basta `ops.js provider-status open-food-facts disabled`.

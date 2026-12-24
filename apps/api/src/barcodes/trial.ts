@@ -4,7 +4,7 @@ import { OFF_PER_MINUTE, type OpenFoodFacts } from "../providers/open-food-facts
 import { foodFromOff } from "./service.ts";
 
 /**
- * The owner's trial by hand before Open Food Facts is switched on (docs/sources.md, «open-food-facts»):
+ * A trial by hand of Open Food Facts, that works with the source on or off (docs/sources.md, «open-food-facts»):
  * the codes of products she has in front of her, one at a time and slowly. Nothing is kept, the
  * codes appear only on her screen.
  */

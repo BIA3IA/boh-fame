@@ -7,7 +7,7 @@ import { OFF_PER_MINUTE, OFF_PROVIDER_KEY, OFF_USER_AGENT, OpenFoodFacts } from 
 import { createTestContext } from "./harness.ts";
 import { fakeOff, OFF, offPage, testGtin, testShopCode } from "./off-net.ts";
 
-/** `ops off-trial`: the trial by hand before Open Food Facts is switched on. Synthetic codes only. */
+/** `ops off-trial`: the trial by hand, that works with Open Food Facts on or off. Synthetic codes only. */
 let ctx: Awaited<ReturnType<typeof createTestContext>>;
 beforeAll(async () => {
   ctx = await createTestContext({ catalog: true });
@@ -26,6 +26,7 @@ function trial() {
 }
 
 it("asks while switched off, says the food we would propose, and keeps nothing", async () => {
+  await ctx.db.update(s.priceProviders).set({ status: "disabled" }).where(eq(s.priceProviders.key, OFF_PROVIDER_KEY));
   const { net, lines, run } = trial();
   const [a, b, c] = [testGtin(1), testGtin(2), testGtin(3)];
   net.answers.set(a, offPage({ product_name: "Zxqv", categories_tags: ["en:dairies", "en:milks", "en:whole-milks"], product_quantity: 1000, product_quantity_unit: "ml", allergens_tags: ["en:milk"] }));
@@ -36,7 +37,7 @@ it("asks while switched off, says the food we would propose, and keeps nothing",
   expect(lines.join("\n")).toContain("quantità: 1000 ml");
   expect(await ctx.db.select().from(s.offProducts)).toHaveLength(0);
   const [provider] = await ctx.db.select().from(s.priceProviders).where(eq(s.priceProviders.key, OFF_PROVIDER_KEY));
-  expect(provider).toMatchObject({ status: "evaluating", lastSuccessAt: null, lastFailureAt: null, lastError: null });
+  expect(provider).toMatchObject({ status: "disabled", lastSuccessAt: null, lastFailureAt: null, lastError: null });
 });
 
 it("goes slowly enough for all the codes", async () => {
