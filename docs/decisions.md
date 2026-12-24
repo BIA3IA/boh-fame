@@ -7610,3 +7610,32 @@ si riesegue non cambia nulla. Le copie dentro i preventivi già salvati restano 
 rifanno al prossimo calcolo. Si è scelta una migrazione e non una pulizia a ogni lettura perché il
 nome sbagliato non deve restare nel database né arrivare a chi legge i dati per altre strade.
 Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+## Reparti che si chiudono (24/12/2026)
+
+La proprietaria, sulla lista della spesa: «qui la ui é un po' difficile da capire nella lista, magari rendere card chiudibili
+le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **Ogni reparto è una scheda che si chiude** (`Disclosure` con `heading="h2"`): il titolo è un vero titolo con dentro un
+  pulsante largo quanto la scheda, con `aria-expanded`. Dice il reparto, quante righe sono nel carrello («2/5») e, quando c'è
+  almeno un prezzo, quanto costa il reparto: «circa» se un prezzo è indicativo, «+ ?» se una riga non ne ha. Una riga senza
+  prezzo non diventa zero.
+- **All'inizio sono aperti**, tranne i reparti già tutti nel carrello quando si apre la pagina. Un reparto finito mentre si
+  spunta resta aperto: chiuderlo da solo farebbe saltare la pagina sotto il dito. Si chiude alla prossima apertura.
+- **Un reparto con una riga che chiede qualcosa resta aperto** («C'è?», «Controlla», una spunta non salvata), anche se
+  l'avevi chiuso: chiuso, nessuno la vedrebbe. Come già «Già acquistato».
+- **«Chiudi tutti i reparti» / «Apri tutti i reparti»** sopra i reparti, quando ce n'è più di uno.
+- **Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
+  del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.
+- **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, «per quali ricette», «aggiunta a
+  mano» e quanto hai pagato stanno nei dettagli della riga (il «⋯», ora «Dettagli di …»), insieme a quello che si modifica.
+  Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa», il dubbio sul prezzo
+  e «la tua marca qui non c'è».
+- **La fonte dei prezzi una volta sola**: se tutte le righe con un prezzo vengono dalla stessa fonte, la fonte e la licenza
+  si scrivono una volta sotto i reparti, non su ogni riga. Con fonti diverse resta su ogni riga.
+- **«Spunta con il codice» si apre nella finestra** (`Window`), come «In calendario», non dentro la pagina. «Gestisci lista»
+  resta lì dove si apre: dentro c'è la copia in un'altra casa, che deve ricordare la sua richiesta se la si chiude e riapre.
+- **«Aggiungi a mano», «Ricette, negozio e dispensa», «Altri negozi», «Già in dispensa» e «Già acquistato»** sono schede
+  uguali ai reparti. Nessuna scheda dentro un'altra.
+- **Stampa e «Copia testo»** contengono anche i reparti chiusi (in stampa si aprono tutti).
+- Gli avvisi su cosa è cambiato nella lista restano sopra il totale, dove sono già.

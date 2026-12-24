@@ -151,6 +151,10 @@ export function ScannerDialog({ onCode, onEnd, loadDetector = makeDetector, open
       ref={dialogRef}
       className={styles.dialog}
       aria-labelledby={titleId}
+      // Esc closes the camera only, not a window it was opened from (react-aria listens on its overlay).
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.stopPropagation();
+      }}
       onCancel={(e) => {
         // Esc: we close it ourselves, so the camera stops with it.
         e.preventDefault();
