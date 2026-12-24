@@ -1,66 +1,62 @@
 import type { AutoChange, Recalculation, ShoppingList } from "@boh/contracts";
 import { zonedDate } from "@boh/domain";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { api } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { cap } from "../../lib/text.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import styles from "./lists.module.css";
 import { fromList, Preview, recalculationOf, useApplyRecalculation } from "./RecipesEditor.tsx";
 
 const TIME = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
-/** After this the notice is old news: the list is simply the list. */
+/** After this it is old news: the list is simply the list. */
 const FRESH_MS = 12 * 60 * 60 * 1000;
 
 const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
-/** «Lista aggiornata da sola alle 18:40: …» (docs/decisions.md, «La lista si ricalcola da sola»). */
-export function autoChangeText(change: AutoChange, at: string): string {
-  const parts = [
-    change.added ? count(change.added, "riga nuova", "righe nuove") : null,
-    change.changed ? count(change.changed, "cambiata", "cambiate") : null,
-    change.removed ? count(change.removed, "tolta", "tolte") : null,
-    change.more ? `${change.more} già ${change.more === 1 ? "presa va integrata" : "prese vanno integrate"}` : null,
-  ].filter(Boolean);
-  const what = parts.length ? parts.join(", ") : change.recipes ? "ricette alla versione di adesso" : "nessuna riga cambiata";
-  return `Lista aggiornata da sola alle ${TIME.format(new Date(at))}: ${what}.`;
+/** What moved, a line each, with the names when the server says them: «2 righe nuove: zucca, ceci». */
+export function autoChangeLines(change: AutoChange): string[] {
+  const line = (text: string, names?: string[]) => (names?.length ? `${text}: ${names.map(cap).join(", ")}` : text);
+  const lines = [
+    change.added ? line(count(change.added, "riga nuova", "righe nuove"), change.names?.added) : null,
+    change.changed ? line(count(change.changed, "riga cambiata", "righe cambiate"), change.names?.changed) : null,
+    change.removed ? line(count(change.removed, "riga tolta", "righe tolte"), change.names?.removed) : null,
+    change.more ? line(change.more === 1 ? "1 riga già presa va integrata" : `${change.more} righe già prese vanno integrate`, change.names?.more) : null,
+  ].filter((x) => x !== null);
+  return lines.length > 0 ? lines : change.recipes ? ["Le ricette sono alla versione di adesso: nessuna riga è cambiata."] : [];
 }
 
-/** What the list did by itself: a line to read, never a button to press. Rows don't move; new ones go at the bottom. */
+/** What the list did by itself (docs/decisions.md, «La lista si ricalcola da sola»): one quiet line, and what changed for who asks. */
 export function AutoChanged({ list, now = Date.now() }: { list: ShoppingList; now?: number }) {
+  const [open, setOpen] = useState(false);
   const auto = list.autoChange;
-  const key = `boh:auto-change-seen:${list.id}`;
-  const [closed, setClosed] = useState<string | null>(() => readSeen(key));
-  if (!auto || list.status !== "active" || closed === auto.at || now - Date.parse(auto.at) > FRESH_MS) return null;
-  const { added, changed, removed, more, recipes } = auto.change;
-  if (!added && !changed && !removed && !more && !recipes) return null;
-  const close = () => {
-    setClosed(auto.at);
-    try {
-      window.localStorage.setItem(key, auto.at);
-    } catch {
-      // A browser that keeps nothing: it is closed on this page only.
-    }
-  };
+  const lines = auto && list.status === "active" && now - Date.parse(auto.at) <= FRESH_MS ? autoChangeLines(auto.change) : [];
+  const said = auto && lines.length > 0 ? `Aggiornata da sola alle ${TIME.format(new Date(auto.at))}` : null;
   return (
-    <div className={`${styles.listNotice} ${styles.noPrint} ${styles.pantryNotice}`} role="status">
-      <p className={f.hint}>{autoChangeText(auto.change, auto.at)}</p>
-      <Button variant="quiet" onClick={close}>
-        Ok
-      </Button>
+    <div className={`${styles.autoChanged} ${styles.noPrint}`}>
+      {/* Always here, so that a change with the page open is announced; what changed only to who opens it. */}
+      <span aria-live="polite" className="visually-hidden">
+        {said}
+      </span>
+      {said ? (
+        <button type="button" className={styles.autoChangedLine} aria-expanded={open} aria-controls="auto-changed" onClick={() => setOpen((v) => !v)}>
+          {said}
+          <Icon as={ChevronDown} size={16} className="disclosure-chevron" />
+        </button>
+      ) : null}
+      <ul id="auto-changed" hidden={!open || lines.length === 0}>
+        {lines.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
     </div>
   );
-}
-
-function readSeen(key: string): string | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
 }
 
 /**

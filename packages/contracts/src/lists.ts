@@ -342,6 +342,8 @@ export const ShoppingListSummary = z.object({
   recipeTitles: z.array(z.string()),
   /** In the list's order (docs/decisions.md «La ricetta di oggi»: the home shows them beside the list). */
   recipes: z.array(ListRecipeRef),
+  /** First and last day of the calendar the list was made from; null for a list made by hand. Optional for pages of before. */
+  days: z.object({ from: IsoDate, to: IsoDate }).nullable().optional(),
   itemCount: z.int().nonnegative(),
   checkedCount: z.int().nonnegative(),
   version: z.int().nonnegative(),
@@ -359,6 +361,8 @@ export const AutoChange = z.object({
   more: z.int().nonnegative(),
   /** The recipes or meals changed too (the calendar, a new version of a recipe). */
   recipes: z.boolean(),
+  /** The same rows by name, for who wants to know which. Missing in what was kept before 24/12/2026. */
+  names: z.object({ added: z.array(z.string()), changed: z.array(z.string()), removed: z.array(z.string()), more: z.array(z.string()) }).optional(),
 });
 export type AutoChange = z.infer<typeof AutoChange>;
 

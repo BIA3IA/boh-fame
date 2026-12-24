@@ -23,8 +23,9 @@ test("storage place, proposed expiry with «Va bene», «L'ho aperto», and «Da
   await addForm.getByLabel("Quantità").fill("1");
   await addForm.getByRole("button", { name: /^Aggiungi latte intero/i }).click();
 
-  const inPantry = page.getByRole("region", { name: /In dispensa/ });
-  await expect(inPantry.getByText("Frigo")).toBeVisible();
+  // The group is the place: the row doesn't say it again
+  const fridge = page.getByRole("region", { name: "Frigo 1" });
+  await expect(fridge.getByText("Latte intero", { exact: true })).toBeVisible();
 
   // «L'ho aperto» proposes the shorter open duration and saves on confirm
   await page.getByRole("button", { name: "Correggi latte intero" }).click();

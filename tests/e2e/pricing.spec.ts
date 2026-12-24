@@ -10,7 +10,7 @@ async function createPantry(page: Page, name: string) {
   // The first pantry opens straight away and is the one the shopping uses.
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Aggiungi un ingrediente" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Usala per la spesa" })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Conta per la spesa" })).toBeChecked();
 }
 
 async function addLot(page: Page, ingredient: string, amount: string | null) {
@@ -87,7 +87,7 @@ test("pantry → demo store → recipe: one amount, what it leaves out, update o
 test("AC-12: 'ce l'ho ma non so quanto' asks, the answer is bound to the quantity it confirmed", async ({ page }) => {
   await createPantry(page, "Montagna E2E");
   await addLot(page, "guanciale", null);
-  await expect(page.getByText("c'è, non so quanto")).toBeVisible();
+  await expect(page.getByText("c'è", { exact: true })).toBeVisible();
   await page.goto("/negozi");
   await page.getByRole("button", { name: "Usa Bottega Demo Alfa per le stime" }).click();
 

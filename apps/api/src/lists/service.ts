@@ -508,6 +508,12 @@ function autoChangeOf(list: ListRow): ShoppingList["autoChange"] {
   return state?.at && state.change ? { at: state.at, change: state.change } : null;
 }
 
+/** The days a list from the calendar is for; null when it was made by hand. */
+function daysOf(planDays: string[]): { from: string; to: string } | null {
+  const days = [...planDays].sort();
+  return days.length > 0 ? { from: days[0]!, to: days.at(-1)! } : null;
+}
+
 function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], items: Array<{ checked: boolean; state: string }>, reader: Reader | null): ShoppingListSummary {
   const live = items.filter((i) => i.state === "needed");
   const house = list.houseId ? reader?.houses.get(list.houseId) : undefined;
@@ -520,6 +526,7 @@ function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], it
     // The same recipe for two meals is one title.
     recipeTitles: [...new Set(titles)],
     recipes,
+    days: daysOf(list.planDays),
     itemCount: live.length,
     checkedCount: live.filter((i) => i.checked).length,
     version: list.version,

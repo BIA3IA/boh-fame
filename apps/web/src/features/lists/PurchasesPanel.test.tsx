@@ -209,6 +209,7 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
   it("nothing ticked: every row is there to choose, none chosen; an error keeps the panel and says why", async () => {
     const user = userEvent.setup();
     const sent = setup([{ ...SPAGHETTI, checked: false }, UOVA], () => apiError(404, "NOT_FOUND", "Non trovato."));
+    await user.click(await screen.findByRole("button", { name: "Opzioni" }, { timeout: 8000 }));
     await user.click(await screen.findByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }, { timeout: 8000 }));
     const panel = screen.getByRole("region", { name: "Cosa hai comprato" });
     expect(within(panel).getByText("Non hai spuntato niente: scegli tu cosa hai preso.")).toBeInTheDocument();

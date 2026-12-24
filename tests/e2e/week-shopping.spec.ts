@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
 import { openRow } from "./meal.ts";
+import { expectTaken, openOptions } from "./list.ts";
 
 /**
  * «Crea la lista della spesa», step 6 of docs/algoritmi/calendario.md §14 (§8, §13.5). Next week has a dinner
@@ -59,12 +60,12 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(title).toBeVisible();
   const name = (await title.textContent())!.trim();
   await expect(page.getByText("lunedì, pizza fuori")).toBeVisible();
-  // The recipes wait in a closed row beside the list (spesa.md §3.6).
-  await page.getByRole("button", { name: /^Ricette, negozio e dispensa/ }).click();
+  // The recipes wait behind «Opzioni» (spesa.md §3.6).
+  await openOptions(page, "Ricette, negozio e dispensa");
   await expect(page.getByText(/^Lunedì \d+, a cena$/)).toBeVisible();
   const guanciale = page.getByRole("checkbox", { name: /^Guanciale/ });
   await guanciale.click();
-  await expect(guanciale).toBeChecked();
+  await expectTaken(page, /^Guanciale/);
 
   // The meal says which list has it, and shopping again would leave it out.
   await page.goto(week);
@@ -94,19 +95,16 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
 
   // The open list takes them by itself when it is read, says so once and keeps the tick.
   await page.goto(listUrl);
-  await expect(page.getByText(/^Lista aggiornata da sola alle .* 1 già presa va integrata\.$/)).toBeVisible();
-  // Its aisle is all taken, so it is closed.
-  const aisle = page.getByRole("button", { name: /^Carne e pesce/ });
-  await aisle.click();
-  await expect(guanciale).toBeChecked();
+  const updated = page.getByRole("button", { name: /^Aggiornata da sola alle \d\d:\d\d$/ });
+  await updated.click();
+  await expect(page.getByText("1 riga già presa va integrata: Guanciale")).toBeVisible();
+  await expectTaken(page, /^Guanciale/);
   await expect(page.getByText(/^da integrare/).first()).toBeVisible();
 
   // The server kept all of it, and has nothing more to ask.
   await page.reload();
-  await expect(aisle).toBeVisible();
+  await expectTaken(page, /^Guanciale/);
   await expect(page.getByRole("region", { name: "Il calendario è cambiato" })).toHaveCount(0);
-  if ((await aisle.getAttribute("aria-expanded")) === "false") await aisle.click();
-  await expect(guanciale).toBeChecked();
 });
 
 test("«Crea la lista della spesa» sul telefono: a portata di pollice, senza allargare la pagina", async ({ page }) => {

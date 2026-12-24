@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe("what the page says at a glance", { timeout: 20_000 }, () => {
-  it("«Da usare presto» first, expired then soon, each with its date in words; then the rest", async () => {
+  it("«Da usare presto» first, expired then soon, each with its date in words; then each place, and what has none", async () => {
     renderPantry(
       pantry([
         lot(1, "farina"),
@@ -125,6 +125,8 @@ describe("what the page says at a glance", { timeout: 20_000 }, () => {
         dated(4, "riso", "2027-06-01", { storage: "pantry" }),
         dated(5, "ricotta", "2026-12-10"),
         dated(6, "latte", "2026-12-22", { openedOn: "2026-12-20" }),
+        lot(7, "piselli", { storage: "freezer" }),
+        lot(8, "uova", { storage: "fridge" }),
       ]),
     );
     const soon = await screen.findByRole("region", { name: "Da usare presto 4" }, LAZY);
@@ -134,16 +136,24 @@ describe("what the page says at a glance", { timeout: 20_000 }, () => {
       expect.stringMatching(/^Latte500.gScade oggi.*aperto il 20 dicFinito$/),
       expect.stringMatching(/^Yogurt500.gScade domani.*FrigoFinito$/),
     ]);
-    const rest = screen.getByRole("region", { name: "Tutto il resto 2" });
-    expect(rowTexts(rest)).toEqual([expect.stringMatching(/^Farina500.gFinito$/), expect.stringMatching(/^Riso500.gDispensa.*scade il 1 giuFinito$/)]);
-    expect(soon.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The place is the title of the list: its rows don't say it again.
+    expect(rowTexts(screen.getByRole("region", { name: "Frigo 1" }))).toEqual([expect.stringMatching(/^Uova500.gFinito$/)]);
+    expect(rowTexts(screen.getByRole("region", { name: "Dispensa 1" }))).toEqual([expect.stringMatching(/^Riso500.gscade il 1 giuFinito$/)]);
+    expect(rowTexts(screen.getByRole("region", { name: "Senza un posto 1" }))).toEqual([expect.stringMatching(/^Farina500.gFinito$/)]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Da usare presto 4", "Frigo 1", "Freezer 1", "Dispensa 1", "Senza un posto 1"]);
+  });
+
+  it("nobody ever said where: no places, one list", async () => {
+    renderPantry(pantry([lot(1, "farina"), dated(2, "yogurt", "2026-12-23")]));
+    expect(await screen.findByRole("region", { name: "Tutto il resto 1" }, LAZY)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Frigo|Freezer|Senza un posto/ })).toBeNull();
   });
 
   it("a quantity or a date nobody gave is said in words, never zero", async () => {
     const user = userEvent.setup();
     renderPantry(pantry([lot(1, "sale", { quantityState: "present_unknown", quantity: null }), lot(2, "tonno", { quantityState: "check_expiry", quantity: null })]));
     const list = await screen.findByRole("region", { name: "In dispensa 2" }, LAZY);
-    expect(rowTexts(list)).toEqual(["Salec'è, non so quantoFinito", "Tonnoda verificareFinito"]);
+    expect(rowTexts(list)).toEqual(["Salec'èFinito", "Tonnoda verificareFinito"]);
     expect(list).not.toHaveTextContent(/\b0\b/);
     await user.click(await fix("sale"));
     expect(screen.getByText("Non segnata: non sappiamo quando scade.")).toBeInTheDocument();

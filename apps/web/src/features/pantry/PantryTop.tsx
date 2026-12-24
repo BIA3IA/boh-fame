@@ -1,12 +1,9 @@
-import type { HouseSummary } from "@boh/contracts";
 import { type ReactNode, useEffect, useState } from "react";
 import { useLocation, useNavigationType } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
-import { OpenInPlace } from "../../components/ui/OpenInPlace.tsx";
 import { SegmentedLinks } from "../../components/ui/Segmented.tsx";
 import f from "../forms.module.css";
 import { houseLabel, type PantryChoice, type useAllPantries } from "../houses/data.ts";
-import { NewPantryForm } from "./NewPantryForm.tsx";
 import { housePantryHref, pantryLabels } from "./open.ts";
 import styles from "./pantry.module.css";
 
@@ -64,31 +61,20 @@ export function pantryPlaces(all: Pick<ReturnType<typeof useAllPantries>, "house
   ];
 }
 
-function NewPantry({ houses }: { houses: HouseSummary[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={styles.switcherNew} data-open={open || undefined}>
-      <OpenInPlace label="Nuova dispensa" onOpenChange={setOpen}>
-        {(close) => <NewPantryForm houses={houses} onCancel={close} />}
-      </OpenInPlace>
-    </div>
-  );
-}
-
 /**
- * Under the title: whose pantry is on screen and the others to go to, with «Nuova dispensa» at the
- * end of the row. With nothing to choose from there is no choice, only the button.
+ * Under the title: whose pantry is on screen and the others to go to, with its «⋯» right beside it.
+ * With nothing to choose from, what the only one is called takes the place of the choice.
  */
 export function PantrySwitcher({
   all,
   places,
-  at,
+  menu,
   alone,
 }: {
-  all: Pick<ReturnType<typeof useAllPantries>, "waiting" | "houses" | "error" | "retry">;
+  all: Pick<ReturnType<typeof useAllPantries>, "waiting" | "error" | "retry">;
   places: ReturnType<typeof pantryPlaces>;
-  /** The pantry on screen: another one closes the form. None where one is already being made. */
-  at?: string;
+  /** What can be done with the pantry on screen. None where one is being made. */
+  menu?: ReactNode;
   /** In place of the choice when this is the only pantry: with others beside it, the choice says whose it is. */
   alone?: ReactNode;
 }) {
@@ -102,10 +88,10 @@ export function PantrySwitcher({
           <div className={styles.switcherPlaces}>
             <SegmentedLinks label="Dispense" options={places} />
           </div>
-        ) : (
-          alone
-        )}
-        {at ? <NewPantry key={at} houses={all.houses} /> : null}
+        ) : alone ? (
+          <div className={styles.alone}>{alone}</div>
+        ) : null}
+        {menu}
       </div>
       {all.error ? (
         <div className={styles.partial}>

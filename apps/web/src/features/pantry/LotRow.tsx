@@ -41,11 +41,11 @@ function Amount({ id, lot }: { id: string; lot: PantryLot }) {
         {qtyLabel(lot.quantity)}
       </span>
     );
-  return <span id={id} className={styles.lotMeta}>{lot.quantityState === "check_expiry" ? "da verificare" : "c'è, non so quanto"}</span>;
+  return <span id={id} className={styles.lotMeta}>{lot.quantityState === "check_expiry" ? "da verificare" : "c'è"}</span>;
 }
 
 /** The muted line: the date first when it presses, then where it is and the rest that is known. */
-function Meta({ id, lot, staple, unsaved }: { id: string; lot: PantryLot; staple: boolean; unsaved: boolean }) {
+function Meta({ id, lot, placed, staple, unsaved }: { id: string; lot: PantryLot; placed: boolean; staple: boolean; unsaved: boolean }) {
   const parts: ReactNode[] = [];
   if (lot.quantityState === "absent") {
     parts.push(...(lot.lastEvent ? lastEventLabel(lot.lastEvent).split(" · ") : ["Finito"]));
@@ -59,7 +59,7 @@ function Meta({ id, lot, staple, unsaved }: { id: string; lot: PantryLot; staple
         </span>,
       );
     }
-    if (lot.storage) parts.push(STORAGE_LABEL[lot.storage]);
+    if (lot.storage && !placed) parts.push(STORAGE_LABEL[lot.storage]);
     if (lot.openedOn) parts.push(openedLabel(lot.openedOn).toLowerCase());
     if (lot.expiresOn && !presses) parts.push(`scade il ${formatIsoDate(lot.expiresOn)}`);
     if (staple) parts.push("da tenere sempre");
@@ -78,6 +78,7 @@ function Meta({ id, lot, staple, unsaved }: { id: string; lot: PantryLot; staple
 export function LotRow({
   pantryId,
   lot,
+  placed = false,
   staple = false,
   twin = false,
   open,
@@ -92,6 +93,8 @@ export function LotRow({
 }: {
   pantryId: string;
   lot: PantryLot;
+  /** The list it is in is already the one of its place. */
+  placed?: boolean;
   staple?: boolean;
   /** The pantry has this food more than once: the buttons say which one. */
   twin?: boolean;
@@ -112,19 +115,25 @@ export function LotRow({
   onRemoved: () => void;
 }) {
   const panelId = useId();
-  const ids = { amount: useId(), meta: useId() };
-  const describedBy = twin ? `${ids.amount} ${ids.meta}` : undefined;
+  const ids = { amount: useId(), place: useId(), meta: useId() };
+  const describedBy = twin ? `${ids.amount} ${ids.place} ${ids.meta}` : undefined;
   const unsaved = use(DraftsContext).has(lot.id) && !open;
   const name = lot.ingredient.name;
   return (
     <li className={styles.lot} data-lot={lot.id} data-open={open || undefined}>
       <div className={styles.lotMain}>
         <span className={styles.lotText}>
-          <span className={styles.lotHead}>
-            <span className={styles.lotName}>{cap(name)}</span>
+          <span className={styles.lotName}>{cap(name)}</span>
+          <span className={styles.lotFacts}>
             {lot.quantityState === "absent" ? null : <Amount id={ids.amount} lot={lot} />}
+            {/* To the eye the list says it; the buttons of two equal foods need it in words. */}
+            {twin && placed && lot.storage ? (
+              <span id={ids.place} hidden>
+                {STORAGE_LABEL[lot.storage]}
+              </span>
+            ) : null}
+            <Meta id={ids.meta} lot={lot} placed={placed} staple={staple} unsaved={unsaved} />
           </span>
-          <Meta id={ids.meta} lot={lot} staple={staple} unsaved={unsaved} />
         </span>
         {lot.quantityState === "absent" ? null : <FinishedButton pantryId={pantryId} lot={lot} describedBy={describedBy} onDone={onGone} onFail={onFail} />}
         <Button

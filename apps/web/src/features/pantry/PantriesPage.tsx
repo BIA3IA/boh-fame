@@ -76,7 +76,7 @@ function PantriesPageContent() {
       {house || (own && others) ? <PantrySwitcher all={all} places={pantryPlaces(all, all.items, { houseId: house?.id })} /> : null}
       {house ? (
         <Empty key={house.id} title={`${houseLabel(house.name)} non ha ancora una dispensa`} art="pantry">
-          <p>Creane una qui, e chi è in casa la vede e la aggiorna. Oppure apri una delle tue e premi «Porta in casa».</p>
+          <p>Creane una qui, e chi è in casa la vede e la aggiorna. Oppure apri una delle tue e scegli «Porta in casa» dal suo menu.</p>
           <NewPantryForm start={FIRST_NAME} houseId={house.id} replace />
         </Empty>
       ) : (

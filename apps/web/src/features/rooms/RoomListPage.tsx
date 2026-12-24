@@ -15,6 +15,7 @@ import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
 import { ItemRow } from "../lists/ItemRow.tsx";
+import { ListSummary } from "../lists/ListSummary.tsx";
 import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
 import { ScanToCheck } from "../lists/ScanToCheck.tsx";
 import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, withTicks } from "../lists/text.ts";
@@ -232,9 +233,7 @@ export function RoomListPage() {
   const isChecked = (i: ShoppingItem) => (pending[i.id]?.checked ?? i.checked);
   const l = { ...list.data!, items: withTicks(list.data!.items, isChecked) };
   const needed = l.items.filter((i) => i.state === "needed");
-  const total = listTotal(l.totals);
   const done = needed.filter(isChecked).length;
-  const pct = needed.length ? Math.round((done / needed.length) * 100) : 0;
   const multi = l.selections.length > 1;
   // Looking a code up needs an account; ticking by hand does not.
   const canScan = open && access === "account" && needed.length > 0;
@@ -313,25 +312,7 @@ export function RoomListPage() {
         </p>
       ) : null}
 
-      <section className={ls.totals} aria-label="Riepilogo">
-        <div>
-          <p className={ls.totalLabel}>Da spendere</p>
-          <p className={ls.totalValue}>
-            {total.amount ?? "—"}
-            {total.amount && total.open ? <span className={ls.totalPlus}> + ?</span> : null}
-          </p>
-        </div>
-        <div className={ls.totalProgress}>
-          <p className={ls.totalLabel}>Nel carrello</p>
-          <p className={ls.totalValue}>
-            {done}
-            <span className={ls.totalPlus}>/{needed.length}</span>
-          </p>
-          <span className={ls.progress} role="progressbar" aria-valuemin={0} aria-valuemax={needed.length} aria-valuenow={done} aria-label="Righe prese">
-            <span style={{ transform: `scaleX(${pct / 100})` }} />
-          </span>
-        </div>
-      </section>
+      <ListSummary total={listTotal(l)} priced={l.totals.knownCents !== null} done={done} count={needed.length} />
 
       <div className={`${ls.toolbar} fill-rows`} style={{ "--side-by-side": canScan ? "28rem" : "21rem" } as CSSProperties}>
         {canScan ? (
