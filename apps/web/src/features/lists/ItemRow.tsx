@@ -12,7 +12,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, UNCERTAINTY } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, uncertaintyText } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -147,7 +147,7 @@ export function ItemRow({
             {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
             {offer && !notNeeded ? <span className={styles.muted}>{offer}</span> : null}
             {choice && !notNeeded ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
-            {uncertainty && !question ? <span className={styles.warn}>{UNCERTAINTY[uncertainty]}</span> : null}
+            {uncertainty && !question ? <span className={styles.warn}>{uncertaintyText(item)}</span> : null}
             {showRecipes && item.content && item.content.recipes.length > 0 ? (
               <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
             ) : null}

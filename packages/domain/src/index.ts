@@ -42,6 +42,7 @@ export * from "./matching/unmerge.ts";
 export * from "./places/geo.ts";
 export * from "./places/chains.ts";
 export * from "./transcript.ts";
+export * from "./text/product-name.ts";
 export * from "./number-check.ts";
 export * from "./barcode/gtin.ts";
 export * from "./barcode/product.ts";

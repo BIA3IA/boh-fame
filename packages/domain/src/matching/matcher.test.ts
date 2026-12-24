@@ -434,6 +434,41 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
     expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" });
   });
 
+  it.each([
+    // Cheeses, foreign ones too (24/12/2026: «Cheddar», 4 fette, was not recognised).
+    ["Cheddar 4 fette", "cheddar"],
+    ["4 fette di cheddar", "cheddar"],
+    ["cheddar a fette 80 g", "cheddar"],
+    ["cheddar rosso 4 fette", "cheddar"],
+    ["gouda 100 g", "gouda"],
+    ["camembert 1", "camembert"],
+    ["leerdammer 4 fette", "maasdam"],
+    ["fontal 4 fette", "fontal"],
+    ["halloumi 200 g", "halloumi"],
+    ["manchego 50 g", "manchego"],
+    ["roquefort 50 g", "roquefort"],
+    ["raclette 200 g", "raclette"],
+    ["montasio 100 g", "montasio"],
+    ["quartirolo 100 g", "quartirolo"],
+    ["primo sale 200 g", "primo-sale"],
+    ["fiocchi di latte 200 g", "fiocchi-latte"],
+    ["4 sottilette", "formaggio-fette"],
+    ["philadelphia 100 g", "formaggio-spalmabile"],
+    ["gruyere 50 g", "groviera"],
+    ["groviera a fette 4 fette", "groviera"],
+    ["4 fette di emmental", "emmental"],
+    ["edam 100 g", "edamer"],
+    ["feta 200 g", "feta"],
+    ["brie 100 g", "brie"],
+  ])("the cheese «%s» is %s, with milk and no warning", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred", warning: null });
+    expect(seedFile.find((f) => f.key === id)?.allergens).toContain("latte");
+  });
+
+  it.each(["cheddar grattugiato 50 g", "salsa cheddar 100 g", "2 fette di formaggio"])("«%s» stays unresolved: which product is not written", (text) => {
+    expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" });
+  });
+
   it("a job written in a parenthesis does not change the food", () => {
     expect(read("400 g di pomodori (pelati)").ingredientId).toBe("pomodoro");
     expect(read("50 g di cocco (grattugiato)").ingredientId).toBe("cocco");

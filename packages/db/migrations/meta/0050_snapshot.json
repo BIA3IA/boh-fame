@@ -1,5 +1,5 @@
 {
-  "id": "9a6f1fd0-cfaf-4469-b2ce-67c3ac6e0d3b",
+  "id": "237c7c08-d0a7-4ea0-b92c-b1748f5c1a8c",
   "prevId": "056ab53a-6267-4a4f-a96c-b453a098c7e8",
   "version": "7",
   "dialect": "postgresql",
@@ -90,24 +90,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ai_provider_keys_principal_id_principals_id_fk": {
           "name": "ai_provider_keys_principal_id_principals_id_fk",
           "tableFrom": "ai_provider_keys",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -131,15 +131,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "alias_dismissals_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "alias_normalized": {
@@ -199,9 +199,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "alias_dismissals_ingredient_idx": {
           "name": "alias_dismissals_ingredient_idx",
@@ -214,37 +214,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "alias_dismissals_ingredient_id_ingredients_id_fk": {
           "name": "alias_dismissals_ingredient_id_ingredients_id_fk",
           "tableFrom": "alias_dismissals",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "alias_dismissals_actor_principal_id_principals_id_fk": {
           "name": "alias_dismissals_actor_principal_id_principals_id_fk",
           "tableFrom": "alias_dismissals",
-          "tableTo": "principals",
           "columnsFrom": [
             "actor_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -320,24 +320,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "audit_events_actor_principal_id_principals_id_fk": {
           "name": "audit_events_actor_principal_id_principals_id_fk",
           "tableFrom": "audit_events",
-          "tableTo": "principals",
           "columnsFrom": [
             "actor_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -414,9 +414,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "auth_identities_principal_provider_uq": {
           "name": "auth_identities_principal_provider_uq",
@@ -435,24 +435,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "auth_identities_principal_id_principals_id_fk": {
           "name": "auth_identities_principal_id_principals_id_fk",
           "tableFrom": "auth_identities",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -528,9 +528,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -569,28 +569,28 @@
         "avoided_ingredients_principal_id_principals_id_fk": {
           "name": "avoided_ingredients_principal_id_principals_id_fk",
           "tableFrom": "avoided_ingredients",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "avoided_ingredients_ingredient_id_ingredients_id_fk": {
           "name": "avoided_ingredients_ingredient_id_ingredients_id_fk",
           "tableFrom": "avoided_ingredients",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -707,9 +707,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "barcode_foods_ingredient_idx": {
           "name": "barcode_foods_ingredient_idx",
@@ -722,62 +722,62 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "barcode_foods_owner_principal_id_principals_id_fk": {
           "name": "barcode_foods_owner_principal_id_principals_id_fk",
           "tableFrom": "barcode_foods",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "barcode_foods_retailer_id_retailers_id_fk": {
           "name": "barcode_foods_retailer_id_retailers_id_fk",
           "tableFrom": "barcode_foods",
-          "tableTo": "retailers",
           "columnsFrom": [
             "retailer_id"
           ],
+          "tableTo": "retailers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "barcode_foods_ingredient_id_ingredients_id_fk": {
           "name": "barcode_foods_ingredient_id_ingredients_id_fk",
           "tableFrom": "barcode_foods",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "barcode_foods_uq": {
           "name": "barcode_foods_uq",
-          "nullsNotDistinct": true,
           "columns": [
             "owner_principal_id",
             "gtin",
             "retailer_id"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -865,27 +865,27 @@
         "calendar_rules_calendar_id_calendars_id_fk": {
           "name": "calendar_rules_calendar_id_calendars_id_fk",
           "tableFrom": "calendar_rules",
-          "tableTo": "calendars",
           "columnsFrom": [
             "calendar_id"
           ],
+          "tableTo": "calendars",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "calendar_rules_place_uq": {
           "name": "calendar_rules_place_uq",
-          "nullsNotDistinct": true,
           "columns": [
             "calendar_id",
             "slot",
             "weekday"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -977,9 +977,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "calendars_owner_uq": {
           "name": "calendars_owner_uq",
@@ -992,10 +992,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"calendars\".\"owner_principal_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"calendars\".\"owner_principal_id\" is not null",
+          "concurrently": false
         },
         "calendars_house_uq": {
           "name": "calendars_house_uq",
@@ -1008,51 +1008,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"calendars\".\"house_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"calendars\".\"house_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "calendars_owner_principal_id_principals_id_fk": {
           "name": "calendars_owner_principal_id_principals_id_fk",
           "tableFrom": "calendars",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "calendars_house_id_houses_id_fk": {
           "name": "calendars_house_id_houses_id_fk",
           "tableFrom": "calendars",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "calendars_pantry_id_pantries_id_fk": {
           "name": "calendars_pantry_id_pantries_id_fk",
           "tableFrom": "calendars",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -1116,28 +1116,28 @@
         "cooking_progress_principal_id_principals_id_fk": {
           "name": "cooking_progress_principal_id_principals_id_fk",
           "tableFrom": "cooking_progress",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "cooking_progress_recipe_version_id_recipe_versions_id_fk": {
           "name": "cooking_progress_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "cooking_progress",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1289,9 +1289,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "cooking_records_owner_cooked_idx": {
           "name": "cooking_records_owner_cooked_idx",
@@ -1310,9 +1310,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "cooking_records_meal_idx": {
           "name": "cooking_records_meal_idx",
@@ -1325,89 +1325,89 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "cooking_records_owner_principal_id_principals_id_fk": {
           "name": "cooking_records_owner_principal_id_principals_id_fk",
           "tableFrom": "cooking_records",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "cooking_records_recipe_id_recipes_id_fk": {
           "name": "cooking_records_recipe_id_recipes_id_fk",
           "tableFrom": "cooking_records",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "cooking_records_recipe_version_id_recipe_versions_id_fk": {
           "name": "cooking_records_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "cooking_records",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "cooking_records_pantry_id_pantries_id_fk": {
           "name": "cooking_records_pantry_id_pantries_id_fk",
           "tableFrom": "cooking_records",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "cooking_records_inventory_event_id_inventory_events_id_fk": {
           "name": "cooking_records_inventory_event_id_inventory_events_id_fk",
           "tableFrom": "cooking_records",
-          "tableTo": "inventory_events",
           "columnsFrom": [
             "inventory_event_id"
           ],
+          "tableTo": "inventory_events",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "cooking_records_meal_id_meals_id_fk": {
           "name": "cooking_records_meal_id_meals_id_fk",
           "tableFrom": "cooking_records",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -1454,28 +1454,28 @@
         "favorites_principal_id_principals_id_fk": {
           "name": "favorites_principal_id_principals_id_fk",
           "tableFrom": "favorites",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "favorites_recipe_id_recipes_id_fk": {
           "name": "favorites_recipe_id_recipes_id_fk",
           "tableFrom": "favorites",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1567,9 +1567,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "house_invites_house_idx": {
           "name": "house_invites_house_idx",
@@ -1582,37 +1582,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "house_invites_house_id_houses_id_fk": {
           "name": "house_invites_house_id_houses_id_fk",
           "tableFrom": "house_invites",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "house_invites_created_by_member_id_house_members_id_fk": {
           "name": "house_invites_created_by_member_id_house_members_id_fk",
           "tableFrom": "house_invites",
-          "tableTo": "house_members",
           "columnsFrom": [
             "created_by_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1726,9 +1726,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "house_members_principal_state_idx": {
           "name": "house_members_principal_state_idx",
@@ -1747,9 +1747,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "house_members_house_state_idx": {
           "name": "house_members_house_state_idx",
@@ -1768,50 +1768,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "house_members_house_id_houses_id_fk": {
           "name": "house_members_house_id_houses_id_fk",
           "tableFrom": "house_members",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "house_members_principal_id_principals_id_fk": {
           "name": "house_members_principal_id_principals_id_fk",
           "tableFrom": "house_members",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "house_members_invited_by_member_id_house_members_id_fk": {
           "name": "house_members_invited_by_member_id_house_members_id_fk",
           "tableFrom": "house_members",
-          "tableTo": "house_members",
           "columnsFrom": [
             "invited_by_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -1867,9 +1867,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "house_recipe_shares_member_idx": {
           "name": "house_recipe_shares_member_idx",
@@ -1882,50 +1882,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "house_recipe_shares_house_id_houses_id_fk": {
           "name": "house_recipe_shares_house_id_houses_id_fk",
           "tableFrom": "house_recipe_shares",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "house_recipe_shares_recipe_id_recipes_id_fk": {
           "name": "house_recipe_shares_recipe_id_recipes_id_fk",
           "tableFrom": "house_recipe_shares",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "house_recipe_shares_shared_by_member_id_house_members_id_fk": {
           "name": "house_recipe_shares_shared_by_member_id_house_members_id_fk",
           "tableFrom": "house_recipe_shares",
-          "tableTo": "house_members",
           "columnsFrom": [
             "shared_by_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1999,15 +1999,15 @@
         "houses_created_by_principal_id_principals_id_fk": {
           "name": "houses_created_by_principal_id_principals_id_fk",
           "tableFrom": "houses",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -2087,24 +2087,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "idempotency_records_principal_id_principals_id_fk": {
           "name": "idempotency_records_principal_id_principals_id_fk",
           "tableFrom": "idempotency_records",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -2190,24 +2190,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "import_batches_owner_principal_id_principals_id_fk": {
           "name": "import_batches_owner_principal_id_principals_id_fk",
           "tableFrom": "import_batches",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -2335,9 +2335,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "import_items_owner_idx": {
           "name": "import_items_owner_idx",
@@ -2350,89 +2350,89 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "import_items_batch_id_import_batches_id_fk": {
           "name": "import_items_batch_id_import_batches_id_fk",
           "tableFrom": "import_items",
-          "tableTo": "import_batches",
           "columnsFrom": [
             "batch_id"
           ],
+          "tableTo": "import_batches",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "import_items_owner_principal_id_principals_id_fk": {
           "name": "import_items_owner_principal_id_principals_id_fk",
           "tableFrom": "import_items",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "import_items_source_id_recipe_sources_id_fk": {
           "name": "import_items_source_id_recipe_sources_id_fk",
           "tableFrom": "import_items",
-          "tableTo": "recipe_sources",
           "columnsFrom": [
             "source_id"
           ],
+          "tableTo": "recipe_sources",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "import_items_draft_id_recipe_drafts_id_fk": {
           "name": "import_items_draft_id_recipe_drafts_id_fk",
           "tableFrom": "import_items",
-          "tableTo": "recipe_drafts",
           "columnsFrom": [
             "draft_id"
           ],
+          "tableTo": "recipe_drafts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "import_items_recipe_id_recipes_id_fk": {
           "name": "import_items_recipe_id_recipes_id_fk",
           "tableFrom": "import_items",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "import_items_job_id_jobs_id_fk": {
           "name": "import_items_job_id_jobs_id_fk",
           "tableFrom": "import_items",
-          "tableTo": "jobs",
           "columnsFrom": [
             "job_id"
           ],
+          "tableTo": "jobs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -2527,49 +2527,49 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ingredient_aliases_ingredient_id_ingredients_id_fk": {
           "name": "ingredient_aliases_ingredient_id_ingredients_id_fk",
           "tableFrom": "ingredient_aliases",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "ingredient_aliases_owner_principal_id_principals_id_fk": {
           "name": "ingredient_aliases_owner_principal_id_principals_id_fk",
           "tableFrom": "ingredient_aliases",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ingredient_aliases_uq": {
           "name": "ingredient_aliases_uq",
-          "nullsNotDistinct": true,
           "columns": [
             "alias_normalized",
             "ingredient_id",
             "owner_principal_id"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -2750,9 +2750,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ingredients_owner_idx": {
           "name": "ingredients_owner_idx",
@@ -2765,9 +2765,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "ingredients_merged_into_idx": {
           "name": "ingredients_merged_into_idx",
@@ -2780,60 +2780,60 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "ingredients_parent_id_ingredients_id_fk": {
           "name": "ingredients_parent_id_ingredients_id_fk",
           "tableFrom": "ingredients",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "parent_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "ingredients_owner_principal_id_principals_id_fk": {
           "name": "ingredients_owner_principal_id_principals_id_fk",
           "tableFrom": "ingredients",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "ingredients_merged_into_id_ingredients_id_fk": {
           "name": "ingredients_merged_into_id_ingredients_id_fk",
           "tableFrom": "ingredients",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "merged_into_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "ingredients_key_unique": {
           "name": "ingredients_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -2945,9 +2945,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "inventory_events_operation_idx": {
           "name": "inventory_events_operation_idx",
@@ -2961,37 +2961,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "inventory_events_pantry_id_pantries_id_fk": {
           "name": "inventory_events_pantry_id_pantries_id_fk",
           "tableFrom": "inventory_events",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "inventory_events_created_by_principal_id_principals_id_fk": {
           "name": "inventory_events_created_by_principal_id_principals_id_fk",
           "tableFrom": "inventory_events",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -3104,9 +3104,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "jobs_dedupe_idx": {
           "name": "jobs_dedupe_idx",
@@ -3119,9 +3119,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "jobs_dedupe_active_uq": {
           "name": "jobs_dedupe_active_uq",
@@ -3134,10 +3134,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"jobs\".\"dedupe_key\" is not null and \"jobs\".\"status\" in ('queued', 'running')",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"jobs\".\"dedupe_key\" is not null and \"jobs\".\"status\" in ('queued', 'running')",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -3238,37 +3238,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "list_recalculations_list_id_shopping_lists_id_fk": {
           "name": "list_recalculations_list_id_shopping_lists_id_fk",
           "tableFrom": "list_recalculations",
-          "tableTo": "shopping_lists",
           "columnsFrom": [
             "list_id"
           ],
+          "tableTo": "shopping_lists",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "list_recalculations_proposed_quote_id_quotes_id_fk": {
           "name": "list_recalculations_proposed_quote_id_quotes_id_fk",
           "tableFrom": "list_recalculations",
-          "tableTo": "quotes",
           "columnsFrom": [
             "proposed_quote_id"
           ],
+          "tableTo": "quotes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -3367,9 +3367,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "list_recipe_selections_meal_idx": {
           "name": "list_recipe_selections_meal_idx",
@@ -3382,63 +3382,63 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "list_recipe_selections_list_id_shopping_lists_id_fk": {
           "name": "list_recipe_selections_list_id_shopping_lists_id_fk",
           "tableFrom": "list_recipe_selections",
-          "tableTo": "shopping_lists",
           "columnsFrom": [
             "list_id"
           ],
+          "tableTo": "shopping_lists",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "list_recipe_selections_recipe_id_recipes_id_fk": {
           "name": "list_recipe_selections_recipe_id_recipes_id_fk",
           "tableFrom": "list_recipe_selections",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "list_recipe_selections_recipe_version_id_recipe_versions_id_fk": {
           "name": "list_recipe_selections_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "list_recipe_selections",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "list_recipe_selections_meal_id_meals_id_fk": {
           "name": "list_recipe_selections_meal_id_meals_id_fk",
           "tableFrom": "list_recipe_selections",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -3483,37 +3483,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "loyalty_cards_principal_id_principals_id_fk": {
           "name": "loyalty_cards_principal_id_principals_id_fk",
           "tableFrom": "loyalty_cards",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "loyalty_cards_retailer_id_retailers_id_fk": {
           "name": "loyalty_cards_retailer_id_retailers_id_fk",
           "tableFrom": "loyalty_cards",
-          "tableTo": "retailers",
           "columnsFrom": [
             "retailer_id"
           ],
+          "tableTo": "retailers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -3572,50 +3572,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_absences_meal_id_meals_id_fk": {
           "name": "meal_absences_meal_id_meals_id_fk",
           "tableFrom": "meal_absences",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_absences_house_member_id_house_members_id_fk": {
           "name": "meal_absences_house_member_id_house_members_id_fk",
           "tableFrom": "meal_absences",
-          "tableTo": "house_members",
           "columnsFrom": [
             "house_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_absences_set_by_principal_id_principals_id_fk": {
           "name": "meal_absences_set_by_principal_id_principals_id_fk",
           "tableFrom": "meal_absences",
-          "tableTo": "principals",
           "columnsFrom": [
             "set_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -3679,9 +3679,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comment_reads_principal_uq": {
           "name": "meal_comment_reads_principal_uq",
@@ -3700,9 +3700,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comment_reads_member_idx": {
           "name": "meal_comment_reads_member_idx",
@@ -3715,50 +3715,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_comment_reads_meal_id_meals_id_fk": {
           "name": "meal_comment_reads_meal_id_meals_id_fk",
           "tableFrom": "meal_comment_reads",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_comment_reads_house_member_id_house_members_id_fk": {
           "name": "meal_comment_reads_house_member_id_house_members_id_fk",
           "tableFrom": "meal_comment_reads",
-          "tableTo": "house_members",
           "columnsFrom": [
             "house_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_comment_reads_principal_id_principals_id_fk": {
           "name": "meal_comment_reads_principal_id_principals_id_fk",
           "tableFrom": "meal_comment_reads",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3883,9 +3883,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comments_author_idx": {
           "name": "meal_comments_author_idx",
@@ -3898,9 +3898,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comments_principal_idx": {
           "name": "meal_comments_principal_idx",
@@ -3913,9 +3913,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comments_actor_idx": {
           "name": "meal_comments_actor_idx",
@@ -3928,9 +3928,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comments_removed_by_idx": {
           "name": "meal_comments_removed_by_idx",
@@ -3943,9 +3943,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comments_deleted_idx": {
           "name": "meal_comments_deleted_idx",
@@ -3958,9 +3958,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_comments_removed_idx": {
           "name": "meal_comments_removed_idx",
@@ -3973,76 +3973,76 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_comments_meal_id_meals_id_fk": {
           "name": "meal_comments_meal_id_meals_id_fk",
           "tableFrom": "meal_comments",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_comments_author_member_id_house_members_id_fk": {
           "name": "meal_comments_author_member_id_house_members_id_fk",
           "tableFrom": "meal_comments",
-          "tableTo": "house_members",
           "columnsFrom": [
             "author_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_comments_author_principal_id_principals_id_fk": {
           "name": "meal_comments_author_principal_id_principals_id_fk",
           "tableFrom": "meal_comments",
-          "tableTo": "principals",
           "columnsFrom": [
             "author_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_comments_actor_member_id_house_members_id_fk": {
           "name": "meal_comments_actor_member_id_house_members_id_fk",
           "tableFrom": "meal_comments",
-          "tableTo": "house_members",
           "columnsFrom": [
             "actor_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_comments_removed_by_member_id_house_members_id_fk": {
           "name": "meal_comments_removed_by_member_id_house_members_id_fk",
           "tableFrom": "meal_comments",
-          "tableTo": "house_members",
           "columnsFrom": [
             "removed_by_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -4125,9 +4125,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_guests_written_by_idx": {
           "name": "meal_guests_written_by_idx",
@@ -4140,37 +4140,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_guests_meal_id_meals_id_fk": {
           "name": "meal_guests_meal_id_meals_id_fk",
           "tableFrom": "meal_guests",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_guests_written_by_principal_id_principals_id_fk": {
           "name": "meal_guests_written_by_principal_id_principals_id_fk",
           "tableFrom": "meal_guests",
-          "tableTo": "principals",
           "columnsFrom": [
             "written_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -4276,9 +4276,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_option_rounds_decided_by_idx": {
           "name": "meal_option_rounds_decided_by_idx",
@@ -4291,9 +4291,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_option_rounds_chosen_idx": {
           "name": "meal_option_rounds_chosen_idx",
@@ -4306,9 +4306,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_option_rounds_closes_idx": {
           "name": "meal_option_rounds_closes_idx",
@@ -4321,64 +4321,64 @@
             }
           ],
           "isUnique": false,
-          "where": "\"meal_option_rounds\".\"closed_at\" is null and \"meal_option_rounds\".\"closes_at\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meal_option_rounds\".\"closed_at\" is null and \"meal_option_rounds\".\"closes_at\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_option_rounds_meal_id_meals_id_fk": {
           "name": "meal_option_rounds_meal_id_meals_id_fk",
           "tableFrom": "meal_option_rounds",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_option_rounds_opened_by_principal_id_principals_id_fk": {
           "name": "meal_option_rounds_opened_by_principal_id_principals_id_fk",
           "tableFrom": "meal_option_rounds",
-          "tableTo": "principals",
           "columnsFrom": [
             "opened_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_option_rounds_decided_by_principal_id_principals_id_fk": {
           "name": "meal_option_rounds_decided_by_principal_id_principals_id_fk",
           "tableFrom": "meal_option_rounds",
-          "tableTo": "principals",
           "columnsFrom": [
             "decided_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_option_rounds_chosen_option_id_meal_options_id_fk": {
           "name": "meal_option_rounds_chosen_option_id_meal_options_id_fk",
           "tableFrom": "meal_option_rounds",
-          "tableTo": "meal_options",
           "columnsFrom": [
             "chosen_option_id"
           ],
+          "tableTo": "meal_options",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {
@@ -4444,37 +4444,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_option_votes_option_id_meal_options_id_fk": {
           "name": "meal_option_votes_option_id_meal_options_id_fk",
           "tableFrom": "meal_option_votes",
-          "tableTo": "meal_options",
           "columnsFrom": [
             "option_id"
           ],
+          "tableTo": "meal_options",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_option_votes_house_member_id_house_members_id_fk": {
           "name": "meal_option_votes_house_member_id_house_members_id_fk",
           "tableFrom": "meal_option_votes",
-          "tableTo": "house_members",
           "columnsFrom": [
             "house_member_id"
           ],
+          "tableTo": "house_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -4623,9 +4623,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_options_open_uq": {
           "name": "meal_options_open_uq",
@@ -4644,10 +4644,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"meal_options\".\"status\" = 'open'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meal_options\".\"status\" = 'open'",
+          "concurrently": false
         },
         "meal_options_was_meal_uq": {
           "name": "meal_options_was_meal_uq",
@@ -4666,10 +4666,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"meal_options\".\"was_meal\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meal_options\".\"was_meal\"",
+          "concurrently": false
         },
         "meal_options_proposed_by_idx": {
           "name": "meal_options_proposed_by_idx",
@@ -4682,9 +4682,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_options_withdrawn_by_idx": {
           "name": "meal_options_withdrawn_by_idx",
@@ -4697,9 +4697,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_options_recipe_idx": {
           "name": "meal_options_recipe_idx",
@@ -4712,9 +4712,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_options_from_idx": {
           "name": "meal_options_from_idx",
@@ -4727,9 +4727,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_options_withdrawn_idx": {
           "name": "meal_options_withdrawn_idx",
@@ -4742,92 +4742,92 @@
             }
           ],
           "isUnique": false,
-          "where": "\"meal_options\".\"status\" = 'withdrawn'",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meal_options\".\"status\" = 'withdrawn'",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_options_meal_id_meals_id_fk": {
           "name": "meal_options_meal_id_meals_id_fk",
           "tableFrom": "meal_options",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_options_recipe_id_recipes_id_fk": {
           "name": "meal_options_recipe_id_recipes_id_fk",
           "tableFrom": "meal_options",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_options_proposed_by_principal_id_principals_id_fk": {
           "name": "meal_options_proposed_by_principal_id_principals_id_fk",
           "tableFrom": "meal_options",
-          "tableTo": "principals",
           "columnsFrom": [
             "proposed_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_options_from_option_id_meal_options_id_fk": {
           "name": "meal_options_from_option_id_meal_options_id_fk",
           "tableFrom": "meal_options",
-          "tableTo": "meal_options",
           "columnsFrom": [
             "from_option_id"
           ],
+          "tableTo": "meal_options",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_options_withdrawn_by_principal_id_principals_id_fk": {
           "name": "meal_options_withdrawn_by_principal_id_principals_id_fk",
           "tableFrom": "meal_options",
-          "tableTo": "principals",
           "columnsFrom": [
             "withdrawn_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meal_options_round_fk": {
           "name": "meal_options_round_fk",
           "tableFrom": "meal_options",
-          "tableTo": "meal_option_rounds",
           "columnsFrom": [
             "meal_id",
             "round"
           ],
+          "tableTo": "meal_option_rounds",
           "columnsTo": [
             "meal_id",
             "round"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -4945,9 +4945,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meal_wheel_draws_drawn_by_idx": {
           "name": "meal_wheel_draws_drawn_by_idx",
@@ -4960,37 +4960,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meal_wheel_draws_meal_id_meals_id_fk": {
           "name": "meal_wheel_draws_meal_id_meals_id_fk",
           "tableFrom": "meal_wheel_draws",
-          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meal_wheel_draws_drawn_by_principal_id_principals_id_fk": {
           "name": "meal_wheel_draws_drawn_by_principal_id_principals_id_fk",
           "tableFrom": "meal_wheel_draws",
-          "tableTo": "principals",
           "columnsFrom": [
             "drawn_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -5229,10 +5229,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"meals\".\"deleted_at\" is null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"meals\".\"deleted_at\" is null",
+          "concurrently": false
         },
         "meals_deleted_idx": {
           "name": "meals_deleted_idx",
@@ -5245,9 +5245,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_date_idx": {
           "name": "meals_date_idx",
@@ -5260,9 +5260,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_created_by_idx": {
           "name": "meals_created_by_idx",
@@ -5275,9 +5275,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_recipe_idx": {
           "name": "meals_recipe_idx",
@@ -5290,9 +5290,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_decided_by_idx": {
           "name": "meals_decided_by_idx",
@@ -5305,9 +5305,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_cooked_by_idx": {
           "name": "meals_cooked_by_idx",
@@ -5320,9 +5320,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_cooked_version_idx": {
           "name": "meals_cooked_version_idx",
@@ -5335,9 +5335,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "meals_leftovers_of_idx": {
           "name": "meals_leftovers_of_idx",
@@ -5350,128 +5350,128 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "meals_calendar_id_calendars_id_fk": {
           "name": "meals_calendar_id_calendars_id_fk",
           "tableFrom": "meals",
-          "tableTo": "calendars",
           "columnsFrom": [
             "calendar_id"
           ],
+          "tableTo": "calendars",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "meals_recipe_id_recipes_id_fk": {
           "name": "meals_recipe_id_recipes_id_fk",
           "tableFrom": "meals",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_created_by_principal_id_principals_id_fk": {
           "name": "meals_created_by_principal_id_principals_id_fk",
           "tableFrom": "meals",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_updated_by_principal_id_principals_id_fk": {
           "name": "meals_updated_by_principal_id_principals_id_fk",
           "tableFrom": "meals",
-          "tableTo": "principals",
           "columnsFrom": [
             "updated_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_deleted_by_principal_id_principals_id_fk": {
           "name": "meals_deleted_by_principal_id_principals_id_fk",
           "tableFrom": "meals",
-          "tableTo": "principals",
           "columnsFrom": [
             "deleted_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_decided_by_principal_id_principals_id_fk": {
           "name": "meals_decided_by_principal_id_principals_id_fk",
           "tableFrom": "meals",
-          "tableTo": "principals",
           "columnsFrom": [
             "decided_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_cooked_by_principal_id_principals_id_fk": {
           "name": "meals_cooked_by_principal_id_principals_id_fk",
           "tableFrom": "meals",
-          "tableTo": "principals",
           "columnsFrom": [
             "cooked_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_cooked_recipe_version_id_recipe_versions_id_fk": {
           "name": "meals_cooked_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "meals",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "cooked_recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "meals_leftovers_of_meal_id_meals_id_fk": {
           "name": "meals_leftovers_of_meal_id_meals_id_fk",
           "tableFrom": "meals",
-          "tableTo": "meals",
           "columnsFrom": [
             "leftovers_of_meal_id"
           ],
+          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -5559,15 +5559,15 @@
         "off_category_ingredients_ingredient_id_ingredients_id_fk": {
           "name": "off_category_ingredients_ingredient_id_ingredients_id_fk",
           "tableFrom": "off_category_ingredients",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -5760,9 +5760,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "pantries_house_idx": {
           "name": "pantries_house_idx",
@@ -5775,50 +5775,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "pantries_owner_principal_id_principals_id_fk": {
           "name": "pantries_owner_principal_id_principals_id_fk",
           "tableFrom": "pantries",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "pantries_house_id_houses_id_fk": {
           "name": "pantries_house_id_houses_id_fk",
           "tableFrom": "pantries",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "pantries_created_by_principal_id_principals_id_fk": {
           "name": "pantries_created_by_principal_id_principals_id_fk",
           "tableFrom": "pantries",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -5975,50 +5975,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "pantry_lots_pantry_id_pantries_id_fk": {
           "name": "pantry_lots_pantry_id_pantries_id_fk",
           "tableFrom": "pantry_lots",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "pantry_lots_ingredient_id_ingredients_id_fk": {
           "name": "pantry_lots_ingredient_id_ingredients_id_fk",
           "tableFrom": "pantry_lots",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "pantry_lots_product_id_products_id_fk": {
           "name": "pantry_lots_product_id_products_id_fk",
           "tableFrom": "pantry_lots",
-          "tableTo": "products",
           "columnsFrom": [
             "product_id"
           ],
+          "tableTo": "products",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -6130,50 +6130,50 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "pantry_staples_pantry_id_pantries_id_fk": {
           "name": "pantry_staples_pantry_id_pantries_id_fk",
           "tableFrom": "pantry_staples",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "pantry_staples_ingredient_id_ingredients_id_fk": {
           "name": "pantry_staples_ingredient_id_ingredients_id_fk",
           "tableFrom": "pantry_staples",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "pantry_staples_created_by_principal_id_principals_id_fk": {
           "name": "pantry_staples_created_by_principal_id_principals_id_fk",
           "tableFrom": "pantry_staples",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -6238,9 +6238,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "place_cache_payload_idx": {
           "name": "place_cache_payload_idx",
@@ -6254,10 +6254,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"place_cache\".\"kind\" = 'overpass'",
-          "concurrently": false,
+          "with": {},
           "method": "gin",
-          "with": {}
+          "where": "\"place_cache\".\"kind\" = 'overpass'",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -6332,15 +6332,15 @@
         "preferences_principal_id_principals_id_fk": {
           "name": "preferences_principal_id_principals_id_fk",
           "tableFrom": "preferences",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -6513,9 +6513,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "price_observations_provider_external_uq": {
           "name": "price_observations_provider_external_uq",
@@ -6534,64 +6534,64 @@
             }
           ],
           "isUnique": true,
-          "where": "\"price_observations\".\"external_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"price_observations\".\"external_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "price_observations_product_id_products_id_fk": {
           "name": "price_observations_product_id_products_id_fk",
           "tableFrom": "price_observations",
-          "tableTo": "products",
           "columnsFrom": [
             "product_id"
           ],
+          "tableTo": "products",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "price_observations_context_id_sales_contexts_id_fk": {
           "name": "price_observations_context_id_sales_contexts_id_fk",
           "tableFrom": "price_observations",
-          "tableTo": "sales_contexts",
           "columnsFrom": [
             "context_id"
           ],
+          "tableTo": "sales_contexts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "price_observations_provider_id_price_providers_id_fk": {
           "name": "price_observations_provider_id_price_providers_id_fk",
           "tableFrom": "price_observations",
-          "tableTo": "price_providers",
           "columnsFrom": [
             "provider_id"
           ],
+          "tableTo": "price_providers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "price_observations_owner_principal_id_principals_id_fk": {
           "name": "price_observations_owner_principal_id_principals_id_fk",
           "tableFrom": "price_observations",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -6727,10 +6727,10 @@
       "uniqueConstraints": {
         "price_providers_key_unique": {
           "name": "price_providers_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -6788,9 +6788,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -6864,62 +6864,62 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "product_matches_product_id_products_id_fk": {
           "name": "product_matches_product_id_products_id_fk",
           "tableFrom": "product_matches",
-          "tableTo": "products",
           "columnsFrom": [
             "product_id"
           ],
+          "tableTo": "products",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_matches_ingredient_id_ingredients_id_fk": {
           "name": "product_matches_ingredient_id_ingredients_id_fk",
           "tableFrom": "product_matches",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_matches_owner_principal_id_principals_id_fk": {
           "name": "product_matches_owner_principal_id_principals_id_fk",
           "tableFrom": "product_matches",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "product_matches_uq": {
           "name": "product_matches_uq",
-          "nullsNotDistinct": true,
           "columns": [
             "product_id",
             "ingredient_id",
             "owner_principal_id"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -7004,9 +7004,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "product_preferences_ingredient_idx": {
           "name": "product_preferences_ingredient_idx",
@@ -7019,9 +7019,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "product_preferences_product_idx": {
           "name": "product_preferences_product_idx",
@@ -7034,9 +7034,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "product_preferences_store_idx": {
           "name": "product_preferences_store_idx",
@@ -7049,9 +7049,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "product_preferences_chosen_by_idx": {
           "name": "product_preferences_chosen_by_idx",
@@ -7064,116 +7064,116 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "product_preferences_owner_principal_id_principals_id_fk": {
           "name": "product_preferences_owner_principal_id_principals_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_preferences_house_id_houses_id_fk": {
           "name": "product_preferences_house_id_houses_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_preferences_ingredient_id_ingredients_id_fk": {
           "name": "product_preferences_ingredient_id_ingredients_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_preferences_retailer_id_retailers_id_fk": {
           "name": "product_preferences_retailer_id_retailers_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "retailers",
           "columnsFrom": [
             "retailer_id"
           ],
+          "tableTo": "retailers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_preferences_store_id_stores_id_fk": {
           "name": "product_preferences_store_id_stores_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "stores",
           "columnsFrom": [
             "store_id"
           ],
+          "tableTo": "stores",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_preferences_product_id_products_id_fk": {
           "name": "product_preferences_product_id_products_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "products",
           "columnsFrom": [
             "product_id"
           ],
+          "tableTo": "products",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "product_preferences_chosen_by_principal_id_principals_id_fk": {
           "name": "product_preferences_chosen_by_principal_id_principals_id_fk",
           "tableFrom": "product_preferences",
-          "tableTo": "principals",
           "columnsFrom": [
             "chosen_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "product_preferences_uq": {
           "name": "product_preferences_uq",
-          "nullsNotDistinct": true,
           "columns": [
             "owner_principal_id",
             "house_id",
             "ingredient_id",
             "retailer_id",
             "store_id"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -7341,9 +7341,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "products_gtin_idx": {
           "name": "products_gtin_idx",
@@ -7356,10 +7356,10 @@
             }
           ],
           "isUnique": false,
-          "where": "\"products\".\"gtin\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"products\".\"gtin\" is not null",
+          "concurrently": false
         },
         "products_provider_external_uq": {
           "name": "products_provider_external_uq",
@@ -7378,38 +7378,38 @@
             }
           ],
           "isUnique": true,
-          "where": "\"products\".\"external_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"products\".\"external_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "products_provider_id_price_providers_id_fk": {
           "name": "products_provider_id_price_providers_id_fk",
           "tableFrom": "products",
-          "tableTo": "price_providers",
           "columnsFrom": [
             "provider_id"
           ],
+          "tableTo": "price_providers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "products_owner_principal_id_principals_id_fk": {
           "name": "products_owner_principal_id_principals_id_fk",
           "tableFrom": "products",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7569,9 +7569,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "provider_product_mappings_code_uq": {
           "name": "provider_product_mappings_code_uq",
@@ -7590,38 +7590,38 @@
             }
           ],
           "isUnique": true,
-          "where": "\"provider_product_mappings\".\"external_code\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"provider_product_mappings\".\"external_code\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "provider_product_mappings_provider_id_price_providers_id_fk": {
           "name": "provider_product_mappings_provider_id_price_providers_id_fk",
           "tableFrom": "provider_product_mappings",
-          "tableTo": "price_providers",
           "columnsFrom": [
             "provider_id"
           ],
+          "tableTo": "price_providers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "provider_product_mappings_ingredient_id_ingredients_id_fk": {
           "name": "provider_product_mappings_ingredient_id_ingredients_id_fk",
           "tableFrom": "provider_product_mappings",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -7685,50 +7685,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "quote_links_quote_id_quotes_id_fk": {
           "name": "quote_links_quote_id_quotes_id_fk",
           "tableFrom": "quote_links",
-          "tableTo": "quotes",
           "columnsFrom": [
             "quote_id"
           ],
+          "tableTo": "quotes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "quote_links_recipe_version_id_recipe_versions_id_fk": {
           "name": "quote_links_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "quote_links",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "quote_links_observation_id_price_observations_id_fk": {
           "name": "quote_links_observation_id_price_observations_id_fk",
           "tableFrom": "quote_links",
-          "tableTo": "price_observations",
           "columnsFrom": [
             "observation_id"
           ],
+          "tableTo": "price_observations",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -7835,50 +7835,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "quotes_owner_principal_id_principals_id_fk": {
           "name": "quotes_owner_principal_id_principals_id_fk",
           "tableFrom": "quotes",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "quotes_sales_context_id_sales_contexts_id_fk": {
           "name": "quotes_sales_context_id_sales_contexts_id_fk",
           "tableFrom": "quotes",
-          "tableTo": "sales_contexts",
           "columnsFrom": [
             "sales_context_id"
           ],
+          "tableTo": "sales_contexts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "quotes_pantry_id_pantries_id_fk": {
           "name": "quotes_pantry_id_pantries_id_fk",
           "tableFrom": "quotes",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -7967,9 +7967,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipe_bookmarks_item_idx": {
           "name": "recipe_bookmarks_item_idx",
@@ -7982,50 +7982,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_bookmarks_owner_principal_id_principals_id_fk": {
           "name": "recipe_bookmarks_owner_principal_id_principals_id_fk",
           "tableFrom": "recipe_bookmarks",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_bookmarks_source_id_recipe_sources_id_fk": {
           "name": "recipe_bookmarks_source_id_recipe_sources_id_fk",
           "tableFrom": "recipe_bookmarks",
-          "tableTo": "recipe_sources",
           "columnsFrom": [
             "source_id"
           ],
+          "tableTo": "recipe_sources",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "recipe_bookmarks_import_item_id_import_items_id_fk": {
           "name": "recipe_bookmarks_import_item_id_import_items_id_fk",
           "tableFrom": "recipe_bookmarks",
-          "tableTo": "import_items",
           "columnsFrom": [
             "import_item_id"
           ],
+          "tableTo": "import_items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -8179,9 +8179,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipe_drafts_owner_idx": {
           "name": "recipe_drafts_owner_idx",
@@ -8200,76 +8200,76 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_drafts_owner_principal_id_principals_id_fk": {
           "name": "recipe_drafts_owner_principal_id_principals_id_fk",
           "tableFrom": "recipe_drafts",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_drafts_import_item_id_import_items_id_fk": {
           "name": "recipe_drafts_import_item_id_import_items_id_fk",
           "tableFrom": "recipe_drafts",
-          "tableTo": "import_items",
           "columnsFrom": [
             "import_item_id"
           ],
+          "tableTo": "import_items",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "recipe_drafts_source_id_recipe_sources_id_fk": {
           "name": "recipe_drafts_source_id_recipe_sources_id_fk",
           "tableFrom": "recipe_drafts",
-          "tableTo": "recipe_sources",
           "columnsFrom": [
             "source_id"
           ],
+          "tableTo": "recipe_sources",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "recipe_drafts_existing_recipe_id_recipes_id_fk": {
           "name": "recipe_drafts_existing_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_drafts",
-          "tableTo": "recipes",
           "columnsFrom": [
             "existing_recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "recipe_drafts_committed_recipe_id_recipes_id_fk": {
           "name": "recipe_drafts_committed_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_drafts",
-          "tableTo": "recipes",
           "columnsFrom": [
             "committed_recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -8348,9 +8348,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipe_ingredient_corrections_line_idx": {
           "name": "recipe_ingredient_corrections_line_idx",
@@ -8363,9 +8363,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipe_ingredient_corrections_ingredient_idx": {
           "name": "recipe_ingredient_corrections_ingredient_idx",
@@ -8378,50 +8378,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_ingredient_corrections_principal_id_principals_id_fk": {
           "name": "recipe_ingredient_corrections_principal_id_principals_id_fk",
           "tableFrom": "recipe_ingredient_corrections",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_ingredient_corrections_recipe_ingredient_id_recipe_ingredients_id_fk": {
           "name": "recipe_ingredient_corrections_recipe_ingredient_id_recipe_ingredients_id_fk",
           "tableFrom": "recipe_ingredient_corrections",
-          "tableTo": "recipe_ingredients",
           "columnsFrom": [
             "recipe_ingredient_id"
           ],
+          "tableTo": "recipe_ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_ingredient_corrections_ingredient_id_ingredients_id_fk": {
           "name": "recipe_ingredient_corrections_ingredient_id_ingredients_id_fk",
           "tableFrom": "recipe_ingredient_corrections",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8588,9 +8588,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipe_ingredients_ingredient_idx": {
           "name": "recipe_ingredients_ingredient_idx",
@@ -8603,37 +8603,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_ingredients_recipe_version_id_recipe_versions_id_fk": {
           "name": "recipe_ingredients_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "recipe_ingredients",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_ingredients_ingredient_id_ingredients_id_fk": {
           "name": "recipe_ingredients_ingredient_id_ingredients_id_fk",
           "tableFrom": "recipe_ingredients",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8754,10 +8754,10 @@
       "uniqueConstraints": {
         "recipe_sources_key_unique": {
           "name": "recipe_sources_key_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "key"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -8824,24 +8824,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_steps_recipe_version_id_recipe_versions_id_fk": {
           "name": "recipe_steps_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "recipe_steps",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -8879,37 +8879,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_version_tags_recipe_version_id_recipe_versions_id_fk": {
           "name": "recipe_version_tags_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "recipe_version_tags",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_version_tags_tag_id_tags_id_fk": {
           "name": "recipe_version_tags_tag_id_tags_id_fk",
           "tableFrom": "recipe_version_tags",
-          "tableTo": "tags",
           "columnsFrom": [
             "tag_id"
           ],
+          "tableTo": "tags",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -9095,37 +9095,37 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipe_versions_recipe_id_recipes_id_fk": {
           "name": "recipe_versions_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_versions",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipe_versions_created_by_principal_id_principals_id_fk": {
           "name": "recipe_versions_created_by_principal_id_principals_id_fk",
           "tableFrom": "recipe_versions",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -9243,9 +9243,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipes_visibility_idx": {
           "name": "recipes_visibility_idx",
@@ -9264,9 +9264,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "recipes_source_external_uq": {
           "name": "recipes_source_external_uq",
@@ -9285,16 +9285,16 @@
             },
             {
               "expression": "coalesce(\"owner_principal_id\", '00000000-0000-0000-0000-000000000000'::uuid)",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"recipes\".\"external_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"recipes\".\"external_id\" is not null",
+          "concurrently": false
         },
         "recipes_url_scope_uq": {
           "name": "recipes_url_scope_uq",
@@ -9307,16 +9307,16 @@
             },
             {
               "expression": "coalesce(\"owner_principal_id\", '00000000-0000-0000-0000-000000000000'::uuid)",
-              "asc": true,
               "isExpression": true,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"recipes\".\"canonical_url\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"recipes\".\"canonical_url\" is not null",
+          "concurrently": false
         },
         "recipes_public_url_uq": {
           "name": "recipes_public_url_uq",
@@ -9329,51 +9329,51 @@
             }
           ],
           "isUnique": true,
-          "where": "\"recipes\".\"visibility\" = 'public' and \"recipes\".\"canonical_url\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"recipes\".\"visibility\" = 'public' and \"recipes\".\"canonical_url\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "recipes_owner_principal_id_principals_id_fk": {
           "name": "recipes_owner_principal_id_principals_id_fk",
           "tableFrom": "recipes",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "recipes_source_id_recipe_sources_id_fk": {
           "name": "recipes_source_id_recipe_sources_id_fk",
           "tableFrom": "recipes",
-          "tableTo": "recipe_sources",
           "columnsFrom": [
             "source_id"
           ],
+          "tableTo": "recipe_sources",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "recipes_current_version_id_recipe_versions_id_fk": {
           "name": "recipes_current_version_id_recipe_versions_id_fk",
           "tableFrom": "recipes",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "current_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -9494,9 +9494,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "room_invites_room_idx": {
           "name": "room_invites_room_idx",
@@ -9509,37 +9509,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "room_invites_room_id_rooms_id_fk": {
           "name": "room_invites_room_id_rooms_id_fk",
           "tableFrom": "room_invites",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_invites_created_by_member_id_room_members_id_fk": {
           "name": "room_invites_created_by_member_id_room_members_id_fk",
           "tableFrom": "room_invites",
-          "tableTo": "room_members",
           "columnsFrom": [
             "created_by_member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -9650,9 +9650,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "room_members_principal_idx": {
           "name": "room_members_principal_idx",
@@ -9665,37 +9665,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "room_members_room_id_rooms_id_fk": {
           "name": "room_members_room_id_rooms_id_fk",
           "tableFrom": "room_members",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_members_principal_id_principals_id_fk": {
           "name": "room_members_principal_id_principals_id_fk",
           "tableFrom": "room_members",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9770,9 +9770,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "room_recipe_shares_member_idx": {
           "name": "room_recipe_shares_member_idx",
@@ -9785,63 +9785,63 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "room_recipe_shares_room_id_rooms_id_fk": {
           "name": "room_recipe_shares_room_id_rooms_id_fk",
           "tableFrom": "room_recipe_shares",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_recipe_shares_member_id_room_members_id_fk": {
           "name": "room_recipe_shares_member_id_room_members_id_fk",
           "tableFrom": "room_recipe_shares",
-          "tableTo": "room_members",
           "columnsFrom": [
             "member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_recipe_shares_recipe_id_recipes_id_fk": {
           "name": "room_recipe_shares_recipe_id_recipes_id_fk",
           "tableFrom": "room_recipe_shares",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_recipe_shares_recipe_version_id_recipe_versions_id_fk": {
           "name": "room_recipe_shares_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "room_recipe_shares",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -9919,50 +9919,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "room_shared_items_room_id_rooms_id_fk": {
           "name": "room_shared_items_room_id_rooms_id_fk",
           "tableFrom": "room_shared_items",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_shared_items_member_id_room_members_id_fk": {
           "name": "room_shared_items_member_id_room_members_id_fk",
           "tableFrom": "room_shared_items",
-          "tableTo": "room_members",
           "columnsFrom": [
             "member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "room_shared_items_ingredient_id_ingredients_id_fk": {
           "name": "room_shared_items_ingredient_id_ingredients_id_fk",
           "tableFrom": "room_shared_items",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10085,9 +10085,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "rooms_expires_idx": {
           "name": "rooms_expires_idx",
@@ -10100,50 +10100,50 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "rooms_host_principal_id_principals_id_fk": {
           "name": "rooms_host_principal_id_principals_id_fk",
           "tableFrom": "rooms",
-          "tableTo": "principals",
           "columnsFrom": [
             "host_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "rooms_active_round_id_rounds_id_fk": {
           "name": "rooms_active_round_id_rounds_id_fk",
           "tableFrom": "rooms",
-          "tableTo": "rounds",
           "columnsFrom": [
             "active_round_id"
           ],
+          "tableTo": "rounds",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "rooms_chosen_candidate_id_round_candidates_id_fk": {
           "name": "rooms_chosen_candidate_id_round_candidates_id_fk",
           "tableFrom": "rooms",
-          "tableTo": "round_candidates",
           "columnsFrom": [
             "chosen_candidate_id"
           ],
+          "tableTo": "round_candidates",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -10223,63 +10223,63 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "round_candidates_round_id_rounds_id_fk": {
           "name": "round_candidates_round_id_rounds_id_fk",
           "tableFrom": "round_candidates",
-          "tableTo": "rounds",
           "columnsFrom": [
             "round_id"
           ],
+          "tableTo": "rounds",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "round_candidates_recipe_id_recipes_id_fk": {
           "name": "round_candidates_recipe_id_recipes_id_fk",
           "tableFrom": "round_candidates",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "round_candidates_recipe_version_id_recipe_versions_id_fk": {
           "name": "round_candidates_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "round_candidates",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "round_candidates_quote_id_quotes_id_fk": {
           "name": "round_candidates_quote_id_quotes_id_fk",
           "tableFrom": "round_candidates",
-          "tableTo": "quotes",
           "columnsFrom": [
             "quote_id"
           ],
+          "tableTo": "quotes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -10310,28 +10310,28 @@
         "round_members_round_id_rounds_id_fk": {
           "name": "round_members_round_id_rounds_id_fk",
           "tableFrom": "round_members",
-          "tableTo": "rounds",
           "columnsFrom": [
             "round_id"
           ],
+          "tableTo": "rounds",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "round_members_member_id_room_members_id_fk": {
           "name": "round_members_member_id_room_members_id_fk",
           "tableFrom": "round_members",
-          "tableTo": "room_members",
           "columnsFrom": [
             "member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -10417,24 +10417,24 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "rounds_room_id_rooms_id_fk": {
           "name": "rounds_room_id_rooms_id_fk",
           "tableFrom": "rounds",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -10545,9 +10545,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "sales_contexts_owner_store_uq": {
           "name": "sales_contexts_owner_store_uq",
@@ -10566,10 +10566,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sales_contexts\".\"owner_principal_id\" is not null and \"sales_contexts\".\"store_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"sales_contexts\".\"owner_principal_id\" is not null and \"sales_contexts\".\"store_id\" is not null",
+          "concurrently": false
         },
         "sales_contexts_provider_external_uq": {
           "name": "sales_contexts_provider_external_uq",
@@ -10588,10 +10588,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sales_contexts\".\"external_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"sales_contexts\".\"external_id\" is not null",
+          "concurrently": false
         },
         "sales_contexts_retailer_uq": {
           "name": "sales_contexts_retailer_uq",
@@ -10604,64 +10604,64 @@
             }
           ],
           "isUnique": true,
-          "where": "\"sales_contexts\".\"retailer_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"sales_contexts\".\"retailer_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "sales_contexts_provider_id_price_providers_id_fk": {
           "name": "sales_contexts_provider_id_price_providers_id_fk",
           "tableFrom": "sales_contexts",
-          "tableTo": "price_providers",
           "columnsFrom": [
             "provider_id"
           ],
+          "tableTo": "price_providers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "sales_contexts_store_id_stores_id_fk": {
           "name": "sales_contexts_store_id_stores_id_fk",
           "tableFrom": "sales_contexts",
-          "tableTo": "stores",
           "columnsFrom": [
             "store_id"
           ],
+          "tableTo": "stores",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "sales_contexts_retailer_id_retailers_id_fk": {
           "name": "sales_contexts_retailer_id_retailers_id_fk",
           "tableFrom": "sales_contexts",
-          "tableTo": "retailers",
           "columnsFrom": [
             "retailer_id"
           ],
+          "tableTo": "retailers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "sales_contexts_owner_principal_id_principals_id_fk": {
           "name": "sales_contexts_owner_principal_id_principals_id_fk",
           "tableFrom": "sales_contexts",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -10749,9 +10749,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "sessions_principal_idx": {
           "name": "sessions_principal_idx",
@@ -10764,9 +10764,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "sessions_expires_idx": {
           "name": "sessions_expires_idx",
@@ -10779,24 +10779,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "sessions_principal_id_principals_id_fk": {
           "name": "sessions_principal_id_principals_id_fk",
           "tableFrom": "sessions",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -10996,9 +10996,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "shopping_items_key_uq": {
           "name": "shopping_items_key_uq",
@@ -11017,77 +11017,77 @@
             }
           ],
           "isUnique": true,
-          "where": "\"shopping_items\".\"item_key\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"shopping_items\".\"item_key\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "shopping_items_list_id_shopping_lists_id_fk": {
           "name": "shopping_items_list_id_shopping_lists_id_fk",
           "tableFrom": "shopping_items",
-          "tableTo": "shopping_lists",
           "columnsFrom": [
             "list_id"
           ],
+          "tableTo": "shopping_lists",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "shopping_items_checked_by_principal_id_principals_id_fk": {
           "name": "shopping_items_checked_by_principal_id_principals_id_fk",
           "tableFrom": "shopping_items",
-          "tableTo": "principals",
           "columnsFrom": [
             "checked_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_items_created_by_principal_id_principals_id_fk": {
           "name": "shopping_items_created_by_principal_id_principals_id_fk",
           "tableFrom": "shopping_items",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_items_added_to_pantry_event_id_inventory_events_id_fk": {
           "name": "shopping_items_added_to_pantry_event_id_inventory_events_id_fk",
           "tableFrom": "shopping_items",
-          "tableTo": "inventory_events",
           "columnsFrom": [
             "added_to_pantry_event_id"
           ],
+          "tableTo": "inventory_events",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_items_added_to_pantry_by_principal_id_principals_id_fk": {
           "name": "shopping_items_added_to_pantry_by_principal_id_principals_id_fk",
           "tableFrom": "shopping_items",
-          "tableTo": "principals",
           "columnsFrom": [
             "added_to_pantry_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -11258,12 +11258,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "auto_recalc": {
-          "name": "auto_recalc",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -11298,9 +11292,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "shopping_lists_owner_updated_idx": {
           "name": "shopping_lists_owner_updated_idx",
@@ -11319,9 +11313,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "shopping_lists_house_updated_idx": {
           "name": "shopping_lists_house_updated_idx",
@@ -11340,9 +11334,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "shopping_lists_room_uq": {
           "name": "shopping_lists_room_uq",
@@ -11355,116 +11349,116 @@
             }
           ],
           "isUnique": true,
-          "where": "\"shopping_lists\".\"room_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"shopping_lists\".\"room_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "shopping_lists_owner_principal_id_principals_id_fk": {
           "name": "shopping_lists_owner_principal_id_principals_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "shopping_lists_house_id_houses_id_fk": {
           "name": "shopping_lists_house_id_houses_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "houses",
           "columnsFrom": [
             "house_id"
           ],
+          "tableTo": "houses",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "shopping_lists_created_by_principal_id_principals_id_fk": {
           "name": "shopping_lists_created_by_principal_id_principals_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "principals",
           "columnsFrom": [
             "created_by_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_lists_sales_context_id_sales_contexts_id_fk": {
           "name": "shopping_lists_sales_context_id_sales_contexts_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "sales_contexts",
           "columnsFrom": [
             "sales_context_id"
           ],
+          "tableTo": "sales_contexts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_lists_pantry_id_pantries_id_fk": {
           "name": "shopping_lists_pantry_id_pantries_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "pantries",
           "columnsFrom": [
             "pantry_id"
           ],
+          "tableTo": "pantries",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_lists_source_quote_id_quotes_id_fk": {
           "name": "shopping_lists_source_quote_id_quotes_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "quotes",
           "columnsFrom": [
             "source_quote_id"
           ],
+          "tableTo": "quotes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "shopping_lists_room_id_rooms_id_fk": {
           "name": "shopping_lists_room_id_rooms_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "shopping_lists_calendar_id_calendars_id_fk": {
           "name": "shopping_lists_calendar_id_calendars_id_fk",
           "tableFrom": "shopping_lists",
-          "tableTo": "calendars",
           "columnsFrom": [
             "calendar_id"
           ],
+          "tableTo": "calendars",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -11582,9 +11576,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "stores_postal_idx": {
           "name": "stores_postal_idx",
@@ -11597,9 +11591,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "stores_osm_id_uq": {
           "name": "stores_osm_id_uq",
@@ -11612,38 +11606,38 @@
             }
           ],
           "isUnique": true,
-          "where": "\"stores\".\"osm_id\" is not null",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"stores\".\"osm_id\" is not null",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "stores_retailer_id_retailers_id_fk": {
           "name": "stores_retailer_id_retailers_id_fk",
           "tableFrom": "stores",
-          "tableTo": "retailers",
           "columnsFrom": [
             "retailer_id"
           ],
+          "tableTo": "retailers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "stores_owner_principal_id_principals_id_fk": {
           "name": "stores_owner_principal_id_principals_id_fk",
           "tableFrom": "stores",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11710,9 +11704,9 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -11763,15 +11757,15 @@
         "two_stores_settings_principal_id_principals_id_fk": {
           "name": "two_stores_settings_principal_id_principals_id_fk",
           "tableFrom": "two_stores_settings",
-          "tableTo": "principals",
           "columnsFrom": [
             "principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -11862,29 +11856,29 @@
         "unit_conversions_ingredient_id_ingredients_id_fk": {
           "name": "unit_conversions_ingredient_id_ingredients_id_fk",
           "tableFrom": "unit_conversions",
-          "tableTo": "ingredients",
           "columnsFrom": [
             "ingredient_id"
           ],
+          "tableTo": "ingredients",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "unit_conversions_size_uq": {
           "name": "unit_conversions_size_uq",
-          "nullsNotDistinct": true,
           "columns": [
             "ingredient_id",
             "from_unit",
             "from_unit_text",
             "to_unit",
             "size"
-          ]
+          ],
+          "nullsNotDistinct": true
         }
       },
       "policies": {},
@@ -11949,37 +11943,37 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "video_uploads_owner_principal_id_principals_id_fk": {
           "name": "video_uploads_owner_principal_id_principals_id_fk",
           "tableFrom": "video_uploads",
-          "tableTo": "principals",
           "columnsFrom": [
             "owner_principal_id"
           ],
+          "tableTo": "principals",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "video_uploads_draft_id_recipe_drafts_id_fk": {
           "name": "video_uploads_draft_id_recipe_drafts_id_fk",
           "tableFrom": "video_uploads",
-          "tableTo": "recipe_drafts",
           "columnsFrom": [
             "draft_id"
           ],
+          "tableTo": "recipe_drafts",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -12029,15 +12023,15 @@
         "voice_audio_key_voice_texts_key_fk": {
           "name": "voice_audio_key_voice_texts_key_fk",
           "tableFrom": "voice_audio",
-          "tableTo": "voice_texts",
           "columnsFrom": [
             "key"
           ],
+          "tableTo": "voice_texts",
           "columnsTo": [
             "key"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12104,15 +12098,15 @@
         "voice_requests_recipe_id_recipes_id_fk": {
           "name": "voice_requests_recipe_id_recipes_id_fk",
           "tableFrom": "voice_requests",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12193,24 +12187,24 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "voice_texts_version_voice_versions_version_fk": {
           "name": "voice_texts_version_voice_versions_version_fk",
           "tableFrom": "voice_texts",
-          "tableTo": "voice_versions",
           "columnsFrom": [
             "version"
           ],
+          "tableTo": "voice_versions",
           "columnsTo": [
             "version"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12338,50 +12332,50 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "votes_round_id_rounds_id_fk": {
           "name": "votes_round_id_rounds_id_fk",
           "tableFrom": "votes",
-          "tableTo": "rounds",
           "columnsFrom": [
             "round_id"
           ],
+          "tableTo": "rounds",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "votes_member_id_room_members_id_fk": {
           "name": "votes_member_id_room_members_id_fk",
           "tableFrom": "votes",
-          "tableTo": "room_members",
           "columnsFrom": [
             "member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "votes_candidate_id_round_candidates_id_fk": {
           "name": "votes_candidate_id_round_candidates_id_fk",
           "tableFrom": "votes",
-          "tableTo": "round_candidates",
           "columnsFrom": [
             "candidate_id"
           ],
+          "tableTo": "round_candidates",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -12457,37 +12451,37 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "wheel_draws_room_id_rooms_id_fk": {
           "name": "wheel_draws_room_id_rooms_id_fk",
           "tableFrom": "wheel_draws",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "wheel_draws_drawn_by_member_id_room_members_id_fk": {
           "name": "wheel_draws_drawn_by_member_id_room_members_id_fk",
           "tableFrom": "wheel_draws",
-          "tableTo": "room_members",
           "columnsFrom": [
             "drawn_by_member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -12575,63 +12569,63 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "wheel_picks_room_id_rooms_id_fk": {
           "name": "wheel_picks_room_id_rooms_id_fk",
           "tableFrom": "wheel_picks",
-          "tableTo": "rooms",
           "columnsFrom": [
             "room_id"
           ],
+          "tableTo": "rooms",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "wheel_picks_member_id_room_members_id_fk": {
           "name": "wheel_picks_member_id_room_members_id_fk",
           "tableFrom": "wheel_picks",
-          "tableTo": "room_members",
           "columnsFrom": [
             "member_id"
           ],
+          "tableTo": "room_members",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "wheel_picks_recipe_id_recipes_id_fk": {
           "name": "wheel_picks_recipe_id_recipes_id_fk",
           "tableFrom": "wheel_picks",
-          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
+          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "wheel_picks_recipe_version_id_recipe_versions_id_fk": {
           "name": "wheel_picks_recipe_version_id_recipe_versions_id_fk",
           "tableFrom": "wheel_picks",
-          "tableTo": "recipe_versions",
           "columnsFrom": [
             "recipe_version_id"
           ],
+          "tableTo": "recipe_versions",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -13209,10 +13203,10 @@
     }
   },
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},
