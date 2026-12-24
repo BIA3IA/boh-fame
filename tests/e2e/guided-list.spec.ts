@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openOptions } from "./list.ts";
 
 /**
  * «Fai una lista» (docs/algoritmi/spesa.md §3.6): from «Boh, lista» one button, one page with only
@@ -54,8 +55,8 @@ test("senza calendario né dispensa: due righe scritte e la lista c'è", async (
   await expect(page.getByRole("checkbox", { name: /^Latte/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Carta forno/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Latte/ })).toHaveCount(1);
-  // The rest in closed rows: the recipes are one of them, empty.
-  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
+  // The rest behind «Opzioni»: the recipes are there, empty.
+  await openOptions(page, "Ricette, negozio e dispensa");
   await expect(page.getByText("Nessuna ricetta.", { exact: false })).toBeVisible();
   expect((await width.widest()).scrollWidth).toBeLessThanOrEqual((await width.widest()).screenWidth);
 

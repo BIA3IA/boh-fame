@@ -12,8 +12,8 @@ tocca spendere. Il difficile non è cucinare. È decidere cosa.
   <img src="docs/images/scegli-light.webp" alt="La pagina «Boh, scegli tu» su computer: i filtri in alto e tre proposte con gli ingredienti che hai già, quelli da comprare e la spesa stimata" width="100%">
 </picture>
 
-<sub>Negozi e prezzi qui sono inventati (modalità demo), le ricette sono quelle di prova. Il «+ ?» è voluto:
-un prezzo che non sappiamo resta ignoto, non diventa zero.</sub>
+<sub>Negozi e prezzi qui sono inventati (modalità demo), le ricette sono quelle di prova. Un prezzo che non
+sappiamo resta ignoto, e il totale dice quanti ne mancano: non diventa zero.</sub>
 
 Se anche tre proposte sono troppe, c'è la ruota. Ci scrivi quello che vuoi, dalla carbonara al
 sushi sotto casa, e poi non si discute.

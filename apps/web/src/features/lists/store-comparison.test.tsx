@@ -118,7 +118,7 @@ describe("«Altri negozi» (spesa.md §7.1)", () => {
     const text = (over: Partial<StoreTotal>) => storeAmount(store(1, "x", over)).replace(/\s/g, " ");
     const note = (x: StoreTotal) => storeNote(x).replace(/\s/g, " ");
     expect(text({})).toBe("17,52 €");
-    expect(text({ exact: false, unpricedRows: 1 })).toBe("circa 17,52 € + ?");
+    expect(text({ exact: false, unpricedRows: 1 })).toBe("circa 17,52 €");
     expect(text({ estimatedCents: null, unpricedRows: 3 })).toBe("Nessun prezzo");
     expect(note(store(1, "x"))).toMatch(/^Tutte le 3 righe con un prezzo · prezzi dal 12 dic/);
     expect(note(store(1, "x", { unpricedRows: 1, freshness: "stale" }))).toMatch(/^2 righe su 3 con un prezzo · prezzi vecchi, dal/);

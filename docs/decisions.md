@@ -6192,8 +6192,8 @@ Deciso su delega della proprietaria, 23/12/2026, si può cambiare:
 - **Un subtotale stimato a parte** (`estimatedSubtotalCents`; nelle liste `estimatedCents`): prezzi certi e indicativi
   insieme. È un'aggiunta alla spec §12.8: il subtotale noto resta quello dei soli prezzi certi.
 - **Non prova mai il budget**, né «entro» né «oltre»: la regola della spec §12.7 non cambia.
-- **«Circa X € + ?»** quando dentro c'è un prezzo indicativo, «X € + ?» quando sono tutti certi. «Almeno X €», nelle
-  stanze, solo con prezzi certi: un prezzo indicativo può essere più alto di quello vero.
+- **«Circa X €»** quando dentro c'è un prezzo indicativo, «almeno X €» quando sono tutti certi, e accanto quanti prezzi
+  mancano (cambiato il 24/12/2026: prima era «+ ?», vedi «La lista: prima il cibo»). «Almeno X €» solo con prezzi certi: un prezzo indicativo può essere più alto di quello vero.
 - **«Senza prezzo»** conta solo le righe che non hanno nessun prezzo.
 - **Se non c'è nessun prezzo non c'è una cifra**: «Non calcolabile», o «—» nelle liste. Mai «0,00 €».
 - **Un ingrediente da confermare non è un prezzo che manca.** «Costo», le proposte e le stanze li contano a parte:
@@ -7640,20 +7640,22 @@ Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
 
 ## Reparti che si chiudono (24/12/2026)
 
+Cambiato lo stesso giorno, dopo che la proprietaria l'ha usata: vedi «La lista: prima il cibo». Le voci barrate non valgono più.
+
 La proprietaria, sulla lista della spesa: «qui la ui é un po' difficile da capire nella lista, magari rendere card chiudibili
 le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
 
 - **Ogni reparto è una scheda che si chiude** (`Disclosure` con `heading="h2"`): il titolo è un vero titolo con dentro un
   pulsante largo quanto la scheda, con `aria-expanded`. Dice il reparto, quante righe sono nel carrello («2/5») e, quando c'è
-  almeno un prezzo, quanto costa il reparto: «circa» se un prezzo è indicativo, «+ ?» se una riga non ne ha. Una riga senza
+  almeno un prezzo, quanto costa il reparto: «circa» se un prezzo è indicativo, ~~«+ ?» se una riga non ne ha~~. Una riga senza
   prezzo non diventa zero.
-- **All'inizio sono aperti**, tranne i reparti già tutti nel carrello quando si apre la pagina. Un reparto finito mentre si
-  spunta resta aperto: chiuderlo da solo farebbe saltare la pagina sotto il dito. Si chiude alla prossima apertura.
+- **All'inizio sono aperti**, tranne i reparti già tutti nel carrello quando si apre la pagina. ~~Un reparto finito mentre si
+  spunta resta aperto: chiuderlo da solo farebbe saltare la pagina sotto il dito. Si chiude alla prossima apertura.~~
 - **Un reparto con una riga che chiede qualcosa resta aperto** («C'è?», «Controlla», una spunta non salvata), anche se
   l'avevi chiuso: chiuso, nessuno la vedrebbe. Come già «Già acquistato».
-- **«Chiudi tutti i reparti» / «Apri tutti i reparti»** sopra i reparti, quando ce n'è più di uno.
-- **Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
-  del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.
+- **«Chiudi tutti i reparti» / «Apri tutti i reparti»** ~~sopra i reparti~~, quando ce n'è più di uno.
+- ~~**Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
+  del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.~~
 - **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, «per quali ricette», «aggiunta a
   mano» e quanto hai pagato stanno nei dettagli della riga (il «⋯», ora «Dettagli di …»), insieme a quello che si modifica.
   Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa», il dubbio sul prezzo
@@ -7662,7 +7664,7 @@ le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/202
   si scrivono una volta sotto i reparti, non su ogni riga. Con fonti diverse resta su ogni riga.
 - **«Spunta con il codice» si apre nella finestra** (`Window`), come «In calendario», non dentro la pagina. «Gestisci lista»
   resta lì dove si apre: dentro c'è la copia in un'altra casa, che deve ricordare la sua richiesta se la si chiude e riapre.
-- **«Aggiungi a mano», «Ricette, negozio e dispensa», «Altri negozi», «Già in dispensa» e «Già acquistato»** sono schede
+- ~~**«Aggiungi a mano», «Ricette, negozio e dispensa», «Altri negozi»,~~ «Già in dispensa» e «Già acquistato»** sono schede
   uguali ai reparti. Nessuna scheda dentro un'altra.
 - **Stampa e «Copia testo»** contengono anche i reparti chiusi (in stampa si aprono tutti).
 - Gli avvisi su cosa è cambiato nella lista restano sopra il totale, dove sono già.
@@ -7692,8 +7694,9 @@ Prima una lista cambiava solo quando qualcuno premeva «Vedi cosa cambia» negli
 - **Cosa fa la persona resta**: spunte, righe a mano, righe tolte o cambiate, note, prodotto scelto, «C'è», il nome.
   Una riga spuntata che ora serve di più resta spuntata e mostra solo la differenza («da integrare»); una riga
   spuntata non sparisce mai (se non serve più diventa «non serve»). Le righe nuove vanno in fondo: chi sta facendo la
-  spesa non vede la lista saltare, solo una riga «Lista aggiornata da sola alle 18:40: 2 righe nuove, 1 cambiata…»
-  che si chiude con «Ok» (ricordato in quel browser) e sparisce dopo 12 ore. Un reparto scelto a mano resta.
+  spesa non vede la lista saltare, solo una riga «Aggiornata da sola alle 18:40»
+  che, premuta, dice cosa è cambiato con i nomi, e sparisce dopo 12 ore (prima era un riquadro con «Ok»: vedi «La lista:
+  prima il cibo»). Un reparto scelto a mano resta.
 - **Concorrenza**: il calcolo prende i lock di «applica» (calendario, dispensa, lista) e riscrive solo se la lista ha
   ancora la versione da cui è partito; le spunte hanno la loro versione per riga e il controllo `seen`, quindi una
   spunta arrivata intanto non si perde (al più chi l'ha data riceve il 409 di sempre e la ridà sul numero nuovo).
@@ -7784,7 +7787,7 @@ legge.
   lista della spesa usi le stesse parole e la stessa forma.
 - Restano come prima: la riga chiusa (ora «Circa 5,68 € · senza … · Esselunga»), l'annuncio a riga chiusa, «Calcola il costo»
   per chi non ha una sessione, «Prezzi demo», «Inserisci o correggi un prezzo».
-- Non toccate: le schede di «Cosa cucino» e delle stanze, che usano ancora «+ ?» (`partial.ts`); è un lavoro a parte.
+- Le schede di «Cosa cucino» e delle stanze, che qui usavano ancora «+ ?», sono cambiate in «La lista: prima il cibo».
 - Una riga q.b. con il prodotto del negozio usa le parole della lista («La spesa q.b. ha il prezzo di una confezione»):
   «circa» davanti al prezzo e la nota «prezzo stimato di una confezione» (`ONE_PACKAGE_ESTIMATE` in `pricing/format.ts`).
 
@@ -7839,3 +7842,37 @@ l'alimento non si può comprare in quel negozio, solo per le coppie scritte nel 
 - `ENGINE_VERSION` passa a 5 e `PRODUCT_MATCHER_VERSION` a 8: i prodotti già caricati si rileggono con il job notturno, le
   liste aperte quando qualcuno le apre. Il timbro che lo decide conta anche i prezzi e gli abbinamenti di quello che si
   compra al posto di un alimento: se torna il macinato, la lista lascia gli hamburger.
+
+## La lista: prima il cibo (24/12/2026)
+
+La proprietaria, sul sito vero, dal computer: «la lista della spesa uguale, confusionarissima, non capisco nulla con quei
+??? dei prezzi che non ci sono»; e sull'elenco delle liste: «questo pure cosa sono tutti sti nomi, e poi non posso cambiare
+il titolo».
+
+**Decisioni della proprietaria:** via «+ ?», via l'elenco dei nomi, titolo che si cambia.
+Il resto è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **Il cibo è la pagina.** Sopra i reparti ci sono solo il titolo, una riga («15 ricette · 29 dic – 1 gen · Esselunga»),
+  una barra sottile con «12 di 80 nel carrello» e il totale.
+- **I reparti sono tutti aperti.** Uno finito si chiude da solo dopo un attimo, anche mentre si fa la spesa, e si riapre se
+  qualcosa torna da prendere. Non si chiude se dentro si sta scrivendo o se sta sopra quello che si guarda: la pagina non
+  salta. Aperto o chiuso non si ricorda più: dei reparti chiusi giorni prima erano una lista senza cibo.
+- **Un'azione principale alla volta.** Finché non c'è niente nel carrello le azioni sono «Aggiungi a mano» e «Opzioni», tutte e
+  due secondarie: la cosa da fare è spuntare. Dalla prima spunta quella principale è «Aggiungi gli acquisti alla dispensa»;
+  prima sta in «Opzioni».
+- **«Opzioni»** raccoglie quello che serve ogni tanto: «Spunta con il codice», chiudere i reparti, ricette, negozio e
+  dispensa, altri negozi, gestione della lista. Non «Altro», che è già il nome di un reparto.
+- **Mai un punto interrogativo al posto di un prezzo**, né nella lista, né nelle schede di «Cosa cucino», né nelle stanze.
+  Il totale è «circa 156 €» e sotto c'è «23 prodotti senza prezzo», un pulsante che mostra solo quelli. Un totale incompleto
+  ha sempre accanto quanti ne mancano; con prezzi tutti certi dice «almeno». Se non c'è nessun prezzo non c'è una cifra.
+- **I centesimi solo sotto i 10 €** quando la somma è indicativa: «circa 156 €». Una somma tutta certa li tiene.
+- **I reparti dicono quante righe e quanto costano**, se un prezzo c'è. Quanti prezzi mancano lo dice il totale, non ogni reparto.
+- **Una riga senza prezzo dice perché**, con le parole di quello che i dati sanno davvero (`rowReason` in `lists/text.ts`), e
+  offre «Scrivi il prezzo». Il prezzo scritto entra nel totale della pagina. Il confronto fra negozi non lo conta: vale per
+  quello che si è comprato, non per un altro negozio.
+- **«Aggiornata da sola alle 18:40» è una riga**, senza riquadro e senza «Ok». Premuta, dice cosa è cambiato con i nomi
+  (`autoChange.names`, solo per i ricalcoli da qui in poi: prima restano i numeri).
+- **Il titolo si cambia nella pagina**: la matita accanto, Invio salva, Esc annulla. Può farlo chi può modificare la lista. Il
+  ricalcolo da solo non tocca mai il titolo.
+- **La scheda nell'elenco**: titolo, «15 ricette · 29 dic – 1 gen», quanto manca e fino a quattro foto, con «+11». I nomi dei
+  piatti sono nella lista. I giorni sono quelli dei pasti presi dal calendario (`days`); senza calendario non ci sono.

@@ -15,7 +15,8 @@ export function estimateLabel(e: CardEstimate | null): { value: string; note: st
   if (e.estimatedTotalCents !== null) return { value: `circa ${euro(e.estimatedTotalCents)}`, note: "prezzi indicativi", tone: "neutral" };
   const partial = partialCost(e);
   const note = gapsText(e.gaps ?? { prices: e.totalGroups - e.coveredGroups, toConfirm: 0 });
-  return { value: partial ? `${partial.amount} + ?` : "Non calcolabile", note, tone: "warning" };
+  // The note says what is missing, always beside the amount: an incomplete sum never passes for the whole.
+  return { value: partial ?? "Non calcolabile", note: note || "il conto non è completo", tone: "warning" };
 }
 
 /** "1 ingrediente da comprare" and "2 quantità da confermare" are shown apart (spec §5.1). */

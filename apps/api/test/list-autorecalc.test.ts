@@ -1,4 +1,4 @@
-import type { Meal, PantrySummary, RecipeDetail, ShoppingList } from "@boh/contracts";
+import type { Meal, PantrySummary, RecipeDetail, ShoppingList, ShoppingListSummary } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -92,14 +92,20 @@ describe("each cause of change brings the list up to date when read", () => {
   it("a new version of the recipe: its doses, at the same people", async () => {
     const c = await ctx.account();
     const r = await recipe(c, input("Lenticchie semplici", 2, "200 g di lenticchie"));
-    const { list } = await weekList(c, [["2026-12-28", r, 4]]);
-    expect(req(list, "lenticchie")).toEqual({ value: "400", unit: "g" });
+    const { list: made } = await weekList(c, [["2026-12-28", r, 4]]);
+    expect(req(made, "lenticchie")).toEqual({ value: "400", unit: "g" });
+    // A title written on the page is the person's: computing the list again never touches it.
+    ok(await c.req("PATCH", `/shopping-lists/${made.id}`, { name: "Spesa di fine anno", expectedVersion: made.version }));
+    const list = await read(c, made.id);
     ok(await c.req("POST", `/recipes/${r.id}/versions`, { expectedVersion: r.version, recipe: input("Lenticchie semplici", 2, "300 g di lenticchie") }));
     const after = await read(c, list.id);
     expect(req(after, "lenticchie")).toEqual({ value: "600", unit: "g" });
     expect(after.version).toBe(list.version + 1);
     expect(after.autoChange?.change).toMatchObject({ changed: 1, recipes: true });
     expect(after.selections[0]!.input.targetYield).toEqual(list.selections[0]!.input.targetYield);
+    expect(after.name).toBe("Spesa di fine anno");
+    const [summary] = (await c.req("GET", "/shopping-lists")).json as ShoppingListSummary[];
+    expect(summary).toMatchObject({ name: "Spesa di fine anno", days: { from: "2026-12-28", to: "2026-12-28" } });
   });
 
   it("the yield written again in place (as the cleaning of #209 did)", async () => {
@@ -186,7 +192,7 @@ describe("each cause of change brings the list up to date when read", () => {
     expect(row(after, "riso")).toBeUndefined();
     expect(req(after, "ceci")).toEqual({ value: "400", unit: "g" });
     expect(after.calendar?.changes ?? []).toEqual([]);
-    expect(after.autoChange?.change).toMatchObject({ added: 1, removed: 1, changed: 1, recipes: true });
+    expect(after.autoChange?.change).toMatchObject({ added: 1, removed: 1, changed: 1, recipes: true, names: { added: ["zucca"], removed: ["riso"], changed: ["ceci"], more: [] } });
   });
 
   it("calendar: a meal moved out of the list's days goes, one moved in comes", async () => {

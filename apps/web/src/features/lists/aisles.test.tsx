@@ -134,7 +134,7 @@ describe("aisles that close", { timeout: 20_000 }, () => {
     expect(screen.getByRole("heading", { name: /^Ortofrutta/, level: 2 })).toBeInTheDocument();
   });
 
-  it("closes from its header, is remembered on this device for this list, and survives a refresh", async () => {
+  it("closes from its header and stays closed while the list is read again; opened another day, the food is there", async () => {
     const user = userEvent.setup();
     const { unmount, client } = open();
     await user.click(await screen.findByRole("button", { name: /^Ortofrutta/ }, LAZY));
@@ -148,34 +148,44 @@ describe("aisles that close", { timeout: 20_000 }, () => {
 
     unmount();
     open();
-    expect(await screen.findByRole("button", { name: /^Ortofrutta/ }, LAZY)).toHaveAttribute("aria-expanded", "false");
-    expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByRole("button", { name: /^Ortofrutta/ }, LAZY)).toHaveAttribute("aria-expanded", "true");
   });
 
   it("«Chiudi tutti i reparti» and «Apri tutti i reparti»", async () => {
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole("button", { name: "Chiudi tutti i reparti" }, LAZY));
+    await user.click(await screen.findByRole("button", { name: "Opzioni" }, LAZY));
+    await user.click(screen.getByRole("button", { name: "Chiudi tutti i reparti" }));
     for (const name of [/^Ortofrutta/, /^Dispensa/, /^Latticini/]) expect(aisle(name)).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Apri tutti i reparti" }));
     expect(screen.getAllByRole("checkbox")).toHaveLength(4);
   });
 
-  it("an aisle already all in the cart starts closed; one finished meanwhile stays open under the finger", async () => {
+  it("an aisle already all in the cart starts closed; one finished meanwhile closes by itself, and opens again when a row is unticked", async () => {
     const user = userEvent.setup();
     open([row(1, "pomodori", "ortofrutta", { checked: true }), row(3, "spaghetti", "dispensa"), row(4, "parmigiano", "latticini_uova")]);
     expect(await screen.findByRole("button", { name: /^Ortofrutta/ }, LAZY)).toHaveAttribute("aria-expanded", "false");
     await user.click(screen.getByRole("checkbox", { name: /^Spaghetti/ }));
     await waitFor(() => expect(aisle(/^Dispensa/)).toHaveTextContent("1/1"));
+    // Not at once: the tick is seen landing first.
+    expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "false"), { timeout: 2000 });
+    // The row that had the focus is hidden: its header takes it.
+    expect(aisle(/^Dispensa/)).toHaveFocus();
+    await user.click(aisle(/^Dispensa/));
+    await user.click(screen.getByRole("checkbox", { name: /^Spaghetti/ }));
+    await waitFor(() => expect(aisle(/^Dispensa/)).toHaveTextContent("0/1"));
     expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "true");
   });
 
   it("an aisle with a row that asks something stays open, even closed by hand", async () => {
-    window.localStorage.setItem(`boh:list-aisles:${LIST}`, JSON.stringify({ latticini_uova: false, dispensa: false }));
+    const user = userEvent.setup();
     const asking = { ...row(4, "parmigiano", "latticini_uova", { cents: 300 }), toCheck: true };
     open([row(1, "pomodori", "ortofrutta"), row(3, "spaghetti", "dispensa"), asking]);
-    expect(await screen.findByRole("button", { name: /^Latticini/ }, LAZY)).toHaveAttribute("aria-expanded", "true");
+    await user.click(await screen.findByRole("button", { name: /^Latticini/ }, LAZY));
+    await user.click(aisle(/^Dispensa/));
+    expect(aisle(/^Latticini/)).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "Basta così: parmigiano" })).toBeVisible();
     expect(aisle(/^Dispensa/)).toHaveAttribute("aria-expanded", "false");
   });
@@ -183,8 +193,9 @@ describe("aisles that close", { timeout: 20_000 }, () => {
   it("«Copia testo» copies the closed aisles too", async () => {
     const user = userEvent.setup();
     open();
-    await user.click(await screen.findByRole("button", { name: "Chiudi tutti i reparti" }, LAZY));
-    await user.click(screen.getByRole("button", { name: "Gestisci lista" }));
+    await user.click(await screen.findByRole("button", { name: "Opzioni" }, LAZY));
+    await user.click(screen.getByRole("button", { name: "Chiudi tutti i reparti" }));
+    await user.click(screen.getByRole("button", { name: /^Gestisci lista/ }));
     await user.click(screen.getByRole("button", { name: "Copia testo" }));
     // userEvent puts a clipboard of its own in the page.
     let text = "";
@@ -219,7 +230,8 @@ describe("aisles that close", { timeout: 20_000 }, () => {
   it("«Spunta con il codice» opens in a window over the list, and «Chiudi» gives the focus back", async () => {
     const user = userEvent.setup();
     open();
-    const opener = await screen.findByRole("button", { name: "Spunta con il codice" }, LAZY);
+    await user.click(await screen.findByRole("button", { name: "Opzioni" }, LAZY));
+    const opener = screen.getByRole("button", { name: "Spunta con il codice" });
     expect(opener).toHaveAttribute("aria-haspopup", "dialog");
     await user.click(opener);
     const dialog = screen.getByRole("dialog", { name: "Spunta con il codice" });

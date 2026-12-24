@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { openRow } from "./meal.ts";
+import { openOptions } from "./list.ts";
 
 /**
  * «Avanzi», step 9 of docs/algoritmi/calendario.md §14 (§5). Next Monday's carbonara for 2 is cooked
@@ -52,8 +53,8 @@ test("avanzi: 2 + 2 nella spesa, l'origine eliminata, «Mangiati»", async ({ pa
   await expect(dialog.getByRole("status")).toHaveText("Aggiungo 1 pasto.");
   await dialog.getByRole("button", { name: "Crea lista con 1 pasto" }).click();
   await expect(page).toHaveURL(/\/liste\/[0-9a-f-]{36}$/);
-  // The recipes wait in a closed row beside the list (spesa.md §3.6).
-  await page.getByRole("button", { name: /^Ricette, negozio e dispensa/ }).click();
+  // The recipes wait behind «Opzioni» (spesa.md §3.6).
+  await openOptions(page, "Ricette, negozio e dispensa");
   await expect(page.getByText(/^Lunedì \d+, a cena, 2 \+ 2 per martedì$/)).toBeVisible();
 
   // Deleting asks first, because of them; they stay where they are, and say it.

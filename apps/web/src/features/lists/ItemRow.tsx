@@ -13,7 +13,7 @@ import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
 import { insteadText } from "../pricing/labels.ts";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, uncertaintyText } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, rowReason } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -34,6 +34,7 @@ export function ItemRow({
   reserved = null,
   compact = false,
   creditBelow = false,
+  hidden = false,
 }: {
   item: ShoppingItem;
   checked: boolean;
@@ -65,6 +66,8 @@ export function ItemRow({
   compact?: boolean;
   /** The source of the price is said once under the list, the same for every row. */
   creditBelow?: boolean;
+  /** Out of sight for now («N prodotti senza prezzo»), with what was being written in it kept. */
+  hidden?: boolean;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
@@ -91,6 +94,12 @@ export function ItemRow({
     const lost = !document.activeElement || document.activeElement === document.body;
     if (locked && editing && lost) moreButton.current?.focus({ preventScroll: true });
   }, [locked, editing]);
+  // «Scrivi il prezzo» opens the panel on its field.
+  const toPaid = useRef(false);
+  useEffect(() => {
+    if (editing && toPaid.current) document.getElementById(`${id}-paid`)?.focus();
+    toPaid.current = false;
+  }, [editing, id]);
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
   const need = needText(item);
@@ -100,11 +109,13 @@ export function ItemRow({
   const offer = item.content?.product ? offerText(item.content.product) : null;
   const instead = insteadText(item.content?.product?.substitutes, item.content?.requirementIds.length);
   const restock = restockText(item);
-  const uncertainty = item.content?.uncertainty;
+  const reason = rowReason(item);
   const notNeeded = item.state === "not_needed";
   const question = asksPantry(item, checked);
   // «Da comprare» was a tap: so is changing one's mind, until it is in the cart.
   const canSayHave = item.content?.pantryCheck?.answer === "buy" && !notNeeded && !checked && !item.checked && !item.addedToPantry;
+  // No price from the store: the one written by hand takes its place, or the button to write it.
+  const unpriced = item.content !== null && !item.content.product && !notNeeded && item.content.uncertainty !== "in_other_package";
   const save = (more: Pick<ItemPatch, "pantryAnswer"> = {}) => {
     setSaving(true);
     setSaveError(null);
@@ -119,6 +130,8 @@ export function ItemRow({
         // What was typed while it was being saved is still to save: the form stays open with it.
         const left = Object.entries(latest.current).filter(([field, value]) => value !== sent[field as keyof typeof sent]);
         setWritten(Object.fromEntries(left));
+        // The form goes, and the focus with it if it was there: back to what opens it.
+        if (left.length === 0 && document.getElementById(`${id}-edit`)?.contains(document.activeElement)) moreButton.current?.focus({ preventScroll: true });
         setEditing(left.length > 0);
       })
       .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a salvare: riprova."))
@@ -142,6 +155,7 @@ export function ItemRow({
       {(compact || showRecipes) && item.content && item.content.recipes.length > 0 ? (
         <span className={styles.muted}>per {item.content.recipes.map((r) => r.title).join(", ")}</span>
       ) : null}
+      {reason?.kind === "price" && !notNeeded ? <span className={styles.muted}>{reason.text}</span> : null}
       {asWritten.length > 0 && !notNeeded ? (
         <span className={styles.warn}>dosi scritte in {asWritten.map((r) => `«${r.title}»`).join(", ")}: non dice per quante persone è</span>
       ) : null}
@@ -162,7 +176,7 @@ export function ItemRow({
   const paidText = item.paidCents !== null ? <span className={styles.muted}>pagato {euro(item.paidCents)}</span> : null;
 
   return (
-    <li className={styles.item} data-checked={checked || undefined} data-pending={pending || undefined} data-item={item.id}>
+    <li className={styles.item} data-checked={checked || undefined} data-pending={pending || undefined} data-item={item.id} hidden={hidden}>
       <div className={styles.itemMain}>
         <input
           id={`${id}-check`}
@@ -196,7 +210,7 @@ export function ItemRow({
             {choice && !notNeeded && compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
             {/* Another food instead of the one asked for: never only in the details. */}
             {instead && !notNeeded ? <span className={styles.warn}>{instead}</span> : null}
-            {uncertainty && !question ? <span className={styles.warn}>{uncertaintyText(item)}</span> : null}
+            {reason && reason.kind !== "price" && !question && !notNeeded ? <span className={reason.kind === "check" ? styles.warn : styles.muted}>{reason.text}</span> : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {compact ? null : paidText}
             {pending ? <span className={styles.warn}>non ancora salvata</span> : ticked}
@@ -204,6 +218,22 @@ export function ItemRow({
         </label>
         <div className={styles.itemSide}>
           {cost && !notNeeded ? <span className={styles.itemCost}>{cost}</span> : null}
+          {unpriced && item.paidCents !== null ? <span className={styles.itemCost}>{euro(item.paidCents)}</span> : null}
+          {unpriced && item.paidCents === null && !locked && !question ? (
+            <Button
+              variant="quiet"
+              className={styles.writePrice}
+              aria-label={`Scrivi il prezzo di ${item.name}`}
+              onClick={() => {
+                if (editing) return document.getElementById(`${id}-paid`)?.focus();
+                toPaid.current = true;
+                setSaveError(null);
+                setEditing(true);
+              }}
+            >
+              Scrivi il prezzo
+            </Button>
+          ) : null}
           <button
             ref={moreButton}
             type="button"

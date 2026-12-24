@@ -19,9 +19,9 @@ import styles from "./lists.module.css";
 
 export const rowsLabel = (n: number) => (n === 1 ? "1 riga" : `${n} righe`);
 
-/** «circa 15,20 € + ?»: like the total of the list, never a figure where there is no price. */
+/** «circa 15,20 €», «almeno 15,20 €»: like the total of the list, never a figure where there is no price. `storeNote` says how many rows have one. */
 export const storeAmount = (x: StoreTotal): string =>
-  x.estimatedCents === null ? "Nessun prezzo" : `${x.exact ? "" : "circa "}${euro(x.estimatedCents)}${x.unpricedRows > 0 ? " + ?" : ""}`;
+  x.estimatedCents === null ? "Nessun prezzo" : `${x.exact ? (x.unpricedRows > 0 ? "almeno " : "") : "circa "}${euro(x.estimatedCents)}`;
 
 /** «9 righe su 11 con un prezzo · prezzi dal 12 dic 2026» */
 export function storeNote(x: StoreTotal): string {
@@ -199,7 +199,7 @@ export function StoreComparison({ list }: { list: ShoppingList }) {
   );
 
   return (
-    <Disclosure look="box" heading="h2" title="Altri negozi" hint="Quanto costa la stessa lista altrove" open={open} onOpenChange={setOpen} className={styles.noPrint}>
+    <Disclosure heading="h2" title="Altri negozi" hint="Quanto costa la stessa lista altrove" open={open} onOpenChange={setOpen} className={styles.noPrint}>
       <div ref={box} tabIndex={-1} role="group" aria-label="Altri negozi">
         {preview ? (
           <Preview

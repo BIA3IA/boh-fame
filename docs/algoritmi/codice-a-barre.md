@@ -75,7 +75,7 @@ vibra (su Android) e compare una scheda:
 La prima volta che vedi questo prodotto l'alimento è una proposta da confermare; dalla seconda è
 già quello che hai scelto. Niente cambia nella dispensa finché non premi «Aggiungi» (spec §17.6).
 
-**In lista.** In una lista c'è «Spunta con il codice». Scansioni il prodotto che hai in mano e la
+**In lista.** In una lista, in «Opzioni», c'è «Spunta con il codice». Scansioni il prodotto che hai in mano e la
 riga giusta («passata di pomodoro, 700 g») si spunta, con «Annulla» per qualche secondo. Se le righe
 possibili sono più d'una, scegli tu. Se non ce n'è nessuna, puoi aggiungerla come riga già spuntata.
 

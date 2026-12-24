@@ -17,8 +17,8 @@
 /* Cards of one row are as tall as the longest: the names stay at the top, the bars at the bottom. */
 .summary {
   position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr auto;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4);
   border-radius: var(--radius-m);
@@ -51,7 +51,36 @@
   font-size: 0.9375rem;
 }
 
+/* A few pictures of what is cooked with it, and «+11» in the place of one more. */
+.pictures {
+  display: flex;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+}
+
+.picture,
+.picturesMore {
+  flex: 0 1 52px;
+  min-width: 0;
+  aspect-ratio: 1;
+  border-radius: var(--radius-inner);
+}
+
+.picture {
+  object-fit: cover;
+}
+
+.picturesMore {
+  display: grid;
+  place-items: center;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  font-weight: var(--weight-strong);
+}
+
 .progressRow {
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -85,14 +114,11 @@
 }
 
 .detail {
+  /* The food is the page: its title leaves it the room. */
+  --title-size: clamp(1.5rem, 4vw, 2.25rem);
   display: flex;
   flex-direction: column;
   /* The room list's «Aggiungi a mano» sizes itself on this column (.manualForm). */
-  container-type: inline-size;
-}
-
-.itemsCol {
-  min-width: 0;
   container-type: inline-size;
 }
 
@@ -101,57 +127,123 @@
   gap: var(--space-2);
 }
 
+/* How much and how far, in one line and a bar: no box, the page's boxes are the aisles. */
 .totals {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-m);
+  gap: var(--space-2);
 }
 
-.totalLabel {
+.totalRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
   margin: 0;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .totalValue {
-  margin: 0;
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
-.totals > div:first-child .totalValue {
-  color: var(--accent);
+.totalCount {
+  font-weight: var(--weight-strong);
 }
 
-.totalPlus {
-  color: var(--text-muted);
-  font-size: 1.25rem;
+.totals > .progress {
+  flex: none;
+  height: 6px;
+}
+
+.totalNotes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
 .totalNote {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.9375rem;
 }
 
-.totalProgress {
-  display: flex;
-  flex-direction: column;
+/* «Aggiornata da sola alle 17:22»: a line of text that opens, as quiet as the words around it. */
+.autoChanged {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.autoChangedLine {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-1);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
-.totalProgress .progress {
-  flex: none;
-  margin-top: var(--space-2);
+.autoChangedLine:hover {
+  color: var(--text);
+}
+
+.autoChanged ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+/* The title, its pencil, and the form that takes their place. */
+.pencil {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.pencil:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.titleEdit {
+  margin-bottom: var(--space-5);
+}
+
+.titleForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.titleForm > :first-child {
+  flex: 1 1 18rem;
+  max-width: 36rem;
+}
+
+.titleButtons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .titleButtons {
+    flex: 1 1 100%;
+  }
+
+  .titleButtons > button {
+    flex: 1 1 0;
+  }
 }
 
 .toolbar {
@@ -162,8 +254,19 @@
   margin: var(--space-4) 0;
 }
 
-/* «Gestisci lista», opened: a panel under the row of buttons. */
-.manage {
+/* On a phone the main action has its own row, and the other two share one. */
+@media (max-width: 640px) {
+  .toolbar > button {
+    flex: 1 1 0;
+  }
+
+  .toolbar > .toolbarMain {
+    flex-basis: 100%;
+  }
+}
+
+/* «Aggiungi a mano» and «Opzioni», opened: a panel under the row of buttons. */
+.panel {
   display: grid;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
@@ -173,7 +276,7 @@
   border: 1px solid var(--border);
 }
 
-.manage[hidden] {
+.panel[hidden] {
   display: none;
 }
 
@@ -246,50 +349,45 @@
   }
 }
 
-.columns {
-  display: grid;
-  gap: var(--space-5);
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
-
-@media (min-width: 960px) {
-  .columns {
-    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
-  }
-
-}
-
-/* Everything that is not the shopping itself, in closed rows (§3.6): open, they hold their forms
-   flat, without a second card inside the row. */
-.sideCol {
-  min-width: 0;
-  container-type: inline-size;
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-}
-
 /* The aisles, one card each (docs/decisions.md, «Reparti che si chiudono»): the header is the whole
    row that opens it, with what is in the cart and what it costs at its end. */
 .aisles {
   display: grid;
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.aislesCol {
+  min-width: 0;
+  display: grid;
   gap: var(--space-3);
 }
 
-.aislesBar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--space-2);
-}
+@media (min-width: 960px) {
+  .aisles:not([data-single]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
-.aisles > .department {
-  margin-bottom: 0;
+  .aisles[data-single] {
+    max-width: 48rem;
+  }
 }
 
 /* The rows fill the card; the card's own edge closes the last one. */
 .aisle .item:last-child {
   border-bottom: 0;
+}
+
+/* Under the food: what is not to buy. */
+.after {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.after:empty,
+.after[hidden] {
+  display: none;
 }
 
 .listCredit {
@@ -307,8 +405,9 @@
   margin-bottom: 0;
 }
 
-.sideCol .addForm,
-.sideCol .recipes {
+.panel .addForm,
+.panel .recipes {
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -489,6 +588,13 @@
     grid-template-columns: 1fr 1fr;
     width: 100%;
   }
+}
+
+/* In the place of the price. */
+:root .writePrice {
+  padding-inline: var(--space-3);
+  font-size: var(--text-s);
+  white-space: nowrap;
 }
 
 .itemSide {
@@ -678,7 +784,7 @@
 
 /* «Aggiungi a mano» (list and room list): name on its own row, Quanto | Reparto, then
    the button across on a phone; one row, bottoms aligned, once the column has room.
-   The column is the container, so the side column of a list at 960 px counts. */
+   The column is the container. */
 .manualForm {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -873,11 +979,6 @@ a.selectionTitle {
 }
 
 @media (max-width: 640px) {
-  .totals {
-    grid-template-columns: 1fr;
-    padding: var(--space-4);
-  }
-
   .itemEdit,
   .itemClosed {
     padding-left: 0;
@@ -900,7 +1001,10 @@ a.selectionTitle {
   :global(body > div > footer),
   :global(#root footer),
   .toolbar,
-  .manage,
+  .panel,
+  .pencil,
+  .writePrice,
+  .totalNotes button,
   .scan,
   .more,
   .answers,
@@ -910,11 +1014,8 @@ a.selectionTitle {
     display: none !important;
   }
 
-  .sideCol {
-    display: block;
-  }
-
-  .columns {
+  .aisles,
+  .aislesCol {
     display: block;
   }
 

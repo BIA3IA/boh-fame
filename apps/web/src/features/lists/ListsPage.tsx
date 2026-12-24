@@ -1,17 +1,43 @@
+import type { ListRecipeRef } from "@boh/contracts";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 import { ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
+import { RecipeArt } from "../../components/ui/RecipeArt.tsx";
 import { Empty, ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { listsQuery } from "../../lib/queries.ts";
 import { DOT } from "../../lib/text.ts";
+import { recipesLabel, spanLabel } from "./text.ts";
 import styles from "./lists.module.css";
 import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import { houseLabel, houseListsQuery, useScope } from "../houses/data.ts";
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short", timeZone: "Europe/Rome" });
+
+const PICTURES = 4;
+
+/** What is cooked with it, for the eye: a few pictures and how many more. How many recipes there are is in words above. */
+function RecipePictures({ recipes }: { recipes: ListRecipeRef[] }) {
+  if (recipes.length === 0) return null;
+  const shown = recipes.slice(0, PICTURES);
+  return (
+    <div className={styles.pictures} aria-hidden="true">
+      {shown.map((r) => (
+        <Picture key={r.id} recipe={r} />
+      ))}
+      {recipes.length > shown.length ? <span className={styles.picturesMore}>+{recipes.length - shown.length}</span> : null}
+    </div>
+  );
+}
+
+function Picture({ recipe }: { recipe: ListRecipeRef }) {
+  const [failed, setFailed] = useState(false);
+  if (!recipe.imageUrl || failed) return <RecipeArt categories={recipe.categories} size="small" still seed={recipe.id} className={styles.picture} />;
+  return <img src={recipe.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className={styles.picture} onError={() => setFailed(true)} />;
+}
 
 function ListsPageContent() {
   const { scope, houses, setScope, ready } = useScope();
@@ -60,10 +86,15 @@ function ListsPageContent() {
                   {l.name}
                 </Link>
                 <p className={styles.summaryMeta}>
-                  {l.recipeTitles.join(DOT) || "Solo righe a mano"}
-                  {DOT}aggiornata il {dateLabel(l.updatedAt)}
-                  {l.status === "archived" ? `${DOT}archiviata` : ""}
+                  {[
+                    l.recipeTitles.length > 0 ? recipesLabel(l.recipeTitles.length) : "Solo righe a mano",
+                    l.days ? spanLabel(l.days) : `aggiornata il ${dateLabel(l.updatedAt)}`,
+                    l.status === "archived" ? "archiviata" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(DOT)}
                 </p>
+                <RecipePictures recipes={l.recipes} />
                 <div className={styles.progressRow}>
                   <span className={styles.progress} aria-hidden="true">
                     <span style={{ transform: `scaleX(${pct / 100})` }} />

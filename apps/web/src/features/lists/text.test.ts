@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, listTotalNote, needText, openRowsText, productText, reservedText, restockText, rowQtyLabel, uncertaintyText, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, needText, productText, reservedText, restockText, rowQtyLabel, rowReason, spanLabel, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -192,6 +192,9 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
   const asked = item({ ...spaghetti, content: { ...content!, missing: null, product: null, uncertainty: "pantry_quantity_unknown", pantryCheck: { reason: "unknown_quantity", ifBought: { missing: content!.missing, product: null, uncertainty: "no_store" } } } });
   const listOf = (items: ShoppingItem[], undeterminedRows: number) => ({ items, totals: { knownCents: 250, undeterminedRows, complete: false } }) as unknown as ShoppingList;
 
+  const noPrice = (over: Partial<NonNullable<ShoppingItem["content"]>> = {}, paidCents: number | null = null) =>
+    item({ ...spaghetti, id: crypto.randomUUID(), paidCents, content: { ...content!, product: null, uncertainty: "no_product", ...over } });
+
   it("is a question until answered or put in the cart", () => {
     expect(asksPantry(asked, false)).toBe(true);
     expect(asksPantry(asked, true)).toBe(false);
@@ -200,32 +203,35 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
   });
 
   it("the total says apart what is to check and what has no price", () => {
-    expect(openRowsText(listOf([asked], 1))).toBe("1 riga da controllare");
-    expect(openRowsText(listOf([asked, item({}), item({})], 3))).toBe("1 riga da controllare e 2 senza prezzo");
-    expect(openRowsText(listOf([item({})], 1))).toBe("1 riga senza prezzo");
+    const counts = (items: ShoppingItem[]) => {
+      const { unpriced, toCheck } = listTotal(listOf(items, items.length));
+      return [unpriced, toCheck];
+    };
+    const [a, b] = [noPrice(), noPrice()];
+    expect(counts([asked])).toEqual([[], 1]);
+    expect(counts([asked, a, b])).toEqual([[a.id, b.id], 1]);
+    // A row written by hand never had a price to look for, and one in another row's package costs nothing of its own.
+    expect(counts([item({}), noPrice({ uncertainty: "in_other_package" }), item({ ...a, state: "not_needed" })])).toEqual([[], 0]);
   });
 
-  it("the total says «circa» with indicative prices, and never 0 € for what it does not know", () => {
+  it("the total says «circa» or «almeno» when it is not the whole, and never 0 € for what it does not know", () => {
     const totals = (knownCents: number | null, undeterminedRows: number, estimatedCents?: number | null, unpricedRows?: number) => ({ knownCents, undeterminedRows, estimatedCents, unpricedRows, complete: knownCents !== null && undeterminedRows === 0 });
-    const show = (t: ReturnType<typeof totals>) => {
-      const { amount, open } = listTotal(t);
-      return `${amount?.replace("\u00a0", " ") ?? "—"}${open ? " + ?" : ""}`;
-    };
+    const list = (t: ReturnType<typeof totals>, items: ShoppingItem[] = []) => ({ name: "Spesa", context: { storeName: null }, items, totals: t }) as unknown as ShoppingList;
+    const show = (t: ReturnType<typeof totals>, items?: ShoppingItem[]) => listTotal(list(t, items)).amount?.replace("\u00a0", " ") ?? null;
     expect(show(totals(250, 0, 250, 0))).toBe("2,50 €");
     expect(show(totals(0, 2, 250, 0))).toBe("circa 2,50 €");
-    expect(show(totals(100, 2, 250, 1))).toBe("circa 2,50 € + ?");
-    expect(show(totals(100, 1, 100, 1))).toBe("1,00 € + ?");
-    expect(show(totals(0, 2, 0, 2))).toBe("— + ?");
-    expect(show(totals(null, 2, null, 2))).toBe("—");
+    expect(show(totals(15_000, 9, 15_580, 1), [noPrice()])).toBe("circa 156 €");
+    expect(show(totals(100, 1, 100, 1), [noPrice()])).toBe("almeno 1,00 €");
+    expect(show(totals(0, 2, 0, 2), [noPrice(), noPrice()])).toBeNull();
+    expect(show(totals(null, 2, null, 2), [noPrice()])).toBeNull();
+    // A price written by hand is in the sum, and its row is no longer missing one.
+    expect(show(totals(100, 1, 100, 1), [noPrice({}, 250)])).toBe("3,50 €");
     // From an older server.
-    expect(show(totals(100, 1))).toBe("1,00 € + ?");
+    expect(show(totals(100, 1), [noPrice()])).toBe("almeno 1,00 €");
 
-    const list = (t: ReturnType<typeof totals>) => ({ name: "Spesa", context: { storeName: null }, items: [item({}), item({})], totals: t }) as unknown as ShoppingList;
-    expect(listTotalNote(list(totals(0, 2, 250, 0)))).toBe("Alcuni prezzi sono indicativi.");
-    expect(listTotalNote(list(totals(100, 2, 250, 1)))).toBe("1 riga senza prezzo: il totale non è completo.");
     expect(listAsText(list(totals(0, 2, 250, 0)))).toMatch(/Da spendere: circa 2,50 €$/);
-    expect(listAsText(list(totals(100, 2, 250, 1)))).toMatch(/Da spendere: circa 2,50 € \+ 1 riga senza prezzo$/);
-    expect(listAsText(list(totals(0, 2, 0, 2)))).toMatch(/Da spendere: 2 righe senza prezzo$/);
+    expect(listAsText(list(totals(100, 2, 250, 1), [noPrice()]))).toMatch(/Da spendere: circa 2,50 €, senza contare 1 prodotto senza prezzo$/);
+    expect(listAsText(list(totals(0, 2, 0, 2), [noPrice(), noPrice()]))).toMatch(/Da spendere: 2 prodotti senza prezzo$/);
   });
 
   it("a tick still to send on a row said to be at home shows it as bought", () => {
@@ -261,10 +267,14 @@ describe("departmentCost", () => {
     item({ ...spaghetti, content: { ...spaghetti.content!, product: { ...spaghetti.content!.product!, costCents, estimatedCostCents } } });
   const plain = (s: string | null) => s?.replaceAll("\u00a0", " ") ?? null;
 
-  it("sums the aisle; «circa» when a price is indicative, «+ ?» when a row has none", () => {
+  it("sums the aisle; «circa» when a price is indicative, «almeno» when a row has none", () => {
     expect(plain(departmentCost([priced(119), priced(200)]))).toBe("3,19 €");
     expect(plain(departmentCost([priced(119), priced(null, 80)]))).toBe("circa 1,99 €");
-    expect(plain(departmentCost([priced(119), item({})]))).toBe("1,19 € + ?");
+    const none = item({ ...spaghetti, content: { ...spaghetti.content!, product: null, uncertainty: "missing_price" } });
+    expect(plain(departmentCost([priced(119), none]))).toBe("almeno 1,19 €");
+    expect(plain(departmentCost([priced(119), { ...none, paidCents: 81 }]))).toBe("2,00 €");
+    // Added by hand: there was never a price to look for.
+    expect(plain(departmentCost([priced(119), item({})]))).toBe("1,19 €");
   });
 
   it("a row in another row's package costs nothing of its own; no price at all is no amount, never zero", () => {
@@ -274,12 +284,37 @@ describe("departmentCost", () => {
   });
 });
 
-describe("uncertaintyText", () => {
-  it("a q.b. with a product says its price is one package, estimated; without a product, as before", () => {
-    const content = spaghetti.content!;
+describe("rowReason", () => {
+  const content = spaghetti.content!;
+  const why = (uncertainty: NonNullable<ShoppingItem["content"]>["uncertainty"], over: Partial<ShoppingItem> = {}) =>
+    rowReason(item({ ...spaghetti, content: { ...content, product: null, uncertainty }, ...over }))?.text ?? null;
+
+  it("a q.b. with a product says its price is one package, estimated; without a product, that the recipe does not say", () => {
     const qb = item({ ...spaghetti, content: { ...content, required: null, missing: null, hasUnknownPart: true, uncertainty: "quantity_unknown" } });
-    expect(uncertaintyText(qb)).toBe("quantità da completare: prezzo stimato di una confezione");
-    expect(uncertaintyText(item({ ...qb, content: { ...qb.content!, product: null } }))).toBe("quantità da completare");
-    expect(uncertaintyText(spaghetti)).toBeNull();
+    expect(rowReason(qb)).toEqual({ text: "prezzo stimato di una confezione", kind: "price" });
+    expect(why("quantity_unknown")).toBe("la ricetta non dice quanto ne serve");
+    expect(rowReason(spaghetti)).toBeNull();
+  });
+
+  it("a row without a price says why, a different reason in different words", () => {
+    const reasons = (["quantity_unknown", "unit_not_convertible", "ingredient_unresolved", "no_product", "missing_price", "unavailable", "in_other_package"] as const).map((u) => why(u));
+    expect(new Set(reasons).size).toBe(reasons.length);
+    for (const r of reasons) expect(r).not.toMatch(/\?/);
+    // Without a store no row has one: said once, in the summary.
+    expect(why("no_store")).toBeNull();
+  });
+
+  it("once somebody wrote the price, why the store has none no longer matters", () => {
+    expect(why("no_product", { paidCents: 250 })).toBeNull();
+    expect(why("ingredient_unresolved", { paidCents: 250 })).toBe("non riconosciamo questo ingrediente");
+  });
+});
+
+describe("spanLabel", () => {
+  const plain = (from: string, to: string) => spanLabel({ from, to }).replaceAll("\u00a0", " ");
+  it("a day, days of one month, days of two", () => {
+    expect(plain("2026-12-29", "2026-12-29")).toBe("29 dic");
+    expect(plain("2027-01-03", "2027-01-06")).toBe("3 – 6 gen");
+    expect(plain("2026-12-29", "2027-01-01")).toBe("29 dic – 1 gen");
   });
 });

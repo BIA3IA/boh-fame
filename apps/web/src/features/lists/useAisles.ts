@@ -1,42 +1,73 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
-const keyOf = (listId: string) => `boh:list-aisles:${listId}`;
+/** Long enough to see the last tick land, short enough to be its consequence. */
+const CLOSE_AFTER_MS = 600;
 
-function read(listId: string): Record<string, boolean> {
-  try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(keyOf(listId)) ?? "{}");
-    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
-    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, boolean] => typeof e[1] === "boolean"));
-  } catch {
-    return {};
-  }
-}
+/** Where an aisle is on the page: `ListDetailPage` puts it around each one. */
+const boxOf = (aisle: string) => document.querySelector<HTMLElement>(`[data-aisle="${aisle}"]`);
 
 /**
- * Which aisles of a list are open, on this device (docs/decisions.md, «Reparti che si chiudono»).
- * What was pressed is remembered per list; the rest is open, except an aisle that was already all in
- * the cart when the page opened. One that gets finished while the list is in use stays open: closing
- * it then would pull the rows under the finger.
+ * Which aisles of a list are open (docs/decisions.md, «La lista: prima il cibo»). The food is the page, so
+ * they are all open, except the ones all in the cart: those close by themselves, also while the list is in
+ * use, and open again when something in them is unticked or comes in. Pressing a header wins until the
+ * aisle is finished, or unfinished, again. Nothing is remembered: closed aisles, days later, were a list
+ * that showed no food.
+ *
+ * `doneNow`: the aisles all in the cart; null until the list is here.
  */
-export function useAisles(listId: string) {
-  const [chosen, setChosen] = useState(() => read(listId));
-  // Filled once, from the first rows the page has: later ticks and refreshes don't change it.
-  const [doneAtStart, setDoneAtStart] = useState<Set<string> | null>(null);
-  /** Called while rendering the rows, with the aisles all in the cart now: only the first call counts. */
-  const view = (doneNow: string[]) => {
-    const done = doneAtStart ?? new Set(doneNow);
-    if (doneAtStart === null) setDoneAtStart(done);
-    return { isOpen: (aisle: string) => chosen[aisle] ?? !done.has(aisle), set };
+export function useAisles(doneNow: string[] | null) {
+  const [closed, setClosed] = useState<ReadonlySet<string> | null>(null);
+  if (closed === null && doneNow) setClosed(new Set(doneNow));
+  const before = useRef<Set<string> | null>(null);
+  const timers = useRef(new Map<string, number>());
+  const cancel = (aisle: string) => {
+    window.clearTimeout(timers.current.get(aisle));
+    timers.current.delete(aisle);
   };
-  const set = (aisles: string[], open: boolean) =>
-    setChosen((now) => {
-      const next = { ...now, ...Object.fromEntries(aisles.map((a) => [a, open])) };
-      try {
-        window.localStorage.setItem(keyOf(listId), JSON.stringify(next));
-      } catch {
-        // Full or refused: it is remembered until the page closes.
-      }
+  const put = (aisles: string[], open: boolean) =>
+    setClosed((now) => {
+      const next = new Set(now);
+      for (const a of aisles) if (open) next.delete(a);
+        else next.add(a);
       return next;
     });
-  return view;
+
+  const close = (aisle: string) => {
+    timers.current.delete(aisle);
+    const box = boxOf(aisle);
+    const was = box?.getBoundingClientRect();
+    // Somebody is writing in it, or it is above what one is looking at: closing would lose the words, or move the page.
+    if (!box || !was || box.querySelector("form") || was.bottom < 0) return;
+    const header = box.querySelector("button");
+    if (box.contains(document.activeElement)) header?.focus({ preventScroll: true });
+    flushSync(() => put([aisle], false));
+    // It began above the screen: its header comes back in sight, and the next aisle under it.
+    if (was.top < 0) header?.scrollIntoView({ block: "start" });
+  };
+
+  const key = doneNow?.join(" ") ?? null;
+  useEffect(() => {
+    if (key === null) return;
+    const now = new Set(key.split(" ").filter(Boolean));
+    const was = before.current;
+    before.current = now;
+    if (!was) return;
+    for (const a of now) if (!was.has(a)) timers.current.set(a, window.setTimeout(() => close(a), CLOSE_AFTER_MS));
+    const undone = [...was].filter((a) => !now.has(a));
+    undone.forEach(cancel);
+    if (undone.length > 0) put(undone, true);
+  }, [key]);
+  useEffect(() => {
+    const all = timers.current;
+    return () => all.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  return {
+    isOpen: (aisle: string) => !closed?.has(aisle),
+    set: (aisles: string[], open: boolean) => {
+      aisles.forEach(cancel);
+      put(aisles, open);
+    },
+  };
 }

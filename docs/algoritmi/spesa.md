@@ -467,16 +467,18 @@ dispensa non sono nel conto. Conta le righe, non i soldi: non diciamo «80% del 
 
 | Motivo | Cosa vedi | Cosa puoi fare |
 |---|---|---|
-| Nessun prodotto abbinato | «Qui non sappiamo cosa comprare» | Scegli un prodotto |
-| Prodotto senza prezzo | «Prezzo mancante» | Scrivi il prezzo |
-| Non disponibile | «Non disponibile qui» | Scegli un altro prodotto, o compralo altrove |
-| Quantità da controllare | «Da controllare» | Rispondi alla domanda (§4.3) |
+| Nessun prodotto abbinato | «non è nel listino di questo negozio» | Scrivi il prezzo (scegliere un prodotto: non ancora) |
+| Prodotto senza prezzo | «il negozio non dice il prezzo» | Scrivi il prezzo |
+| Non disponibile | «esaurito in questo negozio» | Scrivi il prezzo, o compralo altrove |
+| Ingrediente non riconosciuto | «non riconosciamo questo ingrediente» | Scrivi il prezzo |
+| Peso di un pezzo ignoto | «non sappiamo quanto pesa: decidi tu quanto prenderne» | Scrivi il prezzo |
+| Quantità in dispensa da controllare | «C'è» o «Da comprare» | Rispondi alla domanda (§4.3) |
 
-Il totale si legge così: «**17,52 €**» se tutte le righe hanno un prezzo; «**15,20 € + 2 righe senza
-prezzo**» altrimenti. Mai un totale «completo» con buchi dentro.
+Il totale si legge così: «**17,52 €**» se tutte le righe hanno un prezzo; «**almeno 15,20 €**», e sotto «**2 prodotti senza
+prezzo**», altrimenti. Mai un totale «completo» con buchi dentro, e mai un «?» al posto di un prezzo.
 
 Con uno o più prezzi indicativi (peso variabile, o una fonte che non è il tuo negozio) la cifra ha davanti «**circa**»:
-«circa 17,52 €», «circa 15,20 € + ?». «Senza prezzo» sono solo le righe che non hanno nemmeno un prezzo indicativo. Se
+«circa 18 €» (i centesimi solo sotto i 10 €), e sotto quanti non hanno un prezzo. «Senza prezzo» sono solo le righe che non hanno nemmeno un prezzo indicativo. Se
 nessuna riga ha un prezzo non c'è una cifra: mai «0,00 €». Il budget guarda sempre e solo i prezzi certi (spec §12.7).
 
 ### 6.4 Freschezza
@@ -612,7 +614,7 @@ Negozio B (inventato), a 600 m da A:
 | pelati | 0,79 € | 0,85 € | A |
 | cipolle | 1,49 € | 1,69 € | A |
 | pepe nero | 1,29 € | — | solo A |
-| **Totale** | **17,52 €**, 7 su 7 | **14,09 € + 1 riga senza prezzo** | |
+| **Totale** | **17,52 €**, 7 su 7 | **almeno 14,09 €**, 1 riga senza prezzo | |
 
 - **Vince A.** B ha un subtotale più basso, ma non sappiamo quanto costa il pepe da B.
 - **Dividere?** Da B spaghetti, guanciale e pecorino (9,36 €), da A il resto (5,56 €): 14,92 €.
@@ -708,7 +710,7 @@ restano etichettati `demo`.
 | **S3** Dispensa | Spaghetti 500 g noti, uova «ci sono» | Spaghetti 100 g; uova: una domanda. Domanda saltata: riga «da controllare», senza prezzo, totale non completo. «C'è»: la riga va in «Ci sono già». «Da comprare»: 6 uova, con il loro prezzo |
 | **S4** Confezioni | Fixture B della spec: 300 g, 750 g, 1.100 g | 1 × 500 g a 1,20 €; 1 × 1 kg a 2,00 €; 3 × 500 g a 3,60 € (non 1 kg + 500 g) |
 | **S5** Marca | Scelta «Guanciale Marca X 150 g» da A (catena 1). C è della catena 1 e lo vende; D è della catena 1 e vende solo Marca X 250 g; B è della catena 2 e non ha Marca X | Da A e C: quel prodotto anche se costa di più, con la differenza. Da D: Marca X 250 g. Da B: il più economico e «La tua marca qui non c'è» |
-| **S6** Copertura | A: 17,52 € completo; B: 14,09 € + 1 riga senza prezzo | Vince A |
+| **S6** Copertura | A: 17,52 € completo; B: almeno 14,09 €, 1 riga senza prezzo | Vince A |
 | **S7** Due negozi | Risparmio 6,50 €, B a 600 m / 4,40 € a 600 m / 6,50 € a 2 km / 6,50 € con un prezzo vecchio | Proposta / no / no / no |
 | **S8** Offerte | Sconto con date; prezzo con carta senza e con la carta di quella catena; carta di un'altra catena; «max 1 pezzo»; offerta che finisce giovedì e spesa sabato | Applicato; pieno, poi carta; pieno; pieno, mostrata; pieno, «fino a giovedì» |
 | **S9** Sole offerte | Offerta su un prodotto senza prezzo pieno; poi con un prezzo pieno tuo nello stesso negozio | È il prezzo finché dura, poi il prodotto è senza prezzo; con il prezzo pieno, finita l'offerta torna quello (§6.6) |

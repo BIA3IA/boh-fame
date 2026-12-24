@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { addByHand, expectTaken, openOptions } from "./list.ts";
 
 /** M4: pantry → proposals → recipe → list → cook → "Ho cucinato" (spec §4.3, §27 M4). */
 
@@ -70,22 +71,20 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   await page.getByRole("button", { name: "In lista" }).click();
   await page.getByRole("button", { name: "Crea la lista", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
-  // What is not the shopping itself waits in closed rows beside the list (spesa.md §3.6).
-  await expect(page.locator("summary", { hasText: "Ricette, negozio e dispensa" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Dispensa/ })).toBeVisible();
+  // The food is the page: its aisles are open, and what is not the shopping itself waits in «Opzioni» (spesa.md §3.6).
+  await expect(page.getByRole("button", { name: /^Ricette, negozio e dispensa/ })).toBeHidden();
+  await expect(page.locator('[data-aisle] h2 button[aria-expanded="true"]').first()).toBeVisible();
+  await expect(page.locator('[data-aisle] h2 button[aria-expanded="false"]')).toHaveCount(0);
   const spaghetti = page.getByRole("checkbox", { name: /^Spaghetti/ });
   await expect(spaghetti).toBeVisible();
   await spaghetti.check();
-  await page.locator("summary", { hasText: "Aggiungi a mano" }).click();
-  await page.getByLabel("Aggiungi a mano").fill("Tovaglioli");
-  await page.getByLabel("Quanto", { exact: true }).fill("1 pacco");
-  await page.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await addByHand(page, "Tovaglioli", "1 pacco");
   await expect(page.getByRole("checkbox", { name: /^Tovaglioli/ })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: /^Spaghetti/ })).toBeChecked();
+  await expectTaken(page, /^Spaghetti/);
 
   // Fewer people: preview first, then apply; the manual row and the tick stay.
-  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
+  await openOptions(page, "Ricette, negozio e dispensa");
   await page.getByRole("button", { name: "Persone per Spaghetti alla carbonara: meno" }).click();
   await page.getByRole("button", { name: "Persone per Spaghetti alla carbonara: meno" }).click();
   await page.getByRole("button", { name: "Vedi cosa cambia" }).click();
