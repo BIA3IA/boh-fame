@@ -29,6 +29,7 @@ const DIRTY: Array<{ name: string; brand: string | null }> = [
   { name: "Riso &unknown; Carnaroli", brand: "  Scotti  " },
   { name: "Esselunga", brand: "Esselunga" },
   { name: "Farina 00 1 kg", brand: null },
+  { name: "&nbsp;", brand: "&#160;" },
 ];
 
 beforeAll(async () => {
@@ -85,6 +86,7 @@ describe("migration 0050: readable product names", () => {
     expect(expected[3]!.name).toBe("Coop Cooperativa latte");
     expect(expected[5]).toEqual({ name: "Riso &unknown; Carnaroli", brand: "Scotti" });
     expect(expected[6]!.name).toBe("Esselunga");
+    expect(expected[8]).toEqual({ name: "&nbsp;", brand: null });
   });
 
   it("cleans the product copied into saved list rows, and nothing else", async () => {

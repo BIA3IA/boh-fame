@@ -45,7 +45,8 @@ function brandOnce(name: string, brand: string | null | undefined): string {
 }
 
 export function cleanProductText<T extends { name: string; brand?: string | null | undefined }>(p: T): T {
-  const brand = typeof p.brand === "string" ? squeeze(decodeAll(p.brand)) : p.brand;
-  const name = brandOnce(squeeze(decodeAll(p.name)), brand);
+  // A brand of only spaces is no brand; a name that would come out empty stays as it was.
+  const brand = typeof p.brand === "string" ? squeeze(decodeAll(p.brand)) || null : p.brand;
+  const name = brandOnce(squeeze(decodeAll(p.name)), brand) || p.name;
   return { ...p, name, brand };
 }

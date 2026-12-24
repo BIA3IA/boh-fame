@@ -90,23 +90,24 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 CREATE FUNCTION "boh_0050_name"(name text, brand text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-	SELECT "boh_0050_brand_once"("boh_0050_squeeze"("boh_0050_decode_all"(name)), "boh_0050_squeeze"("boh_0050_decode_all"(brand)))
+	-- A name that would come out empty stays as it was.
+	SELECT coalesce(nullif("boh_0050_brand_once"("boh_0050_squeeze"("boh_0050_decode_all"(name)), "boh_0050_squeeze"("boh_0050_decode_all"(brand))), ''), name)
 $$;--> statement-breakpoint
 UPDATE "products" SET
 	"name" = "boh_0050_name"("name", "brand"),
-	"brand" = "boh_0050_squeeze"("boh_0050_decode_all"("brand"))
+	"brand" = nullif("boh_0050_squeeze"("boh_0050_decode_all"("brand")), '')
 WHERE "name" IS DISTINCT FROM "boh_0050_name"("name", "brand")
-	OR "brand" IS DISTINCT FROM "boh_0050_squeeze"("boh_0050_decode_all"("brand"));--> statement-breakpoint
+	OR "brand" IS DISTINCT FROM nullif("boh_0050_squeeze"("boh_0050_decode_all"("brand")), '');--> statement-breakpoint
 UPDATE "shopping_items" SET "content" = jsonb_set(
 	jsonb_set("content", '{product,name}', to_jsonb("boh_0050_name"("content"->'product'->>'name', "content"->'product'->>'brand'))),
 	'{product,brand}',
-	coalesce(to_jsonb("boh_0050_squeeze"("boh_0050_decode_all"("content"->'product'->>'brand'))), 'null'::jsonb)
+	coalesce(to_jsonb(nullif("boh_0050_squeeze"("boh_0050_decode_all"("content"->'product'->>'brand')), '')), 'null'::jsonb)
 )
 WHERE jsonb_typeof("content"->'product') = 'object'
 	AND jsonb_typeof("content"->'product'->'name') = 'string'
 	AND (
 		"content"->'product'->>'name' IS DISTINCT FROM "boh_0050_name"("content"->'product'->>'name', "content"->'product'->>'brand')
-		OR "content"->'product'->>'brand' IS DISTINCT FROM "boh_0050_squeeze"("boh_0050_decode_all"("content"->'product'->>'brand'))
+		OR "content"->'product'->>'brand' IS DISTINCT FROM nullif("boh_0050_squeeze"("boh_0050_decode_all"("content"->'product'->>'brand')), '')
 	);--> statement-breakpoint
 DROP FUNCTION "boh_0050_name"(text, text);--> statement-breakpoint
 DROP FUNCTION "boh_0050_brand_once"(text, text);--> statement-breakpoint
