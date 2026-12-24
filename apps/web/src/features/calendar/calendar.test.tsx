@@ -225,7 +225,8 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
       },
     });
     await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
-    await user.click(within((await openRow(user, await screen.findByRole("dialog"), "Modifica")).content).getByRole("button", { name: "Elimina" }));
+    // At the bottom of the panel, without opening «Modifica».
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Elimina il pasto" }));
     expect(String(callsTo(fetchMock, "DELETE", `/meals/${id}`)[0]![0])).toContain("expectedVersion=1");
     expect(await screen.findByText("Hai eliminato «Carbonara».")).toBeInTheDocument();
     // The button that had focus is gone: focus goes to «Annulla», which lasts 10 seconds.
@@ -777,7 +778,7 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     await u.type(within(form).getByLabelText("Cosa mangiate"), "torta");
     await u.click(within(form).getByRole("button", { name: "Aggiungi" }));
     await escape(u);
-    await u.click(within((await openRow(u, await openTile(u, /^pizza/), "Modifica")).content).getByRole("button", { name: "Elimina" }));
+    await u.click(within(await openTile(u, /^pizza/)).getByRole("button", { name: "Elimina il pasto" }));
     await escape(u);
     const panel = await openTile(u, /^Gricia/);
 

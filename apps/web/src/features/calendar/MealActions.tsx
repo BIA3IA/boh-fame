@@ -40,6 +40,7 @@ export function MealActions({
   onDeleted,
   onSwap,
   onDraft,
+  withDelete = true,
 }: {
   meal: Meal;
   slotSize: number;
@@ -53,6 +54,8 @@ export function MealActions({
   onSwap: (meal: Meal) => void;
   /** A day or a place chosen, not moved or copied to yet. */
   onDraft: (dirty: boolean) => void;
+  /** False in the panel of a meal, which has «Elimina il pasto» at its bottom (`RemoveMeal`). */
+  withDelete?: boolean;
 }) {
   const formId = useId();
   const titleId = useId();
@@ -95,14 +98,7 @@ export function MealActions({
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
-  const remove = useMutation({
-    mutationFn: () => api(`/meals/${meal.id}?expectedVersion=${meal.version}`, { method: "DELETE" }),
-    onSuccess: () => onDeleted(meal),
-    onError: (err) => {
-      onNotice(noticeOf(err));
-      void onChanged();
-    },
-  });
+  const remove = useRemoveMeal(meal, { onNotice, onChanged, onDeleted });
 
   /** `name`: what a screen reader says; it starts with the words on the button. */
   const opener = (a: EditAction, label: string, variant: "quiet" | "danger" = "quiet", name?: string) => (
@@ -183,19 +179,7 @@ export function MealActions({
           />
         ) : null}
         {/* It stays also when what went with the meal is gone meanwhile: never a question without answers. */}
-        {action === "delete" ? (
-          <>
-            {goesWithIt.length ? <p className={styles.readOnlyLine}>{goesWithIt.join(" ")}</p> : null}
-            <div className={`${styles.actionRow} fill-rows`}>
-              <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
-                {goesWithIt.length ? "Elimina comunque" : "Elimina"}
-              </Button>
-              <Button variant="secondary" onClick={() => onAction(null)}>
-                Lascia stare
-              </Button>
-            </div>
-          </>
-        ) : null}
+        {action === "delete" ? <DeleteChoice lines={goesWithIt} pending={remove.isPending} onDelete={() => remove.mutate()} onCancel={() => onAction(null)} /> : null}
       </div>
     );
   }
@@ -227,18 +211,24 @@ export function MealActions({
           {step("Dopo", meal.position + 1, meal.position < slotSize - 1)}
         </div>
       ) : null}
-      <div className={styles.actionWide}>
-        {goesWithIt.length ? (
-          opener("delete", "Elimina", "danger")
-        ) : (
-          <Button variant="danger" className={styles.action} onClick={() => remove.mutate()} disabled={remove.isPending}>
-            Elimina
-          </Button>
-        )}
-      </div>
+      {withDelete ? (
+        <div className={styles.actionWide}>
+          {goesWithIt.length ? (
+            opener("delete", DELETE_LABEL, "danger")
+          ) : (
+            <Button variant="danger" className={styles.action} onClick={() => remove.mutate()} disabled={remove.isPending}>
+              {DELETE_LABEL}
+            </Button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
+
+/** The words of the removal of a meal, the same in the panel and in a card of the day. */
+const DELETE_LABEL = "Elimina il pasto";
+const DELETE_QUESTION = "Eliminare questo pasto?";
 
 const TITLE: Record<EditAction, string> = {
   recipe: "Cambia ricetta",
@@ -246,8 +236,96 @@ const TITLE: Record<EditAction, string> = {
   free: "Trasforma in voce libera",
   move: "Sposta",
   copy: "Copia",
-  delete: "Eliminare questo pasto?",
+  delete: DELETE_QUESTION,
 };
+
+/** The removal; the page says «Hai eliminato…» with «Annulla» (`onDeleted`, §4.4). */
+function useRemoveMeal(
+  meal: Meal,
+  { onNotice, onChanged, onDeleted }: { onNotice: (n: PanelNotice | null) => void; onChanged: () => Promise<unknown>; onDeleted: (meal: Meal) => void },
+) {
+  return useMutation({
+    mutationFn: () => api(`/meals/${meal.id}?expectedVersion=${meal.version}`, { method: "DELETE" }),
+    onSuccess: () => onDeleted(meal),
+    onError: (err) => {
+      onNotice(noticeOf(err));
+      void onChanged();
+    },
+  });
+}
+
+/** What goes away with the meal, and the two answers (§7.3). */
+function DeleteChoice({ lines, pending, onDelete, onCancel }: { lines: string[]; pending: boolean; onDelete: () => void; onCancel: () => void }) {
+  return (
+    <>
+      {lines.length ? <p className={styles.readOnlyLine}>{lines.join(" ")}</p> : null}
+      <div className={`${styles.actionRow} fill-rows`}>
+        <Button variant="danger" onClick={onDelete} disabled={pending}>
+          {lines.length ? "Elimina comunque" : "Elimina"}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          Lascia stare
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * «Elimina il pasto» at the bottom of the panel of a meal, in sight without opening a row
+ * (decisions.md, «Eliminare un pasto dal pannello»). With nothing going with it the meal goes at
+ * once, and the page offers «Annulla»; with comments or options the question takes the place of
+ * the button, and «Lascia stare» brings it back with the focus.
+ */
+export function RemoveMeal({
+  meal,
+  onNotice,
+  onChanged,
+  onDeleted,
+}: {
+  meal: Meal;
+  onNotice: (n: PanelNotice | null) => void;
+  onChanged: () => Promise<unknown>;
+  onDeleted: (meal: Meal) => void;
+}) {
+  const goesWithIt = deleteLines(meal);
+  const remove = useRemoveMeal(meal, { onNotice, onChanged, onDeleted });
+  const [asking, setAsking] = useState(false);
+  const titleId = useId();
+  const title = useRef<HTMLParagraphElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const was = useRef(asking);
+  useEffect(() => {
+    const before = was.current;
+    was.current = asking;
+    if (asking) title.current?.focus();
+    else if (before) button.current?.focus({ preventScroll: true });
+  }, [asking]);
+  // It stays also when what went with the meal is gone meanwhile: never a question without answers.
+  if (asking) {
+    return (
+      <div className={styles.removeMeal} role="group" aria-labelledby={titleId}>
+        <p ref={title} id={titleId} tabIndex={-1} className={styles.actionTitle}>
+          {DELETE_QUESTION}
+        </p>
+        <DeleteChoice lines={goesWithIt} pending={remove.isPending} onDelete={() => remove.mutate()} onCancel={() => setAsking(false)} />
+      </div>
+    );
+  }
+  return (
+    <div className={styles.removeMeal}>
+      <Button
+        ref={button}
+        variant="danger"
+        className="fill-narrow"
+        disabled={remove.isPending}
+        onClick={() => (goesWithIt.length ? setAsking(true) : remove.mutate())}
+      >
+        {DELETE_LABEL}
+      </Button>
+    </div>
+  );
+}
 
 /** «Sposta» and «Copia in…»: a day and a place; the meal goes at the end of it (§4.4). */
 function MoveForm({
