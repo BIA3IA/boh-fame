@@ -1029,12 +1029,6 @@ textarea.textarea {
   flex: none;
 }
 
-.peopleField {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 /* The day: as wide as the page, one place under the other, from the first of the day to the last
    (docs/design.md, «Il giorno»). */
 .dayGrid {
@@ -1211,55 +1205,27 @@ textarea.textarea {
   font-size: var(--text-s);
 }
 
-/* «Metti in calendario» on the recipe page (§4.1): bordered surface panel below the action row. */
-.putPanel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: var(--page-reading);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-}
-
-.putTitle {
-  margin: 0;
-  font-size: 1rem;
-  font-family: var(--font-display);
-}
-
+/* «Metti in calendario» on the recipe page (§4.1): the questions two by two, on a phone one under
+   the other, as wide as the window. */
 .putForm {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-4);
 }
 
 .putFields {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--space-3);
-  width: 100%;
+  gap: var(--space-4) var(--space-3);
 }
 
-.putCalendarField {
-  flex: none;
-  width: 100%;
-  max-width: 14rem;
+@media (max-width: 480px) {
+  .putFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-/* On a phone the questions and the buttons all end where the panel does, as in «In lista». */
-@media (max-width: 640px) {
-  .putFields > *,
-  .putForm > .formActions,
-  .putForm > .formActions > * {
-    width: 100%;
-    max-width: none;
-  }
-
-  .putForm > .formActions {
-    flex-direction: column;
-  }
+.putDone {
+  outline: none;
 }

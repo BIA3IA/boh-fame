@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { useScrollLock } from "../../lib/scrollLock.ts";
 import styles from "./calendar.module.css";
 
 /**
@@ -26,16 +27,7 @@ export function Panel({ title, wide, full = false, onClose, children }: { title:
     document.addEventListener("keydown", onKey, full);
     return () => document.removeEventListener("keydown", onKey, full);
   }, [onClose, full]);
-  // The page behind stays still: a rule of ours in base.css, because the content security policy
-  // refuses the <style> React Aria's own lock adds on iOS.
-  useEffect(() => {
-    const page = document.documentElement;
-    // Locked already by the panel under this one, which will unlock it.
-    if (page.dataset.scrollLock !== undefined) return;
-    // The room of the scrollbar stays only where there was one, or the page would shift.
-    page.dataset.scrollLock = window.innerWidth > page.clientWidth ? "gutter" : "";
-    return () => void delete page.dataset.scrollLock;
-  }, []);
+  useScrollLock();
   // Modal: Tab cycles inside it instead of reaching the week behind.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== "Tab") return;

@@ -1,0 +1,113 @@
+/* The row is what one can see: with the keyboard of a phone open the sheet stays above it. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: var(--visual-viewport-height, 100dvh);
+  place-items: center;
+  padding-inline: var(--page-gutter);
+  background: rgb(0 0 0 / 0.6);
+}
+
+.window {
+  width: min(100%, 32rem);
+  max-height: calc(100% - 2 * var(--space-4));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-m);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  outline: none;
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+/* Its round ground ends where the fields do. */
+.close {
+  flex: none;
+  width: var(--tap);
+  padding: 0;
+  border-radius: 50%;
+}
+
+/* One under the other on a phone; with room, two halves that line up with the fields above. A
+   button whose words don't fit in its half takes the whole row, and so does the one after it. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.actions > * {
+  flex: 1 1 100%;
+}
+
+@media (min-width: 481px) {
+  .actions > * {
+    flex-basis: calc((100% - var(--space-3)) / 2);
+    min-width: fit-content;
+  }
+}
+
+.overlay[data-entering] {
+  animation: fade-in var(--dur-fast) var(--ease-out);
+}
+
+.window[data-entering] {
+  animation: rise var(--dur) var(--ease-out);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(var(--space-4));
+  }
+}
+
+@media (max-width: 640px) {
+  .overlay {
+    place-items: end stretch;
+    padding-inline: 0;
+  }
+
+  .window {
+    width: 100%;
+    max-height: calc(100% - var(--space-6));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+  }
+
+  .dialog {
+    padding: var(--space-3) max(var(--page-gutter), env(safe-area-inset-left), env(safe-area-inset-right)) calc(var(--space-5) + env(safe-area-inset-bottom));
+  }
+}

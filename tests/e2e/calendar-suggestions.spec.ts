@@ -25,9 +25,13 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   await expect(page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara" })).toBeVisible();
 
   // Put the recipe into the personal calendar via «Metti in calendario».
+  const heading = page.getByRole("heading", { level: 1, name: "Spaghetti alla carbonara", includeHidden: true });
+  const before = await heading.boundingBox();
   await page.getByRole("button", { name: "In calendario" }).click();
-  const putPanel = page.getByRole("region", { name: "Metti in calendario" });
+  const putPanel = page.getByRole("dialog", { name: "Metti in calendario" });
   await expect(putPanel).toBeVisible();
+  // The window is over the page, which doesn't move.
+  expect(await heading.boundingBox()).toEqual(before);
   // On a phone every question is as wide as the button that ends them.
   await page.setViewportSize({ width: 390, height: 844 });
   const width = async (name: RegExp) => Math.round((await putPanel.getByRole("button", { name }).boundingBox())!.width);
@@ -38,7 +42,7 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   await page.getByRole("option", { name: "Cena" }).click();
   await putPanel.getByRole("button", { name: "Metti in calendario" }).click();
 
-  // Confirmation banner links straight to the calendar week.
+  // The confirmation, in the same window, links straight to the calendar week.
   const openCal = page.getByRole("link", { name: "Apri il calendario" });
   await expect(openCal).toBeVisible();
   await openCal.click();
