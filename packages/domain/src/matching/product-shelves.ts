@@ -105,6 +105,7 @@ const FLOUR_NAMES = {
 const CHEESE = [
   "mascarpone", "ricotta", "mozzarella", "parmigiano", "grana-padano", "pecorino-romano", "fontina", "gorgonzola", "formaggio-spalmabile", "robiola", "stracchino", "scamorza", "provola", "provolone", "asiago", "emmental", "edamer", "groviera",
   "comte", "taleggio", "caciocavallo", "burrata", "mozzarella-bufala", "feta", "ricotta-salata", "caprino", "brie", "pecorino-sardo", "pecorino-toscano",
+  "cheddar", "gouda", "camembert", "maasdam", "fontal", "halloumi", "manchego", "roquefort", "raclette", "montasio", "quartirolo", "primo-sale", "fiocchi-latte",
 ];
 const CHEESE_NAMES = {
   mozzarella: ["mozzarella", "mozzarelline", "mozzarella fior di latte", "fiordilatte", "mozzarella ciliegine", "mozzarella bocconcini", "mozzarella treccia", "mozzarella julienne", "mozzarella per pizza", "ciliegine di mozzarella", "treccia"],

@@ -183,5 +183,20 @@
   { "ingredient": "timo-secco", "from": "cucchiaino", "to": "g", "factor": "1", "provenance": "stima editoriale (1 cucchiaino ≈ 1 g)" },
   { "ingredient": "salvia-secca", "from": "cucchiaino", "to": "g", "factor": "1", "provenance": "stima editoriale (1 cucchiaino ≈ 1 g)" },
   { "ingredient": "menta-secca", "from": "cucchiaino", "to": "g", "factor": "1", "provenance": "stima editoriale (1 cucchiaino ≈ 1 g)" },
-  { "ingredient": "maggiorana-secca", "from": "cucchiaino", "to": "g", "factor": "1", "provenance": "stima editoriale (1 cucchiaino ≈ 1 g)" }
+  { "ingredient": "maggiorana-secca", "from": "cucchiaino", "to": "g", "factor": "1", "provenance": "stima editoriale (1 cucchiaino ≈ 1 g)" },
+  { "ingredient": "formaggio-fette", "from": "piece", "to": "g", "factor": "20", "provenance": "stima editoriale (1 sottiletta ≈ 20 g)" },
+  { "ingredient": "formaggio-fette", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "cheddar", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "emmental", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "edamer", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "gouda", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "maasdam", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "fontal", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "provola", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "scamorza", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "provolone", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "asiago", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "fontina", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "groviera", "from": "fetta", "to": "g", "factor": "20", "provenance": "stima editoriale (1 fetta di formaggio confezionato ≈ 20 g)" },
+  { "ingredient": "insalata-lattuga", "from": "foglia", "to": "g", "factor": "15", "provenance": "stima editoriale (1 foglia di lattuga ≈ 15 g)" }
 ]

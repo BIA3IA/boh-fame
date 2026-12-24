@@ -6605,6 +6605,43 @@ cambia.
 **Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
 toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
 
+## Cheddar, formaggi stranieri e il peso di una fetta (24/12/2026)
+
+Nello smash burger per 2 della proprietaria «Cheddar», 4 fette, era «ingrediente non riconosciuto», e il costo
+diceva «6 ingredienti da confermare» su 9 con il listino Esselunga caricato. Le scelte sono **decise su delega della
+proprietaria, 24/12/2026, si può cambiare**.
+
+- **Formaggi nuovi**, tutti a peso, reparto latticini e uova, con latte certo: cheddar, gouda, camembert, maasdam
+  (anche «leerdammer»), fontal, halloumi, manchego, roquefort, raclette, montasio, quartirolo, primo sale, fiocchi di
+  latte (anche «cottage cheese»). Il catalogo arriva a 515. Feta, brie, emmental, edamer, groviera, asiago, fontina
+  c'erano già. Sinonimi nuovi: «sottiletta» e «sottilette» sono formaggio a fette, «philadelphia» è formaggio
+  spalmabile, «gruyere» senza accento è groviera. Prima «fiocchi di latte» finiva vicino al sale in fiocchi, con un
+  avviso sul latte.
+- **«A fette» e «affettato» si tolgono** anche per cheddar, gouda, maasdam, fontal e groviera, come per gli altri
+  formaggi da taglio. «Cheddar grattugiato», «salsa cheddar» e «2 fette di formaggio» restano non riconosciuti: non
+  si sa quale prodotto.
+- **Una fetta di formaggio confezionato pesa circa 20 g**: formaggio a fette, cheddar, emmental, edamer, gouda,
+  maasdam, fontal, provola, scamorza, provolone, asiago, fontina, groviera. È una conversione dell'alimento come la
+  fetta di pane o di prosciutto, con provenienza «stima editoriale», e il preventivo la scrive tra le ipotesi della
+  riga. Le confezioni da 150–200 g in vendita hanno 8–10 fette. Non la mozzarella: una fetta tagliata da una
+  mozzarella non ha un peso tipico. Anche **una sottiletta è un pezzo da 20 g**, così «4 sottilette» ha un prezzo.
+- **Una foglia di lattuga pesa circa 15 g** (stima editoriale): con il cespo da 300 g già registrato, «2 foglie» di
+  insalata sono un decimo di cespo, e si compra un cespo.
+- Nei listini i formaggi nuovi stanno sullo scaffale dei formaggi e con le marche dei formaggi
+  (`product-shelves.ts`, `product-brands.ts`). «Fontal» nel corpus dei prodotti adesso è fontal, non più una trappola.
+- L'abbinatore passa alla versione 4.
+
+**I 6 da confermare.** Ricostruiti con prodotti inventati, uno per alimento, tutti con un prezzo
+(`packages/domain/src/cost/smash-burger.test.ts`): erano il cheddar non riconosciuto, «2 foglie» di insalata senza un
+peso per foglia, e i quattro «q.b.» (pepe nero, cetriolini, maionese, ketchup). Nessuno era una scelta tra prodotti:
+non c'era un «caso chiaro» da scegliere da soli. Adesso ne restano 4, i «q.b.». Contarli come una confezione
+ciascuno sarebbe inventare una quantità, e il 24/12 si era già deciso che restano da confermare con il prezzo di una
+confezione in grigio («Un rotolo è una confezione»): resta così. I 2 prezzi mancanti dipendono dal listino di
+produzione, che qui non si apre.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
+toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
+
 ## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
 
 Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
