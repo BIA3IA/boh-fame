@@ -86,6 +86,9 @@ export function CostLines({
   const atHome = quote.requirements.filter((r) => r.status === "available" && !answered(r));
   const rows = quote.requirements.filter((r) => !atHome.includes(r));
   const shown = rows.flatMap((r) => linesFor(quote, r.requirementId).lines);
+  // Which row shows the price of a package that serves several: the first one in the list.
+  const paidBy = new Map<string, string>();
+  for (const r of rows) for (const l of linesFor(quote, r.requirementId).lines) if (!paidBy.has(l.productId)) paidBy.set(l.productId, r.requirementId);
   // The same day and source for every price: said once, under the list.
   const seenOnce = shown.length > 0 && new Set(shown.map(seenKey)).size === 1 ? shown[0]! : null;
 
@@ -107,7 +110,10 @@ export function CostLines({
       if (l.packagesAssumed && perPackage(r)) notes.push({ text: `una confezione per ogni ${perPackage(r)}: controlla il formato` });
       if (l.requirementIds.length > 1) {
         const others = l.requirementIds.filter((x) => x !== r.requirementId).map((x) => names.get(x) ?? "un'altra riga");
-        notes.push({ text: `la stessa confezione serve anche per ${namesText(others, Infinity)}: la paghi una volta` });
+        const first = paidBy.get(l.productId);
+        notes.push({
+          text: first && first !== r.requirementId ? `è nella stessa confezione di ${namesText([names.get(first) ?? "un'altra riga"])}` : `la stessa confezione serve anche per ${namesText(others, Infinity)}: la paghi una volta`,
+        });
       }
       if (l.promotion && l.promotion.status !== "applied" && l.promotion.status !== "not_cheaper") notes.push({ text: "offerta non applicata" });
       if (l.availability === "unavailable") notes.push({ text: "esaurito", warn: true });
@@ -145,7 +151,16 @@ export function CostLines({
           {answer === "have" ? (
             <span className={styles.muted}>ce l'hai</span>
           ) : lines.length > 0 ? (
-            lines.map((l) => <LinePrice key={l.productId} line={l} counted={counted} />)
+            lines.map((l) =>
+              // A package shared by several rows has its price once, on the first of them.
+              (paidBy.get(l.productId) ?? r.requirementId) === r.requirementId ? (
+                <LinePrice key={l.productId} line={l} counted={counted} />
+              ) : (
+                <span key={l.productId} className={styles.muted}>
+                  già contata
+                </span>
+              ),
+            )
           ) : (
             <span className={styles.muted}>senza prezzo</span>
           )}

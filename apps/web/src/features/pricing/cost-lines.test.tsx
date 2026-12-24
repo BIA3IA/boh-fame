@@ -131,6 +131,20 @@ describe("the rows of «Costo»", () => {
     expect(row("Latte")).toHaveTextContent(/una parte ce l'hai in dispensa: da comprare 1,5\skg/);
   });
 
+  it("a package for two rows has its price once", () => {
+    show(
+      quote({
+        requirements: [requirement("Tuorlo", { status: "to_buy", required: "4", hasUnknownPart: false }), requirement("Uovo", { status: "to_buy", required: "1", hasUnknownPart: false })],
+        purchaseLines: [bought("Tuorlo", "Uova finte", 259, { requirementIds: ["Tuorlo", "Uovo"] })],
+      }),
+    );
+    expect(row("Tuorlo")).toHaveTextContent("2,59");
+    expect(row("Tuorlo")).toHaveTextContent("la stessa confezione serve anche per uovo: la paghi una volta");
+    expect(row("Uovo")).not.toHaveTextContent("2,59");
+    expect(row("Uovo")).toHaveTextContent("già contata");
+    expect(row("Uovo")).toHaveTextContent("è nella stessa confezione di tuorlo");
+  });
+
   it("says when a price is indicative, by weight, or old", () => {
     show(
       quote({
