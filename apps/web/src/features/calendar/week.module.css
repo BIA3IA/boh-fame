@@ -1,72 +1,230 @@
-/* The week (docs/design.md, «La settimana»): dishes stand out, everything around them is quiet.
-   Tiles for the meals, a faint «+» with no box for the rest, one light rule between a row and the
-   next. */
+/* The week (docs/design.md, «La settimana»): an agenda, a row for each day. The dishes stand out, a
+   light rule parts a day from the next, and nothing else has a frame. */
 
-/* A tile: the photo when there is one, then the text. The whole of it is pressed. */
-.tiles {
-  list-style: none;
+.week {
+  /* The rules and the ground of today go a little past the words on both sides. */
+  margin-inline: calc(-1 * var(--space-3));
+  border-top: 1px solid var(--border-soft);
+}
+
+.day {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-height: var(--tap);
+  padding-inline: var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.day:not([data-empty]) {
+  padding-block: var(--space-2) var(--space-3);
+}
+
+.day:not([data-empty]) > .dayTitle {
+  margin-top: 36px;
+}
+
+.day[data-today] {
+  background: var(--primary-soft);
+}
+
+/* The number and the name of the day: all of it opens the day. Beside the first row of cards, however
+   many follow. */
+.dayTitle {
+  align-self: start;
   margin: 0;
-  padding: 0;
+  font: inherit;
+}
+
+.dayLink {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  color: var(--text);
+  text-decoration: none;
+  border-radius: var(--radius-control);
+}
+
+.dayLink:hover .weekday,
+.dayLink:hover .number {
+  color: var(--primary);
+}
+
+.number {
+  min-width: 34px;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: var(--weight-heavy);
+  line-height: 1;
+}
+
+.weekday {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  line-height: 1.2;
+}
+
+.weekday::first-letter {
+  text-transform: uppercase;
+}
+
+.todayMark {
+  display: block;
+  color: var(--primary);
+  font-weight: 650;
+}
+
+[data-today] .number {
+  color: var(--primary);
+}
+
+/* Nothing that day: its row is low and its number steps back. */
+.day[data-empty] .number {
+  color: var(--text-muted);
+  font-size: 1.125rem;
+}
+
+.day[data-empty][data-today] .number {
+  color: var(--primary);
+}
+
+.day[data-past] .number {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
   min-width: 0;
 }
 
-.tile {
-  display: block;
-  width: 100%;
-  min-height: var(--tap);
+.place {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+}
+
+/* The name of a place, pressed to open or close it for the seven days. With a mouse its chevron
+   comes with the pointer or the focus, and stays where the place is closed. */
+.slotToggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  margin-bottom: 2px;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-soft);
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: none;
   color: var(--text-muted);
   font: inherit;
-  font-size: var(--text-xs);
-  line-height: 1.35;
-  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.slotToggle:hover {
+  color: var(--text);
+}
+
+.chevron {
+  flex: none;
   transition:
-    background-color var(--dur-fast) ease,
-    border-color var(--dur-fast) ease;
+    transform var(--dur-fast) ease,
+    opacity var(--dur-fast) ease;
 }
 
-.tile:hover:not(:disabled) {
-  border-color: var(--primary);
+[aria-expanded="false"] > .chevron {
+  transform: rotate(-90deg);
 }
 
-.tile:focus-visible {
+@media (hover: hover) and (min-width: 768px) {
+  .slotToggle[aria-expanded="true"]:not(:hover, :focus-visible) > .chevron {
+    opacity: 0;
+  }
+}
+
+.slotToggle:focus-visible,
+.dayLink:focus-visible,
+.tile:focus-visible,
+.plus:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
-/* Open in the drawer. */
-.tile[data-open] {
-  border-color: var(--primary);
+/* The cards, all of one shape: the photo at the left, the dish beside it. */
+.tiles {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.tiles > li {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.tile {
+  display: flex;
+  align-items: stretch;
+  width: 14rem;
+  max-width: 100%;
+  min-height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease;
+}
+
+[data-today] .tile {
+  background: var(--surface-raised);
+}
+
+.tile:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 14%, var(--surface));
-  box-shadow: 0 0 0 1px var(--primary);
 }
 
+/* «Da decidere»: the one dashed line of the week, over its drawing too. */
 .tile[data-undecided] {
-  border-style: dashed;
-  border-color: var(--text-muted);
-  background: transparent;
+  position: relative;
 }
 
-.tile[data-undecided]:hover:not(:disabled),
-.tile[data-undecided][data-open] {
-  border-color: var(--primary);
+.tile[data-undecided]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--text-muted);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
-.tile[data-undecided][data-open] {
-  background: var(--primary-soft);
+/* Open in the drawer, or one that can be taken while swapping. */
+.tile[data-open] {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
 }
 
-/* Choosing what to swap with: each one says it can be taken. */
+.tile[data-open],
 .tile[data-swapping]:not(:disabled) {
-  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .tile:disabled {
@@ -79,12 +237,21 @@
   opacity: 0.45;
 }
 
-/* Low, and the same in every tile: a taste of the dish, not the dish. Every tile has one: the photo,
-   or the still drawing of its category in the same box (owner's choice, 24/12/2026). */
 .photo {
-  display: block;
-  height: 3.75rem;
+  position: relative;
+  flex: none;
+  width: 76px;
+  min-height: 64px;
   background: var(--surface-raised);
+}
+
+.photo img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .art svg {
@@ -97,28 +264,36 @@
   height: 26px;
 }
 
-.photo img {
-  display: block;
+/* Closed: its photo alone, whole for the finger. */
+.tile[data-closed] {
+  width: var(--tap);
+}
+
+.tile[data-closed] .photo {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+}
+
+.tile[data-closed] .art svg {
+  width: 30px;
+  height: 30px;
 }
 
 .text {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  justify-content: center;
   min-width: 0;
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) 10px;
 }
 
 .text > * {
   max-width: 100%;
 }
 
-/* Three lines, then dots: the whole title is in the name of the tile and in its panel. Never a
-   hyphen; only a word longer than the column breaks. */
+/* Two lines, then dots: the whole title is in the name of the card and in its panel. Never a hyphen;
+   only a word longer than the card breaks. */
 .title {
   display: -webkit-box;
   overflow: hidden;
@@ -126,7 +301,7 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   color: var(--text);
-  font-size: 0.9375rem;
+  font-size: var(--text-s);
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -143,15 +318,9 @@
   flex: none;
 }
 
-/* One line: whose meal it is comes after the dish. Whole in the name of the tile. */
+/* One line: whose meal it is comes after the dish. Whole in the name of the card. */
 .houseName {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.preview {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -161,348 +330,131 @@
   color: var(--warning);
 }
 
-.marks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--space-2);
-  color: var(--text-muted);
-}
-
-.mark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
 .new {
   color: var(--primary);
   font-weight: var(--weight-strong);
 }
 
-/* On a phone: the photo at the side, the text next to it. */
-.tile[data-side] {
-  display: flex;
-  align-items: stretch;
-  font-size: var(--text-s);
+/* Days gone by step back: a paler photo, no ground, softer words. */
+[data-past] .photo {
+  opacity: 0.55;
 }
 
-.tile[data-side] .photo {
-  position: relative;
-  flex: none;
-  width: 88px;
-  height: auto;
-  min-height: 64px;
+[data-past] .tile:not([data-open], :hover) {
+  background: color-mix(in srgb, var(--surface) 50%, transparent);
 }
 
-.tile[data-side] .photo img {
-  position: absolute;
-  inset: 0;
+[data-past] .title {
+  color: var(--text-muted);
 }
 
-.tile[data-side] .text {
-  flex: 1;
-  justify-content: center;
-  padding: var(--space-2) var(--space-3);
-}
-
-/* Desktop, two or three dishes in one place: the photo at the side, a square, and the place stays
-   low; a dish alone keeps its photo on top. */
-.grid .tiles[data-dense] .tile {
-  display: flex;
-  align-items: stretch;
-}
-
-.grid .tiles[data-dense] .photo {
-  position: relative;
-  flex: none;
-  width: 2.75rem;
-  height: auto;
-  min-height: 3.25rem;
-}
-
-.grid .tiles[data-dense] .photo img {
-  position: absolute;
-  inset: 0;
-}
-
-.grid .tiles[data-dense] .art svg {
-  width: 28px;
-  height: 28px;
-}
-
-.grid .tiles[data-dense] .text {
-  flex: 1;
-  justify-content: center;
-  padding: var(--space-1) var(--space-2);
-}
-
-.grid .tiles[data-dense] .title {
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  font-size: var(--text-s);
-}
-
-.tile[data-side] .title {
-  font-size: 1rem;
-}
-
-/* An empty place: a faint «+» on nothing. The box is there only under the pointer or the focus, as
-   big as the place it fills. */
+/* «Aggiungi»: one for each day. With a mouse it comes with the pointer on the row or the focus, and
+   it is always there in a week with nothing yet. */
 .plus {
-  display: flex;
-  flex: 1;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: var(--tap);
-  padding: 0;
+  gap: 6px;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
   background: none;
-  color: color-mix(in srgb, var(--text-muted) 75%, var(--bg));
+  color: var(--primary);
   font: inherit;
+  font-size: var(--text-s);
+  font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color var(--dur-fast) ease,
-    color var(--dur-fast) ease;
-}
-
-/* Under the dishes of a place: low, so it doesn't make the row taller than a tile would. */
-.plus[data-under] {
-  flex: none;
-  min-height: 28px;
+  transition: opacity var(--dur-fast) ease;
 }
 
 .plus:hover,
 .plus:focus-visible {
   background: var(--primary-soft);
-  color: var(--primary);
 }
 
-.plus:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+[data-today] .plus:hover {
+  background: color-mix(in srgb, var(--primary) 18%, var(--primary-soft));
 }
 
-/* A day: small weekday, big number; all of it opens the day. */
-.dayLink {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-height: var(--tap);
-  padding: var(--space-2);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.dayLink:hover {
-  background: var(--primary-soft);
-}
-
-.dayLink[data-past] {
-  color: var(--text-muted);
-}
-
-.dayLink[aria-current] {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
-.weekday {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.3;
-}
-
-.dayLink[aria-current] .weekday {
-  color: inherit;
-}
-
-.number {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: var(--weight-heavy);
-  line-height: 1.1;
-}
-
-.dayLink[data-past] .number {
-  font-weight: 500;
-}
-
-/* Desktop: a column of places, then seven days (§13.3). Each place is a card across the seven days,
-   whose name opens and closes it; no vertical rules, the columns do it. The days on one low line. */
-.grid {
-  display: grid;
-  grid-template-columns: 5.5rem repeat(7, minmax(0, 1fr));
-  row-gap: var(--space-2);
-}
-
-.headRow {
-  display: contents;
-}
-
-.grid .dayLink {
-  flex-direction: row;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-height: 40px;
-  padding-block: var(--space-1);
-}
-
-.grid .number {
-  font-size: 1.25rem;
-}
-
-.row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
-}
-
-.day {
-  padding: 0 var(--space-1);
-}
-
-.slot {
-  color: var(--text-muted);
-  font-size: var(--text-s);
-  font-weight: 600;
-}
-
-.grid .slot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: var(--space-1);
-}
-
-/* The name of a place, pressed to open or close it: the arrow turns, like every row that opens. */
-.slotToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--tap);
-  padding: 0 var(--space-2) 0 var(--space-1);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.slotToggle:hover {
-  background: var(--primary-soft);
-}
-
-.slotToggle:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.chevron {
-  flex: none;
-  color: var(--text-muted);
-  transition: transform var(--dur-fast) ease;
-}
-
-[aria-expanded="false"] > .chevron {
-  transform: rotate(-90deg);
-}
-
-.slotCount {
-  padding-inline: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.cell {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  padding: var(--space-2) var(--space-1);
-}
-
-.cell[data-closed] {
-  justify-content: center;
-  padding-block: var(--space-1);
-}
-
-/* A closed place: a small picture per dish, side by side; a dish alone has its name after it. */
-.thumbs {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.thumbs > li {
-  display: flex;
-  min-width: 0;
-}
-
-.thumbs > li:only-child {
-  flex: 1;
-}
-
-.thumb {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-xs);
-  text-align: left;
-  cursor: pointer;
-}
-
-/* A finger needs the whole 44 px, not the 40 of the picture. */
-@media (pointer: coarse) {
-  .thumb {
-    min-width: var(--tap);
-    min-height: var(--tap);
+@media (hover: hover) and (min-width: 768px) {
+  .week:not([data-empty]) > .day:not(:hover) > .plus:not(:focus-visible) {
+    opacity: 0;
   }
 }
 
-.thumb:hover:not(:disabled),
-.thumb[data-open],
-.thumb[data-swapping]:not(:disabled) {
-  border-color: var(--primary);
+.day:has(> .zones) > .plus {
+  opacity: 0;
 }
 
-.thumb:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+/* While a meal is dragged: the places of the day that have nothing yet, at the end of the row and
+   over it, so no row moves under the mouse. */
+.zones {
+  position: absolute;
+  inset-block: 0;
+  right: var(--space-3);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.thumb:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.zone {
+  display: grid;
+  place-items: center;
+  height: calc(100% - var(--space-2));
+  max-height: 64px;
+  min-width: 5.25rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
+/* Where the dragged meal goes if it is let go now. Solid, not dashed: that is «Da decidere». */
+.zone[data-drop] {
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  box-shadow: inset 0 0 0 2px var(--primary);
+  color: var(--text);
+}
+
+.place[data-drop]::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  z-index: -1;
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-m);
+  background: var(--primary-soft);
+  pointer-events: none;
+}
+
+/* With meals already there: before or after which one, in the gap between two cards. */
+.tiles > [data-line]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--primary);
+  pointer-events: none;
+}
+
+.tiles > [data-line="before"]::after {
+  left: -6px;
+}
+
+.tiles > [data-line="after"]::after {
+  right: -6px;
+}
+
+/* The small square photo of «Scegli i pasti» (MealPicker.tsx). A grid, as RecipeArt is: a block would
+   leave its drawing in the corner. */
 .thumbPhoto {
-  /* A grid, as RecipeArt is: a block would leave its drawing in the corner. */
   display: grid;
   flex: none;
   width: 36px;
@@ -512,11 +464,6 @@
   background: var(--surface-raised);
 }
 
-.thumb[data-undecided] .thumbPhoto {
-  outline: 1px dashed var(--text-muted);
-  outline-offset: -1px;
-}
-
 .thumbPhoto img {
   display: block;
   width: 100%;
@@ -524,177 +471,101 @@
   object-fit: cover;
 }
 
-.thumbName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Phones: the day on top with its plus, its places under it, a card as wide as the screen. */
+@media (max-width: 767.98px) {
+  .week {
+    margin-inline: calc(-1 * var(--page-gutter));
+  }
 
-[data-past] .thumbPhoto {
-  opacity: 0.6;
-}
+  .day {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: var(--page-gutter);
+  }
 
-/* Where the dragged meal goes if it is let go now: all the place lights up. Solid, not dashed: that is
-   «Da decidere». Behind the tiles, so nothing in the cell moves. */
-.cell[data-drop] {
-  position: relative;
-  isolation: isolate;
-}
+  .day:not([data-empty]) {
+    padding-block: var(--space-1) var(--space-4);
+  }
 
-.cell[data-drop]::before {
-  content: "";
-  position: absolute;
-  inset: 2px 0;
-  z-index: -1;
-  border: 2px solid var(--primary);
-  border-radius: var(--radius-m);
-  background: var(--primary-soft);
-  pointer-events: none;
-}
+  .number,
+  .day[data-empty] .number {
+    min-width: 28px;
+    font-size: 1.375rem;
+  }
 
-/* With meals already there: before or after which one, in the gap between two tiles. */
-.tiles > [data-line] {
-  position: relative;
-}
+  .day:not([data-empty]) > .dayTitle {
+    margin-top: 0;
+  }
 
-.tiles > [data-line]::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--primary);
-  pointer-events: none;
-}
+  .weekday {
+    font-size: 1rem;
+  }
 
-.tiles > [data-line="before"]::after {
-  top: -6px;
-}
+  .todayMark {
+    display: inline;
+    margin-left: var(--space-2);
+    font-size: var(--text-s);
+  }
 
-.tiles > [data-line="after"]::after {
-  bottom: -6px;
-}
+  .plus {
+    grid-area: 1 / 2;
+    margin-right: calc(-1 * var(--space-3));
+    padding: 0;
+    color: var(--text-muted);
+  }
 
-/* Days gone by step back: no card behind them, a paler photo. */
-[data-past] .tile:not([data-open]) {
-  background: none;
-}
+  .plusText {
+    display: none;
+  }
 
-[data-past] .title {
-  color: var(--text-muted);
-}
+  .places {
+    grid-column: 1 / -1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
 
-[data-past] .photo {
-  opacity: 0.6;
-}
+  .day[data-empty] .places {
+    display: none;
+  }
 
-/* Phones: seven days to jump to, then the days one under the other. */
-.strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  /* Into the gutter, and no gaps: on a 320 px phone each day keeps its 44 px. */
-  margin-inline: calc(-1 * var(--space-3));
-}
+  /* 28 px high, 44 for the finger: the rest is the air around it. */
+  .slotToggle {
+    min-height: 28px;
+    margin-bottom: var(--space-1);
+    padding-right: var(--space-5);
+    font-size: var(--text-s);
+  }
 
-.strip .dayLink {
-  align-items: center;
-  padding-inline: 0;
-}
+  .slotToggle::after {
+    content: "";
+    position: absolute;
+    inset: -10px 0 -6px;
+  }
 
-.strip .number {
-  font-size: 1.25rem;
-}
+  .place:not([data-closed]) .tiles {
+    flex-direction: column;
+    gap: 6px;
+  }
 
-.list {
-  display: flex;
-  flex-direction: column;
-}
+  .tile:not([data-closed]) {
+    width: 100%;
+  }
 
-.listDay {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-block: var(--space-1);
-  border-top: 1px solid var(--border-soft);
-}
+  .tiles > li {
+    max-width: 100%;
+  }
 
-.listHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--tap);
-}
+  .tile:not([data-closed]) .photo {
+    width: 88px;
+  }
 
-.listTitle {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.125rem;
-}
+  .text {
+    padding-inline: var(--space-3);
+  }
 
-.listDay[data-past] .listTitle {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.listTitle[data-today] {
-  color: var(--primary);
-}
-
-.todayMark {
-  font-family: var(--font);
-  font-size: var(--text-s);
-  font-weight: 600;
-}
-
-/* Under its meals a day takes more air than an empty one, which is just its name. */
-.listDay:has(.listSlot) {
-  padding-bottom: var(--space-4);
-}
-
-.listSlot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-/* The name of a place opens and closes it; closed, its pictures follow on the same line. */
-.listSlotHead {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.listSlotHead .slotToggle {
-  flex: none;
-  margin-left: calc(-1 * var(--space-1));
-  color: var(--text-muted);
-  font-size: var(--text-s);
-}
-
-.listSlotHead .slotCount {
-  padding-inline: var(--space-1) 0;
-}
-
-.listSlotHead .thumbs {
-  flex: 1;
-  flex-wrap: nowrap;
-}
-
-.listSlotHead .thumbs > li {
-  flex-shrink: 1;
-}
-
-/* A quiet button (`Button`): seven of them in a week would be a wall of outlines. */
-.addToDay {
-  flex: none;
-  padding-inline: var(--space-3);
-  font-size: var(--text-s);
+  .title {
+    font-size: 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

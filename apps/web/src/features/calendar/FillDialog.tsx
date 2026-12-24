@@ -45,7 +45,7 @@ const FILL = "Riempi i giorni vuoti";
  * «Riempi i giorni vuoti» (docs/algoritmi/calendario.md §4.3): days and meals, then a proposal for
  * each empty place, to change or take out one by one. Nothing is saved before the last button.
  */
-export function FillDays({ compact = false, ...props }: Props & { compact?: boolean }) {
+export function FillDays(props: Props) {
   const [open, setOpen] = useState(false);
   // With proposals on screen a tap outside would throw them away: Escape and the cross remain.
   const [proposing, setProposing] = useState(false);
@@ -57,22 +57,15 @@ export function FillDays({ compact = false, ...props }: Props & { compact?: bool
   };
   return (
     <>
-      {compact ? (
-        // Wide screens: an icon beside the gear, as big as it, with its name on hover and focus.
-        <TooltipTrigger delay={300} closeDelay={0}>
-          <AriaButton className={gear.gear} aria-label={FILL} aria-haspopup="dialog" onPress={() => change(true)}>
-            <Icon as={CalendarPlus} size={22} />
-          </AriaButton>
-          <Tooltip className={own.tip} placement="bottom" offset={6}>
-            {FILL}
-          </Tooltip>
-        </TooltipTrigger>
-      ) : (
-        // Phones have no hover: the words stay.
-        <Button variant="secondary" className={styles.onMeals} aria-haspopup="dialog" onClick={() => change(true)}>
+      {/* An icon beside the gear, as big as it, with its name on hover and focus. */}
+      <TooltipTrigger delay={300} closeDelay={0}>
+        <AriaButton className={gear.gear} aria-label={FILL} aria-haspopup="dialog" onPress={() => change(true)}>
+          <Icon as={CalendarPlus} size={22} />
+        </AriaButton>
+        <Tooltip className={own.tip} placement="bottom" offset={6}>
           {FILL}
-        </Button>
-      )}
+        </Tooltip>
+      </TooltipTrigger>
       <ModalOverlay className={styles.overlay} isOpen={open} onOpenChange={(next) => (next || !saving.current) && change(next)} isDismissable={!proposing}>
         <Modal className={`${styles.modal} ${own.modal}`}>
           <Dialog className={styles.dialog}>

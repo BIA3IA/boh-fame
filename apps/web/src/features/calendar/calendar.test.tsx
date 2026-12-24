@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, deferred, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { addTo, openRow, regionOf } from "./test-rows.ts";
+import { addTo, fromMore, openRow, regionOf } from "./test-rows.ts";
 
 const CAL = "11111111-1111-4111-8111-111111111111";
 const RECIPE = "22222222-2222-4222-8222-222222222222";
@@ -112,12 +112,12 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     expect(days).toHaveLength(7);
     const first = days[0]!;
     expect(within(first).getByText("Cena")).toBeInTheDocument();
-    expect(within(first).getByRole("button", { name: "Carbonara, 2 porzioni, ha una nota" })).toHaveTextContent("2 porzioni");
+    expect(within(first).getByRole("button", { name: "Carbonara, 2 porzioni, ha una nota" })).toHaveTextContent(/^Carbonara$/);
     // Only the places with a meal have their name, and a day has one «Aggiungi» for all of them.
     expect(within(first).queryByText("Pranzo")).toBeNull();
     expect(within(days[6]!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([`Aggiungi a domenica ${Number(addDays(monday, 6).slice(8))}`]);
     expect(screen.queryByRole("button", { name: /^Mostra / })).toBeNull();
-    expect(within(days[2]!).getByRole("button", { name: "panettone, non nella spesa" })).toHaveTextContent("Non nella spesa");
+    expect(within(days[2]!).getByRole("button", { name: "panettone, non nella spesa" })).toBeInTheDocument();
     // No Unicode arrows on the week buttons.
     for (const name of ["Settimana prima", "Settimana dopo"]) expect(screen.getByRole("button", { name }).textContent).not.toMatch(/[←→]/);
   });
@@ -190,12 +190,12 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
-    // The title is the way to the recipe.
-    expect(within(panel).getByRole("link", { name: "Carbonara" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
+    expect(within(panel).getByRole("heading", { name: "Carbonara" })).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Apri la ricetta" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
     const edit = await openRow(user, panel, "Modifica");
     // «Salva» is there only when there is something to save.
     expect(within(panel).queryByRole("button", { name: "Salva" })).toBeNull();
-    await user.type(within(edit.content).getByLabelText("Nota"), "doppia dose");
+    await user.type(within(edit.content).getByRole("textbox", { name: "Nota" }), "doppia dose");
     await user.click(within(edit.content).getByRole("button", { name: "Salva" }));
     await waitFor(() => expect(bodies[0]).toEqual({ expectedVersion: 3, note: "doppia dose" }));
     expect(await within(panel).findByRole("status")).toHaveTextContent("Salvato.");
@@ -203,10 +203,10 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await waitFor(() => expect(within(panel).queryByRole("button", { name: "Salva" })).toBeNull());
     expect(edit.toggle).toHaveFocus();
 
-    // A personal meal has nobody at the table: its row is about the portions.
-    const portions = await openRow(user, panel, "Porzioni");
-    await user.click(within(portions.content).getByRole("button", { name: "Porzioni: più" }));
-    await user.click(within(portions.content).getByRole("button", { name: "Salva" }));
+    // A personal meal has nobody at the table; the portions are in sight.
+    expect(within(panel).queryByRole("heading", { name: "A tavola" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Porzioni: più" }));
+    await user.click(within(panel).getByRole("button", { name: "Salva" }));
     expect(await within(panel).findByRole("alert")).toHaveTextContent("appena cambiato");
   });
 
@@ -225,7 +225,7 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
       },
     });
     await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
-    // At the bottom of the panel, without opening «Modifica».
+    // In sight as soon as the panel opens.
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Elimina il pasto" }));
     expect(String(callsTo(fetchMock, "DELETE", `/meals/${id}`)[0]![0])).toContain("expectedVersion=1");
     expect(await screen.findByText("Hai eliminato «Carbonara».")).toBeInTheDocument();
@@ -237,7 +237,7 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     expect(callsTo(fetchMock, "POST", `/meals/${id}/restore`)).toHaveLength(1);
   });
 
-  it("reorders a place with «Prima», keeping a note that is being typed", async () => {
+  it("reorders a place from «Altro», keeping a note that is being typed", async () => {
     const user = userEvent.setup();
     const first = meal("cccccccc-0000-4000-8000-000000000001", { title: "Gricia", version: 1 });
     const second = meal("cccccccc-0000-4000-8000-000000000002", { position: 1, version: 4 });
@@ -252,14 +252,15 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     await openRow(user, panel, "Modifica");
-    expect(within(panel).getByRole("button", { name: "Dopo" })).toHaveAttribute("aria-disabled", "true");
-    await user.type(within(panel).getByLabelText("Nota"), "scongela");
-    await user.click(within(panel).getByRole("button", { name: "Prima" }));
+    await user.type(within(panel).getByRole("textbox", { name: "Nota" }), "scongela");
+    const more = within(panel).getByRole("button", { name: "Altro" });
+    await user.click(more);
+    expect(await screen.findByRole("menuitem", { name: "Metti dopo a cena" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("menuitem", { name: "Metti prima a cena" }));
     await waitFor(() => expect(bodies).toEqual([{ expectedVersion: 4, position: 0 }]));
     expect(await within(panel).findByRole("status")).toHaveTextContent("Spostato prima.");
-    await waitFor(() => expect(within(panel).getByRole("button", { name: "Prima" })).toHaveAttribute("aria-disabled", "true"));
-    expect(within(panel).getByRole("button", { name: "Prima" })).toHaveFocus();
-    expect(within(panel).getByLabelText("Nota")).toHaveValue("scongela");
+    await waitFor(() => expect(more).toHaveFocus());
+    expect(within(panel).getByRole("textbox", { name: "Nota" })).toHaveValue("scongela");
   });
 
   it("closes the panel when its meal leaves the week, and says so on the page", async () => {
@@ -275,7 +276,6 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }, LAZY));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
-    await openRow(user, panel, "Porzioni");
     await user.click(within(panel).getByRole("button", { name: "Porzioni: più" }));
     await user.click(within(panel).getByRole("button", { name: "Salva" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -295,41 +295,40 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
       },
     });
     await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
-    await user.click(within((await openRow(user, await screen.findByRole("dialog"), "Modifica")).content).getByRole("button", { name: "Scambia con un altro pasto" }));
+    await fromMore(user, await screen.findByRole("dialog"), "Scambia con un altro pasto");
     expect(screen.getByText("Scegli il pasto da scambiare con «Carbonara».")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Gricia/ }));
     await waitFor(() => expect(bodies).toEqual([{ first: { id: a.id, expectedVersion: 2 }, second: { id: b.id, expectedVersion: 5 } }]));
     expect(await screen.findByText(/si sono scambiati di posto/)).toBeInTheDocument();
   });
 
-  it("shows a grid on desktop, with the meal in a drawer over it", async () => {
+  it("shows a row for each day, with only the places that have a meal, and the meal in a drawer over it", async () => {
     screenWidth(true);
     const user = userEvent.setup();
     const next = addDays(monday, 7);
     renderCalendar([meal("abababab-abab-4bab-8bab-abababababab", { date: next })], {}, "account", `/calendario?settimana=${next}`);
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
-    expect(within(grid).getAllByRole("columnheader")).toHaveLength(8);
-    // Every place has its row; those that were hidden are closed (owner's choice, 24/12/2026).
-    expect(within(grid).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Colazione", "Pranzo", "Merenda", "Cena", "Dolce"]);
-    expect(within(grid).getAllByRole("button", { expanded: true }).map((b) => b.textContent)).toEqual(["Pranzo", "Cena"]);
-    await user.click(within(grid).getByRole("button", { name: /Carbonara/ }));
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
+    expect(within(week).getAllByRole("region")).toHaveLength(7);
+    expect(within(week).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Cena"]);
+    // One «Aggiungi» for each day.
+    expect(within(week).getAllByRole("button", { name: /^Aggiungi a / })).toHaveLength(7);
+    await user.click(within(week).getByRole("button", { name: /Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveFocus();
-    // The same meal as in the day, without the photo.
-    expect(within(panel).getByRole("button", { name: /^Modifica, / })).toHaveAttribute("aria-expanded", "false");
-    expect(within(panel).queryByRole("button", { name: "Sposta" })).toBeNull();
-    expect(within(panel).queryByRole("img")).toBeNull();
-    // Tab stays in it, both ways; the last thing in it is «Elimina il pasto», after «Aggiungi un altro pasto».
+    // What one does with it is in sight; what one edits is in a closed row.
+    for (const name of ["Sposta in un altro giorno", "Cambia ricetta", "Elimina il pasto", "Altro"]) expect(within(panel).getByRole("button", { name })).toBeVisible();
+    const note = within(panel).getByRole("button", { name: "Nota, nessuna" });
+    expect(note).toHaveAttribute("aria-expanded", "false");
+    // Tab stays in it, both ways: before the title there is «Chiudi», and before that the last row.
     await user.tab({ shift: true });
-    expect(within(panel).getByRole("button", { name: "Elimina il pasto" })).toHaveFocus();
+    expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
     await user.tab({ shift: true });
-    expect(within(panel).getByRole("button", { name: /^Aggiungi un altro pasto/ })).toHaveFocus();
-    await user.tab();
+    expect(note).toHaveFocus();
     await user.tab();
     expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(within(grid).getByRole("button", { name: /Carbonara/ })).toHaveFocus();
+    expect(within(week).getByRole("button", { name: /Carbonara/ })).toHaveFocus();
   });
 
   it("a press outside the drawer closes it, and the focus goes back to the tile", async () => {
@@ -345,7 +344,7 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     expect(tile).toHaveFocus();
   });
 
-  it("adds a second meal from the panel of the first, or from the «+» under it", async () => {
+  it("adds a second meal from the panel of the first", async () => {
     screenWidth(true);
     const user = userEvent.setup();
     const next = addDays(monday, 7);
@@ -365,13 +364,11 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
       "account",
       `/calendario?settimana=${next}`,
     );
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
     // However long, and cut on screen, the title is whole in the name.
-    const tile = within(grid).getByRole("button", { name: `${title}, 2 porzioni` });
-    const cell = tile.closest<HTMLElement>("[role=cell]")!;
-    expect(within(cell).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([tile.getAttribute("aria-label"), `Aggiungi cena, lunedì ${Number(next.slice(8))}`]);
+    const tile = within(week).getByRole("button", { name: `${title}, 2 porzioni` });
     await user.click(tile);
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Aggiungi un altro pasto a cena" }));
+    await fromMore(user, await screen.findByRole("dialog"), "Aggiungi un altro pasto a cena");
     const form = await screen.findByRole("dialog", { name: /^Aggiungi a cena, lunedì/ });
     // The place was chosen already.
     expect(within(form).queryByRole("radiogroup")).toBeNull();
@@ -380,21 +377,20 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     await waitFor(() => expect(bodies).toEqual([{ date: next, slot: "dinner", kind: "free", text: "insalata" }]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(tile).toHaveFocus();
-    // Three there now: no room for another, nor its «+».
-    await waitFor(() => expect(within(cell).queryByRole("button", { name: /^Aggiungi / })).toBeNull());
-    await user.click(await within(grid).findByRole("button", { name: /^insalata/ }));
-    expect(within(await screen.findByRole("dialog")).queryByRole("button", { name: /^Aggiungi un altro/ })).toBeNull();
+    // Three there now: no room for another.
+    await user.click(await within(week).findByRole("button", { name: /^insalata/ }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Altro" }));
+    expect(await screen.findByRole("menuitem", { name: "Copia in un altro giorno" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /^Aggiungi un altro/ })).toBeNull();
   });
 
-  it("says the note, the comments and the list of a tile in its name, as icons on it", async () => {
+  it("says the note and the comments of a card in its name alone", async () => {
     renderCalendar([meal("abababab-abab-4bab-8bab-abababababab", { note: "con l'insalata", comments: { count: 2, unread: 0, unreadWritten: 0, open: true, last: null } })]);
     const tile = await screen.findByRole("button", { name: "Carbonara, 2 porzioni, ha una nota, 2 commenti" }, LAZY);
-    expect(within(tile).getByTitle("Ha una nota")).toBeInTheDocument();
-    expect(within(tile).getByTitle("2 commenti")).toHaveTextContent(/^2$/);
-    expect(within(tile).queryByText("nota")).toBeNull();
+    expect(tile).toHaveTextContent(/^Carbonara$/);
   });
 
-  it("shows the photo a recipe has, a still drawing where there is none, and no word on the places with room", async () => {
+  it("shows the photo a recipe has, a still drawing where there is none", async () => {
     screenWidth(true);
     const user = userEvent.setup();
     const next = addDays(monday, 7);
@@ -409,8 +405,8 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
       "account",
       `/calendario?settimana=${next}`,
     );
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
-    const tile = (name: RegExp) => within(grid).getByRole("button", { name });
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
+    const tile = (name: RegExp) => within(week).getByRole("button", { name });
     const photo = tile(/^Carbonara/).querySelector("img")!;
     // The title is next to it: the photo adds nothing to its name.
     for (const [name, value] of Object.entries({ src: recipe.imageUrl, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })) expect(photo).toHaveAttribute(name, value);
@@ -423,34 +419,26 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     fireEvent.error(photo);
     await waitFor(() => expect(tile(/^Carbonara/).querySelector("img")).toBeNull());
     expect(tile(/^Carbonara/).querySelector("[data-still] svg")).not.toBeNull();
-    // Fourteen open places, all with room: a «+» in each, under the meals if any, named in full and never written.
-    const plus = within(grid).getAllByRole("button", { name: /^Aggiungi / });
-    expect(plus).toHaveLength(14);
-    expect(plus.map((b) => b.textContent).join("")).toBe("");
-    expect(plus[0]).toHaveAccessibleName(`Aggiungi pranzo, lunedì ${Number(next.slice(8))}`);
-    // A closed place opens by its name, and the device remembers it.
-    await user.click(within(grid).getByRole("button", { name: "Colazione" }));
-    expect(within(grid).getByRole("button", { name: "Colazione" })).toHaveAttribute("aria-expanded", "true");
-    expect(within(grid).getAllByRole("button", { name: /^Aggiungi / })).toHaveLength(21);
-    expect(JSON.parse(window.localStorage.getItem("boh:settimana-pasti")!)).toEqual({ breakfast: true });
   });
 
-  it("closes a place: a small picture for each dish, which opens its meal", async () => {
+  it("closes a place for the seven days: a small picture for each dish, which opens its meal", async () => {
     screenWidth(true);
     const user = userEvent.setup();
     const next = addDays(monday, 7);
     renderCalendar(
-      [meal("a", { date: next }), meal("b", { date: next, position: 1, title: "Gricia" })],
+      [meal("a", { date: next }), meal("b", { date: next, position: 1, title: "Gricia" }), meal("c", { date: addDays(next, 1), title: "Risotto" }), meal("d", { date: next, slot: "lunch", title: "Zuppa" })],
       {},
       "account",
       `/calendario?settimana=${next}`,
     );
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
-    await user.click(within(grid).getByRole("button", { name: "Cena" }));
-    expect(within(grid).getByRole("button", { name: "Cena" })).toHaveAttribute("aria-expanded", "false");
-    const row = within(grid).getAllByRole("row").find((r) => within(r).queryByRole("rowheader", { name: "Cena" }))!;
-    // No «+» in a closed place; each dish is still there by its whole name.
-    expect(within(row).queryByRole("button", { name: /^Aggiungi / })).toBeNull();
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
+    const dinners = () => within(week).getAllByRole("button", { name: "Cena" }).map((b) => b.getAttribute("aria-expanded"));
+    expect(dinners()).toEqual(["true", "true"]);
+    await user.click(within(week).getAllByRole("button", { name: "Cena" })[0]!);
+    expect(dinners()).toEqual(["false", "false"]);
+    expect(within(week).getByRole("button", { name: "Pranzo" })).toHaveAttribute("aria-expanded", "true");
+    // Each dish is still there by its whole name.
+    const row = within(week).getAllByRole("group", { name: "Cena" })[0]!;
     expect(within(row).getAllByRole("listitem")).toHaveLength(2);
     // Each small picture has its drawing when the recipe has no photo, never an empty box.
     expect(row.querySelectorAll("button [data-still] svg")).toHaveLength(2);
@@ -459,13 +447,13 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     expect(JSON.parse(window.localStorage.getItem("boh:settimana-pasti")!)).toEqual({ dinner: false });
   });
 
-  it("has no «+» on the days gone by, and says where to add to them", async () => {
+  it("has no «Aggiungi» on the days gone by, and says where to add to them", async () => {
     screenWidth(true);
     renderCalendar([], {}, "account", `/calendario?settimana=${addDays(monday, -7)}`);
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
-    expect(within(grid).queryByRole("button", { name: /^Aggiungi / })).toBeNull();
-    expect(within(grid).getAllByRole("link")).toHaveLength(7);
-    expect(screen.getByText(/È una settimana passata/)).toBeInTheDocument();
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
+    expect(within(week).queryByRole("button", { name: /^Aggiungi / })).toBeNull();
+    expect(within(week).getAllByRole("link")).toHaveLength(7);
+    expect(screen.getByText(/Per aggiungere un pasto che avete fatto, apri il suo giorno\./)).toBeInTheDocument();
   });
 
   it("says where to add to the days gone by, also when only some of the week are", async () => {
@@ -477,18 +465,17 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
 
   it("says nothing about days gone by in a week to come", async () => {
     renderCalendar([], {}, "account", `/calendario?settimana=${addDays(monday, 7)}`);
-    await screen.findByText("Nessun pasto in questa settimana", undefined, LAZY);
+    await screen.findByText("Nessun pasto in questa settimana.", undefined, LAZY);
     expect(screen.queryByText(/giorno passato/)).toBeNull();
-    expect(screen.getByText("I tuoi pasti: li vedi solo tu.")).toBeInTheDocument();
   });
 
-  it("marks today in the headers, which are links as a whole", async () => {
+  it("marks today, in words too, on the link of its day", async () => {
     screenWidth(true);
     renderCalendar();
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
-    const current = within(grid).getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "date");
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
+    const current = within(week).getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "date");
     expect(current).toHaveLength(1);
-    expect(current[0]).toHaveTextContent(String(Number(today.slice(8))));
+    expect(current[0]).toHaveTextContent(new RegExp(`^${Number(today.slice(8))}.*oggi$`));
   });
 
   it("moves to the next week through the address", async () => {
@@ -506,11 +493,10 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
 });
 
 describe("vista Giorno", { timeout: 20_000 }, () => {
-  it("opens from a weekday link, asks only that date and preserves browser history", async () => {
+  it("opens from the link of a day, asks only that date and preserves browser history", async () => {
     const user = userEvent.setup();
     const { router, fetchMock } = renderCalendar([meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")]);
-    const strip = await screen.findByRole("navigation", { name: "Giorni della settimana" }, LAZY);
-    await user.click(within(strip).getAllByRole("link")[0]!);
+    await user.click((await screen.findAllByRole("link", { name: /^Apri lunedì/ }, LAZY))[0]!);
     expect(await screen.findByRole("article", { name: "Carbonara" })).toBeInTheDocument();
     expect(router.state.location.search).toContain(`data=${monday}`);
     expect(router.state.location.search).toContain("vista=giorno");
@@ -544,7 +530,7 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     const card = await screen.findByRole("article", { name: "Carbonara" });
     expect(within(card).getByText("prenotare alle 20", { selector: "p" })).toBeVisible();
     expect(within(card).getByRole("button", { name: /^Modifica/ })).toHaveAttribute("aria-expanded", "false");
-    expect(within(card).getByLabelText("Nota")).not.toBeVisible();
+    expect(within(card).getByLabelText("Nota", { selector: "textarea, input" })).not.toBeVisible();
   });
 
   it("goes back to today from another day only", async () => {
@@ -555,13 +541,12 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     expect(screen.queryByRole("button", { name: "Oggi" })).toBeNull();
   });
 
-  it("on desktop opens from the header of the grid, with no second row of days", async () => {
+  it("on desktop too opens from the link of a day", async () => {
     screenWidth(true);
     const user = userEvent.setup();
     const { router } = renderCalendar();
-    const grid = await screen.findByRole("table", { name: "Pasti della settimana" }, LAZY);
-    expect(screen.queryByRole("navigation", { name: "Giorni della settimana" })).toBeNull();
-    const days = within(grid).getAllByRole("link", { name: /^Apri / });
+    const week = await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
+    const days = within(week).getAllByRole("link", { name: /^Apri / });
     expect(days).toHaveLength(7);
     await user.click(days[1]!);
     await waitFor(() => expect(router.state.location.search).toContain(`data=${addDays(monday, 1)}`));
@@ -584,7 +569,7 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
 
   it.each(["2026-02-30", "bad", "0001-01-01", "10000-01-01"])("falls back to the week for invalid date %s", async (date) => {
     const { router } = renderCalendar([], {}, "account", `/calendario?vista=giorno&data=${date}`);
-    await screen.findByRole("navigation", { name: "Giorni della settimana" }, LAZY);
+    await screen.findByRole("group", { name: "Pasti della settimana" }, LAZY);
     await waitFor(() => expect(router.state.location.search).not.toContain("vista"));
     expect(screen.getByRole("button", { name: "Settimana" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -612,7 +597,7 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     const { setMeals, client } = renderCalendar([meal(id)], {}, "account", `/calendario?vista=giorno&data=${monday}`);
     const card = await screen.findByRole("article", { name: "Carbonara" }, LAZY);
     const edit = await openRow(user, card, "Modifica");
-    await user.type(within(edit.content).getByLabelText("Nota"), "scongela");
+    await user.type(within(edit.content).getByRole("textbox", { name: "Nota" }), "scongela");
     await user.click(edit.toggle);
     expect(edit.content).not.toBeVisible();
     // Closed, the row says there is something to save.
@@ -621,7 +606,7 @@ describe("vista Giorno", { timeout: 20_000 }, () => {
     await act(() => client.invalidateQueries());
     expect(await within(card).findByText("5 porzioni", { selector: "p" })).toBeInTheDocument();
     await user.click(edit.toggle);
-    expect(within(edit.content).getByLabelText("Nota")).toHaveValue("scongela");
+    expect(within(edit.content).getByRole("textbox", { name: "Nota" })).toHaveValue("scongela");
     expect(within(edit.content).getByRole("button", { name: "Salva" })).toBeEnabled();
   });
 
@@ -692,37 +677,30 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     await u.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   };
-  const noteOf = async (u: ReturnType<typeof user>, panel: HTMLElement) => within((await openRow(u, panel, "Modifica")).content).getByLabelText("Nota");
+  const noteOf = async (u: ReturnType<typeof user>, panel: HTMLElement) => within((await openRow(u, panel, "Modifica")).content).getByRole("textbox", { name: "Nota" });
 
-  it("keeps Tab inside also when the place is full: «Elimina il pasto» comes right after the closed rows", async () => {
+  it("keeps Tab inside: after the last row comes «Chiudi»", async () => {
     const u = user();
-    // A full place: no «Aggiungi un altro pasto» after the rows.
-    renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })]);
+    renderCalendar([free(A, "Gricia")]);
     const panel = await openTile(u, /^Gricia/);
-    const last = within(panel).getByRole("button", { name: "Elimina il pasto" });
+    const last = within(panel).getByRole("button", { name: "Testo e nota, nessuna" });
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveFocus();
+    await u.tab({ shift: true });
     await u.tab({ shift: true });
     expect(last).toHaveFocus();
     await u.tab();
     expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
   });
 
-  it("keeps Tab inside also when the last button is off and a hidden list comes after what can be reached", async () => {
+  it("keeps Tab inside also when the last button is off", async () => {
     const u = user();
-    const deleting = deferred<Response>();
-    renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })], {
-      [`DELETE /meals/${A}`]: () => deleting.promise,
-    });
+    renderCalendar([free(A, "Gricia")]);
     const panel = await openTile(u, /^Gricia/);
     const { content } = await openRow(u, panel, "Modifica");
-    await u.click(within(content).getByRole("button", { name: "Sposta in un altro giorno" }));
-    // «Elimina il pasto», the last of all, is off while its request is on its way.
-    await u.click(within(panel).getByRole("button", { name: "Elimina il pasto" }));
-    await waitFor(() => expect(within(panel).getByRole("button", { name: "Elimina il pasto" })).toBeDisabled());
-    // Nothing chosen yet: «Sposta qui» is off, so «Lascia stare» is the last that can be reached, and after it
-    // there is only the hidden <select> of React Aria.
-    expect(within(content).getByRole("button", { name: "Sposta qui" })).toBeDisabled();
-    const last = within(content).getByRole("button", { name: "Lascia stare" });
+    // A free entry with no words can't be saved: «Salva», the last of all, is off, and the note is the last one reached.
+    await u.clear(within(content).getByLabelText("Voce libera"));
+    expect(within(content).getByRole("button", { name: "Salva" })).toBeDisabled();
+    const last = within(content).getByRole("textbox", { name: "Nota" });
     act(() => last.focus());
     await u.tab();
     const first = within(panel).getByRole("button", { name: "Chiudi" });

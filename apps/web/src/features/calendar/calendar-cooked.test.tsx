@@ -152,7 +152,7 @@ describe("«Ho cucinato» su un pasto", { timeout: 20_000 }, () => {
     expect(within(panel).queryByRole("button", { name: /^Porzioni/ })).toBeNull();
     const edit = await openRow(user, panel, "Modifica");
     expect(within(edit.content).queryByRole("button", { name: "Sposta in un altro giorno" })).toBeNull();
-    expect(within(edit.content).getByLabelText("Nota")).toBeInTheDocument();
+    expect(within(edit.content).getByRole("textbox", { name: "Nota" })).toBeInTheDocument();
   });
 
   it("taken back and cooked again: another operation, on what the pantry has now", async () => {
@@ -250,7 +250,8 @@ describe("«Ho cucinato» su un pasto", { timeout: 20_000 }, () => {
     expect(bodies(fetchMock, "POST", "/cooking-records")).toHaveLength(0);
     // What is written and not saved is said on the closed row too.
     await user.type(within(content).getByLabelText(/Nota privata/), "meno sale");
-    expect(toggle).toHaveAccessibleName(/da salvare/);
+    await user.click(toggle);
+    expect(within(panel).getByText("«Ho cucinato» è da salvare.")).toBeInTheDocument();
   });
 
   it("«Non scalare niente» saves the history alone", async () => {

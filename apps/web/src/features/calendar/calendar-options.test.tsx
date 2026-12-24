@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
 import { apiError, type Handler, json, renderRoutes, stubApi } from "../../test-utils.tsx";
-import { addTo, openRow, regionOf } from "./test-rows.ts";
+import { addTo, fromMore, openRow, regionOf } from "./test-rows.ts";
 import { addingProblem, againstVote, copyNeedsChoice, deadlineChoices, decidedLabel, deleteLines, leftUndecidedLine, optionsPreview, roomForOptions, undecidedNews, voterLabel, withdrawQuestion } from "./choice.ts";
 import { systemLine } from "./data.ts";
 import own from "./options.module.css";
@@ -186,8 +186,9 @@ describe("a meal to be decided on the page", () => {
     expect(within(third!).queryByRole("button")).toBeNull();
     // Nothing decides for the reader among several options: no orange «Scegli …» (4b, 4c).
     expect(within(dialog).queryByRole("button", { name: /^Scegli (Carbonara|Pizza)/ })).toBeNull();
-    await openRow(user, dialog, "Modifica");
-    for (const label of ["Sposta in un altro giorno", "Scambia con un altro pasto", "Copia in un altro giorno", "Elimina il pasto"]) expect(within(dialog).getByRole("button", { name: label })).toBeEnabled();
+    for (const label of ["Sposta in un altro giorno", "Elimina il pasto"]) expect(within(dialog).getByRole("button", { name: label })).toBeEnabled();
+    await user.click(within(dialog).getByRole("button", { name: "Altro" }));
+    for (const label of ["Scambia con un altro pasto", "Copia in un altro giorno"]) expect(await screen.findByRole("menuitem", { name: label })).toBeEnabled();
   });
 
   it("chooses an option, keeps «Annulla» on the decided meal and takes the choice back", async () => {
@@ -211,7 +212,6 @@ describe("a meal to be decided on the page", () => {
     const sent = fetchMock.mock.calls.find(([url, init]) => url.endsWith("/decision") && init?.method === "POST");
     expect(bodyOf(sent?.[1])).toEqual({ optionId: O1, expectedRound: 1 });
     expect(await within(dialog).findByText("Scelto da Bianca.")).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Proponi un altro piatto" })).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Annulla" }));
     expect(await within(dialog).findByText("Scelta annullata: si torna a votare.")).toBeVisible();
     expect(undone[0]).toContain("round=1&decidedVersion=1");
@@ -284,7 +284,7 @@ describe("a meal to be decided on the page", () => {
       },
     }));
     const dialog = await press(user, /^Carbonara/);
-    await user.click(within(dialog).getByRole("button", { name: "Proponi un altro piatto" }));
+    await fromMore(user, dialog, "Proponi un altro piatto");
     expect(within(dialog).getByRole("heading", { name: "Proponi un altro piatto" })).toHaveFocus();
     await user.type(within(dialog).getAllByRole("textbox", { name: "Voce libera" })[0]!, "Pizza fuori");
     await user.click(within(dialog).getByRole("button", { name: "Proponi" }));
@@ -384,8 +384,7 @@ describe("a meal to be decided on the page", () => {
     const sent: unknown[] = [];
     const { user } = open([undecided(five)], () => ({ [`POST /meals/${MEAL}/copy`]: (init) => (sent.push(bodyOf(init)), json(undecided([], { id: OTHER }), 201)) }));
     const dialog = await press(user, /Da decidere, 5 opzioni: Piatto A · Piatto B · Piatto C \+2/);
-    await openRow(user, dialog, "Modifica");
-    await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
+    await fromMore(user, dialog, "Copia in un altro giorno");
     const group = within(dialog).getByRole("group", { name: "Quali opzioni copiare (al massimo 4)" });
     const box = (t: string) => within(group).getByRole("checkbox", { name: `Piatto ${t}` });
     for (const t of ["A", "B", "C", "D"]) expect(box(t)).toBeChecked();
@@ -404,7 +403,7 @@ describe("a meal to be decided on the page", () => {
     await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
     await user.click(within(dialog).getByRole("button", { name: "Elimina il pasto" }));
     expect(within(dialog).getByText("C'è un voto aperto con 5 opzioni: sparisce con il pasto. Con «Annulla» torna tutto.")).toBeVisible();
-    // The question takes the place of the button at the bottom, under its own title, with the focus there;
+    // The question takes the place of the actions, under its own title, with the focus there;
     // «Lascia stare» brings back «Elimina il pasto».
     const question = within(dialog).getByRole("group", { name: "Eliminare questo pasto?" });
     expect(within(question).getByText("Eliminare questo pasto?")).toHaveFocus();
@@ -427,8 +426,7 @@ describe("a meal to be decided on the page", () => {
       },
     }));
     const dialog = await press(user, /Da decidere, 5 opzioni/);
-    await openRow(user, dialog, "Modifica");
-    await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
+    await fromMore(user, dialog, "Copia in un altro giorno");
     await user.click(within(dialog).getByRole("checkbox", { name: "Piatto B" }));
     await user.click(within(dialog).getByRole("button", { name: "Copia qui" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("ricontrolla quali copiare");
@@ -446,8 +444,7 @@ describe("a meal to be decided on the page", () => {
     const lost = (i: number, unavailable: "gone" | "not_shared") => piatto(i, { selectable: false, recipe: { id: null, slug: null, available: false, unavailable } });
     const { user } = open([undecided([lost(0, "gone"), lost(1, "not_shared")])]);
     const dialog = await press(user, /Da decidere, 2 opzioni/);
-    await openRow(user, dialog, "Modifica");
-    await user.click(within(dialog).getByRole("button", { name: "Copia in un altro giorno" }));
+    await fromMore(user, dialog, "Copia in un altro giorno");
     expect(within(dialog).getByRole("checkbox", { name: "Piatto A (ricetta non più disponibile)" })).toBeDisabled();
     expect(within(dialog).getByRole("checkbox", { name: "Piatto B (ricetta non più condivisa con la casa)" })).toBeDisabled();
     expect(within(dialog).getByText("Nessuna di queste opzioni si può copiare.")).toBeVisible();
@@ -474,9 +471,9 @@ describe("a meal to be decided on the page", () => {
     const { user } = open([recipeMeal()]);
     const dialog = await press(user, /^Carbonara/);
     expect(within(dialog).queryByRole("region", { name: "Alternative" })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Proponi un altro piatto" }));
+    await fromMore(user, dialog, "Proponi un altro piatto");
     await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
-    expect(within(dialog).getByRole("button", { name: "Proponi un altro piatto" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Altro" })).toHaveFocus();
     expect(within(dialog).queryByRole("heading", { name: "Come è stato deciso" })).toBeNull();
   });
 
@@ -589,23 +586,23 @@ describe("the engine's recipes in the sheet of the options (§9.1)", () => {
 describe("the photo in the week's panel", () => {
   const recipe = { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: "https://example.test/carbonara.jpg", imageAlt: "Carbonara nel piatto", categories: ["primi" as const] };
 
-  it("is above the title with a button to the recipe, and leaves no hole when it doesn't load", async () => {
+  it("is above the title with a button to the recipe; one that doesn't load gives way to the drawing", async () => {
     const { user } = open([recipeMeal({ recipe })]);
     const panel = await press(user, /Carbonara/);
-    const photo = within(panel).getByRole("img", { name: "Carbonara nel piatto" });
+    // Without a name: the title under it says the dish.
+    const photo = panel.querySelector("img")!;
     expect(photo).toHaveAttribute("src", recipe.imageUrl);
     expect(photo.compareDocumentPosition(within(panel).getByRole("heading", { name: "Carbonara" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(panel).getByRole("link", { name: "Apri la ricetta" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
-    const frame = photo.parentElement!;
     fireEvent.error(photo);
     expect(photo).not.toBeInTheDocument();
-    expect(frame).not.toBeInTheDocument();
+    expect(panel.querySelector("svg[data-art], [class*='art'] svg, svg[class*='art']")).not.toBeNull();
   });
 
-  it("a meal still to be decided has neither photo nor button", async () => {
+  it("a meal still to be decided has the drawing, and no button to a recipe", async () => {
     const { user } = open([undecided([option(O1, "Carbonara"), mineOption])]);
     const panel = await press(user, /Da decidere/);
-    expect(within(panel).queryByRole("img")).toBeNull();
+    expect(panel.querySelector("img")).toBeNull();
     expect(within(panel).queryByRole("link", { name: "Apri la ricetta" })).toBeNull();
   });
 });
@@ -914,13 +911,12 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("the grid says the time alone, and a reader hears the sentence; a tie and a missing vote too", async () => {
+  it("the card says when it is decided, and a reader hears it too; a tie and a missing vote too", async () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const tied = inVote([option(O1, "Carbonara", { votes: votes("Giulia"), standing: "tied" }), option(O2, "Risotto", { votes: votes("Anna"), standing: "tied" })], { closeRule: "evening_before", closesAt: eve, awaitingMyVote: true }, { date: far });
     open([tied], undefined, "house", farWeek);
     const tile = await screen.findByRole("button", { name: /^Da decidere, 2 opzioni: Carbonara · Risotto, si decide \w{3} 20:00, pari, da votare/ }, LAZY);
-    expect(tile).toHaveTextContent(/2 opzioni\w{3} 20:00PariDa votare/);
-    expect(tile).not.toHaveTextContent("si decide");
+    expect(tile).toHaveTextContent(/2 opzioni, parisi decide \w{3} 20:00Da votare/);
   });
 
   it("how many to decide: this week, elsewhere, both; in the day view only the ones of other days", () => {

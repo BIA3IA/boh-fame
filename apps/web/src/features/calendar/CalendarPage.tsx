@@ -20,7 +20,7 @@ import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLa
 import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
 import { PantryNotice } from "./CalendarPantry.tsx";
 import { CalendarSettings } from "./CalendarSettings.tsx";
-import { DaySection, MealImage, mealCardId } from "./DaySection.tsx";
+import { DaySection, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { FillDays } from "./FillDialog.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
@@ -29,16 +29,14 @@ import { leftoversLost } from "./leftovers-text.ts";
 import { movedNotice, moveMeal, type MoveScreen, type Place, placeMeal } from "./move.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { ShopForDays } from "./ShoppingDialog.tsx";
-import { addableFromWeek, type DayLink, WeekGrid } from "./WeekGrid.tsx";
-import { DayStrip, WeekList } from "./WeekList.tsx";
+import { addableFromWeek, type DayLink, WeekAgenda } from "./WeekAgenda.tsx";
 import { useOpenSlots } from "./week-slots.ts";
 import styles from "./calendar.module.css";
 
 /**
  * «Boh, calendario» (docs/algoritmi/calendario.md §13): the personal calendar and, with the
  * selector «Mie · Casa Milano» on top (§3.1), the house ones (step 2). One week at a time.
- * Phones get the days one under the other; wide screens a grid of seven columns with a row
- * per place. A meal opens a panel (a sheet on phones, a drawer over the page on desktop) with
+ * The week is an agenda, a row for each day (docs/design.md, «La settimana»). A meal opens a panel (a sheet on phones, a drawer over the page on desktop) with
  * its people, note and the moves. An open house calendar asks for changes every 15 s, the
  * personal one every 60 s when it shows house meals (§10). House meals carry their comments
  * (§7): a count and «2 nuovi» on the row, «3 commenti nuovi questa settimana» on top.
@@ -137,7 +135,6 @@ function CalendarContent() {
   const qc = useQueryClient();
   const { house, houses, choose, fallBack, ready, unknownHouse } = useCalendarScope();
   const [left, setLeft] = useState<string | null>(null);
-  const wide = useWideScreen();
   const calendar = calendars.data?.items.find((c) => (house ? c.owner.kind === "house" && c.owner.houseId === house.id : c.owner.kind === "me")) ?? null;
 
   // A link to a house one is not in (any more): its own calendar, with a word on why (§13.6).
@@ -175,20 +172,10 @@ function CalendarContent() {
 
   return (
     <>
-      <PageHeader
-        title="Boh, calendario"
-        lead={
-          house ? (
-            wide ? `Il calendario di ${houseLabel(house.name)}: chi è in casa lo vede e lo cambia.` : "Lo cambiate tutti."
-          ) : wide ? (
-            `Cosa mangi nei prossimi giorni: lo vedi solo tu${houses.length > 0 ? ", e i pasti di casa si cambiano nel calendario della casa" : ""}.`
-          ) : (
-            // One line: on a phone the first meal comes before the explanations.
-            "I tuoi pasti: li vedi solo tu."
-          )
-        }
-      />
-      {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" mine="Il mio" /> : null}
+      <div className={styles.head}>
+        <PageHeader title="Boh, calendario" />
+        {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" mine="Il mio" /> : null}
+      </div>
       {left ? (
         <p className={styles.notice} role="status">
           {left}
@@ -250,7 +237,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
     if (goneHouse) onGone(house.name);
   }, [goneHouse, house, onGone]);
   const wide = useWideScreen();
-  const hover = useWideScreen("(hover: hover)");
   const qc = useQueryClient();
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
@@ -554,28 +540,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const openSlots = useOpenSlots(data?.days ?? [], calendar.settings.pinnedSlots);
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
   // «Crea la lista della spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
-  // Before it «Riempi i giorni vuoti»: an icon like the gear on wide screens with a mouse, words where there is no hover
-  // to show its name (phones, tablets).
-  const shop = (
-    <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen}>
-      <FillDays
-        compact={wide && hover}
-        calendar={calendar}
-        house={house}
-        monday={shownMonday}
-        today={today}
-        onChanged={refresh}
-        onDone={(said, filled) => {
-          // What was put may be all in other days than those on screen: there it is seen.
-          const first = filled[0];
-          if (first && daily && !filled.includes(date)) navigateView(first, true);
-          else if (first && !daily && !filled.some((d) => mondayOf(d) === shownMonday)) goTo(mondayOf(first));
-          setNotice(said);
-          setFocusTarget("week");
-        }}
-      />
-    </ShopForDays>
-  );
+  const shop = <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen} />;
 
   return (
     <>
@@ -611,60 +576,76 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           <div className={styles.view}>
             <Segmented fill label="Vista del calendario" options={VIEWS} value={daily ? "day" : "week"} onChange={(v) => navigateView(v === "day" ? dayToOpen : date, v === "day")} />
           </div>
-          <CalendarSettings calendar={current} house={house} />
+          <div className={styles.icons}>
+            <CalendarSettings calendar={current} house={house} />
+            <FillDays
+              calendar={calendar}
+              house={house}
+              monday={shownMonday}
+              today={today}
+              onChanged={refresh}
+              onDone={(said, filled) => {
+                // What was put may be all in other days than those on screen: there it is seen.
+                const first = filled[0];
+                if (first && daily && !filled.includes(date)) navigateView(first, true);
+                else if (first && !daily && !filled.some((d) => mondayOf(d) === shownMonday)) goTo(mondayOf(first));
+                setNotice(said);
+                setFocusTarget("week");
+              }}
+            />
+          </div>
           {wide ? shop : null}
         </div>
       </div>
       <div className={styles.main}>
-        {/* On desktop the headers of the grid open the day: one row of days is enough. */}
-        {!daily && !wide && data ? <DayStrip data={data} today={today} dayLink={dayLink} /> : null}
-
-        {!stale && (hasNews || newsWeek === monday) ? (
-          <p className={styles.commentsNews} role="status">
-            <span>
-              {newHereCount > 0
-                ? `${newsLabel(newHereCount, newHereWritten)} ${daily ? "in questo giorno" : "questa settimana"}`
-                : newElsewhere
-                  ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un${daily ? " altro giorno" : "'altra settimana"}`
-                  : "Hai letto tutte le novità."}
-            </span>
-            {hasNews ? (
-              <Button variant="secondary" className={styles.rowButton} onClick={(e) => seeNew(e.currentTarget)}>
+        <div className={styles.news}>
+          {!stale && (hasNews || newsWeek === monday) ? (
+            <p className={styles.commentsNews} role="status">
+              <span>
+                {newHereCount > 0
+                  ? `${newsLabel(newHereCount, newHereWritten)} ${daily ? "in questo giorno" : "questa settimana"}`
+                  : newElsewhere
+                    ? `${newsLabel(newElsewhere.total, newElsewhere.written)} in un${daily ? " altro giorno" : "'altra settimana"}`
+                    : "Hai letto tutte le novità."}
+              </span>
+              {hasNews ? (
+                <Button variant="secondary" className={styles.rowButton} onClick={(e) => seeNew(e.currentTarget)}>
+                  Vedi
+                </Button>
+              ) : null}
+            </p>
+          ) : null}
+          {toDecide ? (
+            <p className={styles.commentsNews}>
+              <span>{toDecide.text}</span>
+              <Button variant="secondary" className={styles.rowButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
                 Vedi
               </Button>
-            ) : null}
-          </p>
-        ) : null}
-        {toDecide ? (
-          <p className={styles.commentsNews}>
-            <span>{toDecide.text}</span>
-            <Button variant="secondary" className={styles.rowButton} aria-label="Vedi il pasto da decidere" onClick={(e) => seeToDecide(toDecide.first, e.currentTarget)}>
-              Vedi
-            </Button>
-          </p>
-        ) : null}
-        {leftOver[0] ? (
-          <p className={styles.commentsNews}>
-            <span>{leftUndecidedLine(leftOver[0], leftOver.length - 1)}</span>
-            <Button variant="secondary" className={styles.rowButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
-              Decidi
-            </Button>
-          </p>
-        ) : null}
-        <PantryNotice calendar={current} onNotice={setNotice} />
-        {toConfirm ? (
-          <div className={styles.commentsNews} role="group" aria-label="L'hai cucinato?">
-            <span>{confirmLine(toConfirm)}</span>
-            <span className={styles.yesNo}>
-              <Button variant="secondary" className={styles.rowButton} aria-label={`Sì, ho cucinato ${toConfirm.title}`} onClick={(e) => cookedYes(toConfirm, e.currentTarget)}>
-                Sì
+            </p>
+          ) : null}
+          {leftOver[0] ? (
+            <p className={styles.commentsNews}>
+              <span>{leftUndecidedLine(leftOver[0], leftOver.length - 1)}</span>
+              <Button variant="secondary" className={styles.rowButton} aria-label={`Decidi: ${leftUndecidedLine(leftOver[0], 0)}`} onClick={() => openIn(leftOver[0]!)}>
+                Decidi
               </Button>
-              <Button variant="secondary" className={styles.rowButton} aria-label={`No, ${toConfirm.title}: saltato`} onClick={() => skip.mutate(toConfirm.mealId)} aria-disabled={skip.isPending || undefined}>
-                No
-              </Button>
-            </span>
-          </div>
-        ) : null}
+            </p>
+          ) : null}
+          <PantryNotice calendar={current} onNotice={setNotice} />
+          {toConfirm ? (
+            <div className={styles.commentsNews} role="group" aria-label="L'hai cucinato?">
+              <span>{confirmLine(toConfirm)}</span>
+              <span className={styles.yesNo}>
+                <Button variant="secondary" className={styles.rowButton} aria-label={`Sì, ho cucinato ${toConfirm.title}`} onClick={(e) => cookedYes(toConfirm, e.currentTarget)}>
+                  Sì
+                </Button>
+                <Button variant="secondary" className={styles.rowButton} aria-label={`No, ${toConfirm.title}: saltato`} onClick={() => skip.mutate(toConfirm.mealId)} aria-disabled={skip.isPending || undefined}>
+                  No
+                </Button>
+              </span>
+            </div>
+          ) : null}
+        </div>
         {swapFrom ? (
           <div className={styles.banner} role="status">
             <span>Scegli il pasto da scambiare con «{swapFrom.title}».</span>
@@ -690,18 +671,26 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           <ErrorState error={days.error} onRetry={() => void days.refetch()} />
         ) : data ? (
           <div className={stale ? styles.stale : undefined} inert={stale} aria-busy={stale || undefined}>
-            {meals.length === 0 ? (
-              <Empty title={daily ? "Nessun pasto in questo giorno" : "Nessun pasto in questa settimana"} art="history">
+            {meals.length > 0 ? null : daily ? (
+              <Empty title="Nessun pasto in questo giorno" art="history">
                 {canAddHere ? (
                   <p>
-                    Premi {daily ? "«Aggiungi»" : wide ? "il «+» di un giorno" : "«Aggiungi» accanto a un giorno"}: una ricetta con le sue persone, o una voce libera come «pizza fuori». Oppure «Riempi i giorni vuoti», e proponiamo noi.
+                    Premi «Aggiungi»: una ricetta con le sue persone, o una voce libera come «pizza fuori». Oppure «Riempi i giorni vuoti», e proponiamo noi.
                     {house ? ` Chi è in ${houseLabel(house.name)} lo vede subito.` : ""}
                   </p>
-                ) : sunday >= data.writableFrom && sunday < today && !daily ? (
-                  <p>È una settimana passata: per aggiungere un pasto che avete fatto, apri il suo giorno.</p>
                 ) : null}
               </Empty>
-            ) : null}
+            ) : (
+              /* The seven rows are right below, each with its «Aggiungi»: a line is enough. */
+              <p className={styles.emptyWeek}>
+                <strong>Nessun pasto in questa settimana.</strong>{" "}
+                {canAddHere
+                  ? "Aggiungine uno a un giorno, o lascia proporre a noi con «Riempi i giorni vuoti»."
+                  : sunday >= data.writableFrom && sunday < today
+                    ? "Per aggiungere un pasto che avete fatto, apri il suo giorno."
+                    : null}
+              </p>
+            )}
             {daily ? <DaySection data={data} pinned={calendar.settings.pinnedSlots} allSlots={allSlots} onAllSlots={(all) => setAllSlotsWeek(all ? date : null)}
               onAdd={(day, slot, el) => open({ kind: "add", date: day, slot }, el)} swapping={swapFrom !== null} onSwapTarget={onMealPress}
               panelProps={(meal) => ({ meal, calendar: data.calendar, slotSize: meals.filter((m) => m.slot === meal.slot && !m.readOnly).length,
@@ -718,30 +707,21 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 onDeleted,
                 onSwap: (from) => { setSwapFrom(from); setSelection(null); setFocusTarget("swap"); },
                 ownInSlot: meal.readOnly && meals.some((m) => m.slot === meal.slot && !m.readOnly),
-              })} /> : wide ? (
-              <WeekGrid
+              })} /> : (
+              <WeekAgenda
                 data={shown!}
+                slots={slots}
                 open={openSlots}
                 today={today}
                 selectedId={selectedMeal?.id ?? null}
                 swapping={swapFrom !== null}
                 dayLink={dayLink}
                 onMeal={onMealPress}
-                onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
-                onMove={moving || stale ? undefined : (meal, to) => drop.mutate({ meal, to })}
-              />
-            ) : (
-              <WeekList
-                data={shown!}
-                slots={slots}
-                open={openSlots}
-                today={today}
-                swapping={swapFrom !== null}
-                onMeal={onMealPress}
                 onAdd={(date, el) => {
                   const places = placesFor(data.days.find((d) => d.date === date)?.meals ?? [], slots);
                   if (places) open({ kind: "add", date, ...places }, el);
                 }}
+                onMove={!wide || moving || stale ? undefined : (meal, to) => drop.mutate({ meal, to })}
               />
             )}
             {said?.dragged ? (
@@ -780,7 +760,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 }
               : undefined
           }
-          photo={(shown) => <MealImage meal={shown} panel />}
           showComments={selection.comments}
           showCook={selection.cook}
           onHold={setHeld}

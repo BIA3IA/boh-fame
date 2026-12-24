@@ -124,13 +124,11 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const { router } = renderHouse({ home: [meal("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")] });
     const picker = await screen.findByRole("group", { name: "Di chi è il calendario" }, LAZY);
     expect(within(picker).getByRole("button", { name: "Il mio" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("I tuoi pasti: li vedi solo tu.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}`));
-    // One sentence, and the house is managed from the gear on the bar of the calendar.
-    await screen.findByText(/Lo cambiate tutti\./);
+    // The house is managed from the gear on the bar of the calendar.
     await screen.findByRole("button", { name: /^Carbonara/ });
     expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Impostazioni del calendario" }));
@@ -139,7 +137,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     await user.click(within(settings).getByRole("button", { name: "Chiudi" }));
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
-    expect(within(panel).getByText("Messo da Anna.")).toBeInTheDocument();
+    expect(within(panel).getByText("Messo da Anna")).toBeInTheDocument();
     // A member changes it: the house meal has the same controls as one's own.
     await openRow(user, panel, "Modifica");
     expect(within(panel).getByRole("button", { name: "Elimina il pasto" })).toBeInTheDocument();
@@ -150,7 +148,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     renderHouse({ mine: [meal("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", { calendarId: HOME, readOnly: true })] });
     const row = await screen.findByRole("button", { name: "Carbonara, pasto di Casa Milano, 3 porzioni" }, LAZY);
     // The dish first, then whose it is.
-    expect(row).toHaveTextContent(/^CarbonaraCasa Milano3 porzioni$/);
+    expect(row).toHaveTextContent(/^CarbonaraCasa Milano$/);
     expect(within(row).getByTitle("Casa Milano")).toBeInTheDocument();
     await user.click(row);
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
@@ -240,8 +238,7 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
       path: `/calendario?casa=${HOUSE}`,
       handlers: { [`GET /calendars/${HOME}/days`]: () => apiError(401, "UNAUTHENTICATED", "Accedi di nuovo.") },
     });
-    expect(await screen.findByText(/Lo cambiate tutti\./, undefined, LAZY)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument(), LAZY);
     expect(screen.queryByText(/Non sei più in Casa Milano/)).toBeNull();
   });
 });
@@ -271,22 +268,23 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
   const withRow = async (over: Partial<Meal> = {}, handlers: Record<string, Handler> = {}) => {
     const opened = await openMeal(over, handlers);
     const { toggle, content } = await openRow(opened.user, opened.panel, "A tavola");
-    return { ...opened, toggle, table: within(content) };
+    return { ...opened, toggle, table: within(content), panelIn: within(opened.panel) };
   };
 
-  it("with nobody at the table says the portions only: the row says «nessuno»", async () => {
+  it("with nobody at the table says so, once", async () => {
     const { panel } = await openMeal({ table: tableOf({ present: [], absent: [person(BIANCA, "Bianca", true), person(MARCO, "Marco")], size: 0 }), servings: 4 });
-    expect(within(panel).getByText("4 porzioni", { selector: "p" })).toBeInTheDocument();
+    expect(within(panel).getByLabelText("Porzioni", { selector: "input" })).toHaveValue("4");
     expect(within(panel).queryByText(/0 a tavola/)).toBeNull();
-    expect(within(panel).getByRole("button", { name: "A tavola, nessuno" })).toBeInTheDocument();
+    expect(within(panel).getByText("Nessuno a tavola.")).toBeInTheDocument();
   });
 
-  it("has one switch per person, its state in words, and says who is there on the closed row", async () => {
+  it("has one switch per person, its state in words, and says who is there while they are closed", async () => {
     const { panel, user } = await openMeal({ table: tableOf({ present: [person(MARCO, "Marco"), person(BIANCA, "Bianca", true)], absent: [person(GIULIA, "Giulia")], size: 2 }), servings: 5 });
-    expect(within(panel).getByText("2 a tavola, 5 porzioni")).toBeInTheDocument();
     expect(within(panel).queryByRole("switch")).toBeNull();
+    expect(within(within(panel).getByRole("list", { name: "Chi è a tavola" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["BTu", "MMarco"]);
+    expect(within(panel).getByText("Giulia non c'è.")).toBeInTheDocument();
     const { toggle, content } = await openRow(user, panel, "A tavola");
-    expect(toggle).toHaveAccessibleName("A tavola, tu e Marco");
+    expect(toggle).toHaveAccessibleName("Fatto, chi è a tavola");
     const switches = within(within(content).getByRole("list", { name: "Chi è a tavola" })).getAllByRole("switch");
     // The reader first, then by name: a switch never moves a row.
     expect(switches.map((s) => s.getAttribute("aria-label"))).toEqual(["Tu a tavola", "Giulia a tavola", "Marco a tavola"]);
@@ -345,18 +343,17 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
 
   it("the portions follow who is there, though the version didn't move, and nothing is left to save", async () => {
     const after = meal(MEAL, { followTable: true, servings: 2, table: tableOf({ present: [person(GIULIA, "Giulia"), person(MARCO, "Marco")], absent: [person(BIANCA, "Bianca", true)], size: 2 }) });
-    const { user, panel, table, setHome } = await withRow({}, { [`PUT /meals/${MEAL}/table/me`]: () => (setHome([after]), json(after)) });
-    expect(table.getByLabelText("Porzioni")).toHaveValue("3");
+    const { user, panel, panelIn, table, setHome } = await withRow({}, { [`PUT /meals/${MEAL}/table/me`]: () => (setHome([after]), json(after)) });
+    expect(panelIn.getByRole("textbox", { name: "Porzioni" })).toHaveValue("3");
     await user.click(table.getByRole("switch", { name: "Tu a tavola" }));
-    await waitFor(() => expect(table.getByLabelText("Porzioni")).toHaveValue("2"));
+    await waitFor(() => expect(panelIn.getByRole("textbox", { name: "Porzioni" })).toHaveValue("2"));
     expect(within(panel).queryByRole("button", { name: "Salva" })).toBeNull();
-    expect(within(panel).getByText("2 a tavola, 2 porzioni")).toBeInTheDocument();
   });
 
   it("«Come chi è a tavola» goes on and off, and a number by hand turns it off", async () => {
     const patches: unknown[] = [];
     const byHand = { followTable: false, servings: 4, table: tableOf({ present: [person(BIANCA, "Bianca", true), person(MARCO, "Marco")], absent: [person(GIULIA, "Giulia")], size: 2 }) };
-    const { user, table, toggle, setHome } = await withRow(byHand, {
+    const { user, table, panelIn, setHome } = await withRow(byHand, {
       [`PATCH /meals/${MEAL}`]: (init) => {
         const body = JSON.parse(String(init?.body)) as { followTable?: boolean; servings?: number };
         patches.push(body);
@@ -369,25 +366,25 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     const follow = () => table.getByRole("switch", { name: "Porzioni come chi è a tavola" });
     expect(follow()).not.toBeChecked();
     // A number not saved yet gives way.
-    await user.click(table.getByRole("button", { name: "Porzioni: più" }));
-    expect(toggle).toHaveAccessibleName("A tavola, da salvare");
+    await user.click(panelIn.getByRole("button", { name: "Porzioni: più" }));
+    expect(panelIn.getByRole("button", { name: "Salva" })).toBeInTheDocument();
     await user.click(follow());
-    await waitFor(() => expect(table.getByLabelText("Porzioni")).toHaveValue("2"));
+    await waitFor(() => expect(panelIn.getByRole("textbox", { name: "Porzioni" })).toHaveValue("2"));
     await waitFor(() => expect(follow()).not.toHaveAttribute("aria-disabled"));
     expect(follow()).toBeChecked();
-    expect(table.queryByRole("button", { name: "Salva" })).toBeNull();
-    await user.click(table.getByRole("button", { name: "Porzioni: più" }));
-    expect(table.getByText("Salvando, restano 3 porzioni anche se cambia chi è a tavola.")).toBeInTheDocument();
-    await user.click(table.getByRole("button", { name: "Salva" }));
-    await waitFor(() => expect(table.queryByRole("button", { name: "Salva" })).toBeNull());
-    expect(toggle).toHaveFocus();
+    expect(panelIn.queryByRole("button", { name: "Salva" })).toBeNull();
+    await user.click(panelIn.getByRole("button", { name: "Porzioni: più" }));
+    expect(panelIn.getByText("Salvando, restano 3 porzioni anche se cambia chi è a tavola.")).toBeInTheDocument();
+    await user.click(panelIn.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(panelIn.queryByRole("button", { name: "Salva" })).toBeNull());
+    expect(panelIn.getByRole("form", { name: "Porzioni" })).toHaveFocus();
     expect(follow()).not.toBeChecked();
     expect(patches).toEqual([{ expectedVersion: 0, followTable: true }, { expectedVersion: 1, servings: 3 }]);
   });
 
   it("turned off with a number not saved yet, «Come chi è a tavola» saves that number instead of losing it", async () => {
     const patches: unknown[] = [];
-    const { user, table, toggle, setHome } = await withRow({ servings: 2 }, {
+    const { user, table, panelIn, setHome } = await withRow({ servings: 2 }, {
       [`PATCH /meals/${MEAL}`]: (init) => {
         const body = JSON.parse(String(init?.body)) as { followTable?: boolean; servings?: number };
         patches.push(body);
@@ -397,28 +394,27 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
       },
     });
     const follow = () => table.getByRole("switch", { name: "Porzioni come chi è a tavola" });
-    for (let i = 0; i < 3; i++) await user.click(table.getByRole("button", { name: "Porzioni: più" }));
+    for (let i = 0; i < 3; i++) await user.click(panelIn.getByRole("button", { name: "Porzioni: più" }));
     await user.click(follow());
     await waitFor(() => expect(follow()).not.toHaveAttribute("aria-disabled"));
     expect(patches).toEqual([{ expectedVersion: 0, servings: 5 }]);
     expect(follow()).not.toBeChecked();
-    expect(table.getByLabelText("Porzioni")).toHaveValue("5");
-    expect(table.queryByRole("button", { name: "Salva" })).toBeNull();
-    expect(toggle).not.toHaveAccessibleName(/da salvare/);
+    expect(panelIn.getByRole("textbox", { name: "Porzioni" })).toHaveValue("5");
+    expect(panelIn.queryByRole("button", { name: "Salva" })).toBeNull();
   });
 
-  it("a guest half written is said on the closed row", async () => {
+  it("a guest half written is said on the button that closed it", async () => {
     const { user, table, toggle } = await withRow();
     await user.click(table.getByRole("button", { name: "Aggiungi un ospite" }));
-    expect(toggle).not.toHaveAccessibleName(/da salvare/);
+    expect(toggle).toHaveAccessibleName("Fatto, chi è a tavola");
     await user.type(table.getByLabelText("Nome (se vuoi)"), "Sara");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveAccessibleName("A tavola, da salvare");
+    expect(toggle).toHaveAccessibleName("Da salvare, chi è a tavola");
     await user.click(toggle);
     expect(table.getByLabelText("Nome (se vuoi)")).toHaveValue("Sara");
     await user.click(table.getByRole("button", { name: "Lascia stare" }));
-    expect(toggle).not.toHaveAccessibleName(/da salvare/);
+    expect(toggle).toHaveAccessibleName("Fatto, chi è a tavola");
   });
 
   it.each(["saved", "refused"] as const)("in the day, the answer to a switch that comes while adding elsewhere keeps what is being added (%s)", async (how) => {
@@ -446,14 +442,15 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
 
   it("only says who is there on a day outside the write window", async () => {
     const past = { followTable: true, table: tableOf({ present: [person(BIANCA, "Bianca", true)], absent: [person(GIULIA, "Giulia")], size: 1 }) };
-    const { panel, table } = await withRow(past, {
+    const { panel } = await openMeal(past, {
       [`GET /calendars/${HOME}/days`]: (_init, url) => json({ ...daysFor(calendars[1]!, url, [meal(MEAL, past)]), writableFrom: addDays(today, 1), writableTo: addDays(today, 180) }),
     });
     expect(within(panel).getByText("Questo giorno non si cambia più.")).toBeInTheDocument();
-    expect(table.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["BTuA tavola", "GGiuliaNon c'è"]);
-    expect(table.queryByRole("switch")).toBeNull();
-    expect(table.queryByRole("button")).toBeNull();
-    expect(within(panel).queryByRole("button", { name: /^Modifica/ })).toBeNull();
+    expect(within(within(panel).getByRole("list", { name: "Chi è a tavola" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["BTu"]);
+    expect(within(panel).getByText("Giulia non c'è.")).toBeInTheDocument();
+    expect(within(panel).queryByRole("switch")).toBeNull();
+    expect(within(panel).queryByRole("button", { name: /chi è a tavola/ })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: /^(Nota|Elimina|Sposta)/ })).toBeNull();
   });
 
   it("adds a guest with what they don't eat, and shows the needs only of one's own guests", async () => {
@@ -518,7 +515,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
       handlers: { [`PUT /meals/${MEAL}/table/me`]: (_i, url) => (puts.push(url), json(meal(MEAL, { readOnly: false, table: tableOf() }))) },
     });
     const row = await screen.findByRole("button", { name: /^Carbonara, pasto di Casa Milano/ }, LAZY);
-    expect(row).toHaveTextContent("Hai anche un pasto tuo");
+    expect(row).toHaveAccessibleName(/, hai anche un pasto tuo/);
     await user.click(row);
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByText(/Hai anche una cena tua lunedì: ci sei alla cena di casa\?/)).toBeInTheDocument();
@@ -526,7 +523,7 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     const { content } = await openRow(user, panel, "A tavola");
     expect(within(content).getAllByRole("switch").map((s) => s.getAttribute("aria-label"))).toEqual(["Tu a tavola"]);
     expect(within(content).queryByRole("button")).toBeNull();
-    expect(within(panel).queryByRole("button", { name: /^Modifica/ })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: /^(Nota|Elimina|Sposta)/ })).toBeNull();
     await user.click(within(content).getByRole("switch", { name: "Tu a tavola" }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(await screen.findByText(/Il pasto esce dal tuo calendario: se cambi idea, lo trovi nel calendario di casa/)).toBeInTheDocument();

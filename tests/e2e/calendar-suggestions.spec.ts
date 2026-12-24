@@ -1,19 +1,11 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { addTo, placeOf } from "./meal.ts";
 
 /**
  * Step 5 of docs/algoritmi/calendario.md §14: «Metti in calendario» from a recipe page and
  * «Proposte per questo posto» (with «Altre tre» and «Cambia») in the calendar.
  */
-
-function mondayCell(page: Page, slot: "Pranzo" | "Cena"): Locator {
-  return page
-    .getByRole("table", { name: "Pasti della settimana" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name: slot }) })
-    .getByRole("cell")
-    .first();
-}
 
 test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e altre tre", async ({ page }) => {
   test.setTimeout(90_000);
@@ -53,8 +45,7 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   const week = page.url();
   await page.getByRole("button", { name: "Settimana dopo" }).click();
   await expect(page).not.toHaveURL(week);
-  await mondayCell(page, "Pranzo").getByRole("button", { name: /^Aggiungi pranzo/ }).click();
-  const addPanel = page.getByRole("dialog", { name: /^Aggiungi a pranzo/ });
+  const addPanel = await addTo(page, "Pranzo");
   const suggestBtn = addPanel.getByRole("button", { name: "Proposte per questo posto" });
   await expect(suggestBtn).toBeVisible();
   await suggestBtn.click();
@@ -75,5 +66,5 @@ test("metti in calendario dalla pagina ricetta, poi proposte per questo posto e 
   const pickedTitle = ((await pickBtn.getAttribute("aria-label")) ?? "").replace(/^Scegli /, "");
   await pickBtn.click();
   await expect(addPanel).toHaveCount(0);
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: new RegExp(`^${pickedTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: new RegExp(`^${pickedTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) })).toBeVisible();
 });

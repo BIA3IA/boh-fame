@@ -1,20 +1,13 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { placeOf } from "./meal.ts";
 
 /**
  * «Riempi i giorni vuoti», step 8 of docs/algoritmi/calendario.md §14 (§4.3, §13.5): the
  * empty places of next week, one proposal changed, one left out, and one place filled from elsewhere before saving:
  * that one is skipped and named, never overwritten.
  */
-
-const mondayCell = (page: Page, slot: "Pranzo" | "Cena"): Locator =>
-  page
-    .getByRole("table", { name: "Pasti della settimana" })
-    .getByRole("row")
-    .filter({ has: page.getByRole("rowheader", { name: slot }) })
-    .getByRole("cell")
-    .first();
 
 /** Quick mains of one's own: starters and sides are not a meal, and the test catalogue has few others. */
 const addMains = (page: Page, count: number) =>
@@ -88,11 +81,11 @@ test("riempi la settimana: cambia una proposta, togline una, salta il posto pres
   await put.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(`Fatto: ${chosen - 1} pasti nel calendario, 1 saltato. Lunedì pranzo era già occupato.`)).toBeVisible();
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^avanzi/ })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: /^avanzi/ })).toBeVisible();
 
   // On the server too, after a reload: one meal in each place, none where it was left out.
   await page.reload();
-  await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^avanzi/ })).toBeVisible();
+  await expect(placeOf(page, "Pranzo").getByRole("button", { name: /^avanzi/ })).toBeVisible();
   const saved = await page.evaluate(
     async ([from, to]) => {
       const { items } = (await (await fetch("/api/v1/calendars")).json()) as { items: { id: string; owner: { kind: string } }[] };

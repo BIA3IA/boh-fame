@@ -1,6 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { addTo } from "./meal.ts";
 
 /**
  * The wheel of a meal, step 4c of docs/algoritmi/calendario-proposte.md §6 and §12.6, with two people
@@ -57,8 +58,7 @@ test("in casa: in due insieme la ruota gira una volta sola, si annulla, e gira u
 
   // Two options of Anna's, one vote each: tied.
   await openNextWeek(anna, house);
-  await anna.getByRole("button", { name: /^Aggiungi cena, lunedì/ }).click();
-  await anna.getByRole("dialog", { name: /^Aggiungi a cena/ }).getByRole("button", { name: "Metti un pasto da decidere" }).click();
+  await (await addTo(anna, "Cena")).getByRole("button", { name: "Metti un pasto da decidere" }).click();
   const annaPanel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
   const picker = annaPanel.getByRole("region", { name: "Aggiungi un'opzione" });
   await expect(annaPanel.getByRole("button", { name: "Gira la ruota" })).toHaveCount(0);

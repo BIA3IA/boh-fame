@@ -2,12 +2,13 @@ import type { CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contrac
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { cookingOpenOn, skippingOpenOn } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Plus, Soup, Sparkles } from "lucide-react";
+import { Check, ChevronDown, Info, Plus, Soup, Sparkles, Vote } from "lucide-react";
 import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import type { MenuAction } from "../../components/ui/Menu.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Switch } from "../../components/ui/Switch.tsx";
 import { api, ApiError } from "../../lib/api.ts";
@@ -20,20 +21,22 @@ import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLab
 import { canProposeAlternative } from "./choice.ts";
 import { CookSection } from "./CookSection.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
-import { type EditAction, MealActions, RemoveMeal } from "./MealActions.tsx";
+import { type EditAction, MealActions } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
 import { AddLeftovers, CookForAnother, EatenSection, LeftoversLine } from "./Leftovers.tsx";
 import { cookForText, leftoversSummary } from "./leftovers-text.ts";
-import { InLists } from "./ShoppingDialog.tsx";
+import { InLists, InListsRows } from "./ShoppingDialog.tsx";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { type RecipePick, useRecipeSearch } from "./recipe-search.ts";
 import { Panel } from "./Panel.tsx";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import { MealRow } from "./MealRow.tsx";
-import { TableSection, tableSummary, warningLines } from "./TableSection.tsx";
-import { MealComments } from "./MealComments.tsx";
+import { TablePeople, TableSection, tableSummary, warningLines } from "./TableSection.tsx";
+import { DishPhoto } from "./MealTile.tsx";
+import { DIETARY_HINT, MealComments } from "./MealComments.tsx";
 import { useWheelShow } from "./wheel-show.ts";
 import styles from "./calendar.module.css";
+import own from "./MealPanel.module.css";
 
 export { noticeOf, type PanelNotice } from "./notice.ts";
 
@@ -121,7 +124,7 @@ export function MealPanel({
   /** In «Mie», a house meal in a place where one has a meal of one's own too (§3.1). */
   ownInSlot?: boolean;
   inline?: boolean;
-  /** Of the meal the panel shows, which is the one of before while its wheel turns. */
+  /** In a card of the day, of the meal it shows, which is the one of before while its wheel turns. */
   photo?: (meal: Meal) => ReactNode;
   /** While choosing what to swap with: the button that chooses this one. */
   headAction?: ReactNode;
@@ -172,6 +175,12 @@ export function MealPanel({
   const proposeButton = useRef<HTMLButtonElement>(null);
   const commentsId = useId();
   const proposeId = useId();
+  const cookId = useId();
+  const tableId = useId();
+  const hintId = useId();
+  const [hintOpen, setHintOpen] = useState(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const portionsBox = useRef<HTMLFormElement>(null);
   const editToggle = useRef<HTMLButtonElement>(null);
   // After the form that had the focus is gone from the page, not before.
   const [toTitle, setToTitle] = useState(false);
@@ -283,27 +292,27 @@ export function MealPanel({
         : "Intanto la nota è stata tolta. Se salvi, resta la tua."
       : null;
   // «Salva» goes once saved: the row it was in takes the focus it had.
-  useFocusWhenGone(servingsDirty, tableToggle);
+  useFocusWhenGone(servingsDirty, inline ? tableToggle : portionsBox);
   useFocusWhenGone(textDirty || noteDirty, editToggle);
-  useFocusWhenGone(proposing, proposeButton);
+  useFocusWhenGone(proposing, inline ? proposeButton : moreButton);
 
   const warnings = warningLines(meal);
+  // What was cooked stays as it was (calendario.md §4.4).
+  const cooked = !!meal.cooked;
+  const portions = writable && hasPeople && !cooked;
   const facts = [
     // Who pressed «Mangiati» isn't who ate them.
     meal.cooked && leftovers ? "mangiati" : meal.cooked ? (meal.cooked.by ? `cucinato da ${authorLabel(meal.cooked.by)}` : "cucinato") : meal.skipped ? "saltato" : null,
     // «0 a tavola, 4 porzioni» says nothing: that nobody is there is on the row «A tavola».
-    table && table.size > 0 ? `${table.size} a tavola` : null,
-    hasPeople && meal.servings !== null ? portionsLabel(meal.servings) : null,
+    inline && table && table.size > 0 ? `${table.size} a tavola` : null,
+    hasPeople && meal.servings !== null && (inline || !portions) ? portionsLabel(meal.servings) : null,
     cookForText(meal),
     meal.kind === "free" ? "non entra nella spesa" : null,
+    !inline && meal.createdBy ? `messo da ${authorLabel(meal.createdBy)}` : null,
   ].filter((x) => x !== null);
-  // What was cooked stays as it was (calendario.md §4.4).
-  const cooked = !!meal.cooked;
   const alternative = canProposeAlternative(meal, today) && writable && !cooked ? (meal.houseId ? "Proponi un altro piatto" : "Aggiungi un'alternativa") : null;
-  const Title = inline ? "h4" : "h3";
   const name = undecided ? "Da decidere" : meal.title;
   const recipeHref = meal.recipe?.available && meal.recipe.id ? `/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}` : null;
-  const portions = writable && hasPeople && !cooked;
   // «Ho cucinato» (§9.1), and what one can take back. Without `cooked` the server is one of before.
   const cookRow =
     writable && meal.kind === "recipe" && meal.cooked !== undefined && (cooked || meal.recipe?.available ? cookingOpenOn(meal.date, today) : !!meal.skipped && skippingOpenOn(meal.date, today));
@@ -329,8 +338,27 @@ export function MealPanel({
     el?.scrollIntoView?.({ block: "start" });
   };
 
+  const followRow = table ? (
+    <div className={styles.ruled}>
+      <Switch
+        label="Porzioni come chi è a tavola"
+        word={(follow.isPending ? follow.variables : meal.followTable) ? "Sì" : "No"}
+        checked={follow.isPending ? follow.variables : meal.followTable}
+        pending={follow.isPending}
+        onChange={(next) => follow.mutate(next)}
+      >
+        Come chi è a tavola
+      </Switch>
+      {meal.followTable && table.size === 0 && meal.servings !== null ? <p className={f.hint}>Nessuno a tavola: restano {portionsLabel(meal.servings)}.</p> : null}
+    </div>
+  ) : null;
+
   const portionRows = portions ? (
     <form
+      ref={portionsBox}
+      tabIndex={-1}
+      aria-label="Porzioni"
+      className={inline ? undefined : own.portions}
       onSubmit={(e) => {
         e.preventDefault();
         if (servingsDirty && !save.isPending) save.mutate({ servings });
@@ -346,106 +374,130 @@ export function MealPanel({
           </Button>
         </div>
       ) : null}
-      {table ? (
-        <div className={styles.ruled}>
-          <Switch
-            label="Porzioni come chi è a tavola"
-            word={(follow.isPending ? follow.variables : meal.followTable) ? "Sì" : "No"}
-            checked={follow.isPending ? follow.variables : meal.followTable}
-            pending={follow.isPending}
-            onChange={(next) => follow.mutate(next)}
-          >
-            Come chi è a tavola
-          </Switch>
-          {meal.followTable && table.size === 0 && meal.servings !== null ? <p className={f.hint}>Nessuno a tavola: restano {portionsLabel(meal.servings)}.</p> : null}
-        </div>
-      ) : null}
+      {inline ? followRow : null}
     </form>
   ) : null;
 
-  const body = (
+  // The parts the card of the day and the week's panel both have.
+  const remarks = (
+    <>
+      {meal.recipe && !meal.recipe.available ? (
+        <p className={styles.warn}>
+          {meal.recipe.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile"}: resta il titolo, e il pasto non entra nella spesa.
+        </p>
+      ) : null}
+      {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La ricetta non dice un numero preciso di persone: le dosi restano quelle scritte.</p> : null}
+      {warnings.length ? (
+        <div role="note">
+          {warnings.map((w) => (
+            <p key={w} className={styles.warn}>
+              {w}
+            </p>
+          ))}
+          {writable ? <p className={f.hint}>Puoi togliere qualcuno da «A tavola» o cambiare ricetta.</p> : null}
+        </div>
+      ) : null}
+    </>
+  );
+  const whereItChanges = (
+    <>
+      {meal.readOnly && ownInSlot && meal.houseName ? (
+        <p className={styles.readOnlyLine}>
+          Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
+        </p>
+      ) : null}
+      {meal.readOnly && meal.houseId && meal.houseName ? (
+        <>
+          <p className={styles.readOnlyLine}>
+            Pasto di {houseLabel(meal.houseName)}: si cambia nel calendario della casa
+            {meal.comments?.count ? ` (${commentsLabel(meal.comments.count)}: si leggono lì)` : ""}.
+          </p>
+          <ButtonLink variant="secondary" to={houseCalendarHref(meal.houseId, meal.date)} className={`${styles.openHouse} fill-narrow`}>
+            Apri in {houseLabel(meal.houseName)}
+          </ButtonLink>
+        </>
+      ) : !writable ? (
+        <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
+      ) : null}
+    </>
+  );
+  const choice = (
+    <>
+      <Notice notice={notice} />
+      <MealChoice
+        meal={meal}
+        wheel={wheel}
+        wide={wide}
+        writable={writable}
+        today={today}
+        inline={inline}
+        level={inline ? 5 : 4}
+        onNotice={onNotice}
+        onChanged={() => void onChanged()}
+        alternative={{
+          open: proposing,
+          slot: pickerSlot,
+          onClose: () => setProposing(false),
+          onProposed: () => {
+            setProposing(false);
+            setToTitle(true);
+          },
+        }}
+      />
+    </>
+  );
+  const cook =
+    open.has("cook") || cookSeen ? (
+      <CookSection
+        meal={meal}
+        calendar={calendar}
+        onNotice={onNotice}
+        onChanged={onChanged}
+        onDraft={setCookDraft}
+        onDone={doneWithCook}
+      />
+    ) : null;
+  const words = (
+    <form
+      className={styles.editForm}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (save.isPending || (textDirty && !text.trim())) return;
+        const body = { ...(textDirty ? { text: text.trim() } : {}), ...(noteDirty ? { note: note.trim() || null } : {}) };
+        if (Object.keys(body).length) save.mutate(body);
+      }}
+      noValidate
+    >
+      {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} warning={changedText} onChange={(v) => updateDrafts((d) => ({ ...d, freeText: written(d.freeText, savedText, v) }))} /> : null}
+      <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" warning={changedNote} onChange={(v) => updateDrafts((d) => ({ ...d, note: written(d.note, savedNote, v) }))} />
+      {textDirty || noteDirty ? (
+        <Button type="submit" variant="secondary" disabled={textDirty && !text.trim()} aria-disabled={saving("words") || undefined}>
+          {saving("words") ? "Salvo…" : "Salva"}
+        </Button>
+      ) : null}
+    </form>
+  );
+
+  const card = (
     <>
       <div className={styles.mealHead}>
         {photo?.(meal)}
         <div className={styles.mealHeadText}>
-          <Title ref={title} tabIndex={-1} className={styles.mealName}>
+          <h4 ref={title} tabIndex={-1} className={styles.mealName}>
             {recipeHref ? <Link to={recipeHref}>{name}</Link> : name}
-          </Title>
+          </h4>
           {facts.length ? <p className={`${styles.facts} num`}>{cap(facts.join(", "))}</p> : null}
           <LeftoversLine meal={meal} writable={writable} />
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
           {meal.createdBy ? <p className={styles.facts}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
-          {recipeHref && !inline ? (
-            <ButtonLink variant="secondary" to={recipeHref} className={`${styles.openHouse} fill-narrow`}>
-              Apri la ricetta
-            </ButtonLink>
-          ) : null}
-          {meal.recipe && !meal.recipe.available ? (
-            <p className={styles.warn}>
-              {meal.recipe.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile"}: resta il titolo, e il pasto non entra nella spesa.
-            </p>
-          ) : null}
-          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La ricetta non dice un numero preciso di persone: le dosi restano quelle scritte.</p> : null}
-          {warnings.length ? (
-            <div role="note">
-              {warnings.map((w) => (
-                <p key={w} className={styles.warn}>
-                  {w}
-                </p>
-              ))}
-              {writable ? <p className={f.hint}>Puoi togliere qualcuno da «A tavola» o cambiare ricetta.</p> : null}
-            </div>
-          ) : null}
+          {remarks}
           <InLists meal={meal} />
-          {meal.readOnly && ownInSlot && meal.houseName ? (
-            <p className={styles.readOnlyLine}>
-              Hai anche {SLOT_OF_YOURS[meal.slot]} {weekdayOf(meal.date)}: ci sei {SLOT_AT_HOUSE[meal.slot]} di casa?
-            </p>
-          ) : null}
-          {meal.readOnly && meal.houseId && meal.houseName ? (
-            <>
-              <p className={styles.readOnlyLine}>
-                Pasto di {houseLabel(meal.houseName)}: si cambia nel calendario della casa
-                {meal.comments?.count ? ` (${commentsLabel(meal.comments.count)}: si leggono lì)` : ""}.
-              </p>
-              <ButtonLink variant="secondary" to={houseCalendarHref(meal.houseId, meal.date)} className={`${styles.openHouse} fill-narrow`}>
-                Apri in {houseLabel(meal.houseName)}
-              </ButtonLink>
-            </>
-          ) : !writable ? (
-            <p className={f.hint}>{inWindow ? "Questo pasto non si cambia da qui." : "Questo giorno non si cambia più."}</p>
-          ) : null}
-          {/* Long options, or old messages, can keep the conversation or what is new in it off screen. */}
-          {toComments.current ? (
-            <Button variant="secondary" className={`${styles.toComments} fill-narrow`} onClick={() => goTo(newFrom.current ?? commentsTitle.current)}>
-              Vai ai commenti{comments && comments.unread > 0 ? ` (${newLabel(comments)})` : ""}
-            </Button>
-          ) : null}
+          {whereItChanges}
           {headAction}
         </div>
       </div>
       <div className={styles.mealMain}>
-        <Notice notice={notice} />
-        <MealChoice
-          meal={meal}
-          wheel={wheel}
-          wide={wide}
-          writable={writable}
-          today={today}
-          inline={inline}
-          level={inline ? 5 : 4}
-          onNotice={onNotice}
-          onChanged={() => void onChanged()}
-          alternative={{
-            open: proposing,
-            slot: pickerSlot,
-            onClose: () => setProposing(false),
-            onProposed: () => {
-              setProposing(false);
-              setToTitle(true);
-            },
-          }}
-        />
+        {choice}
         {/* The form takes the place of the button, right under the dish it is an alternative to. */}
         {proposing ? (
           <div ref={setPickerSlot} />
@@ -460,16 +512,8 @@ export function MealPanel({
           </div>
         ) : null}
       </div>
-      {comments && !inline ? (
-        <section className={styles.conversation} aria-labelledby={commentsId}>
-          <h4 ref={commentsTitle} id={commentsId} tabIndex={-1} className={styles.sectionTitle}>
-            {commentsName}
-          </h4>
-          <MealComments meal={meal} today={today} active pinned newFrom={newFrom} onChanged={() => void onChanged()} />
-        </section>
-      ) : null}
       <div className={styles.rows}>
-        {comments && inline ? (
+        {comments ? (
           <MealRow
             level={5}
             title={commentsName}
@@ -486,7 +530,7 @@ export function MealPanel({
         ) : null}
         {cookRow ? (
           <MealRow
-            level={inline ? 5 : 4}
+            level={5}
             title={cooked ? "Cucinato" : "Ho cucinato"}
             summary={cooked ? (meal.cooked!.inMyHistory ? "nel tuo storico" : "non nel tuo storico") : meal.skipped ? "saltato" : "com'è andata, dispensa"}
             unsaved={cookDraft}
@@ -494,27 +538,17 @@ export function MealPanel({
             onToggle={() => toggle("cook")}
             toggleRef={cookToggle}
           >
-            {/* It reads the recipe and the pantries: only once asked for, then it stays with what one wrote. */}
-            {open.has("cook") || cookSeen ? (
-              <CookSection
-                meal={meal}
-                calendar={calendar}
-                onNotice={onNotice}
-                onChanged={onChanged}
-                onDraft={setCookDraft}
-                onDone={doneWithCook}
-              />
-            ) : null}
+            {cook}
           </MealRow>
         ) : null}
         {eatenRow ? (
-          <MealRow level={inline ? 5 : 4} title="Mangiati" summary={cooked ? "già segnati" : "da segnare"} open={open.has("cook")} onToggle={() => toggle("cook")} toggleRef={cookToggle}>
+          <MealRow level={5} title="Mangiati" summary={cooked ? "già segnati" : "da segnare"} open={open.has("cook")} onToggle={() => toggle("cook")} toggleRef={cookToggle}>
             <EatenSection meal={meal} onNotice={onNotice} onChanged={onChanged} onDone={doneWithCook} />
           </MealRow>
         ) : null}
         {anotherRow ? (
           <MealRow
-            level={inline ? 5 : 4}
+            level={5}
             title={cooked ? "Avanzi per un altro pasto" : "Cucina anche per un altro pasto"}
             summary={leftoversSummary(meal)}
             unsaved={anotherDraft}
@@ -526,7 +560,7 @@ export function MealPanel({
         ) : null}
         {table || portions ? (
           <MealRow
-            level={inline ? 5 : 4}
+            level={5}
             title={table ? "A tavola" : "Porzioni"}
             unsaved={servingsDirty || guestDraft}
             summary={table ? tableSummary(table) : portionsLabel(servings)}
@@ -540,7 +574,7 @@ export function MealPanel({
         ) : null}
         {writable ? (
           <MealRow
-            level={inline ? 5 : 4}
+            level={5}
             title="Modifica"
             unsaved={textDirty || noteDirty || moveDraft}
             summary={cooked ? "nota, copia" : undecided ? "nota, giorno" : meal.kind === "free" ? "testo, nota, giorno" : leftovers ? "nota, origine, giorno" : "nota, piatto, giorno"}
@@ -548,24 +582,7 @@ export function MealPanel({
             onToggle={() => toggle("edit")}
             toggleRef={editToggle}
           >
-            <form
-              className={styles.editForm}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (save.isPending || (textDirty && !text.trim())) return;
-                const body = { ...(textDirty ? { text: text.trim() } : {}), ...(noteDirty ? { note: note.trim() || null } : {}) };
-                if (Object.keys(body).length) save.mutate(body);
-              }}
-              noValidate
-            >
-              {meal.kind === "free" ? <TextField label="Voce libera" value={text} maxLength={CALENDAR_LIMITS.freeText} warning={changedText} onChange={(v) => updateDrafts((d) => ({ ...d, freeText: written(d.freeText, savedText, v) }))} /> : null}
-              <TextField label="Nota" lines={2} value={note} maxLength={CALENDAR_LIMITS.note} placeholder="Es. scongela il pesce la sera prima" warning={changedNote} onChange={(v) => updateDrafts((d) => ({ ...d, note: written(d.note, savedNote, v) }))} />
-              {textDirty || noteDirty ? (
-                <Button type="submit" variant="secondary" disabled={textDirty && !text.trim()} aria-disabled={saving("words") || undefined}>
-                  {saving("words") ? "Salvo…" : "Salva"}
-                </Button>
-              ) : null}
-            </form>
+            {words}
             <MealActions
               meal={meal}
               slotSize={slotSize}
@@ -578,25 +595,149 @@ export function MealPanel({
               onDeleted={onDeleted}
               onSwap={onSwap}
               onDraft={setMoveDraft}
-              withDelete={inline}
             />
           </MealRow>
         ) : null}
       </div>
-      {onAddAnother ? (
-        <Button variant="secondary" className={`${styles.addAnother} fill-narrow`} onClick={onAddAnother}>
-          <Icon as={Plus} size={18} />
-          Aggiungi un altro pasto {SLOT_IN_SENTENCE[meal.slot]}
-        </Button>
-      ) : null}
-      {/* The last thing in the panel, in sight without opening «Modifica»; a card of the day keeps it there. */}
-      {writable && !inline ? <RemoveMeal key={meal.id} meal={meal} onNotice={onNotice} onChanged={onChanged} onDeleted={onDeleted} /> : null}
     </>
   );
-  if (inline) return body;
+  if (inline) return card;
+
+  // The panel of the week: what it is and what one does with it on top, then who is there, one line
+  // for each other thing, and the conversation at the end.
+  const eatable = cookRow || eatenRow;
+  const tableWord = open.has("table") ? "Fatto," : guestDraft ? "Da salvare," : "Modifica";
+  const canEditTable = writable || (meal.readOnly && inWindow);
+  const more: MenuAction[] = [
+    ...(alternative && !proposing ? [{ id: "propose", label: alternative, icon: Vote, onAction: () => setProposing(true) }] : []),
+    ...(onAddAnother ? [{ id: "another", label: `Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`, icon: Plus, onAction: onAddAnother }] : []),
+  ];
   return (
-    <Panel title={`${SLOT_LABEL[meal.slot]}, ${dayLong(meal.date)}`} wide={wide} onClose={onClose}>
-      {body}
+    <Panel
+      title={`${SLOT_LABEL[meal.slot]}, ${dayLong(meal.date)}`}
+      wide={wide}
+      onClose={onClose}
+      hero={undecided ? undefined : <DishPhoto meal={meal} className={own.photo} />}
+    >
+      <div className={styles.mealHeadText}>
+        <h3 ref={title} tabIndex={-1} className={own.name}>
+          {name}
+        </h3>
+        {facts.length ? <p className={`${own.facts} num`}>{cap(facts.join(", "))}</p> : null}
+        <LeftoversLine meal={meal} writable={writable} from="Altro" />
+        {meal.note && !writable ? <p className={styles.noteText}>{meal.note}</p> : null}
+        {remarks}
+        {whereItChanges}
+        {/* Long options, or old messages, can keep the conversation or what is new in it off screen. */}
+        {toComments.current ? (
+          <Button variant="secondary" className={`${styles.toComments} fill-narrow`} onClick={() => goTo(newFrom.current ?? commentsTitle.current)}>
+            Vai ai commenti{comments && comments.unread > 0 ? ` (${newLabel(comments)})` : ""}
+          </Button>
+        ) : null}
+      </div>
+      {portionRows}
+      {recipeHref || eatable ? (
+        <div className={own.acts}>
+          {recipeHref ? <ButtonLink to={recipeHref}>Apri la ricetta</ButtonLink> : null}
+          {eatable ? (
+            <Button ref={cookToggle} variant="secondary" aria-expanded={open.has("cook")} aria-controls={cookId} onClick={() => toggle("cook")}>
+              {cooked ? <Icon as={Check} size={18} /> : null}
+              {eatenRow ? "Mangiati" : cooked ? "Cucinato" : "Ho cucinato"}
+            </Button>
+          ) : null}
+          {eatable ? (
+            <div id={cookId} role="group" aria-label={eatenRow ? "Mangiati" : cooked ? "Cucinato" : "Ho cucinato"} hidden={!open.has("cook")} className={own.opened}>
+              {cookRow ? cook : <EatenSection meal={meal} onNotice={onNotice} onChanged={onChanged} onDone={doneWithCook} />}
+            </div>
+          ) : null}
+          {cookDraft && !open.has("cook") ? <p className={own.unsaved}>«Ho cucinato» è da salvare.</p> : null}
+        </div>
+      ) : null}
+      <div className={styles.mealMain}>
+        {choice}
+        {proposing ? <div ref={setPickerSlot} /> : null}
+      </div>
+      {writable ? (
+        <MealActions
+          meal={meal}
+          slotSize={slotSize}
+          window={window}
+          today={today}
+          action={action}
+          onAction={setAction}
+          onNotice={onNotice}
+          onChanged={onChanged}
+          onDeleted={onDeleted}
+          onSwap={onSwap}
+          onDraft={setMoveDraft}
+          more={more}
+          moreRef={moreButton}
+        />
+      ) : null}
+      {table ? (
+        <section className={own.section} aria-labelledby={tableId}>
+          <div className={own.sectionHead}>
+            <h4 id={tableId} className={styles.sectionTitle}>
+              A tavola
+            </h4>
+            {canEditTable ? (
+              <button ref={tableToggle} type="button" className={own.edit} aria-expanded={open.has("table")} aria-controls={`${tableId}-in`} aria-label={`${tableWord} chi è a tavola`} onClick={() => toggle("table")}>
+                {tableWord.replace(",", "")}
+              </button>
+            ) : null}
+          </div>
+          {open.has("table") ? null : <TablePeople table={table} />}
+          {canEditTable ? (
+            <div id={`${tableId}-in`} role="group" aria-label="A tavola" hidden={!open.has("table")}>
+              <TableSection meal={meal} writable={writable} onlyMe={meal.readOnly && inWindow} onNotice={onNotice} onChanged={onChanged} onDraft={setGuestDraft} />
+              {portions ? followRow : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      <div className={own.lines}>
+        {writable ? (
+          <MealRow
+            line
+            level={4}
+            title={meal.kind === "free" ? "Testo e nota" : "Nota"}
+            unsaved={textDirty || noteDirty}
+            summary={meal.note ?? "nessuna"}
+            open={open.has("edit")}
+            onToggle={() => toggle("edit")}
+            toggleRef={editToggle}
+          >
+            {words}
+          </MealRow>
+        ) : null}
+        {anotherRow ? (
+          <MealRow line level={4} title="Avanzi" summary={meal.leftovers?.length ? leftoversSummary(meal) : "nessuno"} unsaved={anotherDraft} open={open.has("another")} onToggle={() => toggle("another")}>
+            <CookForAnother meal={meal} window={window} onNotice={onNotice} onChanged={onChanged} onDraft={setAnotherDraft} />
+          </MealRow>
+        ) : null}
+        <InListsRows meal={meal} />
+      </div>
+      {comments ? (
+        <section className={own.conversation} aria-labelledby={commentsId}>
+          <div className={own.sectionHead}>
+            <h4 ref={commentsTitle} id={commentsId} tabIndex={-1} className={styles.sectionTitle}>
+              {commentsName}
+            </h4>
+            {/* Dietary needs belong in the private table fields, never in the conversation. */}
+            {canComment && meal.houseId ? (
+              <button type="button" className={own.info} aria-expanded={hintOpen} aria-controls={hintId} aria-label="Allergie nei commenti" title="Allergie nei commenti" onClick={() => setHintOpen((v) => !v)}>
+                <Icon as={Info} />
+              </button>
+            ) : null}
+          </div>
+          {canComment && meal.houseId ? (
+            <p id={hintId} hidden={!hintOpen} className={f.hint}>
+              {DIETARY_HINT}
+            </p>
+          ) : null}
+          <MealComments meal={meal} today={today} active pinned hintId={hintId} newFrom={newFrom} onChanged={() => void onChanged()} />
+        </section>
+      ) : null}
     </Panel>
   );
 }

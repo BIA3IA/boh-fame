@@ -44,7 +44,7 @@ test("avanzi: 2 + 2 nella spesa, l'origine eliminata, «Mangiati»", async ({ pa
   await openRow(panel, "Cucina anche per un altro pasto");
   await panel.getByRole("button", { name: "Metti gli avanzi" }).click();
   await expect(panel.getByRole("status").filter({ hasText: "Avanzi messi a pranzo di martedì" })).toBeVisible();
-  await expect(panel.getByText("2 porzioni, si cucina per 4")).toBeVisible();
+  await expect(panel.getByText("Si cucina per 4")).toBeVisible();
   await expect(left).toHaveAccessibleName(/2 porzioni/);
 
   await page.goto(`/calendario?settimana=${monday}`);

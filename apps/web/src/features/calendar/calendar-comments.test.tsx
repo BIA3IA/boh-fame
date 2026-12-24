@@ -728,14 +728,14 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const fetchMock = render({ ...quiet, meals: [meal({ comments: { count: 0, unread: 0, unreadWritten: 0, open: true } })], list: () => ({ items: [], count: 0, open: true, full: false }) });
     const panel = await openMeal(user);
     await user.type(await within((await openRow(user, panel, "Commenti")).content).findByLabelText("Scrivi un commento"), "Arrivo alle");
-    await user.type(within((await openRow(user, panel, "Modifica")).content).getByLabelText("Nota"), "scongela");
+    await user.type(within((await openRow(user, panel, "Modifica")).content).getByRole("textbox", { name: "Nota" }), "scongela");
     await leave(user);
     await closed();
     const again = await openMeal(user);
     // The comment is there to see; the note is in a closed row, which says that something waits.
-    expect(within(again).getByRole("button", { name: "Modifica, da salvare" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(again).getByRole("button", { name: "Testo e nota, da salvare" })).toHaveAttribute("aria-expanded", "false");
     expect(await within((await openRow(user, again, "Commenti")).content).findByLabelText("Scrivi un commento")).toHaveValue("Arrivo alle");
-    expect(within((await openRow(user, again, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+    expect(within((await openRow(user, again, "Modifica")).content).getByRole("textbox", { name: "Nota" })).toHaveValue("scongela");
     expect(callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)).toHaveLength(0);
     expect(callsTo(fetchMock, "PATCH", `/meals/${MEAL}`)).toHaveLength(0);
   });
@@ -744,16 +744,16 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     const other = meal({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", slot: "lunch", title: "Gricia", comments: { count: 0, unread: 0, unreadWritten: 0, open: true } });
     const mock = render({ ...quiet, meals: [meal(), other], list: () => ({ items: [], count: 0, open: true, full: false }) });
-    await user.type(within((await openRow(user, await openMeal(user), "Modifica")).content).getByLabelText("Nota"), "scongela");
+    await user.type(within((await openRow(user, await openMeal(user), "Modifica")).content).getByRole("textbox", { name: "Nota" }), "scongela");
     await escape(user);
     await closed();
     const gricia = await openMeal(user, /^Gricia/);
-    expect(within((await openRow(user, gricia, "Modifica")).content).getByLabelText("Nota")).toHaveValue("");
+    expect(within((await openRow(user, gricia, "Modifica")).content).getByRole("textbox", { name: "Nota" })).toHaveValue("");
     await escape(user);
     await closed();
     await act(() => mock.router.navigate(`/calendario?casa=${HOUSE}&vista=giorno&data=${today}`));
     const card = await screen.findByRole("article", { name: "Amatriciana" }, LAZY);
-    expect(within((await openRow(user, card, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+    expect(within((await openRow(user, card, "Modifica")).content).getByRole("textbox", { name: "Nota" })).toHaveValue("scongela");
   });
 
   it("a comment being edited is found again, however old", async () => {
@@ -815,7 +815,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
       handlers: { [`PATCH /meals/${MEAL}`]: () => new Promise<Response>((resolve) => (answer = resolve)) },
     });
     const { content } = await openRow(user, await openMeal(user), "Modifica");
-    await user.type(within(content).getByLabelText("Nota"), "scongela ");
+    await user.type(within(content).getByRole("textbox", { name: "Nota" }), "scongela ");
     await user.click(within(content).getByRole("button", { name: "Salva" }));
     await escape(user);
     await closed();
@@ -824,7 +824,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await screen.findByRole("button", { name: /^Amatriciana.*ha una nota/ });
     const again = await openMeal(user);
     expect(within(again).queryByRole("button", { name: /da salvare/ })).toBeNull();
-    expect(within((await openRow(user, again, "Modifica")).content).getByLabelText("Nota")).toHaveValue("scongela");
+    expect(within((await openRow(user, again, "Modifica")).content).getByRole("textbox", { name: "Nota" })).toHaveValue("scongela");
   });
 });
 

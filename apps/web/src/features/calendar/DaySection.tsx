@@ -89,11 +89,11 @@ export function DaySection({
 
 /**
  * Only a real photo: without one, or when its site no longer has it, the meal is its text. In a card
- * of the day a meal the house votes on has the vote's icon there; the week's panel (`panel`) shows the dishes instead.
+ * of the day a meal the house votes on has the vote's icon there.
  */
-export function MealImage({ meal, panel = false }: { meal: Meal; panel?: boolean }) {
+function MealImage({ meal }: { meal: Meal }) {
   const [failed, setFailed] = useState<string | null>(null);
-  if (!panel && meal.kind === "undecided" && meal.houseId) {
+  if (meal.kind === "undecided" && meal.houseId) {
     return (
       <div className={`${styles.dayPhoto} ${own.dayVote}`} aria-hidden="true">
         <Icon as={Vote} size={40} />
@@ -104,7 +104,7 @@ export function MealImage({ meal, panel = false }: { meal: Meal; panel?: boolean
   const url = recipe?.imageUrl;
   if (!url || failed === url) return null;
   return (
-    <div className={panel ? styles.panelPhoto : styles.dayPhoto}>
+    <div className={styles.dayPhoto}>
       <img src={url} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
     </div>
   );

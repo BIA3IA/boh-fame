@@ -1,6 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { addTo } from "./meal.ts";
 
 /**
  * «Mi va» and the deadline, step 4b of docs/algoritmi/calendario-proposte.md §5 and §12, with two
@@ -56,8 +57,7 @@ test("in casa: due persone votano, la scadenza si cambia, vince la più votata",
 
   // Anna: a dinner to be decided, with two options; proposing one is already a «Mi va».
   await openNextWeek(anna, house);
-  await anna.getByRole("button", { name: /^Aggiungi cena, lunedì/ }).click();
-  await anna.getByRole("dialog", { name: /^Aggiungi a cena/ }).getByRole("button", { name: "Metti un pasto da decidere" }).click();
+  await (await addTo(anna, "Cena")).getByRole("button", { name: "Metti un pasto da decidere" }).click();
   const annaPanel = anna.getByRole("dialog", { name: /^Cena, lunedì/ });
   const picker = annaPanel.getByRole("region", { name: "Aggiungi un'opzione" });
   for (const text of ["Zuppa di ceci", "Pizza fuori"]) {
