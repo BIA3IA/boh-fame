@@ -6561,6 +6561,50 @@ la precisione resta al 100%.
 come tutte le altre. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio toglie i sinonimi nuovi: la sua
 rilettura segna «da rivedere» le righe che li usano.
 
+## Mollica, polveri e altri nomi non riconosciuti (24/12/2026)
+
+«Pane mollica grattugiata 60 g» restava non riconosciuto, anche se «pane raffermo mollica» era già pane casereccio.
+Lo stesso succedeva all'aglio e alla cipolla in polvere e a un'altra trentina di nomi delle ricette pubbliche.
+
+**Scelte** (deciso su delega della proprietaria, 24/12/2026, si può cambiare):
+
+- **La mollica è pane casereccio, anche grattugiata**, non pangrattato. È l'interno del pane: si compra una pagnotta e
+  si grattugia in casa, e così erano già lette le altre molliche. Il glutine c'è in tutti e due i casi. «Pane
+  grattugiato» resta pangrattato. «Mollica di pane senza glutine» resta non riconosciuta.
+- **Aglio e cipolla in polvere sono alimenti loro**, non sinonimi di quelli freschi: cambiano prezzo, reparto e dosi.
+  Come la paprika, possono contenere sedano e senape. Sono alimenti loro anche la senape in polvere (contiene senape)
+  e basilico, prezzemolo, rosmarino, timo, salvia, menta e maggiorana secchi, senza tracce segnate. «Aglio macinato» e
+  «cipolla macinata» restano una domanda: possono essere freschi e tritati.
+- **Una spezia che nel catalogo ha un alimento solo** (curcuma, cumino, pepe…) è la stessa «in polvere» o «macinata».
+- **Altri alimenti nuovi**: mirto, lievito per preparazioni salate, Nutella, cucunci, foglie di cappero, patè di olive
+  nere, panettone, caciotta, ricotta di pecora, patatine surgelate, liquore all'anice. In tutto sono 21, e il catalogo
+  arriva a 502.
+- **La Nutella è un alimento suo**, con latte, frutta a guscio e soia certi. Il 23/12 era rimasta fuori perché la nostra
+  crema di nocciole la soia «può» contenerla: un alimento a parte toglie il problema.
+- **Noce, sottofesa e magatello di vitello sono «fettine di vitello»**, come già fesa e girello: tagli magri della
+  coscia. Cambia quello che si era detto il 23/12 per la noce, che lì restava una domanda.
+- **«Mozzarella per pizza» è mozzarella nelle ricette, non nei listini**: sullo scaffale è un prodotto più asciutto.
+- **I confettini argentati seguono gli zuccherini colorati**: allergeni non rivisti, quindi «da controllare».
+
+**Restano non riconosciuti**, perché un alimento sbagliato è peggio di nessuno:
+
+- non si sa quale: «vitello» senza taglio, «pollo» (intero o a pezzi), «fagioli borlotti» (secchi o in scatola),
+  «sfoglie per involtini» (di riso o di frumento), «insalata russa» (ogni ricetta è diversa), «aglio secco» e «cipolla
+  secca» (il bulbo o la spezia), «pane senza crosta» (spesso confezionato, con altre tracce);
+- il catalogo non ha quel taglio: carrè di vitello, capocollo di manzo, ossi di manzo, pancetta fresca, noce di manzo.
+
+**Le ricette già salvate** passano dalla rilettura della notte (dalle 04:30). Il seed a ogni avvio porta gli alimenti
+nuovi nel catalogo, ma **la rilettura scrive solo con `CATALOG_RELINK=apply`**: con `count`, che è il default, conta e
+basta. A mano: `node dist/ops.js relink --apply`. Un test fa tutto il giro, dal seed alla riga riletta. L'abbinatore
+passa alla versione 3.
+
+**Accanto alla fonte l'autore si scrive solo se è un altro.** Molti siti firmano le ricette con il proprio nome, e si
+leggeva «Da GialloZafferano · GialloZafferano». Il confronto ignora maiuscole e spazi ai bordi. Il dato salvato non
+cambia.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
+toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
+
 ## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
 
 Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
@@ -7429,3 +7473,24 @@ tutto così». Il come è **deciso su delega della proprietaria, 24/12/2026, si 
   fallisce subito e lo dice, invece di restare in attesa.
 - **Le risposte di «In lista» restano** se si chiude e si riapre; «In calendario» riparte da capo, come prima.
 - «Fai la spesa» e «Riempi» del calendario restano con la loro finestra: passarle a `Window` è un lavoro a parte.
+
+## Eliminare un pasto dal pannello (24/12/2026)
+
+La proprietaria, sul pannello di un pasto della settimana: «da qui é difficile cancellare i pasti». «Elimina» c'era, ma in
+fondo alla riga chiusa «Modifica», dopo nota e azioni. Il come è **deciso su delega della proprietaria, 24/12/2026, si può
+cambiare**.
+
+- **«Elimina il pasto» è l'ultima cosa del pannello**, dopo un filetto e dopo «Aggiungi un altro pasto»: un pulsante rosso a
+  contorno (`danger`), non pieno, perché non è l'azione principale. Prima viene il pasto, poi le righe; la fine del pannello è
+  il posto dove si cerca come toglierlo.
+- **Le parole**: «Elimina il pasto», uguali anche dentro «Modifica» delle schede del giorno. Il verbo resta quello di sempre
+  («Eliminare questo pasto?», «Hai eliminato…»); «il pasto» lo distingue dall'«Elimina» dei commenti, che sta nello stesso
+  pannello.
+- **Conferma e «Annulla» come prima**: senza commenti né opzioni il pasto se ne va subito e la pagina offre «Annulla» per
+  10 secondi; con commenti, un voto aperto o avanzi collegati la domanda prende il posto del pulsante, con il fuoco sul suo
+  titolo, «Elimina comunque» e «Lascia stare». Niente `Window`: una domanda in più dove l'annullamento c'è già sarebbe un
+  passo inutile.
+- **Chi può**: chi può modificare il pasto, come prima (non nei pasti di casa visti in «Mie», non fuori dalle settimane
+  aperte); il server decide comunque.
+- **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
+  sarebbe un muro.

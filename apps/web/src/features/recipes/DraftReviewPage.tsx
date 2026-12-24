@@ -17,6 +17,7 @@ import f from "../forms.module.css";
 import { DISCARD_LABEL, type DiscardedState, DiscardNotice, AlreadyThere, Outcome, restorableDay, restoreDraft } from "./Discard.tsx";
 import styles from "./import.module.css";
 import fm from "./form.module.css";
+import { authorBeside } from "./attribution.ts";
 import { fromInput } from "./formState.ts";
 import { goToField, RecipeForm, type RecipeFormControl } from "./RecipeFormPage.tsx";
 import { HeardCheck, VideoVoice } from "./VideoVoice.tsx";
@@ -30,7 +31,7 @@ type Control = MutableRefObject<RecipeFormControl | null>;
  * two ways into the form, and the video's voice. What is inside keeps working while it is closed.
  */
 function SourceRow({ d, control, open, onToggle, children }: { d: RecipeDraft; control: Control; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
-  const author = d.video?.authorName ?? d.author;
+  const author = authorBeside(d.sourceName, d.video?.authorName ?? d.author);
   const empty = !(d.recipe as RecipeInput).ingredients.length;
   return (
     <Disclosure

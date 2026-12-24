@@ -21,7 +21,7 @@ import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../
  */
 
 /** Bumped whenever the same line and catalogue can give a different result (§6.6). */
-export const MATCHER_VERSION = 2;
+export const MATCHER_VERSION = 3;
 
 export type MatchMethod = "alias" | "variety" | "fuzzy" | "person";
 /** §6.5: a level, not a percentage. «certa» is a person's choice, never the matcher's. */
@@ -263,6 +263,11 @@ const HARMLESS_PURPOSE_RE = new RegExp(
  * decoration (sugar, chocolate, cream, cocoa). These foods are bought as they are.
  */
 const GARNISH_RE = /^per\s+(?:la\s+)?(?:decorare|decorazione|guarnire|guarnizione)$/i;
+/**
+ * Two foods that a purpose does not change: coarse salt, whatever it salts («per le vongole» purges
+ * them), and the mozzarella a recipe puts on a pizza. Not an alias: on a shelf «mozzarella per pizza» is a drier product.
+ */
+const sameFor = (head: string, purpose: string) => /^sale\s+grosso$/i.test(head) || (/^(?:mozzarella|fiordilatte)$/i.test(head) && /^per\s+(?:la\s+)?pizza$/i.test(purpose));
 const GARNISH_FOODS_RE = new RegExp(
   String.raw`^(?:(?:foglie|foglioline|scorza|granella)\s+(?:di\s+|d'))?(?:` +
     [
@@ -296,6 +301,10 @@ const FRESH = [
   String.raw`uov[oa]|gamber[oi]|gamberett[oi]|gamberon[ei]|cozze|vongole|calamar[oi]|seppi[ae]|polp[oi]|salmone|branzin[oi]|orat[ae]|trot[ae]|capesante|scampi`,
 ].join("|");
 const SLICED = String.raw`salmone\s+affumicato|prosciutto\s+(?:cotto|crudo)|speck|pancetta(?:\s+\p{L}+)?|guanciale|bresaola|mortadella|salame|lardo|scamorza(?:\s+affumicata)?|provola(?:\s+affumicata)?|mozzarella|fontina|emmental(?:er)?|edamer|provolone|asiago`;
+/** The crumb of the loaf: one buys the bread and grates it at home. «Pane grattugiato» is another food, breadcrumbs. */
+const CRUMB = String.raw`(?:pane\s+(?:raffermo\s+)?)?mollica`;
+/** Ground or in seeds, the catalogue has one food for them. Never garlic, onion, ginger, chilli, mustard: ground is another food there. */
+const GROUND_SPICES = String.raw`curcuma|cumino|cannella|paprika|noce\s+moscata|pepe|cardamomo|chiod[oi]\s+di\s+garofano|anice\s+stellato|semi\s+di\s+(?:cumino|finocchio)|origano|curry`;
 const HARD_CHEESE = String.raw`parmigiano(?:\s+reggiano)?|grana(?:\s+padano)?|pecorino(?:\s+\p{L}+)?|provolone|caciocavallo|asiago|ricotta\s+salata`;
 const PASTA = String.raw`pasta|spaghett(?:i|oni)|penne|pennette|rigatoni|mezze\s+maniche|mezze\s+penne|paccheri|tortiglioni|maccheroni|fusilli|conchiglie|conchiglioni|ditali|ditaloni|ditalini|bucatini`;
 const FOOD_QUALIFIERS: ReadonlyArray<{ foods: RegExp; tail: RegExp }> = (
@@ -312,11 +321,16 @@ const FOOD_QUALIFIERS: ReadonlyArray<{ foods: RegExp; tail: RegExp }> = (
     [FRESH, String.raw`fresc(?:o|a|hi|he)`],
     [FRESH_HERBS, String.raw`(?:tritat|spezzettat|sminuzzat)[oaie](?:\s+(?:finemente|a\s+mano))?`],
     [SLICED, String.raw`a\s+fette(?:\s+sottili)?|affettat[oa]|(?:in\s+un\s+)?pezzo\s+(?:intero|unico)|in\s+una\s+sola\s+fetta`],
-    [HARD_CHEESE, String.raw`(?:in|a)\s+scaglie`],
+    [HARD_CHEESE, String.raw`(?:in|a)\s+scaglie|(?:di\s+)?(?:stagionatura(?:\s+media)?|media\s+stagionatura)`],
+    [String.raw`mozzarella|fiordilatte|pane`, String.raw`(?:preferibilmente\s+)?del\s+giorno\s+prima`],
     [String.raw`farina`, String.raw`(?:con\s+)?w\s*=?\s*\d{2,3}(?:\s*[-/]\s*\d{2,3})?`],
     [String.raw`cioccolat[oa]`, String.raw`(?:(?:al|min\.?|minimo)\s+)*\d{2}\s*%(?:\s+(?:di\s+)?cacao)?`],
     [PASTA, String.raw`rigat[ei]|gross[ei]|quadrati|n(?:\.|°|r\.?)?\s*\d{1,3}`],
     [String.raw`pane`, String.raw`raffermo`],
+    [CRUMB, String.raw`grattugiata|fresca`],
+    // Not «pane senza crosta»: that is often the packaged one, with other traces.
+    [String.raw`pancarr[eèé]|pan\s+carr[eèé]|pane\s+(?:in\s+cassetta|raffermo|casereccio|toscano)`, String.raw`senza\s+(?:la\s+)?crosta`],
+    [GROUND_SPICES, String.raw`in\s+polvere|macinat[oaie]`],
     [String.raw`olive|prugne`, String.raw`(?:denocciolat|snocciolat)[ei]`],
     [String.raw`pangrattato|pan\s+grattato`, String.raw`grossolano|fine`],
     [String.raw`cotechino|zampone`, String.raw`precotto`],
@@ -377,7 +391,7 @@ function findByAlias(index: MatcherIndex, name: string): Found | null {
   const purpose = PURPOSE_RE.exec(key);
   const head = purpose ? key.slice(0, purpose.index).trim() : key;
   const notes = purpose ? [purpose[1]!.trim()] : [];
-  const weak = !!purpose && !HARMLESS_PURPOSE_RE.test(purpose[1]!.trim()) && !(GARNISH_RE.test(purpose[1]!.trim()) && GARNISH_FOODS_RE.test(head));
+  const weak = !!purpose && !HARMLESS_PURPOSE_RE.test(purpose[1]!.trim()) && !sameFor(head, purpose[1]!.trim()) && !(GARNISH_RE.test(purpose[1]!.trim()) && GARNISH_FOODS_RE.test(head));
   if (purpose) {
     const ids = lookup(index, head);
     if (ids.length) return { ids, method: "alias", name: head, notes, weak };
@@ -745,6 +759,20 @@ function unreadUnit(line: LineInput): { unitText: string; rest: string } | null 
   return m ? { unitText: m[1]!.toLowerCase() === "cm" ? "cm" : "filetto", rest: m[2]! } : null;
 }
 
+/**
+ * «Ricotta di pecora (salata, siciliana)»: the reader puts the parenthesis in the note, but here it
+ * says which food it is. Only when name and parenthesis together are an alias as they are, of one food,
+ * and never for a job done at home: «pomodori (pelati)» are not the canned ones.
+ */
+const DONE_AT_HOME_RE = /(?:pelat|grattugiat|tritat|macinat|lessat|cott|frullat)[oaie]/i;
+function withParenthesis(index: MatcherIndex, line: LineInput): Found | null {
+  const inside = /\(([^()]+)\)/.exec(line.rawText)?.[1];
+  if (!inside || !line.name || DONE_AT_HOME_RE.test(inside)) return null;
+  const name = `${line.name} ${inside}`.replace(/[,;\s]+/g, " ").trim();
+  const ids = lookup(index, matchKey(name));
+  return ids.length === 1 ? { ids, method: "alias", name, notes: [] } : null;
+}
+
 /** Written after the quantity, it still says which food it is: «tonno 200 g fresco» is not the canned one. */
 const DECIDING_AFTER_RE = /(?:^|\s)(fresc(?:o|a|hi|he))(?=\s|$)/i;
 
@@ -756,6 +784,8 @@ const DECIDING_AFTER_RE = /(?:^|\s)(fresc(?:o|a|hi|he))(?=\s|$)/i;
  * proposed, and the line asks; «fresco» alone says what to buy, and is trusted.
  */
 function matchLineName(index: MatcherIndex, line: LineInput, options: NameOptions): NameMatch {
+  const bracketed = withParenthesis(index, line);
+  if (bracketed) return decide(index, bracketed, bracketed.name, options);
   const whole = nameWithTextAfter(line);
   if (!whole) return matchName(index, line.name, options);
   const found = findByAlias(index, whole) ?? findByVariety(index, whole);

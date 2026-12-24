@@ -1,5 +1,6 @@
 import type { ImportItem, ImportToCheck } from "@boh/contracts";
 import { cap } from "../../lib/text.ts";
+import { authorBeside } from "./attribution.ts";
 
 /** The «Importa» page's rows, report and paste helpers (docs/algoritmi/import.md §4), without React. */
 
@@ -120,7 +121,9 @@ export function rowSource(item: Pick<ImportItem, "url" | "sourceName"> & Partial
   const u = urlOf(item);
   if (!u) return [];
   const by = handleOf(u) ?? (/(^|\.)tiktok\.com$/.test(u.hostname) ? item.author : null);
-  return [item.sourceName ?? u.hostname.replace(/^www\./, ""), ...(by ? [by] : [])];
+  const source = item.sourceName ?? u.hostname.replace(/^www\./, "");
+  const author = authorBeside(source, by);
+  return author ? [source, author] : [source];
 }
 
 /**

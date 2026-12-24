@@ -330,6 +330,12 @@
     {"id":"s327","type":"misure","text":"1 cucchiaino di garam masala","food":"garam-masala","unit":"cucchiaino","min":"1","max":"1","ask":false},
     {"id":"s328","type":"misure","text":"120 g di semolino","food":"semolino","unit":"g","min":"120","max":"120","ask":false},
     {"id":"s329","type":"pezzi","text":"1 pistacchio","food":"pistacchi","unit":"pezzo","min":"1","max":"1","ask":false},
-    {"id":"s330","type":"misure","text":"1 pastinaca","food":"pastinaca","unit":"pezzo","min":"1","max":"1","ask":false}
+    {"id":"s330","type":"misure","text":"1 pastinaca","food":"pastinaca","unit":"pezzo","min":"1","max":"1","ask":false},
+    {"id":"s331","type":"misure","text":"Pane mollica grattugiata 60 g","food":"pane-casereccio","unit":"g","min":"60","max":"60","ask":false},
+    {"id":"s332","type":"misure","text":"70 g di mollica di pane raffermo","food":"pane-casereccio","unit":"g","min":"70","max":"70","ask":false},
+    {"id":"s333","type":"misure","text":"Aglio in polvere 3 g","food":"aglio-polvere","unit":"g","min":"3","max":"3","ask":false},
+    {"id":"s334","type":"misure","text":"Cipolla in polvere 3 g","food":"cipolla-polvere","unit":"g","min":"3","max":"3","ask":false},
+    {"id":"s335","type":"misure","text":"450 g di sottofesa di vitello","food":"fettine-vitello","unit":"g","min":"450","max":"450","ask":false},
+    {"id":"s336","type":"misure","text":"180 g di ricotta di pecora","food":"ricotta-pecora","unit":"g","min":"180","max":"180","ask":false}
   ]
 }

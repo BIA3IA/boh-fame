@@ -308,11 +308,17 @@ se quello che resta è un sinonimo:
 | non piccante | salame, salsiccia, paprika |
 | fresco | erbe, verdura, frutta, formaggi freschi, uova e pesce che di solito si comprano così |
 | a fette, in un pezzo intero | salumi, salmone affumicato, formaggi da taglio |
-| in scaglie | formaggi stagionati |
+| in scaglie, stagionatura media | formaggi stagionati |
 | W 260 | farina |
 | al 55% | cioccolato |
 | rigato, grosso | formati di pasta |
 | raffermo | pane |
+| grattugiata, fresca | mollica (è pane: «pane grattugiato» invece è pangrattato) |
+| senza crosta | pancarrè, pane in cassetta, raffermo, casereccio e toscano; mai «pane» da solo |
+| del giorno prima | pane, mozzarella |
+| in polvere, macinato | curcuma, cumino, cannella, paprika, noce moscata, pepe e le altre spezie che hanno un alimento solo; mai aglio, cipolla, zenzero, senape |
+| per qualsiasi uso | sale grosso |
+| per pizza | mozzarella, solo nelle ricette: sullo scaffale è un altro prodotto |
 | denocciolato, snocciolato | olive, prugne |
 | precotto | cotechino, zampone |
 
@@ -323,6 +329,10 @@ decorare» può essere zucchero a velo, quindi chiede.
 Fuori da questi alimenti cambiano quello che si compra: «lenticchie al naturale» sono in scatola,
 «latte condensato non zuccherato» è un altro latte. **«Salato» da solo non si toglie mai**: «burro
 salato» è un alimento a sé, «pistacchi salati» resta non riconosciuto.
+
+**La parentesi** di solito va nella nota. Vale come parte del nome solo se nome e parentesi insieme sono un sinonimo di
+un solo alimento: «ricotta di pecora (salata, siciliana)» è ricotta salata. Un lavoro da fare in casa non conta:
+«pomodori (pelati)» restano pomodori.
 
 La lista delle parole neutre è corta, scritta a mano e provata nel corpus (§9). Una parola
 dubbia non entra.

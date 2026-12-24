@@ -1,5 +1,5 @@
 import type { RecipeDetail } from "@boh/contracts";
-import { relinkRecipeLines, RELINK_AUDIT_ACTION, schema as s, seedTags } from "@boh/db";
+import { relinkRecipeLines, RELINK_AUDIT_ACTION, schema as s, seedIngredients, seedTags } from "@boh/db";
 import { MATCHER_VERSION, parseIngredientsText, parseStepsText } from "@boh/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -398,6 +398,34 @@ describe("the daily job", () => {
     expect((summary.fields!.linked as number) >= 1).toBe(true);
     expect((await lineOf(r.id, "fenduglio")).ingredientId).toBeNull();
     expect(JSON.stringify(summary.fields)).not.toContain("fenduglio");
+  });
+
+  it("in «apply» mode, after the seed of a release, saved lines get the new foods and the new readings", async () => {
+    // The catalogue of the release before: no garlic powder yet.
+    await ctx.db.execute(sql`delete from ingredient_aliases where ingredient_id in (select id from ingredients where key = 'aglio-polvere')`);
+    await ctx.db.execute(sql`delete from unit_conversions where ingredient_id in (select id from ingredients where key = 'aglio-polvere')`);
+    await ctx.db.execute(sql`delete from ingredients where key = 'aglio-polvere'`);
+    const r = await create(owner, "Rilettura dopo il rilascio", "Pane mollica grattugiata 60 g\nAglio in polvere 2 g");
+    expect(r.ingredients[1]).toMatchObject({ ingredient: null, resolutionStatus: "unresolved" });
+    // As version 2 of the matcher left it.
+    await ctx.db.execute(sql`
+      update recipe_ingredients set ingredient_id = null, resolution_status = 'unresolved', match_method = null, matcher_version = 2
+      where recipe_version_id = ${r.currentVersion.id}`);
+
+    await seedIngredients(ctx.db);
+    const day = new Date(Date.now() + 4 * 24 * 3600 * 1000);
+    day.setUTCHours(20, 0, 0, 0);
+    const config = { ...ctx.config, CATALOG_RELINK: "apply" as const };
+    expect((await scheduleDailyJobs(ctx.db, config, day)).filter((k) => k.startsWith("relink:"))).toHaveLength(1);
+    await createJobRuntime({ db: ctx.db, config, now: () => day }).drain();
+
+    const lines = ((await owner.req("GET", `/recipes/${r.id}`)).json as RecipeDetail).ingredients;
+    expect(lines.map((l) => [l.ingredient?.name, l.resolutionStatus, l.quantityMin])).toEqual([
+      ["pane casereccio", "inferred", "60"],
+      ["aglio in polvere", "inferred", "2"],
+    ]);
+    await owner.req("PUT", "/me/dietary", { allergens: ["glutine"] });
+    expect(((await owner.req("GET", `/recipes/${r.id}`)).json as RecipeDetail).dietary).toMatchObject({ status: "incompatible", contains: ["glutine"] });
   });
 
   it("is not scheduled when off", async () => {

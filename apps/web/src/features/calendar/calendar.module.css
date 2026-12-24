@@ -436,6 +436,24 @@
   align-self: flex-start;
 }
 
+/* «Elimina il pasto», the last thing in the panel of a meal, past a rule: in sight, apart from the rest. */
+.removeMeal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.removeMeal > p {
+  margin: 0;
+}
+
+.removeMeal > button {
+  align-self: flex-start;
+}
+
 .saveRow {
   display: flex;
   flex-direction: column;

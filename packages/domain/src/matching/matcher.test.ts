@@ -370,4 +370,72 @@ describe("qualifiers that are neutral only for some foods (§4.1)", () => {
   it("«peperoncino» alone still asks: fresh or dried is not written", () => {
     expect(read("peperoncino")).toMatchObject({ ingredientId: null, ask: true });
   });
+
+  it.each([
+    // The crumb is bread to buy; grated bread is breadcrumbs.
+    ["Pane mollica grattugiata 60 g", "pane-casereccio"],
+    ["pane mollica 250 g", "pane-casereccio"],
+    ["mollica di pane 50 g", "pane-casereccio"],
+    ["mollica 50 g", "pane-casereccio"],
+    ["mollica grattugiata 50 g", "pane-casereccio"],
+    ["mollica di pane raffermo 50 g", "pane-casereccio"],
+    ["pane raffermo mollica 30 g", "pane-casereccio"],
+    ["mollica di pane integrale 50 g", "pane-integrale"],
+    ["pane grattugiato 60 g", "pangrattato"],
+    ["pancarrè senza crosta 100 g", "pane-carre"],
+    // Powdered and dried: foods of their own.
+    ["Aglio in polvere 2 g", "aglio-polvere"],
+    ["Cipolla in polvere 2 g", "cipolla-polvere"],
+    ["aglio 2 g", "aglio"],
+    ["cipolla 200 g", "cipolla"],
+    ["zenzero in polvere 2 g", "zenzero-polvere"],
+    ["cumino in polvere 2 g", "cumino"],
+    ["curcuma macinata 2 g", "curcuma"],
+    ["basilico secco 2 g", "basilico-secco"],
+    ["basilico 10 g", "basilico"],
+    ["senape gialla in polvere 5 g", "senape-polvere"],
+    // Cuts and names seen unresolved on 24/12/2026.
+    ["sottofesa di vitello 500 g", "fettine-vitello"],
+    ["noce di vitello 600 g", "fettine-vitello"],
+    ["vitello (magatello o girello) 800 g", "fettine-vitello"],
+    ["ricotta di pecora 250 g", "ricotta-pecora"],
+    ["ricotta di pecora (salata, siciliana) 50 g", "ricotta-salata"],
+    ["mozzarella di bufala preferibilmente del giorno prima 250 g", "mozzarella-bufala"],
+    ["mozzarella per pizza 300 g", "mozzarella"],
+    ["pecorino romano DOP stagionatura media, da grattugiare 50 g", "pecorino-romano"],
+    ["sale grosso per le vongole", "sale-grosso"],
+    ["foglie di cappero in salamoia 20 g", "foglie-cappero"],
+    ["lievito istantaneo per preparazioni salate 16 g", "lievito-salati"],
+    ["marsala o altro vino liquoroso 50 ml", "marsala"],
+    ["Nutella 200 g", "nutella"],
+  ])("«%s» is %s, and has no allergen warning", (text, id) => {
+    expect(read(text)).toMatchObject({ ingredientId: id, status: "inferred", warning: null });
+  });
+
+  it.each([
+    "mollica di pane senza glutine 50 g",
+    "pane senza crosta 100 g",
+    "aglio secco 5 g",
+    "cipolla secca 5 g",
+    "carrè di vitello 800 g",
+    "capocollo di manzo 1 kg",
+    "manzo ossi 500 g",
+    "vitello 500 g",
+    "noce di manzo 800 g",
+    "pancetta fresca 300 g",
+    "pollo 1,2 kg",
+    "fagioli borlotti 200 g",
+    "sfoglie per involtini 8",
+    "insalata russa 200 g",
+    // Could be fresh, minced.
+    "cipolla macinata 100 g",
+    "aglio macinato 1 spicchio",
+  ])("«%s» stays unresolved: a wrong food is worse than none", (text) => {
+    expect(read(text)).toMatchObject({ ingredientId: null, status: "unresolved" });
+  });
+
+  it("a job written in a parenthesis does not change the food", () => {
+    expect(read("400 g di pomodori (pelati)").ingredientId).toBe("pomodoro");
+    expect(read("50 g di cocco (grattugiato)").ingredientId).toBe("cocco");
+  });
 });

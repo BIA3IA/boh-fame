@@ -59,8 +59,7 @@ test("avanzi: 2 + 2 nella spesa, l'origine eliminata, «Mangiati»", async ({ pa
   // Deleting asks first, because of them; they stay where they are, and say it.
   await page.goto(`/calendario?settimana=${monday}`);
   await origin.click();
-  await openRow(panel, "Modifica");
-  await panel.getByRole("button", { name: "Elimina" }).click();
+  await panel.getByRole("button", { name: "Elimina il pasto" }).click();
   await expect(panel.getByText(/Gli avanzi di martedì restano senza pasto d'origine/)).toBeVisible();
   await panel.getByRole("button", { name: "Elimina comunque" }).click();
   await expect(origin).toHaveCount(0);

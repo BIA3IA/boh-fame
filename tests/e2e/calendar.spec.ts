@@ -89,8 +89,8 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   // Delete the free entry, then take it back.
   await mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ }).click();
   panel = page.getByRole("dialog", { name: /^Pranzo, lunedì/ });
-  await openRow(panel, "Modifica");
-  await panel.getByRole("button", { name: "Elimina", exact: true }).click();
+  // «Elimina il pasto» is at the bottom of the panel, without opening «Modifica».
+  await panel.getByRole("button", { name: "Elimina il pasto" }).click();
   await expect(page.getByText("Hai eliminato «pizza fuori».")).toBeVisible();
   await expect(mondayCell(page, "Pranzo").getByRole("button", { name: /^pizza fuori/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Annulla" }).click();
