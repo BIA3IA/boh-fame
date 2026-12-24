@@ -1,6 +1,6 @@
-import { schema as s, ingredientOrMergedInto, loadEffectiveIngredients, type Database, type Tx } from "@boh/db";
+import { schema as s, ingredientOrMergedInto, loadEffectiveIngredients, loadSubstitutes, type Database, type Tx } from "@boh/db";
 import type { ProductPreference } from "@boh/domain";
-import { and, desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import type { ContextRow } from "./visibility.ts";
 
 type Db = Database | Tx;
@@ -22,6 +22,22 @@ export interface StoredChoice {
   productId: string | null;
   brand: string | null;
   chosenBy: string | null;
+  /** The brand is of something that only stood in for the food (docs/algoritmi/spesa.md §5.6). */
+  standIn: boolean;
+}
+
+/** Which of these choices, by id, are products linked to a substitute of the food and not to the food. */
+async function standIns(db: Db, choices: ReadonlyArray<{ id: string; productId: string; food: string }>, reader: string): Promise<Set<string>> {
+  const substitutes = await loadSubstitutes(db, choices.map((c) => c.food));
+  const some = choices.filter((c) => substitutes.get(c.food)?.length);
+  if (some.length === 0) return new Set();
+  const links = await db
+    .select({ productId: s.productMatches.productId, ingredientId: s.productMatches.ingredientId })
+    .from(s.productMatches)
+    .where(and(inArray(s.productMatches.productId, some.map((c) => c.productId)), eq(s.productMatches.status, "approved")));
+  const foods = await loadEffectiveIngredients(db, links.map((l) => l.ingredientId), reader);
+  const linked = (c: { productId: string }, id: string) => links.some((l) => l.productId === c.productId && foods.get(l.ingredientId)?.id === id);
+  return new Set(some.filter((c) => !linked(c, c.food) && substitutes.get(c.food)!.some((x) => linked(c, x.ingredientId))).map((c) => c.id));
 }
 
 /**
@@ -40,12 +56,13 @@ export async function loadChoices(db: Db, owner: PreferenceOwner, ctx: ContextRo
   if (rows.length === 0) return out;
   const foods = await loadEffectiveIngredients(db, rows.map((r) => r.choice.ingredientId), reader);
   const place = preferencePlace(ctx);
+  const others = await standIns(db, rows.flatMap(({ choice: c }) => { const food = foods.get(c.ingredientId)?.id; return food ? [{ id: c.id, productId: c.productId, food }] : []; }), reader);
   for (const { choice, brand } of rows) {
     const id = foods.get(choice.ingredientId)?.id;
     if (!id) continue;
     const here = !!place && choice.retailerId === place.retailerId && choice.storeId === place.storeId;
     const known = out.get(id);
-    if (!known) out.set(id, { productId: here ? choice.productId : null, brand, chosenBy: choice.chosenByPrincipalId });
+    if (!known) out.set(id, { productId: here ? choice.productId : null, brand, chosenBy: choice.chosenByPrincipalId, standIn: others.has(choice.id) });
     else if (here && !known.productId) out.set(id, { ...known, productId: choice.productId, chosenBy: choice.chosenByPrincipalId });
   }
   return out;
@@ -67,5 +84,5 @@ export async function exportChoices(db: Db, principalId: string) {
 /** The same, as the engine takes them. */
 export async function loadPreferences(db: Db, owner: PreferenceOwner, ctx: ContextRow, ingredientIds: readonly string[], reader: string): Promise<Record<string, ProductPreference>> {
   const choices = await loadChoices(db, owner, ctx, ingredientIds, reader);
-  return Object.fromEntries([...choices].map(([id, { productId, brand }]) => [id, { productId, brand }]));
+  return Object.fromEntries([...choices].map(([id, { productId, brand, standIn }]) => [id, { productId, brand, standIn }]));
 }

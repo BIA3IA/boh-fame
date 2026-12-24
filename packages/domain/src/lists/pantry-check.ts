@@ -1,5 +1,5 @@
 import type { ItemPantryCheck, ItemProduct, ItemState, PantryAnswer, ProposedItem, Quantity, Requirement, SufficiencyConfirmation } from "@boh/contracts";
-import { computeQuote, packagesNeeded, type EngineInput } from "../cost/engine.ts";
+import { computeQuote, packagesIn, packagesNeeded, type EngineInput } from "../cost/engine.ts";
 import { D, toDecimalString } from "../decimal.ts";
 
 /**
@@ -52,7 +52,7 @@ export function doubtOldFood(engine: EngineInput, pastLotIds: ReadonlySet<string
 export const asIfBought = (doubts: readonly Requirement[]): SufficiencyConfirmation[] =>
   doubts.map((r) => {
     const packages = packagesNeeded(r);
-    return { requirementId: r.requirementId, kind: r.hasUnknownPart && packages === null ? "one_package" : "not_enough", requiredQuantity: r.required, scale: r.scale, packages };
+    return { requirementId: r.requirementId, kind: r.hasUnknownPart && !packagesIn(r.unmeasured) ? "one_package" : "not_enough", requiredQuantity: r.required, scale: r.scale, packages };
   });
 
 type IfBought = ItemPantryCheck["ifBought"];

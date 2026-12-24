@@ -21,7 +21,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Tx } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
-import { loadPublicIngredientsByKey, lockVocabulary } from "../ingredients.ts";
+import { acceptedByParent, loadPublicIngredientsByKey, lockVocabulary } from "../ingredients.ts";
 import * as s from "../schema.ts";
 
 /** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
@@ -48,6 +48,11 @@ const IngredientSeed = z.array(
        */
       boughtAs: z.string().regex(/^[a-z0-9-]+$/).optional(),
       /**
+       * What to buy when the shop has none of it (§5.5), the best first: `ratio` grams stand in for one
+       * gram. Never with an allergen, sure or possible, the food does not have already.
+       */
+      substitutes: z.array(z.strictObject({ key: z.string().regex(/^[a-z0-9-]+$/), ratio: z.string().regex(/^\d+(\.\d+)?$/).refine((r) => Number(r) > 0) })).min(1).optional(),
+      /**
        * Only `false`: a line on the parent does not accept this child even without extra allergens
        * (rice flour is a flour, not a «farina» for a cake). The seed decides the rest (§3.2).
        */
@@ -72,26 +77,17 @@ const IngredientSeed = z.array(
 );
 type IngredientSeedItem = z.infer<typeof IngredientSeed>[number];
 
-/**
- * A line on the parent accepts the child (alimenti.md §3.2) only when the child adds no allergen:
- * its certain ones are certain on the parent too, its «may contain» ones are on the parent either
- * way. Farina di mandorle is in the «farina» family but does not cover a «farina» line, and milk
- * chocolate (milk certain) does not cover «cioccolato» (milk only «may contain»). Unreviewed
- * allergens on either side are not a promise, so not accepted; nor a child the file opts out.
- */
-export function acceptedByParent(child: Pick<IngredientSeedItem, "allergens" | "mayContain" | "accepted">, parent: Pick<IngredientSeedItem, "allergens" | "mayContain">): boolean {
-  if (child.accepted === false || !child.allergens || !parent.allergens) return false;
-  const certain = new Set(parent.allergens);
-  const covered = new Set([...parent.allergens, ...parent.mayContain]);
-  return child.allergens.every((a) => certain.has(a)) && child.mayContain.every((a) => covered.has(a));
-}
-
 /** Parents are keys of the file, never the ingredient itself, never a cycle (§3.6: the seed checks it). */
 function checkFamilies(items: readonly IngredientSeedItem[]): void {
   const byKey = new Map(items.map((i) => [i.key, i]));
   if (byKey.size !== items.length) throw new Error("Chiavi ripetute nel file degli alimenti");
   for (const item of items) {
     if (item.boughtAs !== undefined && (item.boughtAs === item.key || !byKey.has(item.boughtAs))) throw new Error(`${item.key} si compra come ${item.boughtAs}, che non è un altro alimento del file`);
+    for (const { key } of item.substitutes ?? []) {
+      const other = byKey.get(key);
+      if (!other || key === item.key) throw new Error(`${item.key} si sostituisce con ${key}, che non è un altro alimento del file`);
+      if (!acceptedByParent({ allergens: other.allergens, mayContain: other.mayContain }, item)) throw new Error(`${key} ha allergeni che ${item.key} non ha: non lo può sostituire`);
+    }
     const seen = new Set([item.key]);
     for (let p = item.parent; p !== undefined; p = byKey.get(p)!.parent) {
       if (!byKey.has(p)) throw new Error(`Il genitore ${p} di ${item.key} non è nel file`);
@@ -189,8 +185,8 @@ async function writeIngredients(db: Tx, items: readonly IngredientSeedItem[]): P
   const written = new Set<string>();
   for (const item of items) {
     const fileAllergens = { allergens: item.allergens ?? null, mayContain: item.mayContain };
-    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf` and `loadBoughtAs`.
-    const ofFile = { fileAllergens, boughtAs: item.boughtAs ?? null };
+    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf`, `loadBoughtAs` and `loadSubstitutes`.
+    const ofFile = { fileAllergens, boughtAs: item.boughtAs ?? null, substitutes: item.substitutes ?? null };
     const attributes = sql`${s.ingredients.attributes} || ${JSON.stringify(ofFile)}::jsonb`;
     const [row] = await db
       .insert(s.ingredients)

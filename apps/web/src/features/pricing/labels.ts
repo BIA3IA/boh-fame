@@ -59,3 +59,14 @@ export function offerLabel(o: Pick<PriceObservation, "price" | "promotion" | "of
   const until = p.validUntil ? ` fino al ${new Date(p.validUntil).toLocaleDateString("it-IT", { day: "numeric", month: "long", timeZone: "Europe/Rome" })}` : "";
   return `In offerta${price}${until}${card}`;
 }
+
+/**
+ * A product that stands in for what the shop doesn't have (docs/algoritmi/spesa.md §5.6), said on the
+ * row that asked for the food. `needs`: how many the row has. Null when it is just that food.
+ */
+export function insteadText(substitutes: ReadonlyArray<{ name: string }> | undefined, needs = 1): string | null {
+  if (!substitutes?.length) return null;
+  const by = [...new Set(substitutes.map((x) => x.name))].join(" e ");
+  const missing = substitutes.length < needs ? "in parte non c'è qui: al suo posto" : substitutes.length > 1 ? "non li troviamo qui: al loro posto" : "non lo troviamo qui: al suo posto";
+  return `${missing} ${by}, controlla l'etichetta`;
+}

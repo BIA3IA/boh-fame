@@ -10,7 +10,7 @@ export * from "./duration.ts";
 export * from "./recipe-title.ts";
 
 /** Bumped whenever the cost engine changes results for the same snapshot (spec §12.11). */
-export const ENGINE_VERSION = "4";
+export const ENGINE_VERSION = "5";
 export * from "./cost/engine.ts";
 export * from "./cost/rounding.ts";
 export * from "./cost/time.ts";
@@ -23,7 +23,7 @@ export * from "./lists/diff.ts";
 export * from "./lists/pantry-check.ts";
 export * from "./lists/compare.ts";
 export * from "./lists/split.ts";
-export { type FoodsNow, foodsBoughtFor, foodsOfRequirement, lineOfRequirement, NO_MERGES, readRows } from "./lists/merged.ts";
+export { type FoodsNow, foodsBoughtFor, foodsOfRequirement, foodsReallyBought, lineOfRequirement, NO_MERGES, readRows } from "./lists/merged.ts";
 export * from "./lists/purchases.ts";
 export * from "./lists/guided.ts";
 export * from "./search/rank.ts";

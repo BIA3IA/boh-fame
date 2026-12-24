@@ -135,6 +135,8 @@ const productOf = (line: PurchaseLine): NonNullable<ProposedItem["product"]> => 
   ...(line.attribution ? { attribution: line.attribution } : {}),
   ...(line.choice ? { choice: line.choice } : {}),
   ...(line.offerDay ? { offerDay: line.offerDay } : {}),
+  ...(line.substitutes ? { substitutes: line.substitutes } : {}),
+  ...(line.boughtAs ? { boughtAs: line.boughtAs } : {}),
 });
 
 /**

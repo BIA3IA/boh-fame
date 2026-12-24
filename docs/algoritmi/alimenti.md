@@ -50,7 +50,7 @@ Il documento parte da `main` (ddc2f5a), non da zero.
   dato dell'alimento.
 - **Uova, tuorli e albumi**: oggi sono legati solo dai **prodotti** dimostrativi
   (`packages/db/src/seed/demo.ts`: la confezione «6 uova» copre uovo, tuorlo e albume). Dal 22/12/2026
-  c'è anche il legame «si compra come» (§5.4), usato solo per proporre cosa mettere in dispensa.
+  c'è anche il legame «si compra come» (§5.4), che dal 24/12/2026 vale anche per la spesa e la dispensa.
 - **In arrivo**, tre PR aperte con una migrazione numero **0009**:
   - PR #37: `0009_ingredient-season` (`ingredients.season_months`);
   - PR #46: `0009_allergies` (`ingredients.allergens`, `ingredients.may_contain`,
@@ -138,7 +138,8 @@ Regole:
   accettato. Si usa prima il lotto più preciso.
 - **«Non mangio pesce»** (#24) vale per tutta la famiglia, figli accettati e no.
 - **Le alternative non sono famiglie**: latte e bevanda di soia non hanno un genitore comune
-  (spec §9.3). Le sostituzioni restano scelte esplicite.
+  (spec §9.3). Le sostituzioni restano scelte esplicite, tranne le poche scritte nel catalogo per
+  quando un negozio non ha l'alimento (§5.5).
 
 ### 3.3 Da dove nasce la lista di base
 
@@ -424,6 +425,8 @@ Regole:
   tratta come le altre stime (spec §12.8).
 - **I figli ereditano dal genitore solo la densità.** Non ereditano pezzi, unità di cucina o
   taglie: un pomodorino non pesa 150 g come un pomodoro.
+- **Un cucchiaio sono 3 cucchiaini dello stesso alimento** (e viceversa) quando se ne conosce uno
+  solo: la paprika ha il cucchiaino, 2,5 g, quindi il cucchiaio è 7,5 g.
 - **Una conversione dell'alimento vince sempre su quella generale.** Oggi il seed ha cucchiaio
   d'olio 10 ml e cucchiaio di latte 15 ml: restano, e il cucchiaio generale vale solo per gli
   alimenti senza una conversione loro.
@@ -466,8 +469,14 @@ Cosa resta sconosciuto, e come si vede:
 - **Tuorlo** circa 19 g, **albume** circa 32 g: conversioni dei loro alimenti (decisione 9).
 - Tuorlo e albume restano alimenti a sé, che si comprano come uova. Il legame «si
   compra come uovo» è `boughtAs` in `seed-data/ingredients.json` (nel database
-  `ingredients.attributes.boughtAs`). Per ora serve solo a proporre l'alimento da mettere in dispensa
-  dopo la spesa (`spesa.md` §5.5); il conto 1 uovo = 1 tuorlo + 1 albume non c'è ancora.
+  `ingredients.attributes.boughtAs`). Vale sempre, nel costo, nella lista e in dispensa.
+- **1 uovo = 1 tuorlo + 1 albume.** Tuorli e albumi escono dalle stesse uova, le uova intere no: 3 uova,
+  4 tuorli e 3 albumi sono 3 + 4 = 7 uova. Le uova in dispensa coprono prima quelle intere, poi il resto.
+  Tuorli e albumi già separati in dispensa si usano prima di aprire altre uova.
+- Gli albumi escono gratis dai tuorli (o viceversa) solo se si comprano davvero uova: con un brick di tuorli gli
+  albumi hanno il loro prodotto e il loro prezzo, o il loro motivo. Chi sceglie il brick per una riga ha quello,
+  anche se la ricetta vuole pure uova intere.
+- Se il negozio vende l'alimento a sé (albume in brick), si può comprare quello.
 
 **Parti.** «Il succo di mezzo limone», «la scorza grattugiata di 1 arancia».
 
@@ -475,6 +484,28 @@ Cosa resta sconosciuto, e come si vede:
   limoni (0,5 pezzi), e la nota dice «succo». Per la spesa conta il limone intero.
 - Quando la quantità è della parte («2 cucchiai di succo di limone»), serve una conversione
   dell'alimento: 1 limone ≈ 40 ml di succo, stima. Senza, la riga resta non convertibile.
+
+### 5.5 Cosa lo sostituisce, se manca
+
+«È lo stesso alimento» (§3.2), «si compra come» (§5.4) e «lo sostituisce se manca» sono tre cose diverse. La
+terza è `substitutes` in `seed-data/ingredients.json`: un elenco in ordine di preferenza, con `ratio`, i grammi
+del sostituto per ogni grammo dell'alimento. Cosa ne fa la spesa sta in `spesa.md` §5.6.
+
+| Alimento | Se il negozio non ce l'ha | Rapporto |
+|---|---|---|
+| macinato di manzo | hamburger di manzo | 1 |
+| pane casereccio | baguette | 1 |
+| pane per hamburger | panini | 1 |
+| peperoncino fresco | peperoncino secco | 0,13 |
+| zafferano in pistilli | zafferano in polvere | 1 |
+| lamponi, ribes, mirtilli, more | frutti di bosco misti | 1 |
+| biscotti Digestive | biscotti secchi | 1 |
+
+- **Vale in un verso solo**: chi chiede hamburger non riceve macinato.
+- **Non aggiunge mai un allergene**, certo o possibile: il seed rifiuta il file, e quando si legge il catalogo la
+  coppia non vale se nel frattempo un'unione o un operatore ne ha aggiunto uno, o se nessuno li ha controllati.
+- **Non cambia la ricetta** e non è una catena: il sostituto di un sostituto non conta.
+- Si scrive solo dove la ricetta riesce lo stesso. Latte e bevanda di soia no: lì decide chi cucina.
 
 ## 6. Abbinare una riga
 

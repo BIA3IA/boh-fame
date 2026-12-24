@@ -122,6 +122,71 @@ describe("other shops' words for the same shelves", () => {
   ] as const)("still no link: %s, %s", (category, name, amount, unit) => expect(food(category, name, { amount, unit })).toBeNull());
 });
 
+describe("shelves of the owner's first real list", () => {
+  it.each([
+    ["Uova", "Pastagialla 10 Uova", 10, "piece", "uovo"],
+    ["Uova", "Sfoglia gialla 6 uova fresche", 6, "piece", "uovo"],
+    ["Uova", "2 Uova", 2, "piece", "uovo"],
+    ["Hamburger e polpette", "Hamburger di bovino 4 x 100 g", 400, "g", "hamburger"],
+    ["Hamburger e polpette", "Hamburger di bovino 10 x 100 g", 1000, "g", "hamburger"],
+    ["Hamburger e polpette", "Hamburger 200 g", 200, "g", "hamburger"],
+    ["Hamburger e polpette", "Hamburger di Scottona 200 g", 200, "g", "hamburger"],
+    ["Hamburger e polpette", "Hamburger di Black Angus 200 g", 200, "g", "hamburger"],
+    ["Hamburger e polpette", "Hamburger di Chianina IGP 200 g", 200, "g", "hamburger"],
+    ["Hamburger e polpette", "Hamburger di manzo 200 g", 200, "g", "hamburger"],
+    ["Biscotti", "Digestive 400 g", 400, "g", "biscotti-digestive"],
+    ["Dado e brodo", "Brodo di verdure 1 l", 1, "l", "brodo-vegetale"],
+    ["Surgelati > Verdure surgelate", "Cipolla tritata surgelata 300 g", 300, "g", "cipolla"],
+    ["Pane per hamburger", "4 Panini 300 g", 300, "g", "pane-hamburger"],
+    ["Spezie", "Aglio in polvere 40 g", 40, "g", "aglio-polvere"],
+    ["Spezie", "Cipolla in polvere 40 g", 40, "g", "cipolla-polvere"],
+  ] as const)("%s: %s", (category, name, amount, unit, key) => expect(food(category, name, { amount, unit })).toBe(key));
+
+  it.each([
+    [null, "2 Uova", 2, "piece"],
+    ["Cioccolato e uova di Pasqua", "2 Uova", 2, "piece"],
+    ["Uova", "Uova sode 2 pezzi", 2, "piece"],
+    ["Hamburger e polpette", "Hamburger di suino 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di bovino e suino 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di tacchino 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di salmone 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di soia 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di lenticchie 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger veg 200 g", 200, "g"],
+    ["Hamburger e polpette", "Veggie hamburger 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger vegano 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger vegetale 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger plant based 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di legumi 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di seitan 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di selvaggina 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di fagioli neri 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di verdure 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di funghi 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di bufalo 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di bufala 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di struzzo 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di cervo 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di cinghiale 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di asino 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di manzo e bacon 200 g", 200, "g"],
+    ["Hamburger e polpette", "Hamburger di bovino con formaggio 200 g", 200, "g"],
+    ["Hamburger vegetali", "Hamburger 200 g", 200, "g"],
+    ["Hamburger e polpette", "Polpette di bovino 300 g", 300, "g"],
+    ["Biscotti", "Digestive al cioccolato 300 g", 300, "g"],
+    ["Pane per hamburger", "Panini al latte 300 g", 300, "g"],
+    ["Pane per hamburger", "Panini per hot dog 250 g", 250, "g"],
+    ["Dado e brodo", "Preparato granulare per brodo vegetale 150 g", 150, "g"],
+    ["Spezie", "Sale all'aglio in polvere 80 g", 80, "g"],
+  ] as const)("still no link: %s, %s", (category, name, amount, unit) => expect(food(category, name, { amount, unit })).toBeNull());
+
+  it("gelatine sheets only of the makers known for them, and never a plant one", () => {
+    const sheets = { amount: 25, unit: "g" } as const;
+    expect(food("Preparati per dolci", "Gelatina in fogli 25 g", { ...sheets, brand: "Giacomini" })).toBe("gelatina-fogli");
+    expect(food("Preparati per dolci", "Gelatina vegetale in fogli 25 g", { ...sheets, brand: "Giacomini" })).toBeNull();
+  });
+});
+
 it("a category nobody has listed leaves the name to decide, as without one", () => {
   expect(shelfOf("Reparto inventato")).toBeNull();
   for (const brand of [null, "Marca Inventata"]) expect(food("Reparto inventato", "Farina 00 1 kg", { brand, amount: 1000 })).toBe(food(null, "Farina 00 1 kg", { brand, amount: 1000 }));

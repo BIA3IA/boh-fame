@@ -183,7 +183,7 @@ describe("quotes (spec §12, §20.6)", () => {
     expect(res.status).toBe(201);
     const q = res.json as Quote;
     expect(q.dataMode).toBe("demo");
-    expect(q.engineVersion).toBe("4");
+    expect(q.engineVersion).toBe("5");
     // What one would buy for them is told, next to its price, and is in no total.
     const open = q.requirements.filter((r) => r.status === "to_confirm").map((r) => r.requirementId);
     expect(q.possibleLines!.length).toBeGreaterThan(0);

@@ -62,6 +62,10 @@ export interface EngineLine {
    * one; a generic one ("latte") several. Defaults to [ingredientId].
    */
   acceptedIngredientIds?: string[];
+  /** «Si compra come»: a piece of this one comes out of a piece of that one, yolks and whites out of eggs. */
+  boughtAs?: string;
+  /** What may be bought in its place when the shop has none, the closest first (docs/algoritmi/spesa.md §5.6). */
+  substitutes?: EngineSubstitute[];
   baseDimension: Dimension | null;
   quantityKind: QuantityKind;
   quantityMin: string | null;
@@ -71,6 +75,13 @@ export interface EngineLine {
   scaling: ScalingStrategy;
   optional: boolean;
   alternativeGroup: string | null;
+}
+
+export interface EngineSubstitute {
+  ingredientId: string;
+  name: string;
+  /** How much of it does for one of the food, by weight: 0.13 g of dried chilli for 1 g of fresh. */
+  ratio: string;
 }
 
 export interface EngineRecipe {
@@ -143,6 +154,8 @@ export interface ProductPreference {
   productId: string | null;
   /** Of the last product chosen for this food, in any chain. */
   brand: string | null;
+  /** That product only stood in for the food: its brand counts when something has to again. */
+  standIn?: boolean;
 }
 
 export interface EngineInput {
@@ -239,8 +252,30 @@ function conversionEdges(ingredientIds: string[], conversions: EngineConversion[
     edges.push({ from, to, rate, conversion: c, order });
     edges.push({ from: to, to: from, rate: new D(1).div(rate), conversion: c, order });
   });
-  return edges;
+  return [...edges, ...otherSpoon(edges)];
 }
+
+/**
+ * A tablespoon is three teaspoons (15 and 5 ml): a food weighed by one of the two is known by the
+ * other as well. The food's own conversion for that spoon, when it has one, is the only one used.
+ */
+function otherSpoon(edges: ConversionEdge[]): ConversionEdge[] {
+  const out: ConversionEdge[] = [];
+  for (const [known, other, ratio] of SPOONS) {
+    for (const e of edges) {
+      const food = e.conversion.ingredientId;
+      if (e.from !== `text:${known}` || edges.some((x) => x.from === `text:${other}` && x.conversion.ingredientId === food)) continue;
+      const rate = e.rate.times(ratio);
+      const conversion = { ...e.conversion, fromUnitText: other, provenance: `${e.conversion.provenance}; 1 cucchiaio = 3 cucchiaini` };
+      out.push({ from: `text:${other}`, to: e.to, rate, conversion, order: e.order }, { from: e.to, to: `text:${other}`, rate: new D(1).div(rate), conversion, order: e.order });
+    }
+  }
+  return out;
+}
+const SPOONS = [
+  ["cucchiaino", "cucchiaio", new D(3)],
+  ["cucchiaio", "cucchiaino", new D(1).div(3)],
+] as const;
 
 interface ConversionPath {
   rate: D;
@@ -310,14 +345,15 @@ interface Req {
   unknownReasons: Set<UnknownReason>;
   /** Amounts in words with no conversion, by unit: «rotolo» → 1. */
   unconverted: Map<string, { value: D; wholePackage: boolean }>;
-  /** How the food is measured in the catalogue, when that is not `dimension`: no conversion between the two. */
-  otherDimension: Dimension | null;
   /** Sum of the scales of the meals using it: one per meal, even for the same revision (spesa.md A.2). */
   scale: D;
   mealsSeen: Set<number>;
   order: [number, number];
   assumptions: string[];
   unresolvedIngredient: boolean;
+  /** The food this one is bought as, when it is counted: see `EngineLine.boughtAs`. */
+  whole: string | null;
+  substitutes: EngineSubstitute[];
 }
 
 interface ResolvedLine {
@@ -427,9 +463,9 @@ export function packagesIn(unmeasured: Unmeasured | undefined): D | null {
   return sum.gt(0) ? sum : null;
 }
 
-/** The same for a need as it is shown: null next to an amount, since nobody can say how much there is in all. */
-export function packagesNeeded(need: { required: unknown; unmeasured?: Unmeasured | undefined }): string | null {
-  const packages = need.required === null ? packagesIn(need.unmeasured) : null;
+/** The packages somebody answers about, next to an amount too: «431 g e 3 rotoli» are three, and five ask again. */
+export function packagesNeeded(need: { unmeasured?: Unmeasured | undefined }): string | null {
+  const packages = packagesIn(need.unmeasured);
   return packages && toDecimalString(packages);
 }
 
@@ -438,8 +474,14 @@ function unmeasuredOf(req: Req): Unmeasured | undefined {
   return { amounts: [...req.unconverted].map(([unit, a]) => ({ unit, value: toDecimalString(settled(a.value)), ...(a.wholePackage ? { wholePackage: true } : {}) })), toTaste: req.unknownReasons.has("quantity_unknown") };
 }
 
-/** A need all in packages. Next to grams nobody can say how much there is in all: that one stays open. */
+/** A need all in packages. */
 const packagesOf = (req: Req): D | null => (req.hasKnown ? null : packagesIn(unmeasuredOf(req)));
+
+/** The same, or packages next to an amount: «431 g e 3 rotoli», which the weight of the shop's package adds up. */
+function inPackagesOf(req: Req): { packages: D; plus: D } | null {
+  const packages = packagesIn(unmeasuredOf(req));
+  return packages && { packages, plus: req.known };
+}
 
 interface Excluded {
   lineId: string;
@@ -496,12 +538,13 @@ function buildRequirements(input: Pick<EngineInput, "recipes" | "conversions" | 
           hasKnown: false,
           unknownReasons: new Set(),
           unconverted: new Map(),
-          otherDimension: line.baseDimension && line.baseDimension !== resolved.dimension ? line.baseDimension : null,
           scale: ZERO,
           mealsSeen: new Set(),
           order: [recipeIndex, line.position],
           assumptions: [],
           unresolvedIngredient: accepted.length === 0,
+          whole: resolved.dimension === "count" ? (line.boughtAs ?? null) : null,
+          substitutes: line.substitutes ?? [],
         };
         groups.set(id, req);
       }
@@ -539,11 +582,14 @@ function validConfirmation(c: SufficiencyConfirmation, req: Req): boolean {
   }
   if (req.unknownReasons.size > 0 && req.scale.gt(parseDecimalString(c.scale))) return false;
   if (c.kind === "one_package" && req.unknownReasons.size === 0) return false;
-  const packages = packagesOf(req);
+  const packages = packagesIn(unmeasuredOf(req));
   if (packages && c.packages) return packages.lte(parseDecimalString(c.packages));
   // Said before anyone counted the packages: one is not an answer about three.
   return !(packages && c.kind === "one_package" && packages.gt(1));
 }
+
+/** Whether a food in the pantry or on a shelf does for the need, as itself or as the whole it comes out of. */
+const covers = (req: Pick<Req, "accepted"> & { whole?: string | null | undefined }, ingredientId: string): boolean => req.accepted.includes(ingredientId) || req.whole === ingredientId;
 
 interface Allocation {
   lotId: string;
@@ -563,6 +609,8 @@ interface ReqState {
   uncovered: D;
   status: RequirementStatus;
   extra: ExtraClass;
+  /** What comes out of whole pieces of the pantry already set aside for another part: the whites of the eggs opened for the yolks. */
+  shared: D;
 }
 
 type AllocationInput = Pick<EngineInput, "now" | "timeZone" | "lots" | "conversions" | "confirmations">;
@@ -584,6 +632,7 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
       uncovered: ZERO,
       status: "to_confirm",
       extra: "uncertain",
+      shared: ZERO,
     });
   }
 
@@ -604,14 +653,10 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
       a.lotId.localeCompare(b.lotId),
   );
 
-  // Restrictive requirements first, then generic ones; stable id on ties (spec §10.4, fixture E).
-  const order = [...reqs].sort((a, b) => a.accepted.length - b.accepted.length || a.id.localeCompare(b.id));
-  for (const req of order) {
-    const st = states.get(req.id)!;
-    if (req.unresolvedIngredient || st.confirmed === "sufficient") continue;
-    const compatible = lotOrder.filter((l) => req.accepted.includes(l.ingredientId));
-    const canAllocate = req.hasKnown && req.unknownReasons.size === 0;
-    for (const lot of compatible) {
+  const measured = (req: Req) => req.hasKnown && req.unknownReasons.size === 0;
+  const take = (st: ReqState, from: EngineLot[], taking: boolean) => {
+    const { req } = st;
+    for (const lot of from) {
       if (lot.state === "present_unknown") {
         st.presenceUnknownLotIds.push(lot.lotId);
         st.hasPresence = true;
@@ -627,28 +672,56 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
         continue;
       }
       st.hasPresence = true;
-      if (!canAllocate) continue;
+      if (!taking) continue;
       const need = req.known.minus(st.allocated);
       if (need.lte(0)) break;
-      const take = D.min(need, capInReq);
-      if (take.lte(0)) continue;
-      st.allocated = st.allocated.plus(take);
-      st.allocations.push({ lotId: lot.lotId, quantity: take, unit: BASE_UNIT[req.dimension] });
-      const usedInLot = convertBase(take, req.dimension, cap.dimension, [lot.ingredientId], input.conversions)!;
-      const rest = cap.value.minus(usedInLot);
-      cap.value = rest.isNegative() ? ZERO : rest;
+      const taken = D.min(need, capInReq);
+      if (taken.lte(0)) continue;
+      st.allocated = st.allocated.plus(taken);
+      st.allocations.push({ lotId: lot.lotId, quantity: taken, unit: BASE_UNIT[req.dimension] });
+      const usedInLot = convertBase(taken, req.dimension, cap.dimension, [lot.ingredientId], input.conversions)!;
+      cap.value = D.max(cap.value.minus(usedInLot), ZERO);
     }
+  };
+
+  // Restrictive requirements first, then generic ones; stable id on ties (spec §10.4, fixture E).
+  // The parts of a food come after the food itself: whole eggs before yolks and whites.
+  const order = [...reqs].sort((a, b) => Number(!!a.whole) - Number(!!b.whole) || a.accepted.length - b.accepted.length || a.id.localeCompare(b.id));
+  const parts = new Map<string, ReqState[]>();
+  for (const req of order) {
+    const st = states.get(req.id)!;
+    if (req.unresolvedIngredient || st.confirmed === "sufficient") continue;
+    // Each uses its own lots first: yolks already apart, before opening an egg.
+    take(st, lotOrder.filter((l) => req.accepted.includes(l.ingredientId)), measured(req));
+    if (req.whole) parts.set(req.whole, [...(parts.get(req.whole) ?? []), st]);
+  }
+  const leftOf = (st: ReqState) => st.req.known.minus(st.allocated);
+  for (const [whole, group] of parts) {
+    const wholes = lotOrder.filter((l) => l.ingredientId === whole);
+    // The part that still needs the most opens the eggs; the others come out of the same ones.
+    const [first, ...others] = group.filter((st) => measured(st.req)).sort((a, b) => leftOf(b).comparedTo(leftOf(a)));
+    if (first) {
+      const own = first.allocated;
+      take(first, wholes, true);
+      const opened = first.allocated.minus(own);
+      for (const st of others) {
+        st.shared = D.min(leftOf(st), opened);
+        if (st.shared.lt(leftOf(st))) take(st, wholes, false);
+        else if (st.shared.gt(0)) st.hasPresence = true;
+      }
+    }
+    for (const st of group) if (!measured(st.req)) take(st, wholes, false);
   }
 
   // Nothing was set aside for a need with a q.b. in it. Its known part still has to come out of what
   // is left, once for each lot, or two needs of the same lot would both count it.
   for (const req of order) {
-    if (!req.hasKnown) continue;
     const st = states.get(req.id)!;
-    st.uncovered = D.max(req.known.minus(st.allocated), ZERO);
+    if (!req.hasKnown) continue;
+    st.uncovered = D.max(req.known.minus(st.allocated).minus(st.shared), ZERO);
     if (req.unknownReasons.size === 0) continue;
     for (const lot of lotOrder) {
-      const cap = req.accepted.includes(lot.ingredientId) ? capacity.get(lot.lotId) : undefined;
+      const cap = covers(req, lot.ingredientId) ? capacity.get(lot.lotId) : undefined;
       const here = cap && convertBase(cap.value, cap.dimension, req.dimension, [lot.ingredientId], input.conversions);
       if (!cap || !here || here.lte(0) || st.uncovered.lte(0)) continue;
       const take = D.min(st.uncovered, here);
@@ -678,7 +751,7 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
       if (st.confirmed === "one_package") {
         st.status = "to_buy";
         st.extra = "certain";
-      } else if (packagesOf(req) && (!st.hasPresence || st.confirmed === "not_enough")) {
+      } else if (inPackagesOf(req) && (!st.hasPresence || st.confirmed === "not_enough")) {
         st.status = "to_buy";
         st.extra = "certain";
       } else {
@@ -687,7 +760,7 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
       }
       continue;
     }
-    const d = req.known.minus(st.allocated);
+    const d = req.known.minus(st.allocated).minus(st.shared);
     if (d.lte(0)) {
       st.missing = ZERO;
       st.status = "available";
@@ -698,7 +771,7 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
       st.extra = "uncertain";
     } else {
       st.missing = d;
-      st.status = st.allocated.gt(0) ? "partial" : "to_buy";
+      st.status = st.allocated.plus(st.shared).gt(0) ? "partial" : "to_buy";
       st.extra = "certain";
     }
   }
@@ -806,26 +879,33 @@ interface Candidate {
 type PricedCandidate = Candidate & { priced: PricedObservation };
 
 /** The part of a requirement that decides its products. */
-type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension"> & Partial<Pick<Req, "otherDimension">>;
+type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension"> & Partial<Pick<Req, "whole" | "substitutes">>;
 
-/** How much to buy: an amount in the requirement's dimension, a number of packages, or null for "one package". */
-type Need = D | { packages: D } | null;
+/** How much to buy: an amount in the requirement's dimension, a number of packages (and an amount more), or null for "one package". */
+type Need = D | { packages: D; plus: D } | null;
 
 interface Selection {
   req: Req;
   candidate: PricedCandidate;
   choice: ProductChoice | null;
+  substitute: EngineSubstitute | null;
   /** Needed quantity in the requirement's dimension; null for "one package". */
   need: D | null;
   /** The need was a number of packages: its amount is that of the shop's package. */
   assumed: boolean;
+  /** The need whose whole pieces give this one too: the whites of the eggs bought for the yolks. */
+  givenBy: Req | null;
 }
 
-type Picked = { ok: true; candidate: PricedCandidate; choice: ProductChoice | null } | { ok: false; reason: UnresolvedReason };
+type Picked = { ok: true; candidate: PricedCandidate; choice: ProductChoice | null; substitute: EngineSubstitute | null } | { ok: false; reason: UnresolvedReason };
 type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: UnresolvedReason };
 
+/** Whether the product is the whole the food comes out of, and not the food itself: eggs for yolks, not a carton of yolks. */
+const wholeOf = (req: Wanted, { candidate, substitute }: Pick<Selection, "substitute"> & { candidate: Candidate }): boolean =>
+  !!req.whole && !substitute && !candidate.product.ingredientIds.some((id) => req.accepted.includes(id));
+
 /** The need as an amount of this product. */
-const amountOf = (c: Candidate, need: Need): D | null => (need === null || need instanceof D ? need : need.packages.times(c.usableInReq));
+const amountOf = (c: Candidate, need: Need): D | null => (need === null || need instanceof D ? need : need.packages.times(c.usableInReq).plus(need.plus));
 
 /**
  * A count this close to a whole number is that number: 125 g in ml and back is 125,00…1 g, and a recipe
@@ -836,6 +916,9 @@ const settled = (count: D): D => {
   const whole = count.round();
   return count.minus(whole).abs().lte(whole.times("0.00001")) ? whole : count;
 };
+
+const selectionOf = (req: Req, { candidate, choice, substitute }: Extract<Picked, { ok: true }>, need: Need, givenBy: Req | null = null): Selection =>
+  ({ req, candidate, choice, substitute, need: amountOf(candidate, need), assumed: inPackages(need), givenBy });
 
 /** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
 function packagesFor(c: Candidate, wanted: Need): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
@@ -866,7 +949,7 @@ function convertIncrement(c: Candidate): D | null {
 
 /** «Una confezione» of what is sold loose is no amount: an increment is a step of the scale, not a package. */
 const countsPackages = (p: EngineProduct): boolean => p.increment === null;
-const inPackages = (need: Need): need is { packages: D } => need !== null && !(need instanceof D);
+const inPackages = (need: Need): need is { packages: D; plus: D } => need !== null && !(need instanceof D);
 
 /** The package has no certain price: weighed, or sold loose. */
 function isLoose(p: EngineProduct): boolean {
@@ -902,7 +985,7 @@ class Selector {
   candidates(req: Wanted): Candidate[] {
     const out: Candidate[] = [];
     for (const p of this.input.products) {
-      const shared = p.ingredientIds.filter((id) => req.accepted.includes(id));
+      const shared = p.ingredientIds.filter((id) => covers(req, id));
       if (shared.length === 0) continue;
       const usable = toBase(p.usable);
       if (usable.value.lte(0)) continue;
@@ -913,18 +996,54 @@ class Selector {
     return out;
   }
 
+  /** The same measured as this substitute: what one package of it does for, in the need's dimension. */
+  substituteCandidates(req: Wanted, by: EngineSubstitute): Candidate[] {
+    const ratio = parseDecimalString(by.ratio);
+    const sold = this.candidates({ id: req.id, ingredientId: by.ingredientId, accepted: [by.ingredientId], dimension: "mass" });
+    return sold.flatMap((c) => {
+      const usableInReq = convertBase(c.usableInReq.div(ratio), "mass", req.dimension, req.accepted, this.input.conversions);
+      return usableInReq ? [{ ...c, usableInReq }] : [];
+    });
+  }
+
+  /** A dimension the shop sells the food in and its need can't be turned into: «3 pezzi» of what is sold by weight. */
+  soldIn(req: Wanted): Dimension | null {
+    return (["mass", "count", "volume"] as const).find((dimension) => dimension !== req.dimension && this.candidates({ ...req, dimension }).length > 0) ?? null;
+  }
+
   select(req: Req, need: Need): SelectOutcome {
     const out = this.pick(req, need);
-    if (!out.ok) return out;
-    return { ok: true, selection: { req, candidate: out.candidate, choice: out.choice, need: amountOf(out.candidate, need), assumed: inPackages(need) } };
+    return out.ok ? { ok: true, selection: selectionOf(req, out, need) } : out;
+  }
+
+  /** The product somebody chose for this very food, now or in the past; null when nobody did or it can't be bought. */
+  chosen(req: Req, need: Need): PricedCandidate | null {
+    const override = this.input.productOverrides[req.id];
+    const remembered = req.ingredientId !== null && !!this.input.preferences?.[req.ingredientId];
+    if (!override && !remembered) return null;
+    const out = this.pick(req, need);
+    if (!out.ok || out.substitute) return null;
+    const followed = out.choice?.outcome === "product" || out.choice?.outcome === "brand";
+    return out.candidate.product.productId === override || (remembered && followed) ? out.candidate : null;
   }
 
   /** What the remembered choice leaves among products that can all be bought; null when there is none. */
-  private preferred(req: Wanted, usable: Candidate[]): { outcome: ChoiceOutcome; pool: Candidate[] } | null {
-    const pref = req.ingredientId ? this.input.preferences?.[req.ingredientId] : undefined;
+  private preferred(req: Wanted, usable: Candidate[], standIn: boolean): { outcome: ChoiceOutcome; pool: Candidate[] } | null {
+    const own = this.follow(req.ingredientId, req, usable, standIn);
+    if (own?.outcome === "product" || own?.outcome === "brand") return own;
+    // The yolks somebody chose are not here: the eggs they chose are what they would buy.
+    const whole = this.follow(req.whole, req, usable, standIn);
+    return whole?.outcome === "product" || whole?.outcome === "brand" ? whole : (own ?? whole);
+  }
+
+  private follow(food: string | null | undefined, req: Wanted, usable: Candidate[], standIn: boolean): { outcome: ChoiceOutcome; pool: Candidate[] } | null {
+    const pref = food ? this.input.preferences?.[food] : undefined;
     if (!pref) return null;
     const product = usable.filter((c) => c.product.productId === pref.productId);
     if (product.length) return { outcome: "product", pool: product };
+    // Hamburgers chosen when there was no mince say nothing of the mince, nor of its brand.
+    const picked = this.input.products.find((p) => p.productId === pref.productId);
+    if (!standIn && (pref.standIn || (picked && !picked.ingredientIds.some((id) => covers(req, id))))) return null;
     const brand = brandKey(pref.brand);
     if (brand) {
       const same = usable.filter((c) => brandKey(c.product.brand) === brand);
@@ -933,10 +1052,19 @@ class Selector {
     return pref.productId ? { outcome: "product_missing", pool: usable } : null;
   }
 
+  /** A product of the food itself or, only when the shop has none one can buy, of what may stand in for it. */
   pick(req: Wanted, need: Need): Picked {
-    const found = this.candidates(req);
-    // «3 pezzi» of what is sold by weight: the shop has it, one can't tell how much of it is needed.
-    if (found.length === 0) return { ok: false, reason: req.otherDimension && this.candidates({ ...req, dimension: req.otherDimension }).length > 0 ? "unit_not_convertible" : "no_product" };
+    const own = this.among(req, this.candidates(req), need);
+    if (own.ok || own.reason === "unit_not_convertible" || inPackages(need)) return own;
+    for (const substitute of req.substitutes ?? []) {
+      const out = this.among(req, this.substituteCandidates(req, substitute), need, true);
+      if (out.ok) return { ...out, substitute };
+    }
+    return own;
+  }
+
+  private among(req: Wanted, found: Candidate[], need: Need, standIn = false): Picked {
+    if (found.length === 0) return { ok: false, reason: this.soldIn(req) ? "unit_not_convertible" : "no_product" };
     const all = inPackages(need) ? found.filter((c) => countsPackages(c.product)) : found;
     if (all.length === 0) return { ok: false, reason: "unit_not_convertible" };
     const withPrice = all.filter((c) => c.priced !== null);
@@ -948,12 +1076,12 @@ class Selector {
     if (forced.length) usable = forced;
     const cheapest = this.cheapest(usable, need);
     // What was asked for this one computation wins over what is remembered.
-    const preferred = forced.length ? null : this.preferred(req, usable);
-    if (!preferred) return { ok: true, candidate: cheapest, choice: null };
+    const preferred = forced.length ? null : this.preferred(req, usable, standIn);
+    if (!preferred) return { ok: true, candidate: cheapest, choice: null, substitute: null };
     const candidate = this.cheapest(preferred.pool, need);
     const comparable = isIndicative(candidate.product, candidate.priced.obs) === isIndicative(cheapest.product, cheapest.priced.obs);
     const extra = roundCents(packagesFor(candidate, need).exactCost) - roundCents(packagesFor(cheapest, need).exactCost);
-    return { ok: true, candidate, choice: { outcome: preferred.outcome, extraCents: comparable ? Math.max(0, extra) : null } };
+    return { ok: true, candidate, choice: { outcome: preferred.outcome, extraCents: comparable ? Math.max(0, extra) : null }, substitute: null };
   }
 
   private cheapest(usable: Candidate[], need: Need): PricedCandidate {
@@ -1000,8 +1128,33 @@ function purchaseMetric(
 ): PurchaseResult & { selections: Map<string, Selection> } {
   const cells = new Map<string, Cell>();
   const selections = new Map<string, Selection>();
-  for (const st of states) {
-    const p = pick(st);
+  const picks = states.map((st) => ({ st, p: pick(st) }));
+  // Eggs for the cake and eggs for the yolks come out of one box: the whole amount chooses it. Three
+  // yolks and two whites are three eggs, not five: the larger need pays and gives the others, but
+  // only when eggs are what is bought. Otherwise each is a need like any other.
+  const families = new Map<string, Array<{ req: Req; need: D }>>();
+  for (const { st: { req }, p } of picks) {
+    const food = req.whole ?? req.ingredientId;
+    if (req.dimension !== "count" || food === null || p.kind !== "need" || !(p.need instanceof D)) continue;
+    families.set(food, [...(families.get(food) ?? []), { req, need: p.need }]);
+  }
+  for (const [food, family] of families) {
+    if (family.length < 2 || !family.some((x) => x.req.whole)) continue;
+    const chosen = new Map(family.flatMap((x) => { const c = selector.chosen(x.req, x.need); return c ? [[x.req, c] as const] : []; }));
+    // Who chose a carton of yolks gets that, and takes no part in the eggs. A box linked to yolks too is still eggs.
+    const together = family
+      .filter(({ req }) => !req.whole || !chosen.has(req) || chosen.get(req)!.product.ingredientIds.includes(food))
+      .sort((a, b) => Number(!!a.req.whole) - Number(!!b.req.whole) || b.need.comparedTo(a.need));
+    if (together.length < 2) continue;
+    const largest = together.find((x) => x.req.whole);
+    const paid = together.filter((x) => !x.req.whole || x === largest);
+    const by = (together.find((x) => chosen.has(x.req)) ?? together[0]!).req;
+    const out = selector.pick(by.whole ? { ...by, accepted: [food] } : by, paid.reduce((n, x) => n.plus(x.need), ZERO));
+    if (!out.ok || out.substitute) continue;
+    for (const x of together) selections.set(x.req.id, paid.includes(x) ? selectionOf(x.req, out, x.need) : selectionOf(x.req, out, ZERO, largest!.req));
+  }
+  for (const { st, p } of picks) {
+    if (selections.has(st.req.id)) continue;
     if (p.kind === "zero") cells.set(st.req.id, { kind: "zero" });
     else if (p.kind === "unresolved") cells.set(st.req.id, { kind: "unresolved", reason: p.reason });
     else {
@@ -1078,6 +1231,10 @@ function purchaseMetric(
       variableWeight: isLoose(product),
       ...(priced.obs.indicative ? { indicativeSource: true } : {}),
       ...(assumed ? { packagesAssumed: true } : {}),
+      ...(group.some((g) => g.substitute)
+        ? { substitutes: group.flatMap((g) => (g.substitute ? [{ requirementId: g.req.id, ingredientId: g.substitute.ingredientId, name: g.substitute.name }] : [])) }
+        : {}),
+      ...(group.some((g) => wholeOf(g.req, g)) ? { boughtAs: group.flatMap((g) => (wholeOf(g.req, g) ? [{ requirementId: g.req.id, ingredientId: g.req.whole! }] : [])) } : {}),
       requirementIds: group.map((g) => g.req.id),
       // Only needs in packages: the packages are what was asked for. Mixed: the known part.
       needed: q(known.isZero() ? (onePackage > 0 && total.isZero() ? pk.purchased : total) : known, usable.dimension),
@@ -1116,14 +1273,17 @@ export interface ProductsFor {
  */
 export function productsFor(
   input: Pick<EngineInput, "now" | "shoppingAt" | "products" | "observations" | "conversions" | "loyaltyEligibility" | "preferences">,
-  row: { ingredientId: string; acceptedIngredientIds: string[]; dimension: Dimension; amount: Quantity | null; packages?: D | null },
+  row: { ingredientId: string; acceptedIngredientIds: string[]; dimension: Dimension; amount: Quantity | null; packages?: D | null; boughtAs?: string | null; substitutes?: EngineSubstitute[] },
 ): ProductsFor {
   const selector = new Selector({ ...input, recipes: [], lots: null, excludedIngredients: [], productOverrides: {}, confirmations: [], budget: null, people: null, evaluationMode: "manual" });
-  const wanted: Wanted = { id: "", ingredientId: row.ingredientId, accepted: row.acceptedIngredientIds, dimension: row.dimension };
-  const packages = row.amount ? null : (row.packages ?? null);
-  const need: Need = row.amount ? toBase(row.amount).value : packages ? { packages } : null;
-  const options = selector
-    .candidates(wanted)
+  const wanted: Wanted = { id: "", ingredientId: row.ingredientId, accepted: row.acceptedIngredientIds, dimension: row.dimension, whole: row.dimension === "count" ? (row.boughtAs ?? null) : null, substitutes: row.substitutes ?? [] };
+  const packages = row.packages ?? null;
+  const amount = row.amount && toBase(row.amount).value;
+  const need: Need = packages ? { packages, plus: amount ?? ZERO } : amount;
+  const picked = selector.pick(wanted, need);
+  const substitute = picked.ok ? picked.substitute : null;
+  // What the list would choose among: the food itself, or the stand-in it had to fall back on.
+  const options = (substitute ? selector.substituteCandidates(wanted, substitute) : selector.candidates(wanted))
     .filter((c): c is PricedCandidate => c.priced !== null && c.priced.obs.availability !== "unavailable" && (!packages || countsPackages(c.product)))
     .map((c) => {
       const usable = toBase(c.product.usable);
@@ -1149,14 +1309,15 @@ export function productsFor(
           ...(c.priced.offerDay ? { offerDay: c.priced.offerDay } : {}),
           unitPrice: { cents: roundCents(new D(c.priced.applied).times(per.base).div(usable.value)), per: per.unit },
           observationId: c.priced.obs.observationId,
+          ...(substitute ? { substitutes: [{ ingredientId: substitute.ingredientId, name: substitute.name }] } : {}),
+          ...(wholeOf(wanted, { candidate: c, substitute }) ? { boughtAs: [{ ingredientId: wanted.whole! }] } : {}),
           uncertainty: isLoose(c.product) ? ("variable_weight" as const) : c.priced.obs.indicative ? ("indicative_source" as const) : packages ? ("package_assumed" as const) : null,
         },
       };
     })
     .sort((a, b) => a.exact.comparedTo(b.exact) || a.option.unitPrice.cents - b.option.unitPrice.cents || a.option.productId.localeCompare(b.option.productId))
     .map((x) => x.option);
-  const picked = options.length ? selector.pick(wanted, need) : null;
-  return { options, picked: picked?.ok ? { productId: picked.candidate.product.productId, choice: picked.choice } : null };
+  return { options, picked: picked.ok ? { productId: picked.candidate.product.productId, choice: picked.choice } : null };
 }
 
 function qualityOf(cells: Cell[]): MetricQuality | null {
@@ -1278,8 +1439,8 @@ export function computeQuote(input: EngineInput): EngineResult {
       if (r.unresolvedIngredient) return { kind: "unresolved", reason: "ingredient_unresolved" };
       if (r.unknownReasons.size > 0) {
         if (st.confirmed === "one_package") return { kind: "need", need: null };
-        const packages = packagesOf(r);
-        return packages ? { kind: "need", need: { packages } } : { kind: "unresolved", reason: unknownReason(r) };
+        const packages = inPackagesOf(r);
+        return packages ? { kind: "need", need: packages } : { kind: "unresolved", reason: unknownReason(r) };
       }
       return r.known.isZero() ? { kind: "zero" } : { kind: "need", need: r.known };
     },
@@ -1294,8 +1455,9 @@ export function computeQuote(input: EngineInput): EngineResult {
       if (r.unresolvedIngredient) return { kind: "unresolved", reason: "ingredient_unresolved" };
       if (st.missing !== null) return st.missing.isZero() ? { kind: "zero" } : { kind: "need", need: st.missing };
       if (st.confirmed === "one_package") return { kind: "need", need: null };
-      const packages = packagesOf(r);
-      if (packages) return st.status === "to_buy" ? { kind: "need", need: { packages } } : { kind: "unresolved", reason: "pantry_quantity_unknown" };
+      const packages = inPackagesOf(r);
+      // The known part, less what the pantry has of it.
+      if (packages) return st.status === "to_buy" ? { kind: "need", need: { ...packages, plus: st.uncovered } } : { kind: "unresolved", reason: "pantry_quantity_unknown" };
       return { kind: "unresolved", reason: r.unknownReasons.size > 0 ? unknownReason(r) : "pantry_quantity_unknown" };
     },
     selector,
@@ -1308,7 +1470,7 @@ export function computeQuote(input: EngineInput): EngineResult {
     states.flatMap((st) => {
       if (st.req.unresolvedIngredient || st.status === "available" || full.cells.get(st.req.id)?.kind !== "unresolved") return [];
       if (st.req.unknownReasons.size > 0) return [st];
-      const { otherDimension } = st.req;
+      const otherDimension = selector.candidates(st.req).length === 0 ? selector.soldIn(st.req) : null;
       return otherDimension ? [{ ...st, req: { ...st.req, dimension: otherDimension, known: ZERO } }] : [];
     }),
     (st) => ({ kind: "need", need: st.req.known.isZero() ? null : st.req.known }),
@@ -1326,11 +1488,11 @@ export function computeQuote(input: EngineInput): EngineResult {
       continue;
     }
     // «1 rotolo» is used whole; with «una confezione basta» nobody said how much of it.
-    if (r.unknownReasons.size > 0 && (!packagesOf(r) || st.confirmed === "one_package")) {
+    if (r.unknownReasons.size > 0 && (!inPackagesOf(r) || st.confirmed === "one_package")) {
       consumptionCells.set(r.id, { kind: "unresolved", reason: unknownReason(r) });
       continue;
     }
-    if (r.unknownReasons.size === 0 && r.known.isZero()) {
+    if (r.unknownReasons.size === 0 && (r.known.isZero() || full.selections.get(r.id)?.givenBy)) {
       consumptionCells.set(r.id, { kind: "zero" });
       continue;
     }
@@ -1379,6 +1541,7 @@ export function computeQuote(input: EngineInput): EngineResult {
   const requirements: Requirement[] = states.map((st) => {
     const r = st.req;
     const cell = consumptionCells.get(r.id)!;
+    const giver = full.selections.get(r.id)?.givenBy;
     return {
       requirementId: r.id,
       ingredient: r.ingredientId && r.ingredientName ? { id: r.ingredientId, name: r.ingredientName } : null,
@@ -1403,7 +1566,7 @@ export function computeQuote(input: EngineInput): EngineResult {
       extra: st.extra,
       consumptionCents: cell.kind === "priced" ? cell.cents : cell.kind === "zero" ? 0 : null,
       consumptionIndicative: cell.kind === "priced" && cell.indicative,
-      assumptions: r.assumptions,
+      assumptions: giver ? [...r.assumptions, `${r.name}: escono dagli stessi pezzi comprati per ${giver.name}.`] : r.assumptions,
     };
   });
 

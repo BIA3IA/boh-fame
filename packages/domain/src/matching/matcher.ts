@@ -315,6 +315,7 @@ const FOOD_QUALIFIERS: ReadonlyArray<{ foods: RegExp; tail: RegExp }> = (
     [String.raw`ricotta|pane|crackers?|grissini|fette\s+biscottate|brodo|dado|passata|polpa\s+di\s+pomodoro|(?:pomodori\s+)?pelati`, NO_SALT],
     [String.raw`acqua$`, String.raw`${NO_SALT}|naturale|non\s+(?:gassata|frizzante)`],
     [String.raw`yogurt`, String.raw`${NO_SUGAR}|(?:al\s+)?naturale`],
+    [String.raw`corn\s*flakes|fiocchi\s+di\s+mais`, String.raw`${NO_SUGAR}|al\s+naturale`],
     [String.raw`cacao|panna|(?:latte|bevanda)\s+(?:di\s+|d')(?:soia|mandorla|riso|avena|cocco)`, NO_SUGAR],
     [String.raw`limon[ei]|aranc[ei]|arancia|lime|pompelm[oi]|mandarin[oi]|clementin[ae]`, String.raw`non\s+trattat[oaie]`],
     [String.raw`pancetta|scamorza|provola`, String.raw`non\s+affumicat[oa]`],

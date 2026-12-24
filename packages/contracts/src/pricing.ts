@@ -474,6 +474,10 @@ export const PurchaseLine = z.object({
   indicativeSource: z.boolean().optional(),
   /** Set when the recipe counts packages («1 rotolo») and we take the shop's as the same: an estimate. */
   packagesAssumed: z.boolean().optional(),
+  /** The needs it stands in for, since the shop has none of their food, and the food it is instead (spesa.md §5.6). */
+  substitutes: z.array(z.object({ requirementId: z.string(), ingredientId: Id, name: z.string() })).optional(),
+  /** The needs that come out of it, and the food it is: the eggs bought for the yolks (alimenti.md §5.4). */
+  boughtAs: z.array(z.object({ requirementId: z.string(), ingredientId: Id })).optional(),
   requirementIds: z.array(z.string()),
   needed: Quantity,
   packages: z.int().positive(),

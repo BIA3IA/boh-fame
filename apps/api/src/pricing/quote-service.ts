@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { attributionFor, ShelfLife, type Budget, type PriceAttribution, type Quantity, type Quote, type SufficiencyConfirmation } from "@boh/contracts";
-import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadEffectiveIngredients, loadPublicIngredientsByKey, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
+import { effectiveIngredients, ingredientOrMergedInto, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadPublicIngredientsByKey, loadSubstitutes, recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import {
   commitPantry,
   computeQuote,
@@ -88,7 +88,10 @@ export async function loadEngineLines(db: Db, versionIds: string[], principalId:
         .leftJoin(eff, eq(eff.sourceId, s.recipeIngredients.ingredientId))
         .where(inArray(s.recipeIngredients.recipeVersionId, versionIds))
         .orderBy(asc(s.recipeIngredients.recipeVersionId), asc(s.recipeIngredients.position));
-  const accepted = await loadAcceptedChildren(db, rows.flatMap((r) => (r.ingredientId ? [r.ingredientId] : [])), principalId);
+  const foods = rows.flatMap((r) => (r.ingredientId ? [r.ingredientId] : []));
+  const accepted = await loadAcceptedChildren(db, foods, principalId);
+  const boughtAs = await loadBoughtAs(db, foods);
+  const substitutes = await loadSubstitutes(db, foods);
   for (const { line: l, ingredientId, name, dimension } of rows) {
     const children = ingredientId ? accepted.get(ingredientId) : undefined;
     out.get(l.recipeVersionId)!.push({
@@ -98,6 +101,8 @@ export async function loadEngineLines(db: Db, versionIds: string[], principalId:
       ingredientId,
       ingredientName: name,
       ...(children ? { acceptedIngredientIds: [ingredientId!, ...children] } : {}),
+      ...(ingredientId && boughtAs.has(ingredientId) ? { boughtAs: boughtAs.get(ingredientId)! } : {}),
+      ...(ingredientId && substitutes.has(ingredientId) ? { substitutes: substitutes.get(ingredientId)! } : {}),
       baseDimension: dimension,
       quantityKind: l.quantityKind,
       quantityMin: dec(l.quantityMin),
@@ -394,11 +399,11 @@ export async function loadExclusions(db: Db): Promise<EngineInput["excludedIngre
   return water ? [{ ingredientId: water.id, reason: "tap_water" }] : [];
 }
 
-/** Every ingredient the lines may use: their own and, for a parent, its accepted children (§3.2). */
+/** Every ingredient the lines may use: their own, for a parent its accepted children (§3.2), and what one buys as it or instead of it (§5.4, §5.5). */
 export const ingredientIdsOf = (recipes: EngineRecipe[]) => ingredientIdsOfLines(recipes.flatMap((r) => r.lines));
 
 export const ingredientIdsOfLines = (lines: readonly EngineLine[]) =>
-  [...new Set(lines.flatMap((l) => (l.ingredientId ? [l.ingredientId, ...(l.acceptedIngredientIds ?? [])] : [])))].sort();
+  [...new Set(lines.flatMap((l) => (l.ingredientId ? [l.ingredientId, ...(l.acceptedIngredientIds ?? []), ...(l.boughtAs ? [l.boughtAs] : []), ...(l.substitutes ?? []).map((x) => x.ingredientId)] : [])))].sort();
 
 export interface EvaluationRequest {
   recipes: RecipeInput[];

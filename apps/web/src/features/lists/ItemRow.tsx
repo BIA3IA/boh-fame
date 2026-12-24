@@ -12,6 +12,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
+import { insteadText } from "../pricing/labels.ts";
 import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, restockText, uncertaintyText } from "./text.ts";
 import styles from "./lists.module.css";
 
@@ -97,6 +98,7 @@ export function ItemRow({
   const cost = costText(item);
   const choice = choiceText(item, house);
   const offer = item.content?.product ? offerText(item.content.product) : null;
+  const instead = insteadText(item.content?.product?.substitutes, item.content?.requirementIds.length);
   const restock = restockText(item);
   const uncertainty = item.content?.uncertainty;
   const notNeeded = item.state === "not_needed";
@@ -192,6 +194,8 @@ export function ItemRow({
             {offer && !notNeeded && compact ? <span className={styles.muted}>{offer}</span> : null}
             {/* «La tua marca qui non c'è…»: it changes what goes in the cart, so it stays in sight. */}
             {choice && !notNeeded && compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
+            {/* Another food instead of the one asked for: never only in the details. */}
+            {instead && !notNeeded ? <span className={styles.warn}>{instead}</span> : null}
             {uncertainty && !question ? <span className={styles.warn}>{uncertaintyText(item)}</span> : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {compact ? null : paidText}

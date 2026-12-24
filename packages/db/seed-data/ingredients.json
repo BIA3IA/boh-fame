@@ -1110,7 +1110,13 @@
      "max": 90
     }
    }
-  }
+  },
+  "substitutes": [
+   {
+    "key": "baguette",
+    "ratio": "1"
+   }
+  ]
  },
  {
   "key": "pangrattato",
@@ -1985,7 +1991,13 @@
    "verde",
    "jalapeño"
   ],
-  "allergens": []
+  "allergens": [],
+  "substitutes": [
+   {
+    "key": "peperoncino-secco",
+    "ratio": "0.13"
+   }
+  ]
  },
  {
   "key": "peperoncino-secco",
@@ -1997,8 +2009,10 @@
    "peperoncino frantumato",
    "peperoncino in fiocchi",
    "peperoncino in polvere",
+   "peperoncino in polvere piccante",
    "peperoncino in scaglie",
    "peperoncino macinato",
+   "peperoncino piccante in polvere",
    "peperoncino secco in polvere",
    "peperoncino secco macinato"
   ],
@@ -2030,7 +2044,14 @@
   "name": "zafferano in pistilli",
   "dimension": "mass",
   "department": "spezie_condimenti",
-  "aliases": []
+  "aliases": [],
+  "allergens": [],
+  "substitutes": [
+   {
+    "key": "zafferano",
+    "ratio": "1"
+   }
+  ]
  },
  {
   "key": "zenzero-fresco",
@@ -2049,7 +2070,9 @@
   "dimension": "mass",
   "department": "spezie_condimenti",
   "aliases": [
-   "paprika"
+   "paprika",
+   "peperoncino dolce in polvere",
+   "peperoncino dolce macinato"
   ],
   "allergens": [],
   "mayContain": [
@@ -2246,7 +2269,13 @@
      "max": 120
     }
    }
-  }
+  },
+  "substitutes": [
+   {
+    "key": "hamburger",
+    "ratio": "1"
+   }
+  ]
  },
  {
   "key": "macinato-maiale",
@@ -3849,7 +3878,13 @@
    9
   ],
   "aliases": [],
-  "allergens": []
+  "allergens": [],
+  "substitutes": [
+   {
+    "key": "frutti-bosco",
+    "ratio": "1"
+   }
+  ]
  },
  {
   "key": "mirtillo",
@@ -3866,7 +3901,13 @@
    "mirtilli freschi",
    "mirtilli neri"
   ],
-  "allergens": []
+  "allergens": [],
+  "substitutes": [
+   {
+    "key": "frutti-bosco",
+    "ratio": "1"
+   }
+  ]
  },
  {
   "key": "more",
@@ -3881,7 +3922,36 @@
    "mora di rovo",
    "more di rovo"
   ],
-  "allergens": []
+  "allergens": [],
+  "substitutes": [
+   {
+    "key": "frutti-bosco",
+    "ratio": "1"
+   }
+  ]
+ },
+ {
+  "key": "ribes",
+  "name": "ribes",
+  "dimension": "mass",
+  "department": "ortofrutta",
+  "season": [
+   6,
+   7,
+   8
+  ],
+  "aliases": [
+   "ribes rosso",
+   "ribes rossi",
+   "ribes freschi"
+  ],
+  "allergens": [],
+  "substitutes": [
+   {
+    "key": "frutti-bosco",
+    "ratio": "1"
+   }
+  ]
  },
  {
   "key": "frutti-bosco",
@@ -6944,6 +7014,12 @@
    "uova",
    "sesamo",
    "soia"
+  ],
+  "substitutes": [
+   {
+    "key": "panini",
+    "ratio": "1"
+   }
   ]
  },
  {
@@ -7119,6 +7195,31 @@
    "uova",
    "frutta_a_guscio",
    "soia"
+  ]
+ },
+ {
+  "key": "biscotti-digestive",
+  "name": "biscotti Digestive",
+  "dimension": "mass",
+  "department": "dispensa",
+  "aliases": [
+   "biscotti tipo digestive",
+   "digestive"
+  ],
+  "allergens": [
+   "glutine"
+  ],
+  "mayContain": [
+   "latte",
+   "uova",
+   "frutta_a_guscio",
+   "soia"
+  ],
+  "substitutes": [
+   {
+    "key": "biscotti-secchi",
+    "ratio": "1"
+   }
   ]
  },
  {

@@ -21,7 +21,8 @@ type Body = z.output<typeof ListPurchasesCreate>;
  * same id with other rows is a conflict, never a second purchase.
  *
  * A row bought for several ingredients goes in as the one the person chose, only among those it
- * was really bought for (`pantryFoods`); with one left to choose, as that one.
+ * was really bought for (`pantryFoods`); with one left to choose, as that one. The eggs bought for
+ * the yolks go in as eggs, what stood in for a food the shop didn't have goes in as what it is.
  */
 export async function addPurchases(tx: Tx, principalId: string, listId: string, body: Body, now: Date): Promise<Omit<ListPurchasesResult, "list">> {
   // Pantry first, then the list: the order of `DELETE /pantries/:id`, whose SET NULL reaches
@@ -76,6 +77,7 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
     const foods = choices.get(row.id);
     let ingredientId: string;
     if (foods) {
+      if (foods.length === 0 && content?.ingredientId) throw refuse("usa un alimento che non vedi: toglilo dalla scelta e aggiungilo a mano.", "Alimento non visibile");
       if (foods.length === 0) throw refuse("vale per più ingredienti, ma non riusciamo a dire quali: aggiungili alla dispensa a mano.", "Ingredienti non noti");
       if (!chosen && foods.length > 1) throw refuse(`vale per più ingredienti: scegli quale mettere in dispensa tra ${foods.map((x) => x.name).join(", ")}.`, "Ingrediente da scegliere");
       const food = chosen ? foods.find((x) => x.ingredientId === chosen) : foods[0];

@@ -35,6 +35,17 @@ describe("the rows of «Costo»", () => {
     expect(r).toHaveTextContent("una confezione per ogni rotolo: controlla il formato");
   });
 
+  it("says when the product stands in for what the shop doesn't have, only by the need it replaces", () => {
+    show(
+      quote({
+        requirements: [requirement("Lamponi", { status: "to_buy" }), requirement("Frutti di bosco", { status: "to_buy" })],
+        purchaseLines: [bought("Lamponi", "Misto finto", 388, { requirementIds: ["Lamponi", "Frutti di bosco"], substitutes: [{ requirementId: "Lamponi", ingredientId: "b", name: "frutti di bosco" }] })],
+      }),
+    );
+    expect(row("Lamponi")).toHaveTextContent("non lo troviamo qui: al suo posto frutti di bosco, controlla l'etichetta");
+    expect(row("Frutti di bosco")).not.toHaveTextContent("al suo posto");
+  });
+
   it("q.b. sits in the list with the price of one package, not counted, and «Ce l'ho» / «Lo compro»", () => {
     show(quote({ requirements: [qb()], possibleLines: [sesame], unresolved: qbUnresolved }));
     const r = row("Semi di sesamo");

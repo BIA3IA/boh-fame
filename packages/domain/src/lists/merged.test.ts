@@ -2,7 +2,7 @@ import type { PantryGap, ProposedItem, Quantity } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import type { EngineConversion } from "../cost/engine.ts";
 import { type ExistingItem, type NeedToCheck, planRecalculation, type RecalculationOptions } from "./diff.ts";
-import { foodsBoughtFor, type FoodsNow } from "./merged.ts";
+import { foodsBoughtFor, foodsReallyBought, type FoodsNow } from "./merged.ts";
 
 /**
  * A list with the rows of two foods, `s` and `t`, once `s` is merged into `t` and once they are
@@ -356,5 +356,23 @@ describe("the foods a row was bought for", () => {
   it("a need that doesn't tell gives none", () => {
     expect(foodsBoughtFor(["line:abc", need("s", "x")], PARTED)).toEqual([]);
     expect(foodsBoughtFor(["line:abc", need("x")], PARTED)).toEqual(["x"]);
+  });
+});
+
+describe("the foods a product really is (spesa.md §5.6)", () => {
+  const item = (ids: string[], product: object) => ({ requirementIds: ids, product: product as ProposedItem["product"] });
+
+  it("what stood in for a food, or the whole it comes out of, and the need's own food for the others", () => {
+    expect(foodsReallyBought(item([need("x")], { substitutes: [{ ingredientId: "p", name: "Ortaggi" }] }), PARTED)).toEqual(["p"]);
+    expect(foodsReallyBought(item([need("x"), need("s")], { boughtAs: [{ requirementId: need("x"), ingredientId: "p" }] }), PARTED)).toEqual(["p", "s"]);
+    expect(foodsReallyBought(item([need("x"), need("p")], { boughtAs: [{ requirementId: need("x"), ingredientId: "p" }] }), PARTED)).toEqual(["p"]);
+    // Merged since: the one it went into.
+    expect(foodsReallyBought(item([need("x")], { substitutes: [{ ingredientId: "s", name: "Datterino" }] }), MERGED)).toEqual(["t"]);
+  });
+
+  it("nothing to say of a row bought for just its food", () => {
+    expect(foodsReallyBought(item([need("x")], {}), PARTED)).toBeNull();
+    expect(foodsReallyBought({ requirementIds: [need("x")], product: null }, PARTED)).toBeNull();
+    expect(foodsReallyBought(item([need("s"), need("x")], {}), PARTED)).toEqual(["s", "x"]);
   });
 });
