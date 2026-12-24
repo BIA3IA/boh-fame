@@ -3674,7 +3674,7 @@ della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nel
 - **L'ordine nel posto** si cambia con «Prima» e «Dopo» nel pannello della voce, quando il posto ha più
   di una voce. **Trascinare** una voce su desktop (§13.3) non c'è ancora: «Sposta», «Prima» e «Dopo»
   fanno tutto quello che farebbe il trascinamento, anche da tastiera e lettore di schermo, e il
-  trascinamento arriva in un passo successivo, senza cambiare l'API.
+  trascinamento arriva in un passo successivo, senza cambiare l'API. (C'è dal 24/12/2026: «Calendario: trascinare i pasti».)
 - **Mentre si carica un'altra settimana** resta quella di prima, attenuata e non cliccabile (`inert`),
   così la pagina non salta e non si aggiunge un pasto nella settimana sbagliata. Se la voce aperta
   esce dalla settimana (spostata in un'altra), il pannello si chiude, l'avviso va sulla pagina e il
@@ -6417,6 +6417,33 @@ altra parte».
   posto rimasto vuoto resta dov'era.
 - **«Mostra colazione, merenda e dolce» resta sotto la griglia**: vale per la settimana che si guarda, non è un'impostazione.
 - **Mentre si salva la finestra non si chiude**, e senza rete lo dice subito invece di aspettare.
+
+**Ritorno alla versione precedente.** Cambia solo il sito.
+
+## Calendario: trascinare i pasti (24/12/2026)
+
+La proprietaria, guardando la settimana sul computer: «voglio poter trascinare le cose da un giorno all altro qui.»
+
+**Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
+
+- **Un pasto si trascina in un altro giorno, in un altro posto e, dentro il suo, prima o dopo gli altri** (l'ordine c'era già).
+  Su un posto pieno si aggiunge e non sostituisce né scambia: una riga dice dove va. Il progetto prevedeva uno scambio con
+  conferma (calendario.md §13.3): una domanda a metà di un gesto, e «Scambia» c'è già.
+- **Le regole sono quelle di «Sposta»**, scritte una volta sola (`features/calendar/move.ts`): un pasto cucinato cambia solo ordine,
+  uno di casa visto in «Il mio» si sposta nel calendario di casa, tre pasti al massimo per posto, da 14 giorni fa a 180 avanti. L'API non cambia.
+- **Si vede subito, e torna indietro se il server rifiuta**, con il motivo. Finché non risponde non si trascina altro.
+- **«Annulla» c'è anche dopo «Sposta»** e rimette giorno, posto, ordine, chi aveva detto che non c'era, «Saltato» e la scadenza del
+  voto. Resta finché non si fa altro. Se nel frattempo qualcuno ha cambiato il pasto non lo tocca, e lo dice.
+- **Nessuna libreria nuova**: `useDrag` e `useDrop` sono già in `react-aria-components`. Si usa il trascinamento del browser, quindi
+  nella griglia di un tablet parte tenendo premuto, e lo scorrimento resta normale.
+
+**Lasciato fuori:**
+
+- Il telefono e la vista Giorno: i giorni sono uno sotto l'altro, quello di arrivo è quasi sempre fuori dallo schermo. C'è «Sposta».
+- Portare un pasto in un'altra settimana passando sulle frecce: la griglia cambierebbe mentre si trascina. C'è «Sposta».
+- «Annulla» dopo la scadenza del voto: quella passata non torna, si decide a mano, e lo dice.
+- Nei commenti di un pasto di casa restano le due righe, spostato e rispostato: sono successe.
+- Firefox prima della versione 147 non trascina i pulsanti: lì c'è «Sposta».
 
 **Ritorno alla versione precedente.** Cambia solo il sito.
 

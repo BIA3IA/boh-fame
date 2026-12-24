@@ -41,7 +41,7 @@ export { noticeOf, type PanelNotice } from "./notice.ts";
 export function Notice({ notice }: { notice: PanelNotice | null }) {
   if (!notice) return null;
   const tone = notice.tone === "error" ? styles.noticeError : styles.notice;
-  if (!notice.action) {
+  if (!notice.action && !notice.undo) {
     return (
       <p className={tone} role={notice.tone === "error" ? "alert" : "status"}>
         {notice.text}
@@ -51,9 +51,18 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
   return (
     <div className={`${tone} ${styles.noticeWithAction}`}>
       <p role="status">{notice.text}</p>
-      <Button variant="secondary" onClick={notice.action.run}>
-        {notice.action.label}
-      </Button>
+      <span className={styles.noticeButtons}>
+        {notice.action ? (
+          <Button variant="secondary" onClick={notice.action.run}>
+            {notice.action.label}
+          </Button>
+        ) : null}
+        {notice.undo ? (
+          <Button variant="secondary" onClick={notice.undo}>
+            Annulla
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }
