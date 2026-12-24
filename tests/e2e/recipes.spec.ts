@@ -36,7 +36,7 @@ test("AC-06: pieces yield scales in pieces with explicit rounding", async ({ pag
 test("own recipe: private by default; create, find, open, scale; invisible to another browser (AC-04)", async ({ page, browser }) => {
   await signIn(page, "/ricette/nuova");
   await page.getByLabel("Titolo").fill("Pasta e patate della E2E");
-  await page.getByLabel("Dosi per").fill("2 persone");
+  await page.getByLabel("Quante persone").fill("2");
   // «farina» is a family now and goes to its parent; «panna» still asks (docs/decisions.md).
   await writeRows(page, "Ingredienti", "160 g di pasta corta\n2 patate\nsale q.b.\npanna q.b.");
   await expect(page.getByRole("button", { name: "Quale panna?" })).toBeVisible();

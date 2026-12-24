@@ -36,7 +36,7 @@ export function goToField(field: NoteField) {
   const total = find('[data-time="total"]') as HTMLInputElement | null;
   const target = el.matches("input, textarea")
     ? el
-    : (find('[aria-invalid="true"]') ?? find("[data-check] textarea") ?? find("[data-row] textarea") ?? (total?.value ? total : find("input, button[aria-pressed]")) ?? el);
+    : (find('[aria-invalid="true"]') ?? find("[data-check] textarea") ?? find("[data-row] textarea") ?? (total?.value ? total : find('input:not([type="radio"]), button[aria-pressed]')) ?? el);
   el.scrollIntoView({ block: "start" });
   target.focus({ preventScroll: true });
   // Further down a long list.
@@ -355,9 +355,9 @@ export function RecipeForm({
       <div id={fieldId("ingredients")} data-error={ingredientErrors.error ? "ingredients" : undefined} className={styles.section}>
         <div className={styles.head}>
           <h2 id={ids.ingredients}>Ingredienti</h2>
-          <div id={fieldId("yield")}>
-            <YieldField value={state.yieldText} onChange={(v) => set("yieldText", v)} error={yieldError} />
-          </div>
+        </div>
+        <div id={fieldId("yield")}>
+          <YieldField value={state.yieldText} onChange={(v) => set("yieldText", v)} error={yieldError} />
         </div>
         {noted("yield")}
         {noted("ingredients")}
@@ -459,7 +459,7 @@ export function RecipeForm({
 const SHOWN_FIELDS: ReadonlySet<string> = new Set(["title", "description", "yield", "times", "difficulty", "categories", "occasions", "attributes", "ingredients", "steps"]);
 const NO_NOTES: readonly ReviewNote[] = [];
 
-/** Enter in a one-line field (people, minutes) goes on to the next one, as in the title: it never saves by surprise. */
+/** Enter in a one-line field (doses, minutes) goes on to the next one, as in the title: it never saves by surprise. */
 function enterGoesOn(e: KeyboardEvent<HTMLFormElement>) {
   const el = e.target;
   if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || !(el instanceof HTMLInputElement)) return;

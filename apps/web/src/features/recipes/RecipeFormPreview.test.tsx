@@ -313,27 +313,46 @@ describe("recipe form: rows and times", { timeout: 15_000 }, () => {
     expect((await saved()).times).toMatchObject({ prepMinutes: 10, cookMinutes: 150, totalMinutes: 45, totalIsDerived: false });
   });
 
-  it("servings: a stepper for people, words for the rest, nothing lost on the way", async () => {
+  it("doses: people, pieces, a weight or words, each with its own box, and nothing lost on the way", async () => {
     const { saved } = open("2 uova");
-    const field = () => screen.getByLabelText(/^Dosi per/);
+    const choose = (name: string) => userEvent.click(screen.getByRole("radio", { name }));
+    const kinds = within(screen.getByRole("radiogroup", { name: "Dosi per" }));
+    expect(kinds.getAllByRole("radio").map((r) => r.parentElement!.textContent)).toEqual(["Persone", "Pezzi", "Peso", "Altro"]);
+    expect(screen.getByRole("radio", { name: "Persone" })).toBeChecked();
     expect((await saved()).yield).toEqual({ raw: null, kind: "unknown", value: null });
     await userEvent.click(screen.getByRole("button", { name: "Una persona in più" }));
     await userEvent.click(screen.getByRole("button", { name: "Una persona in meno" }));
-    expect(field()).toHaveValue("3");
+    expect(screen.getByLabelText("Quante persone")).toHaveValue("3");
     expect((await saved()).yield).toEqual({ raw: "3 persone", kind: "servings", value: "3" });
-    // Letters after the number: it becomes words, in the same field.
-    await userEvent.clear(field());
-    await userEvent.type(field(), "12 biscotti");
-    expect(field()).toHaveValue("12 biscotti");
-    expect((await saved()).yield).toEqual({ raw: "12 biscotti", kind: "pieces", value: "12" });
-    await userEvent.click(screen.getByRole("button", { name: "A persone" }));
-    await userEvent.type(field(), "6");
-    await userEvent.click(screen.getByRole("button", { name: "Pezzi o peso" }));
-    expect(field()).toHaveValue("12 biscotti");
-    await userEvent.clear(field());
-    await userEvent.type(field(), "una teglia");
-    expect(field()).toHaveAccessibleDescription(/Resta scritto così/);
+
+    await choose("Pezzi");
+    // Four people are not four pieces.
+    expect(screen.getByLabelText("Quanti pezzi")).toHaveValue("");
+    await userEvent.type(screen.getByLabelText("Quanti pezzi"), "12");
+    expect((await saved()).yield).toEqual({ raw: "12 pezzi", kind: "pieces", value: "12" });
+    await userEvent.type(screen.getByLabelText("Che pezzi sono"), "bignè");
+    expect((await saved()).yield).toEqual({ raw: "12 bignè", kind: "pieces", value: "12" });
+
+    await choose("Peso");
+    await userEvent.type(screen.getByLabelText("Quanto pesa"), "1,5");
+    await choose("kg");
+    expect(screen.getByLabelText("Quanto pesa")).toHaveValue("1,5");
+    expect((await saved()).yield).toEqual({ raw: "1,5 kg", kind: "weight", value: "1500" });
+
+    await choose("Altro");
+    await userEvent.type(screen.getByLabelText("Dosi a parole"), "una teglia");
+    expect(screen.getByLabelText("Dosi a parole")).toHaveAccessibleDescription(/Resta scritto così/);
     expect((await saved()).yield).toEqual({ raw: "una teglia", kind: "unknown", value: null });
+
+    await choose("Pezzi");
+    expect(screen.getByLabelText("Che pezzi sono")).toHaveValue("bignè");
+    expect((await saved()).yield.raw).toBe("12 bignè");
+    await choose("Peso");
+    expect((await saved()).yield.raw).toBe("1,5 kg");
+    await choose("Persone");
+    expect((await saved()).yield.raw).toBe("3 persone");
+    await choose("Altro");
+    expect((await saved()).yield.raw).toBe("una teglia");
   });
 
   it("the title is one line of text; Enter goes on to the ingredients", async () => {
@@ -440,7 +459,7 @@ describe("recipe form: nothing lost, nothing sent by surprise", { timeout: 15_00
 
   it("a number of people too long is not cut into another", async () => {
     open();
-    const field = screen.getByLabelText(/^Dosi per/);
+    const field = screen.getByLabelText("Quante persone");
     await userEvent.type(field, "1000");
     expect(field).toHaveValue("100");
     await userEvent.clear(field);
@@ -449,9 +468,25 @@ describe("recipe form: nothing lost, nothing sent by surprise", { timeout: 15_00
     expect(field).toHaveValue("");
   });
 
+  it("doses opened and looked at are not a change; a refusal goes to their box, and leaves with the change", async () => {
+    open({ yieldText: "Dosi per 4 persone" }, { onSave: refuse({ "recipe.yield.value": ["La resa deve essere positiva"] }) });
+    expect(unloading()).toBe(false);
+    await userEvent.click(screen.getByRole("radio", { name: "Peso" }));
+    expect(unloading()).toBe(true);
+    await userEvent.click(screen.getByRole("radio", { name: "Persone" }));
+    expect(unloading()).toBe(false);
+    await userEvent.click(screen.getByRole("radio", { name: "Peso" }));
+    await userEvent.type(screen.getByLabelText("Quanto pesa"), "0");
+    await save();
+    await waitFor(() => expect(screen.getByLabelText("Quanto pesa")).toHaveFocus());
+    expect(screen.getByLabelText("Quanto pesa")).toHaveAccessibleDescription("La resa deve essere positiva");
+    await userEvent.type(screen.getByLabelText("Quanto pesa"), ",5");
+    expect(screen.getByLabelText("Quanto pesa")).not.toHaveAttribute("aria-invalid");
+  });
+
   it("Enter in people and minutes goes on to the next field, without saving", async () => {
     const { onSave } = open();
-    await userEvent.type(screen.getByLabelText(/^Dosi per/), "4{Enter}");
+    await userEvent.type(screen.getByLabelText("Quante persone"), "4{Enter}");
     expect(formRows("Ingredienti")[0]).toHaveFocus();
     await userEvent.type(screen.getByLabelText("Preparazione"), "5{Enter}");
     expect(screen.getByLabelText("Cottura")).toHaveFocus();
