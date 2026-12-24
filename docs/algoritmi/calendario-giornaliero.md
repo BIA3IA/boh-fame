@@ -137,7 +137,7 @@ due `Chip` e «Segna che Giulia non c'è».
   2. il titolo del pasto, il posto, le persone, la nota;
   3. lo **stato e le azioni di presenza** del §3, solo nei pasti di casa;
   4. i campi e i pulsanti già noti del pannello (campi modificabili con «Salva», «Sposta»,
-     «Scambia con…», «Copia in…», «Elimina»), senza duplicare il pannello: la scheda è il pannello
+     «Scambia con…», «Copia in…», «Elimina il pasto»), senza duplicare il pannello: la scheda è il pannello
      del pasto, espanso;
   5. in fondo, la **testa del filo commenti** (§6): «Commenti (3)», l'ultima riga scritta e, se ci
      sono, «2 nuovi».
