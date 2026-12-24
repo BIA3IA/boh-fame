@@ -970,9 +970,12 @@ class Selector {
   private readonly input: EngineInput;
   private readonly now: Date;
   private readonly priced = new Map<string, PricedObservation>();
+  /** Every product this shop was ever seen with, also when its price does not count today. */
+  private readonly seen: ReadonlySet<string>;
   constructor(input: EngineInput) {
     this.input = input;
     this.now = new Date(input.now);
+    this.seen = new Set(input.observations.map((o) => o.productId));
     const shoppingAt = input.shoppingAt ? new Date(input.shoppingAt) : this.now;
     for (const o of input.observations) {
       const { applied, status } = applyPromotion(o, shoppingAt, input.loyaltyEligibility);
@@ -1068,7 +1071,7 @@ class Selector {
     const all = inPackages(need) ? found.filter((c) => countsPackages(c.product)) : found;
     if (all.length === 0) return { ok: false, reason: "unit_not_convertible" };
     const withPrice = all.filter((c) => c.priced !== null);
-    if (withPrice.length === 0) return { ok: false, reason: "missing_price" };
+    if (withPrice.length === 0) return { ok: false, reason: this.seen.size > 0 && !all.some((c) => this.seen.has(c.product.productId)) ? "not_in_store" : "missing_price" };
     let usable = withPrice.filter((c) => c.priced!.obs.availability !== "unavailable");
     if (usable.length === 0) return { ok: false, reason: "unavailable" };
     const override = this.input.productOverrides[req.id];

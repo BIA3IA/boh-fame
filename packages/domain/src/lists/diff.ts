@@ -99,7 +99,7 @@ const sameReserved = (a: ProposedItem, b: ProposedItem): boolean => {
 };
 
 /** A row with no product for want of a price, not because of a question or another row's package. A q.b. has one when the store sells it. */
-const PRICELESS: ReadonlySet<ProposedItem["uncertainty"]> = new Set(["missing_price", "no_product", "unavailable", "no_store", "quantity_unknown", "unit_not_convertible"] as const);
+const PRICELESS: ReadonlySet<ProposedItem["uncertainty"]> = new Set(["missing_price", "no_product", "not_in_store", "unavailable", "no_store", "quantity_unknown", "unit_not_convertible"] as const);
 
 /** The price of the row before and after, when it differs. */
 function costChange(a: ProposedItem, b: ProposedItem): Pick<RecalculationChange, "cost"> {

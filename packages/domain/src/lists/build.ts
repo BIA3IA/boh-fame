@@ -113,7 +113,7 @@ const gapOf = ({ requirementId, baseUnit: unit, pantry }: Requirement): PantryGa
 function uncertaintyFor(req: Requirement, unresolved: Map<string, UnresolvedRequirement["reason"]>, ctx: ListBuildContext): ItemUncertainty | null {
   const reason = unresolved.get(req.requirementId);
   if (!reason) return null;
-  if ((reason === "no_product" || reason === "missing_price") && !ctx.hasStore) return "no_store";
+  if ((reason === "no_product" || reason === "not_in_store" || reason === "missing_price") && !ctx.hasStore) return "no_store";
   return reason;
 }
 

@@ -110,7 +110,7 @@ describe("numeric properties (spec §26.3)", () => {
       const res = computeQuote(input({ products: s.products, observations: kept, recipes: [recipe(s.lines, s.scale)] }));
       expect(res.costs.fullPurchase.totalCents).toBeNull();
       expect(res.costs.consumption.totalCents).toBeNull();
-      expect(res.costs.fullPurchase.unresolved.some((u) => u.reason === "missing_price")).toBe(true);
+      expect(res.costs.fullPurchase.unresolved.some((u) => u.reason === "missing_price" || u.reason === "not_in_store")).toBe(true);
     }
   });
 });

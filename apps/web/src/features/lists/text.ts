@@ -10,6 +10,7 @@ export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
   ingredient_unresolved: "ingrediente da riconoscere",
   no_product: "nessun prodotto in questo negozio",
+  not_in_store: "questo negozio non risulta averlo",
   missing_price: "prezzo mancante",
   unavailable: "esaurito in questo negozio",
   variable_weight: "peso variabile: prezzo indicativo",

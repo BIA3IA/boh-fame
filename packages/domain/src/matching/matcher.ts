@@ -1,7 +1,7 @@
 import type { Allergen, QuantityKind, Unit } from "@boh/contracts";
 import { allergensInName } from "../dietary/allergens.ts";
 import { namePackage, nameWithTextAfter, normalizeIngredientName, parseIngredientLine } from "../ingredient-line.ts";
-import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../units.ts";
+import { A_FEW_RE, INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../units.ts";
 
 /**
  * The matcher (docs/algoritmi/alimenti.md §6): from a recipe line to catalogue
@@ -21,7 +21,7 @@ import { INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, unitByKey } from "../
  */
 
 /** Bumped whenever the same line and catalogue can give a different result (§6.6). */
-export const MATCHER_VERSION = 4;
+export const MATCHER_VERSION = 5;
 
 export type MatchMethod = "alias" | "variety" | "fuzzy" | "person";
 /** §6.5: a level, not a percentage. «certa» is a person's choice, never the matcher's. */
@@ -663,6 +663,7 @@ function wholeName(line: LineInput): string {
     .replace(INDEFINITE_RE, " ")
     .replace(SOME_LEADING_RE, "")
     .replace(SOME_TRAILING_RE, "")
+    .replace(A_FEW_RE, "")
     .replace(/^(?:di|d')\s*/i, "")
     .replace(/\s+([,.;])/g, "$1")
     .replace(/\s+/g, " ")

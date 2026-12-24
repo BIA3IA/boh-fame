@@ -26,7 +26,7 @@ export const COUNTABLE_FOODS: readonly string[] = split(`
   limone non trattato | limoni | limoni non trattati | loti | luganega | mandarini | mandarino | manghi | mango |
   mango maturo | mela | melagrana | melagrane | melanzana | melanzane | mele | mele golden | mele renette |
   melograni | melograno | melone | melone cantalupo | melone retato | meloni | michette | mozzarella | mozzarella
-  di bufala | mozzarella di bufala campana | mozzarella fiordilatte | nettarina | nettarine | noce di cocco | noci
+  di bufala | mozzarella di bufala campana | mozzarella fiordilatte | mozzarelle | nettarina | nettarine | noce di cocco | noci
   di cocco | ossibuchi | ossibuchi di vitello | ossobuchi | ossobuco | ossobuco di vitello | pane arabo | pane per
   hamburger | pane pita | panini | panini per hamburger | panino | pastinaca | pastinache | patata | patata
   americana | patata dolce | patate | patate a pasta gialla | patate americane | patate dolci | patate novelle |
@@ -43,7 +43,8 @@ export const COUNTABLE_FOODS: readonly string[] = split(`
   maiale | susina | susine | tortilla | tortilla di frumento | tortillas | tuorli | tuorli d'uovo | tuorlo |
   tuorlo d'uovo | tè | tè nero | tè verde | uova | uova di quaglia | uova grandi | uova intere | uova medie | uovo
   | uovo di quaglia | uovo intero | vaniglia | verza | verze | wrap | wurstel | wurstel di maiale | wurstel di
-  pollo | würstel | zampone | zucchina | zucchine
+  pollo | würstel | zampone | zucchina | zucchine | burger bun | burger buns | cosce e sovracosce di pollo | cotechino precotto | pane da hamburger |
+  pane per burger | panini da hamburger | panini per burger | sovracosce e cosce di pollo | uova sbattute | uovo sbattuto
 `);
 
 /** Varieties and places of those foods: «cipolle di Tropea 2», «peperoni gialli 2». */

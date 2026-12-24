@@ -1,7 +1,7 @@
 import type { Unit } from "@boh/contracts";
 import { isCountableFood } from "./countable.ts";
 import { D, parseItalianNumber, toDecimalString } from "./decimal.ts";
-import { findUnit, INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, type UnitDef, UNITS_NOT_YET_READ } from "./units.ts";
+import { A_FEW_RE, findUnit, INDEFINITE_RE, SOME_LEADING_RE, SOME_TRAILING_RE, type UnitDef, UNITS_NOT_YET_READ } from "./units.ts";
 
 /**
  * Ingredient line parser (spec §9.2): Italian decimal comma, fractions, Unicode
@@ -367,6 +367,12 @@ const NAME_HALF_RE = /^(.+?)\s+e\s+mezz[oa](?=$|\s*[,(])\s*/i;
 /** «1 confezione di mozzarella da 125 g»: the weight of each package, after the name. */
 const NAME_PACKAGE_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?=$|\s*[,(])\s*/i;
 
+/** The same for food sold or cooked by the piece: «1 cotechino da 500 g», «2 petti di pollo da 200 g l'uno». */
+const EACH_WEIGHT_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?:\s+(?:l'un[oa]|ciascun[oa]|cadaun[oa]))?(?=$|\s*[,(])\s*/i;
+
+/** Eggs are counted even when their size is given in grams: «4 uova da 60 g» are four eggs. */
+const COUNTED_RE = /^uov[ao]\b/i;
+
 /**
  * Parts of a citrus fruit (§5.4): «il succo di mezzo limone», «la scorza
  * grattugiata di 1 arancia». The food stays the fruit, the part goes to the
@@ -390,14 +396,16 @@ export function parseIngredientLine(input: string): ParsedIngredientLine {
 /**
  * The line as past readers left it when they did not understand the amount after the name: the
  * number stays in the name, or in the note after a comma. Until 20/12/2026 the reader did not know
- * the parts of a citrus fruit either («scorza di limone 1» was the whole name). `rereadLine`
- * compares a saved line with these.
+ * the parts of a citrus fruit either («scorza di limone 1» was the whole name), and until 24/12/2026
+ * neither «qualche foglia di» nor the weight of each piece («1 cotechino da 500 g»): both stayed in
+ * the name. `rereadLine` compares a saved line with these.
  */
 export function readAsBefore(input: string): ParsedIngredientLine[] {
-  return [readLine(input, { trailing: false }).line, readLine(input, { trailing: false, parts: false }).line];
+  const old = { few: false, eachWeight: false };
+  return [readLine(input, { trailing: false, ...old }).line, readLine(input, { trailing: false, parts: false, ...old }).line, readLine(input, old).line];
 }
 
-function readLine(input: string, { trailing = true, parts = true } = {}): { line: ParsedIngredientLine; after: string | null } {
+function readLine(input: string, { trailing = true, parts = true, few = true, eachWeight = true } = {}): { line: ParsedIngredientLine; after: string | null } {
   const rawText = normalizeSpaces(input);
   let text = rawText.replace(/^[-•*·]\s*/, "");
 
@@ -414,6 +422,9 @@ function readLine(input: string, { trailing = true, parts = true } = {}): { line
   } else if (SOME_LEADING_RE.test(text) || (SOME_TRAILING_RE.test(text) && !readLeadingQuantity(text))) {
     toTaste = true;
     text = normalizeSpaces(text.replace(SOME_LEADING_RE, "").replace(SOME_TRAILING_RE, ""));
+  } else if (few && A_FEW_RE.test(text)) {
+    toTaste = true;
+    text = normalizeSpaces(text.replace(A_FEW_RE, ""));
   }
 
   // «il succo di mezzo limone»: the part leads, the quantity follows it.
@@ -517,6 +528,21 @@ function readLine(input: string, { trailing = true, parts = true } = {}): { line
       if (half) {
         min = max = lead.min.plus("0.5");
         rest = normalizeSpaces(`${half[1]} ${rest.slice(half[0].length)}`);
+      }
+      // «1 cotechino da 500 g», «4 hamburger da 150 g»: the weight of each piece is written, no need to guess it.
+      const each = eachWeight && !half ? EACH_WEIGHT_RE.exec(rest) : null;
+      const em = each ? measureUnit(each[3]!) : null;
+      const en = each ? parseItalianNumber(each[2]!) : null;
+      if (each && em && en) {
+        const counted = COUNTED_RE.test(each[1]!);
+        const count = min.eq(max) ? min.toString() : `${min.toString()}-${max.toString()}`;
+        if (counted || count !== "1") unitNotes.push(`${counted ? "" : `${count.replaceAll(".", ",")} `}da ${each[2]} ${each[3]}`);
+        if (!counted) {
+          min = min.times(en).times(em.factor);
+          max = max.times(en).times(em.factor);
+          unit = em.unit;
+        }
+        rest = normalizeSpaces(`${each[1]} ${rest.slice(each[0].length)}`);
       }
     }
     quantityKind = min!.eq(max!) ? "exact" : "range";

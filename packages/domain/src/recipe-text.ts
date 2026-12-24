@@ -44,12 +44,15 @@ const sameReading = (a: LineReading, b: LineReading) =>
 
 /**
  * Today's reading of a line saved without its amount, from the text kept with it («cipolle 1» with
- * no quantity → «cipolle», one piece); null when there is nothing to correct (alimenti.md §6.8).
+ * no quantity → «cipolle», one piece), or with the weight of each piece in its name («cotechino da
+ * 500 g» → «cotechino», 500 g); null when there is nothing to correct (alimenti.md §6.8).
  * Only a line that is still exactly what a past reader made of that text: any other value was
  * given by a person or another source, and stays. Once corrected it no longer is, so a second run finds nothing.
  */
 export function rereadLine(stored: LineReading & { rawText: string }): LineReading | null {
-  if (stored.quantityKind !== "unspecified" && stored.quantityKind !== "to_taste") return null;
+  const amountless = stored.quantityKind === "unspecified" || stored.quantityKind === "to_taste";
+  // The weight of each piece was left in the name: «cotechino da 500 g», one piece.
+  if (!amountless && !(stored.unit === "piece" && / da \d/.test(stored.name))) return null;
   if (!readAsBefore(stored.rawText).some((p) => sameReading(stored, readingOf(p)))) return null;
   const now = readingOf(parseIngredientLine(stored.rawText));
   return sameReading(stored, now) ? null : now;

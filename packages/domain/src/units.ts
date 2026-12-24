@@ -131,6 +131,14 @@ export const SOME_TRAILING_RE = /[\s,]*\bun\s+p(?:o'?|ò)[.]?$/i;
 export const UNITS_NOT_YET_READ: ReadonlySet<string> = new Set(["filetto"]);
 
 /**
+ * «Qualche foglia di basilico», «alcune foglie di menta», «qualche oliva»: an amount nobody
+ * counted, so q.b. The words before the food go with it; a unit only when «di» follows, since
+ * «qualche noce» is the food.
+ */
+const A_FEW_UNITS = UNITS.filter((u) => u.kind !== "misura" && u.kind !== "indefinita" && !UNITS_NOT_YET_READ.has(u.key)).flatMap((u) => [u.singular, u.plural]);
+export const A_FEW_RE = new RegExp(String.raw`^(?:qualche|alcun[ie])\s+(?:(?:${A_FEW_UNITS.join("|")})\s+(?:di\s+|d'))?(?=\S)`, "i");
+
+/**
  * Foods sold rolled up one per package: «2 pezzi di pasta sfoglia» are two packages, while two pieces of
  * another food may be anything. Names of the catalogue, lower case; a test keeps them true. Not «pasta
  * fillo»: a piece of it is one of the many sheets of a package.

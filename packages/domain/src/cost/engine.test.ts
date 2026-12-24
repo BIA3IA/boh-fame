@@ -64,7 +64,18 @@ describe("fixture A (spec §25.1)", () => {
     expect(noGuanciale.costs.missingPurchase.knownSubtotalCents).toBe(380);
     expect(noGuanciale.costs.missingPurchase.coverage).toBe("partial");
     expect(noGuanciale.budget!.status).toBe("unknown");
-    expect(noGuanciale.unresolvedRequirements).toContainEqual({ requirementId: "ing:guanciale:mass", metric: "missing_purchase", reason: "missing_price" });
+    expect(noGuanciale.unresolvedRequirements).toContainEqual({ requirementId: "ing:guanciale:mass", metric: "missing_purchase", reason: "not_in_store" });
+  });
+
+  it("says apart what this shop never had, what it had without a price of today, and a shop nothing is known of", () => {
+    const why = (observations: EngineInput["observations"]) =>
+      computeQuote(base({ observations })).costs.missingPurchase.unresolved.filter((u) => u.requirementId === "ing:guanciale:mass").map((u) => u.reason);
+    const others = a.observations.filter((o) => o.productId !== "p-guanciale");
+    const seen = a.observations.find((o) => o.productId === "p-guanciale")!;
+    const over = { kind: "price_cut", priceCents: 50, requiresLoyaltyCard: false, validFrom: null, validUntil: "2020-01-01T00:00:00.000Z", description: null, modeled: true } as const;
+    expect(why(others)).toEqual(["not_in_store"]);
+    expect(why([...others, { ...seen, offerOnly: true, promotion: over }])).toEqual(["missing_price"]);
+    expect(why([])).toEqual(["missing_price"]);
   });
 });
 

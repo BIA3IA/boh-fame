@@ -425,6 +425,30 @@ Alcuni alimenti hanno nel catalogo chi li sostituisce (`alimenti.md` §5.5): mac
 - **Il sostituto scelto a mano si ricorda solo per quando manca**: se il macinato torna, né gli hamburger scelti né
   la loro marca contano più.
 
+### 5.7 Perché una riga non ha il prezzo
+
+Una riga senza prodotto dice sempre perché (`uncertainty`). Un prezzo sbagliato non riempie mai un buco.
+
+| Codice | Vuol dire | Cosa si può fare |
+|---|---|---|
+| `ingredient_unresolved` | non sappiamo quale alimento è («pane tostato», «1 peperoncino») | dirlo nella ricetta |
+| `no_product` | nessun prodotto abbinato a questo alimento, in nessun negozio, o l'abbinamento è in dubbio | sceglierlo a mano; chi gestisce il sito guarda i dubbi |
+| `not_in_store` | altri negozi hanno un prodotto abbinato, in questo non se n'è mai visto uno | comprarlo altrove |
+| `missing_price` | questo negozio ce l'ha, ma il prezzo è scaduto, o era solo un'offerta finita; o del negozio non conosciamo nessun prezzo per gli alimenti di questo conto | aspettare la prossima lettura |
+| `unavailable` | c'è, ma il negozio dice che è finito | |
+| `unit_not_convertible` | la dose non diventa grammi, millilitri o pezzi del prodotto | una conversione nel catalogo |
+| `quantity_unknown`, `pantry_quantity_unknown` | manca la dose, o quanto ce n'è in dispensa | dirlo |
+| `no_store` | nessun negozio scelto | sceglierlo |
+
+`no_product` non distingue «mai visto» da «in dubbio»: lo dice la coda di chi gestisce il catalogo.
+
+**La prova** (`fifteen-recipes.test.ts`): quindici ricette comuni e lo scaffale di un discount, scritti a mano, dal
+testo fino alle righe. Nata da una lista vera con 23 righe senza prezzo su 81. Prima 19 su 90, ora 6 su 88: quattro
+alimenti che quello scaffale non ha e due che la ricetta non dice.
+
+**Sul sito**: `ops coverage --unpriced` confronta le ricette pubbliche con il listino di ogni catena, conta le righe
+senza prezzo per causa e nomina gli alimenti del catalogo. Non legge liste, case, negozi o ricette private.
+
 ## 6. Il costo in un negozio
 
 ### 6.1 Quali prezzi ha un negozio

@@ -27,7 +27,7 @@ import { CHANGING_STEMS, LINK_WORDS, NEUTRAL_PHRASES, NEUTRAL_STEMS, type Shelf,
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 8;
+export const PRODUCT_MATCHER_VERSION = 9;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -602,6 +602,10 @@ const BEEF_BURGER_STEMS = stemsOf(
     "nazionale italiano italiana igp classico classici maxi mini gran grande sottile sottili magro magri scelto scelti fresco freschi pezzi",
 );
 
+/** Pork by definition, in the recipes too: «Bacon di tacchino» or «Speck d'anatra» is another product. */
+const PORK_CURED: ReadonlySet<string> = new Set(["prosciutto-cotto", "prosciutto-crudo", "pancetta", "guanciale", "speck", "mortadella", "salame", "salame-piccante", "coppa", "lardo", "strutto", "nduja", "cotechino"]);
+const NOT_PORK_STEMS = stemsOf("pollo tacchino manzo bovino bovina vitello agnello pecora cavallo equino cervo cinghiale anatra oca salmone tonno");
+
 /** The food another one is made into: «Farina di castagne», «Pasta di acciughe», «Insalata di mare». */
 const KIND_STEMS = stemsOf("farina pasta insalata olio latte riso macinato burger hamburger");
 
@@ -644,6 +648,7 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   // «Hamburger di pollo», «di suino» or «bovino e suino» is no beef burger, and no food of ours.
   if (food.key === "hamburger" && [...said].some((w) => NOT_BEEF_STEMS.has(w))) return none;
   if (food.key === "hamburger" && left.some((w) => !BEEF_BURGER_STEMS.has(w))) return doubt("extra_words");
+  if (PORK_CURED.has(food.key) && [...said].some((w) => NOT_PORK_STEMS.has(w))) return none;
   if (left.length && !shelf.open) return doubt("extra_words");
   // Where nothing else is sold, «Cannonau di Sardegna» is no fish and «avena senza lattosio» no milk.
   // Nor is «Pastagialla», among the eggs, pasta: the words that go without saying here name no allergen.
