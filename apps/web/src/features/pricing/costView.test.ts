@@ -34,7 +34,7 @@ describe("headline", () => {
 
   it("no price at all is never a zero", () => {
     expect(headline(quote(metric({}, ["Farina", "Burro"])), 2)).toMatchObject({ main: "Mancano 2 prezzi su 4", isAmount: false });
-    expect(headline(quote(metric({}, ["sesamo"])), 2)).toMatchObject({ main: "Scegli sotto cosa compri", isAmount: false });
+    expect(headline(quote(metric({}, ["sesamo"])), 2)).toMatchObject({ main: "1 ingrediente da confermare", isAmount: false });
     expect(headline(quote(metric({ totalCents: 0 })), 2)).toMatchObject({ main: "Hai già tutto", isAmount: false });
   });
 });

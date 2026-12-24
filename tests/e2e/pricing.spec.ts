@@ -73,6 +73,7 @@ test("pantry → demo store → recipe: one amount, what it leaves out, update o
 
   // Both q.b. at home: nothing is left out any more.
   for (const group of await choices.all()) await group.getByRole("button", { name: "Ce l'ho" }).click();
+  await expect(cost.locator("summary").first()).toContainText(/Circa .+ · Bottega Demo Alfa$/);
   await expect(cost.locator("summary").first()).not.toContainText("senza");
 
   const window = await settings(page, cost);

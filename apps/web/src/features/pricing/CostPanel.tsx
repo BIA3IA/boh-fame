@@ -86,9 +86,12 @@ export function CostLines({
   const atHome = quote.requirements.filter((r) => r.status === "available" && !answered(r));
   const rows = quote.requirements.filter((r) => !atHome.includes(r));
   const shown = rows.flatMap((r) => linesFor(quote, r.requirementId).lines);
-  // Which row shows the price of a package that serves several: the first one in the list.
+  // Which row shows the price of a package that serves several: the first one in the list that buys it.
   const paidBy = new Map<string, string>();
-  for (const r of rows) for (const l of linesFor(quote, r.requirementId).lines) if (!paidBy.has(l.productId)) paidBy.set(l.productId, r.requirementId);
+  const has = (r: Requirement) => answers[r.requirementId]?.kind === "sufficient";
+  for (const r of [...rows.filter((r) => !has(r)), ...rows.filter(has)]) {
+    for (const l of linesFor(quote, r.requirementId).lines) if (!paidBy.has(l.productId)) paidBy.set(l.productId, r.requirementId);
+  }
   // The same day and source for every price: said once, under the list.
   const seenOnce = shown.length > 0 && new Set(shown.map(seenKey)).size === 1 ? shown[0]! : null;
 
@@ -96,7 +99,9 @@ export function CostLines({
     const { lines, counted } = linesFor(quote, r.requirementId);
     const reason = unresolved.get(r.requirementId);
     const choice = rowChoice(quote, r, answered(r));
-    const stale = r.confirmation !== null && !r.confirmation.valid;
+    // Stale until answered again: a new answer, still on its way, already counts.
+    const mine = answers[r.requirementId];
+    const stale = r.confirmation !== null && !r.confirmation.valid && !(mine && mine.scale === r.scale && mine.requiredQuantity === r.required);
     const answer = stale ? null : answerOf(answers[r.requirementId]);
     const optional = r.lineIds.length > 0 && r.lineIds.every((id) => optionalLineIds.has(id));
     const notes: Array<{ text: React.ReactNode; warn?: boolean }> = [];
@@ -169,8 +174,8 @@ export function CostLines({
           <HaveOrBuyChoice
             name={r.name}
             value={answer}
-            canBuy={choice.buy !== null}
-            onChange={(v) => onAnswer(r, v, choice.buy)}
+            canBuy={choice.buy !== null || answer === "buy"}
+            onChange={(v) => onAnswer(r, v, choice.buy ?? (mine && mine.kind !== "sufficient" ? mine.kind : null))}
           />
         ) : null}
       </li>
@@ -429,7 +434,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                   </p>
                   {h.perPerson || h.without ? <Pieces className={styles.under} parts={[h.perPerson, h.without].filter((p): p is string => !!p)} /> : null}
                   {budget ? (
-                    <p className={styles.budgetStatus} data-status={budget.status} role="status">
+                    <p className={styles.budgetStatus} data-status={budget.status}>
                       {budget.status === "within"
                         ? `Nel budget di ${euro(budget.totalBudgetCents ?? budget.amountCents)}${budget.mode === "per_person" && budget.people ? ` (${budget.people} persone)` : ""}.`
                         : budget.status === "over"

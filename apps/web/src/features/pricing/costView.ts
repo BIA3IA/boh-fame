@@ -1,6 +1,7 @@
 import type { CostMetric, PurchaseLine, Quote, Requirement, SufficiencyConfirmation } from "@boh/contracts";
 import { costGaps, packagesNeeded } from "@boh/domain";
 import { euro } from "./format.ts";
+import { gapsText } from "./partial.ts";
 
 /**
  * What the «Costo» box says, out of a quote (docs/design.md, «La pagina di una ricetta»): one amount,
@@ -52,15 +53,14 @@ export interface Headline {
 export function headline(q: Pick<Quote, "costs" | "requirements">, people: number | null): Headline {
   const m = q.costs.missingPurchase;
   const total = m.totalCents ?? m.estimatedTotalCents;
-  if (m.totalGroups === 0 || total === 0) return { main: "Hai già tutto", isAmount: false, perPerson: null, without: null };
+  if (m.totalGroups === 0 || (total === 0 && m.unresolved.length === 0)) return { main: "Hai già tutto", isAmount: false, perPerson: null, without: null };
   const cents = amountOf(m);
   const missing = missingIds(q, m);
-  const without = total === null && missing.length > 0 ? `senza ${namesText(nameOf(q, missing))}` : null;
+  const without = total === null ? (missing.length > 0 ? `senza ${namesText(nameOf(q, missing))}` : "senza qualcosa") : null;
   if (cents === null) {
-    const gaps = costGaps(m);
-    // Nothing has a price yet: how many are missing, or that the choice below is the person's.
-    const main = gaps.prices > 0 ? (gaps.prices === 1 ? `Manca 1 prezzo su ${m.totalGroups}` : `Mancano ${gaps.prices} prezzi su ${m.totalGroups}`) : "Scegli sotto cosa compri";
-    return { main, isAmount: false, perPerson: null, without: null };
+    // Nothing has a price yet: what is missing, in the same words as the closed row.
+    const gaps = gapsText(costGaps(m), m.totalGroups) || "senza prezzo";
+    return { main: gaps.charAt(0).toUpperCase() + gaps.slice(1), isAmount: false, perPerson: null, without: null };
   }
   const perPerson = people && people > 1 ? `circa ${euro(Math.round(cents / people))} a persona` : null;
   return { main: `Circa ${euro(cents)}`, isAmount: true, perPerson, without };

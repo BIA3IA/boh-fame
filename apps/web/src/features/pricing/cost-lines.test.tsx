@@ -145,6 +145,27 @@ describe("the rows of «Costo»", () => {
     expect(row("Uovo")).toHaveTextContent("è nella stessa confezione di tuorlo");
   });
 
+  it("a shared package is priced on the row that buys it, not on one answered «Ce l'ho»", () => {
+    const answers: Answers = { Tuorlo: { requirementId: "Tuorlo", kind: "sufficient", requiredQuantity: "4", scale: "1" } };
+    show(
+      quote({
+        requirements: [requirement("Tuorlo", { required: "4" }), requirement("Uovo", { status: "to_buy", required: "1", hasUnknownPart: false })],
+        purchaseLines: [bought("Tuorlo", "Uova finte", 259, { requirementIds: ["Tuorlo", "Uovo"] })],
+      }),
+      answers,
+    );
+    expect(row("Tuorlo")).toHaveTextContent("ce l'hai");
+    expect(row("Uovo")).toHaveTextContent("2,59");
+    expect(row("Uovo")).not.toHaveTextContent("già contata");
+  });
+
+  it("«Lo compro», once said, stays pressed even when the row can no longer offer it", () => {
+    const answers: Answers = { "Semi di sesamo": { requirementId: "Semi di sesamo", kind: "one_package", requiredQuantity: null, scale: "1" } };
+    show(quote({ requirements: [qb({ status: "to_buy", hasUnknownPart: false })], possibleLines: [sesame] }), answers);
+    expect(choices("Semi di sesamo")).toEqual(["Ce l'ho", "Lo compro"]);
+    expect(screen.getByRole("button", { name: "Lo compro" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("says when a price is indicative, by weight, or old", () => {
     show(
       quote({
