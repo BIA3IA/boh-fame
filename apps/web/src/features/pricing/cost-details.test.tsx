@@ -2,7 +2,7 @@ import type { PurchaseLine, Quote, Requirement, UnresolvedRequirement } from "@b
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderUi } from "../../test-utils.tsx";
-import { Details } from "./CostPanel.tsx";
+import { Details, ToConfirm } from "./CostPanel.tsx";
 
 const requirement = (name: string, over: Partial<Requirement>): Requirement =>
   ({ requirementId: name, name, ingredient: null, dimension: "mass", baseUnit: "g", lineIds: [name], required: null, hasUnknownPart: true, scale: "1", allocated: "0", missing: null, allocations: [], presenceUnknownLotIds: [], confirmation: null, status: "to_confirm", ...over }) as unknown as Requirement;
@@ -106,5 +106,31 @@ describe("«Dettaglio per ingrediente»", () => {
     expect(row("Zucchine")).toHaveTextContent("può essere cambiato");
     expect(row("Farina")).toHaveTextContent("prezzo indicativo");
     expect(row("Farina")).not.toHaveTextContent("può essere cambiato");
+  });
+});
+
+describe("«Da confermare»", () => {
+  const box = (over: Partial<Requirement>, unresolved: UnresolvedRequirement[] = []) => {
+    renderUi(<ToConfirm quote={quote({ requirements: [requirement("Seitan", { ingredient: { id: "seitan" } as unknown as Requirement["ingredient"], ...over })], unresolved })} onConfirm={() => () => {}} />);
+    return screen.queryAllByRole("button").map((b) => b.textContent);
+  };
+  const uncountable: UnresolvedRequirement[] = [{ requirementId: "Seitan", metric: "missing_purchase", reason: "unit_not_convertible" }];
+
+  it("a known count of what is sold by weight can be answered, but not with «una confezione»", () => {
+    expect(box({ status: "to_buy", required: "3", missing: "3", hasUnknownPart: false, dimension: "count", baseUnit: "piece" }, uncountable)).toEqual(["Ce l'ho, basta"]);
+    expect(row("Seitan")).toHaveTextContent("Non sappiamo a quanto corrisponde");
+  });
+
+  it("the same with no known amount: also «una confezione»", () => {
+    expect(box({ status: "to_buy" }, uncountable)).toEqual(["Ce l'ho, basta", "Compro una confezione"]);
+  });
+
+  it("what is simply to buy asks nothing", () => {
+    expect(box({ status: "to_buy", required: "300", hasUnknownPart: false })).toEqual([]);
+  });
+
+  it("«Non basta», already said, is not asked again", () => {
+    const confirmation = { kind: "not_enough", valid: true } as unknown as Requirement["confirmation"];
+    expect(box({ status: "to_buy", presenceUnknownLotIds: ["l"], confirmation }, uncountable)).not.toContain("Non basta");
   });
 });

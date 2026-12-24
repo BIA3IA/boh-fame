@@ -84,7 +84,7 @@ function MetricTile({ metric, title, hint, primary }: { metric: CostMetric; titl
         {metric.totalGroups > 0 ? (
           <span className={styles.coverage}>
             {" "}
-            · {metric.coveredGroups} di {metric.totalGroups} ingredienti nel conto
+            · {metric.coveredGroups} di {metric.totalGroups} {metric.totalGroups === 1 ? "ingrediente" : "ingredienti"} nel conto
           </span>
         ) : null}
       </p>
@@ -110,12 +110,13 @@ const perPackage = (r: Requirement) => (r.unmeasured?.amounts ?? []).map((a) => 
 const notConvertible = (quote: Quote, requirementId: string) =>
   [...quote.costs.missingPurchase.unresolved, ...quote.costs.fullPurchase.unresolved].some((u) => u.requirementId === requirementId && u.reason === "unit_not_convertible");
 
-/** To settle by hand: also «1 confezione» of what the shop sells loose, which is missing but can't be counted. */
+/** To settle by hand: also what is missing but can't be counted, «1 confezione» of what the shop sells loose or «3 pezzi» of what it sells by weight. */
 const toSettle = (quote: Quote, r: Requirement) =>
-  r.status === "to_confirm" || (r.confirmation !== null && !r.confirmation.valid) || (r.status === "to_buy" && r.hasUnknownPart && notConvertible(quote, r.requirementId));
+  r.status === "to_confirm" || (r.confirmation !== null && !r.confirmation.valid) || (r.status === "to_buy" && notConvertible(quote, r.requirementId));
 
-function Confirm({ req, onePackage, onConfirm }: { req: Requirement; onePackage: boolean; onConfirm: (kind: SufficiencyConfirmation["kind"] | null) => void }) {
-  const inPantry = req.presenceUnknownLotIds.length > 0;
+function Confirm({ req, onePackage, uncountable, onConfirm }: { req: Requirement; onePackage: boolean; uncountable: boolean; onConfirm: (kind: SufficiencyConfirmation["kind"] | null) => void }) {
+  // «Non basta», already said, is not asked again.
+  const inPantry = req.presenceUnknownLotIds.length > 0 && !(req.confirmation?.valid && req.confirmation.kind === "not_enough");
   const invalid = req.confirmation && !req.confirmation.valid;
   return (
     <li className={styles.confirm}>
@@ -127,7 +128,9 @@ function Confirm({ req, onePackage, onConfirm }: { req: Requirement; onePackage:
             ? "Hai questo ingrediente, ma non sappiamo se basta."
             : req.ingredient === null
               ? "Non sappiamo quale prodotto corrisponde a questa riga."
-              : `Serve ${needLabel(req)}: quanto ne usi lo decidi tu.`}
+              : uncountable
+                ? `Per la ricetta: ${needLabel(req)}. Non sappiamo a quanto corrisponde nel formato di questo negozio.`
+                : `Serve ${needLabel(req)}: quanto ne usi lo decidi tu.`}
       </p>
       {req.ingredient !== null ? (
         <div className="fill-rows" role="group" aria-label={`Conferma per ${req.name}`}>
@@ -151,6 +154,26 @@ function Confirm({ req, onePackage, onConfirm }: { req: Requirement; onePackage:
   );
 }
 
+/** What only a person can say: whether the pantry has enough, or how much to buy. */
+export function ToConfirm({ quote, onConfirm }: { quote: Quote; onConfirm: (r: Requirement) => (kind: SufficiencyConfirmation["kind"] | null) => void }) {
+  const titleId = useId();
+  const rows = quote.requirements.filter((r) => toSettle(quote, r));
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby={titleId} className={styles.confirmBox}>
+      <h3 id={titleId} className={styles.subTitle}>
+        Da confermare
+      </h3>
+      <ul className={styles.confirmList}>
+        {rows.map((r) => {
+          const uncountable = notConvertible(quote, r.requirementId);
+          return <Confirm key={r.requirementId} req={r} uncountable={uncountable} onePackage={r.hasUnknownPart && (packagesNeeded(r) === null || uncountable)} onConfirm={onConfirm(r)} />;
+        })}
+      </ul>
+    </section>
+  );
+}
+
 const linesOf = (lines: PurchaseLine[] | undefined, requirementId: string) => (lines ?? []).filter((l) => l.requirementIds.includes(requirementId));
 
 /** The lines to show for a need: what is counted, or what one would buy for it, which is in no total. */
@@ -164,7 +187,7 @@ function linesFor(quote: Quote, requirementId: string): PurchaseLine[] {
 const GROUPS: Array<{ title: string; hint: string | null; has: RequirementStatus[] }> = [
   { title: "Da comprare", hint: null, has: ["to_buy", "partial"] },
   { title: "Da confermare", hint: "Non sono in «Da spendere»: qui vedi quanto costano se li compri.", has: ["to_confirm"] },
-  { title: "In dispensa", hint: "Non serve comprarli: qui vedi quanto costano se li ricompri.", has: ["available"] },
+  { title: "In dispensa", hint: "Non serve comprarli. Il prezzo è quello che spenderesti a ricomprarli.", has: ["available"] },
 ];
 
 /** Its group. One with nothing but a possible purchase is in no total: it is not «Da comprare», whatever the pantry says. */
@@ -449,7 +472,6 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
 
   const incomplete = q ? Object.values(q.costs).some((m) => m.coverage !== "complete") : false;
   const missingPrices = q ? Object.values(q.costs).some((m) => costGaps(m).prices > 0) : false;
-  const toConfirm = q ? q.requirements.filter((r) => toSettle(q, r)) : [];
   const budget = q?.budget;
 
   return (
@@ -530,18 +552,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                 </p>
               ) : null}
 
-              {toConfirm.length > 0 ? (
-                <section aria-labelledby="confirm-title" className={styles.confirmBox}>
-                  <h3 id="confirm-title" className={styles.subTitle}>
-                    Da confermare
-                  </h3>
-                  <ul className={styles.confirmList}>
-                    {toConfirm.map((r) => (
-                      <Confirm key={r.requirementId} req={r} onePackage={r.hasUnknownPart && (packagesNeeded(r) === null || notConvertible(q, r.requirementId))} onConfirm={confirm(r)} />
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
+              <ToConfirm quote={q} onConfirm={confirm} />
 
               <div className={styles.meta}>
                 <p className={f.hint}>

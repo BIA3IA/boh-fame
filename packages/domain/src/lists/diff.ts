@@ -200,7 +200,8 @@ export const seenOf = (i: Pick<ShoppingItem, "content" | "quantityText">): ItemS
   required: i.content?.required ?? null,
   missing: i.content?.missing ?? null,
   hasUnknownPart: i.content?.hasUnknownPart ?? false,
-  packages: i.content ? packagesNeeded(i.content) : null,
+  // A row of before the words were kept does not say: not the same as one with no packages.
+  ...(i.content?.hasUnknownPart && !i.content.unmeasured ? {} : { packages: i.content ? packagesNeeded(i.content) : null }),
   quantityText: i.quantityText,
 });
 
@@ -280,8 +281,8 @@ function checkFor(rows: readonly ExistingItem[], p: ProposedItem, unknown: boole
   const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
   // Salt and oil: with no amount to compare, all one can tell is that the pantry has none left.
   const gone = allHere && noAmount && !!p.gaps?.some((g) => g.holds === "nothing");
-  const boughtPackages = packagesOfAll(rows.map((r) => packagesNeeded(r.content!)));
-  const needPackages = packagesNeeded(all);
+  const boughtPackages = packagesOfAll(rows.map(packagesBought));
+  const needPackages = packagesNeeded(allHere ? p : all);
   const short = boughtPackages !== null && morePackages(boughtPackages, needPackages);
   if (!unknown && !gone && !short && !(noAmount && !rows.some((r) => r.content!.hasUnknownPart))) return null;
   const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart, ...(short ? { packages: needPackages! } : {}) };
@@ -308,8 +309,14 @@ function answerOf(rows: readonly ExistingItem[]): NeedToCheck | null {
   if (rows.length === 1) return rows[0]!.checkedFor ?? null;
   if (rows.every((r) => !r.checkedFor) || rows.some((r) => !r.checkedFor && r.topUp)) return null;
   const each = rows.map((r): NeedToCheck => r.checkedFor ?? r.content!);
-  const packages = packagesOfAll(rows.map((r) => r.checkedFor?.packages ?? packagesNeeded(r.content!)));
+  const packages = packagesOfAll(rows.map((r) => r.checkedFor?.packages ?? packagesBought(r)));
   return { required: together(each.map((x) => x.required)), gaps: readGaps(each.flatMap((x) => x.gaps ?? [])), hasUnknownPart: each.some((x) => x.hasUnknownPart), ...(packages ? { packages } : {}) };
+}
+
+/** Whole ones, as the shop sells them: half a roll was bought as one, and is enough for a whole one too. */
+function packagesBought(r: ExistingItem): string | null {
+  const needed = packagesNeeded(r.content!);
+  return needed && toDecimalString(D.max(new D(needed).ceil(), r.content!.product?.packages ?? 0));
 }
 
 /** The packages of several rows; null when one does not count them. */

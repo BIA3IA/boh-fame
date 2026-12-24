@@ -389,6 +389,22 @@ describe("amounts in packages (docs/decisions.md, «Un rotolo è una confezione�
     expect(res.costs.consumption.estimatedTotalCents).toBe(194);
   });
 
+  it("a recipe scaled by a rounded factor does not buy one package too many", () => {
+    // 3 rolls for three people, made for two: 2.000001 of them.
+    for (const [value, scale, packages] of [["3", "0.666667", 2], ["6", "0.166667", 1]] as const) {
+      const res = run([packed(value)], {}, scale);
+      expect(res.purchaseLines[0]!.packages, value).toBe(packages);
+      expect(res.costs.fullPurchase.estimatedTotalCents, value).toBe(129 * packages);
+      expect(req(res, "sfoglia").unmeasured!.amounts[0]!.value, value).toBe(String(packages));
+    }
+    // By weight too, with nothing left below zero.
+    const grams = run([line("sfoglia", "sfoglia", "690", "g")], {}, "0.666667");
+    expect(grams.purchaseLines[0]).toMatchObject({ packages: 2, costCents: 258 });
+    expect(Number(grams.purchaseLines[0]!.leftover!.value)).toBe(0);
+    // A real part of a package more is another one.
+    expect(run([packed("2.01")]).purchaseLines[0]!.packages).toBe(3);
+  });
+
   it("two meals add up, in the same words or not", () => {
     const res = computeQuote(input({ products: [roll], observations: [observation(roll, 129)], recipes: [recipe([packed("1")]), recipe([packed("1", "confezione")])] }));
     expect(res.purchaseLines[0]!.packages).toBe(2);

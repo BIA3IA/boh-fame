@@ -4,7 +4,7 @@ import { computeQuote } from "../cost/engine.ts";
 import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
 import { buildListItems, listTotals } from "./build.ts";
 import { departmentOf, mapDepartmentOf } from "./departments.ts";
-import { type ExistingItem, type NeedToCheck, planRecalculation, sameToBuy } from "./diff.ts";
+import { type ExistingItem, type NeedToCheck, planRecalculation, sameToBuy, seenOf } from "./diff.ts";
 
 const refs = (pairs: Array<[string, ItemRecipeRef]>) => new Map(pairs);
 const dept = (id: string | null) => (id === "pasta" ? ("dispensa" as const) : id === "uova" ? ("latticini_uova" as const) : ("altro" as const));
@@ -480,6 +480,25 @@ describe("rows counted in packages (docs/decisions.md, «Un rotolo è una confez
     expect(planRecalculation([looked], [rolls("3")])).toMatchObject({ ops: [{ check: { open: false } }], changes: [{ kind: "unchanged_checked" }] });
     expect(planRecalculation([looked], [rolls("4")])).toMatchObject({ ops: [{ check: { open: true, packages: "4" } }], changes: [{ kind: "to_check" }] });
     for (const n of ["1", "0.5"]) expect(planRecalculation([row()], [rolls(n)]).changes.map((c) => c.kind), n).toEqual(["unchanged_checked"]);
+  });
+
+  it("half a roll was bought as a whole one: it is enough up to there", () => {
+    const now = (had: string, need: string) => planRecalculation([existing("i", rolls(had), true)], [rolls(need)]).changes.map((c) => c.kind);
+    expect(now("0.5", "1")).toEqual(["unchanged_checked"]);
+    expect(now("1.5", "2")).toEqual(["unchanged_checked"]);
+    expect(now("1.5", "2.5")).toEqual(["to_check"]);
+  });
+
+  it("bought into this pantry, the meals gone by do not count again", () => {
+    const here = existing("i", rolls("1"), true, { entered: [{ here: true, quantity: null }] });
+    const plan = planRecalculation([here], [rolls("1")], { withPast: new Map([["", { items: [rolls("2")], covered: [] }]]) });
+    expect(plan.changes.map((c) => c.kind)).toEqual(["unchanged_checked"]);
+  });
+
+  it("a row of before does not say how many packages: its tick is not refused for that", () => {
+    const old = seenOf({ content: item("sfoglia", null), quantityText: null });
+    expect(old).not.toHaveProperty("packages");
+    expect(sameToBuy(old, seenOf({ content: rolls("1"), quantityText: null }))).toBe(true);
   });
 
   it("a row of before, without the words, asks nothing by itself", () => {

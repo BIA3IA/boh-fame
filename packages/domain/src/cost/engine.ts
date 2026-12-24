@@ -435,7 +435,7 @@ export function packagesNeeded(need: { required: unknown; unmeasured?: Unmeasure
 
 function unmeasuredOf(req: Req): Unmeasured | undefined {
   if (req.unknownReasons.size === 0) return undefined;
-  return { amounts: [...req.unconverted].map(([unit, a]) => ({ unit, value: toDecimalString(a.value), ...(a.wholePackage ? { wholePackage: true } : {}) })), toTaste: req.unknownReasons.has("quantity_unknown") };
+  return { amounts: [...req.unconverted].map(([unit, a]) => ({ unit, value: toDecimalString(settled(a.value)), ...(a.wholePackage ? { wholePackage: true } : {}) })), toTaste: req.unknownReasons.has("quantity_unknown") };
 }
 
 /** A need all in packages. Next to grams nobody can say how much there is in all: that one stays open. */
@@ -827,8 +827,15 @@ type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: U
 /** The need as an amount of this product. */
 const amountOf = (c: Candidate, need: Need): D | null => (need === null || need instanceof D ? need : need.packages.times(c.usableInReq));
 
-/** 125 g in ml and back is 124,99…9 or 125,00…1 g: a ratio within the last digits of a whole number is that number. */
-const settled = (ratio: D): D => ratio.toDecimalPlaces(15);
+/**
+ * A count this close to a whole number is that number: 125 g in ml and back is 125,00…1 g, and a recipe
+ * for three made for two is scaled by 0.666667, so its 3 packages are 2.000001 and not three to buy.
+ * The same tolerance the lists have (`roundingOf`, lists/diff.ts).
+ */
+const settled = (count: D): D => {
+  const whole = count.round();
+  return count.minus(whole).abs().lte(whole.times("0.00001")) ? whole : count;
+};
 
 /** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
 function packagesFor(c: Candidate, wanted: Need): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
@@ -841,11 +848,11 @@ function packagesFor(c: Candidate, wanted: Need): { purchased: D; packages: numb
   if (inc) {
     const steps = settled(need.div(inc)).ceil();
     const purchased = steps.times(inc);
-    return { purchased, packages: Math.max(1, steps.toNumber()), exactCost: purchased.times(price).div(c.usableInReq), leftover: purchased.minus(need) };
+    return { purchased, packages: Math.max(1, steps.toNumber()), exactCost: purchased.times(price).div(c.usableInReq), leftover: D.max(0, purchased.minus(need)) };
   }
   const n = settled(need.div(c.usableInReq)).ceil();
   const purchased = n.times(c.usableInReq);
-  return { purchased, packages: n.toNumber(), exactCost: n.times(price), leftover: purchased.minus(need) };
+  return { purchased, packages: n.toNumber(), exactCost: n.times(price), leftover: D.max(0, purchased.minus(need)) };
 }
 
 function convertIncrement(c: Candidate): D | null {

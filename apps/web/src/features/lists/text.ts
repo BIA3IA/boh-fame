@@ -69,7 +69,11 @@ export function reservedText(item: ShoppingItem, meals: NonNullable<ShoppingList
 function amountText(s: ItemSeen): string | null {
   if (s.quantityText) return s.quantityText;
   const q = s.missing ?? s.required;
-  if (!q && s.packages) return `${s.packages.replace(".", ",")} ${s.packages === "1" ? "confezione" : "confezioni"}`;
+  if (!q && s.packages) {
+    // One buys whole ones.
+    const n = Math.ceil(Number(s.packages));
+    return `${n} ${n === 1 ? "confezione" : "confezioni"}`;
+  }
   return q ? `${qtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
 }
 
