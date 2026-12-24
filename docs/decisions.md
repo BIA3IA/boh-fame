@@ -7479,3 +7479,28 @@ confezione»), la lista no: costruiva le righe solo dalle confezioni da comprare
 - **Se l'alimento può essere in dispensa**, la riga chiede «C'è?» come prima e non mostra il prezzo:
   contarlo sarebbe comprarne una in più.
 - Le liste già salvate lo vedono con «Aggiorna i prezzi» (da nessun prezzo a «circa»).
+
+## Erbe e spezie del listino: secche tra le spezie, fresche tra la verdura (24/12/2026)
+
+Nella stessa lista, l'alloro e altre erbe avevano «Nessun prodotto in questo negozio». Il listino arriva
+con nome, marca e categoria; il riconoscimento non sapeva che sullo scaffale delle spezie un'erba è
+secca (le erbe secche del catalogo non erano tra le spezie), lasciava in dubbio ogni barattolo di
+alloro (alimento «fresco o no») e riconosceva le erbe fresche solo sotto una categoria detta «Aromi».
+Un prodotto né sicuro né in dubbio non viene nemmeno salvato. Deciso su delega della proprietaria,
+24/12/2026, si può cambiare.
+
+- **Spezie**: tra le spezie «Rosmarino 20 g» è il rosmarino secco, e così salvia, timo, basilico,
+  prezzemolo, menta e maggiorana. Senza categoria vale lo stesso se il nome lo dice («essiccato»,
+  «secco», «disidratato», «liofilizzato») o se la marca fa solo spezie (Cannamela e le altre della lista).
+- **Alloro**: nel catalogo è un alimento solo, fresco o secco; una ricetta usa l'uno o l'altro e i
+  negozi lo vendono secco. Un barattolo di alloro è alloro.
+- **Erbe fresche**: anche sotto «Erbe aromatiche» o «Aromi freschi» di frutta e verdura. Senza
+  categoria, basilico, prezzemolo, menta, coriandolo, aneto ed erba cipollina col solo nome e da 25 g
+  in su sono freschi (le erbe secche pesano pochi grammi); rosmarino, salvia e timo no, perché il
+  barattolo secco pesa come la vaschetta.
+- **Altri nomi sicuri**: «zafferano» (la polvere in bustine), «peperoncino macinato», «farina di semola
+  rimacinata». «Dado vegetale» resta in dubbio, come prima.
+- Un'erba fresca chiesta dalla ricetta non prende il prezzo di quella secca: sono alimenti diversi.
+  Se il negozio ha solo quella secca, la riga resta senza prodotto.
+- I prodotti già salvati si ricollegano con la rilettura notturna (versione 7 del riconoscimento);
+  quelli scartati prima tornano con il prossimo listino settimanale.
