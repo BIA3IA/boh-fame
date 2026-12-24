@@ -7506,10 +7506,12 @@ aglio in «0,7 pz». Deciso su delega della proprietaria, 24/12/2026, si può ca
   260, 50, 32, 30, 24, 18, 15 e 14 (`scaling.test.ts`, `list-doses.test.ts`).
 - **La riga lo dice**: «dosi scritte in «Titolo»: non dice per quante persone è». Il segno (`asWritten`) sta nella riga
   salvata, così resta vero finché la lista non si ricalcola.
-- **Le liste fatte prima**: all'avvio, una lista ancora aperta calcolata prima del 25/12/2026 con una di quelle ricette
+- **Le liste fatte prima**: all'avvio, una lista ancora aperta calcolata prima che la #209 fosse in linea (24/12/2026, 13:00 UTC) con una di quelle ricette
   riceve l'avviso «Dosi da rifare», con «Vedi cosa cambia» e l'anteprima di sempre; applicarla toglie l'avviso. Non si
-  riscrive da sola: chi l'ha già spuntata vede prima cosa cambia. Una lista del 24/12 già giusta può ricevere l'avviso
-  lo stesso: l'anteprima allora non cambia nulla. Le liste archiviate non si toccano.
+  riscrive da sola: chi l'ha già spuntata vede prima cosa cambia. Una lista fatta in quei minuti può ricevere l'avviso
+  lo stesso: l'anteprima allora non cambia nulla. Le liste archiviate non si toccano, e nemmeno quelle che hanno già un
+  avviso della dispensa (un avviso alla volta): la loro anteprima rifà anche le dosi. Spostare la lista in una casa non
+  toglie l'avviso.
 - **Pezzi in parole loro, arrotondati in su.** Se ogni ricetta di una riga conta l'alimento nella stessa parola
   («spicchio», «foglia») e l'alimento ha la conversione, la riga dice «servono 7 spicchi» e non «0,7 pz»; senza una
   parola, «3 pz». Si arrotonda sempre in su al pezzo intero (non si compra mezzo spicchio). Solo quel che si legge:

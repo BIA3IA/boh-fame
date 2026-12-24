@@ -152,9 +152,7 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
   const lineUnit = new Map<string, LineUnit>();
   for (const r of evaluation.recipes) {
     for (const l of r.engine.lines) {
-      // The same revision in two meals, one asked for people and one not: it says so.
-      const before = lineRecipe.get(l.lineId);
-      lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title, ...(r.asWritten || before?.asWritten ? { asWritten: true as const } : {}) });
+      lineRecipe.set(l.lineId, { recipeId: r.recipeId, title: r.title, ...(r.asWritten ? { asWritten: true as const } : {}) });
       lineUnit.set(l.lineId, l);
     }
   }

@@ -365,7 +365,7 @@ export const ShoppingList = ShoppingListSummary.extend({
    * Why the context changed without a recalculation: the pantry was of a house one left (§6.2),
    * or the list was brought into a house whose pantries do not include the one it was
    * computed with (§7.4). Either way the rows may lack what that pantry covered: recalculate.
-   * `doses_changed`: rows computed before 24/12/2026 with a bare number taken for people («400»).
+   * `doses_changed`: rows computed before #209 (24/12/2026) with a bare number taken for people («400»).
    */
   notice: z.enum(["pantry_left_house", "pantry_not_in_house", "doses_changed"]).nullable(),
   /** Requirements fully covered by the pantry, for the "già in casa" note. */

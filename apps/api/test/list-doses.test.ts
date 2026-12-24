@@ -1,5 +1,5 @@
 import type { Recalculation, RecipeDetail, ShoppingList } from "@boh/contracts";
-import { flagListsWithOldDoses, schema as s } from "@boh/db";
+import { flagListsWithOldDoses, OLD_DOSES_BEFORE, schema as s } from "@boh/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Client, createTestContext } from "./harness.ts";
@@ -78,11 +78,11 @@ describe("lists made before 24/12 with such a recipe say their doses are wrong",
     const lists: ShoppingList[] = [];
     for (const day of ["28", "29", "30", "31"]) lists.push(await shop(c, cal.id, { from: `2026-12-${day}`, to: `2026-12-${day}` }));
     const [old, fine, done, fresh] = lists as [ShoppingList, ShoppingList, ShoppingList, ShoppingList];
-    const cutoff = new Date("2026-12-25T00:00:00+01:00");
+    const cutoff = OLD_DOSES_BEFORE;
     const longAgo = new Date("2026-12-20T10:00:00Z");
     for (const l of [old, fine, done]) await ctx.db.update(s.shoppingLists).set({ computedAt: longAgo }).where(eq(s.shoppingLists.id, l.id));
     await ctx.db.update(s.shoppingLists).set({ status: "archived" }).where(eq(s.shoppingLists.id, done.id));
-    await ctx.db.update(s.shoppingLists).set({ computedAt: new Date("2026-12-26T10:00:00Z") }).where(eq(s.shoppingLists.id, fresh.id));
+    await ctx.db.update(s.shoppingLists).set({ computedAt: new Date("2026-12-24T14:00:00Z") }).where(eq(s.shoppingLists.id, fresh.id));
 
     const flagged = await flagListsWithOldDoses(ctx.db, cutoff);
     expect(flagged).toContain(old.id);

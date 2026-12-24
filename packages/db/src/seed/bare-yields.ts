@@ -68,10 +68,11 @@ export async function clearGuessedPeople(db: Database): Promise<{ versionIds: st
  * Lists computed before the change with a bare number taken for people keep rows divided by it
  * («400»: a hundredth of the salmon). Their rows are not rewritten by themselves (the list is what
  * one buys, and may be half ticked): the list says so, and «Vedi cosa cambia» recomputes it. A list
- * computed again since, or already with a notice, is left alone. Idempotent; the date is the day
- * the reading changed, so a list made on that day with the new reading may be asked once for nothing.
+ * computed again since, or already with a notice, is left alone. Idempotent. The time is a few
+ * minutes after #209 went live (24/12/2026, 12:50 UTC): a list made in those minutes may be asked
+ * once for nothing, and its preview then changes nothing.
  */
-export const OLD_DOSES_BEFORE = new Date("2026-12-25T00:00:00+01:00");
+export const OLD_DOSES_BEFORE = new Date("2026-12-24T13:00:00Z");
 
 export async function flagListsWithOldDoses(db: Database, before: Date = OLD_DOSES_BEFORE): Promise<string[]> {
   return db.transaction(async (tx) => {

@@ -69,7 +69,7 @@ function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: numbe
 }
 
 /**
- * «Dosi da rifare»: a list computed before 24/12/2026 with a bare number taken for people
+ * «Dosi da rifare»: a list computed before #209 went live (24/12/2026) with a bare number taken for people
  * (docs/decisions.md, «Lista: dosi scritte e pezzi interi»). Applying it takes the notice away.
  */
 export function DosesChanged({ list, saving }: { list: ShoppingList; saving: boolean }) {
@@ -80,7 +80,7 @@ export function DosesChanged({ list, saving }: { list: ShoppingList; saving: boo
       show={list.notice === "doses_changed" && list.status === "active"}
       id="doses-changed"
       title="Dosi da rifare"
-      hint="Calcolata prima del 24/12 con una ricetta che scrive solo un numero, come «400», preso per persone: le sue dosi qui sono sbagliate."
+      hint="Calcolata con la regola di prima, che prendeva per persone una ricetta che scrive solo un numero, come «400»: le sue dosi qui sono sbagliate."
       done="Fatto: le dosi sono quelle di adesso."
     />
   );
