@@ -305,6 +305,15 @@ più quelli che hai abbinato tu. Un prodotto va bene se:
 
 Un nome simile non basta: «panna da montare» non è «panna da cucina».
 
+**Prima di dire «non c'è»**, nell'ordine:
+
+1. i prodotti dell'alimento e dei suoi figli accettati; per tuorli e albumi anche le uova (`alimenti.md` §5.4);
+2. se nessuno si può comprare (mancano, non hanno un prezzo o non si confrontano con la quantità), quelli che
+   lo sostituiscono (§5.6).
+
+Il motivo di una riga aperta è quello dell'alimento: «non sappiamo quanto pesa» se il negozio ce l'ha ma non si
+confronta, «nessun prodotto» solo se non ce l'ha.
+
 ### 5.2 Quale prodotto
 
 **Di default, quello che costa meno per la quantità che serve** (spec §12.3), tra quelli che vanno
@@ -344,6 +353,9 @@ Si compra a confezioni intere: **servono 300 g, si compra il pacco da 500 g**.
   confrontate», non «il minimo assoluto» (spec §12.4, fixture B).
 - Se due alimenti usano lo stesso prodotto (uova per la frittata e tuorli per una crema), si
   sommano **prima** di arrotondare.
+- **Grammi e confezioni insieme** («431 g e 3 rotoli»): i rotoli valgono il peso della confezione del
+  negozio, si somma e si arrotonda. Il prezzo resta una stima e l'avanzo non si dice. Con qualcosa in dispensa
+  la riga resta da confermare.
 - **A peso variabile** («circa 500 g»): il prezzo è una stima, la riga dice «circa», e il totale non
   può dire «entro il budget» (spec §12.5).
 - **Sfuso**, con un passo minimo: si arrotonda al passo (100 g in 100 g).
@@ -382,7 +394,8 @@ Dopo la spesa, «Aggiungi gli acquisti alla dispensa» (spec §10.5):
 - se una riga serve a più alimenti (le uova per uova e tuorli), si sceglie quale va in dispensa, solo
   tra quelli della riga. È già scelto l'alimento con cui quel prodotto «si compra» (`alimenti.md`
   §5.4: tuorli e albumi si comprano come uova); se non si sa, o se quell'alimento non è nella riga, il
-  primo in ordine alfabetico. La quantità non si converte. Se non sappiamo più quali alimenti copre, la
+  primo in ordine alfabetico. Se il prodotto è un altro alimento (le uova per i soli tuorli, un sostituto: §5.6)
+  va in dispensa come quello che è, senza scelta. La quantità non si converte. Se non sappiamo più quali alimenti copre, la
   riga resta visibile e dice di aggiungerli a mano (`docs/decisions.md`, «Un acquisto che vale per più
   ingredienti»);
 - la scadenza è proposta dalla durata dell'alimento (`alimenti.md` §7.4), e la confermi tu;
@@ -393,6 +406,21 @@ Dopo la spesa, «Aggiungi gli acquisti alla dispensa» (spec §10.5):
 
 Il resto (quanto dura, quando ricomprare, cosa cucinare con quello che sta per scadere) è il
 documento del frigo, #41.
+
+### 5.6 Quando il negozio non ha l'alimento
+
+Alcuni alimenti hanno nel catalogo chi li sostituisce (`alimenti.md` §5.5): macinato → hamburger.
+
+- **Solo se manca**: basta un prodotto giusto che si possa comprare, anche più caro, e il sostituto non si vede.
+- **Si dice sempre**, nella lista e nel dettaglio dei costi: «non lo troviamo qui: al suo posto hamburger di
+  manzo, controlla l'etichetta». «Cambia prodotto» offre i sostituti con lo stesso avviso.
+- **La quantità è la sua**: 12,5 g di peperoncino fresco sono 1,6 g di secco. Senza il peso di partenza la riga
+  resta aperta.
+- **In dispensa va come quello che è**: hamburger, non macinato. Così gli allergeni e «Ho cucinato» restano veri.
+- **Quello che hai in dispensa non sostituisce da solo**: hamburger in frigo non coprono il macinato, perché
+  potrebbero servire ad altro. Per lo stesso motivo, dopo averli messi in dispensa un ricalcolo dice
+  «controlla» sulla riga, senza aggiungerne un'altra.
+- Il codice a barre del sostituto spunta la riga che lo dice.
 
 ## 6. Il costo in un negozio
 
@@ -640,8 +668,9 @@ modi, secondo dove è finito il comprato:
   tutti e due contano insieme, e quello che manca si chiede una volta sola. Se si misurano in modo diverso le
   quantità si convertono; senza conversione la riga dice «controlla» (`docs/decisions.md`, «Catalogo, passo 9b»).
 - **Una riga per più alimenti messa in dispensa come uno solo** (la confezione per uova e tuorli, entrata come
-  uova): gli altri alimenti risultano ancora scoperti, ma li copre la stessa confezione. La riga dice
-  «controlla», e non se ne chiede una seconda. Vale anche se il ricalcolo separa gli alimenti in più righe
+  tuorli, o senza sapere quante): gli altri alimenti risultano ancora scoperti, ma li copre la stessa confezione.
+  La riga dice «controlla», e non se ne chiede una seconda. Le uova in numero noto contano anche per tuorli e
+  albumi (`alimenti.md` §5.4): se bastano non c'è niente da controllare. Vale anche se il ricalcolo separa gli alimenti in più righe
   (senza negozio, o con una quantità che nessuno sa): la riga comprata risponde per tutti insieme. Se manca un
   numero sicuro (un uovo in dispensa, ne servono sei) la riga dice «da integrare» con quel numero.
 - **«Controlla» resta scritto sulla riga** (`shopping_items.to_check`), perché aggiungendo giorni a una

@@ -32,6 +32,7 @@ export {
   ingredientOrMergedInto,
   ingredientUsableBy,
   loadBoughtAs,
+  loadSubstitutes,
   loadEffectiveIngredients,
   loadPublicIngredientsByKey,
   loadRedirects,

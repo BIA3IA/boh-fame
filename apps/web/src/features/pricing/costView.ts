@@ -1,5 +1,5 @@
 import type { CostMetric, PurchaseLine, Quote, Requirement, SufficiencyConfirmation } from "@boh/contracts";
-import { costGaps, packagesNeeded } from "@boh/domain";
+import { costGaps, packagesIn } from "@boh/domain";
 import { euro } from "./format.ts";
 import { gapsText } from "./partial.ts";
 
@@ -109,7 +109,7 @@ export function rowChoice(q: Pick<Quote, "costs">, r: Requirement, answered: boo
   const uncountable = notConvertible(q, r.requirementId);
   const asks = r.status === "to_confirm" || (r.confirmation !== null && !r.confirmation.valid) || (r.status === "to_buy" && uncountable) || answered;
   if (!asks) return null;
-  const buy = r.hasUnknownPart && (packagesNeeded(r) === null || uncountable) ? "one_package" : r.presenceUnknownLotIds.length > 0 ? "not_enough" : null;
+  const buy = r.hasUnknownPart && (!packagesIn(r.unmeasured) || uncountable) ? "one_package" : r.presenceUnknownLotIds.length > 0 ? "not_enough" : null;
   return { buy };
 }
 

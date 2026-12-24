@@ -99,7 +99,7 @@ Con `brand` a `null` e `no_brand` falso la marca manca: vale anche per tutti i p
   barattolo o secchi vogliono la parola o il peso variabile anche sopra il chilo.
 - **«Vaschetta»** non dice che è fresco: anche il gelato è in vaschetta. Si ignora solo per latticini, carne e
   pesce, e mai come prima parola.
-- **Pesi plausibili** (`PACKS`): spezie fino a 80 g, carne cruda da 200 g, uova da 4 a 30, riso e cereali da
+- **Pesi plausibili** (`PACKS`): spezie fino a 80 g, carne cruda da 200 g, uova da 4 a 30 (sullo scaffale delle uova va bene ogni numero), riso e cereali da
   300 g, pasta da 250 g… Una quantità che non si sa non passa.
 - **A peso variabile** non c'è una confezione da giudicare, ma il banco dei salumi usa gli stessi nomi: «Petto di
   tacchino 0,1 kg» è affettato. Carne cruda, salmone e trota vogliono almeno 200 g; roastbeef e petto di tacchino
@@ -125,6 +125,9 @@ caseificio che non conosciamo si abbina, perché gli scaffali vegetali e «senza
   le parole di `not` lo fermano lo stesso («Chiaretto», «decaffeinato»). Gli allergeni letti nel nome qui non contano:
   «Cannonau di Sardegna» non è pesce.
 - Fra le bevande vegetali (`plant`) valgono anche le marche di soli sostituti: lì la loro avena è avena.
+- **Lo scaffale delle uova accetta anche poche uova** («2 Uova»): senza scaffale così poche sono di cioccolato.
+- **Hamburger** vuol dire di bovino: un'altra carne, un pesce o un legume nel nome non si abbina. La
+  confezione si giudica intera, perché «10 x 100 g» è normale.
 - Le parole che cambiano la cosa (`CHANGES_FOOD`: «ripieno», «lessato», «gratinato») e quelle proprie di uno
   scaffale (`not`) fermano sempre l'abbinamento.
 - Una categoria che non è in elenco è come nessuna: decide il nome, con le regole di prima.

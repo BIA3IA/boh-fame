@@ -48,6 +48,11 @@ const IngredientSeed = z.array(
        */
       boughtAs: z.string().regex(/^[a-z0-9-]+$/).optional(),
       /**
+       * What to buy when the shop has none of it (§5.5), the best first: `ratio` grams stand in for one
+       * gram. Never with an allergen, sure or possible, the food does not have already.
+       */
+      substitutes: z.array(z.strictObject({ key: z.string().regex(/^[a-z0-9-]+$/), ratio: z.string().regex(/^\d+(\.\d+)?$/).refine((r) => Number(r) > 0) })).min(1).optional(),
+      /**
        * Only `false`: a line on the parent does not accept this child even without extra allergens
        * (rice flour is a flour, not a «farina» for a cake). The seed decides the rest (§3.2).
        */
@@ -92,6 +97,11 @@ function checkFamilies(items: readonly IngredientSeedItem[]): void {
   if (byKey.size !== items.length) throw new Error("Chiavi ripetute nel file degli alimenti");
   for (const item of items) {
     if (item.boughtAs !== undefined && (item.boughtAs === item.key || !byKey.has(item.boughtAs))) throw new Error(`${item.key} si compra come ${item.boughtAs}, che non è un altro alimento del file`);
+    for (const { key } of item.substitutes ?? []) {
+      const other = byKey.get(key);
+      if (!other || key === item.key) throw new Error(`${item.key} si sostituisce con ${key}, che non è un altro alimento del file`);
+      if (!acceptedByParent({ allergens: other.allergens, mayContain: other.mayContain }, item)) throw new Error(`${key} ha allergeni che ${item.key} non ha: non lo può sostituire`);
+    }
     const seen = new Set([item.key]);
     for (let p = item.parent; p !== undefined; p = byKey.get(p)!.parent) {
       if (!byKey.has(p)) throw new Error(`Il genitore ${p} di ${item.key} non è nel file`);
@@ -189,8 +199,8 @@ async function writeIngredients(db: Tx, items: readonly IngredientSeedItem[]): P
   const written = new Set<string>();
   for (const item of items) {
     const fileAllergens = { allergens: item.allergens ?? null, mayContain: item.mayContain };
-    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf` and `loadBoughtAs`.
-    const ofFile = { fileAllergens, boughtAs: item.boughtAs ?? null };
+    // Beside what else is there («Non sono doppioni»). See `fileAllergensOf`, `loadBoughtAs` and `loadSubstitutes`.
+    const ofFile = { fileAllergens, boughtAs: item.boughtAs ?? null, substitutes: item.substitutes ?? null };
     const attributes = sql`${s.ingredients.attributes} || ${JSON.stringify(ofFile)}::jsonb`;
     const [row] = await db
       .insert(s.ingredients)

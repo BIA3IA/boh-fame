@@ -187,3 +187,25 @@ export async function loadBoughtAs(db: Db, ids: Iterable<string>): Promise<Map<s
     }),
   );
 }
+
+/**
+ * Among `ids`, food → what one may buy when the shop has none of it (alimenti.md §5.5), the first to try
+ * first, with how many grams of it stand in for one. Written by the seed like `loadBoughtAs`.
+ */
+export async function loadSubstitutes(db: Db, ids: Iterable<string>): Promise<Map<string, Array<{ ingredientId: string; name: string; ratio: string }>>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const list = sql<Array<{ key: string; ratio: string }> | null>`${s.ingredients.attributes}->'substitutes'`;
+  const isList = sql`jsonb_typeof(${s.ingredients.attributes}->'substitutes') = 'array'`;
+  const rows = await db.select({ id: s.ingredients.id, list }).from(s.ingredients).where(and(inArray(s.ingredients.id, unique), isList));
+  const byKey = await loadPublicIngredientsByKey(db, rows.flatMap((r) => r.list!.map((x) => x.key)));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      r.list!.flatMap(({ key, ratio }) => {
+        const food = byKey.get(key);
+        return food && food.id !== r.id ? [{ ingredientId: food.id, name: food.canonicalName, ratio }] : [];
+      }),
+    ]),
+  );
+}

@@ -27,7 +27,7 @@ import { CHANGING_STEMS, LINK_WORDS, NEUTRAL_PHRASES, NEUTRAL_STEMS, type Shelf,
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 7;
+export const PRODUCT_MATCHER_VERSION = 8;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -234,7 +234,7 @@ const SHELLED_WORDS = /(?<!\p{L})(?:sgusciat[oaie]|pelat[oaie]|gherigli|granella
 const SPICES: readonly string[] = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry", "chiodi-garofano", "anice-stellato", "semi-finocchio",
   "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "zafferano", "zafferano-pistilli",
-  "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo",
+  "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo", "aglio-polvere", "cipolla-polvere",
   "rosmarino-secco", "salvia-secca", "timo-secco", "basilico-secco", "prezzemolo-secco", "menta-secca", "maggiorana-secca",
 ];
 /**
@@ -355,7 +355,7 @@ const FORMATS = [
   String.raw`[x×] ?\d+`,
 ].map((p) => new RegExp(String.raw`(?<![\p{L}\d.,'])${p}(?![\p{L}\d%])`, "gu"));
 
-const tidy = (s: string) => s.replace(/\s+/g, " ").trim().replace(/^(?:di|d'|del|della|dei|delle) ?(?=\S)/u, "");
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim().replace(/^(?:(?:di|del|della|dei|delle) |d' ?)(?=\S)/u, "");
 const without = (s: string, words: RegExp) => tidy(s.replace(words, " "));
 
 function readName(name: string): string {
@@ -550,8 +550,11 @@ function strangeUnit(food: ProductFood, name: string, pack: Pack): boolean {
   return pack.in === "piece" && food.dimension !== "count" && food.department !== "ortofrutta";
 }
 
-const packFits = (food: ProductFood, pack: Pack) =>
-  PACKS.every((p) => !p.foods.has(food.key) || (pack.in !== null && p.in !== pack.in) || (pack.each >= (p.min ?? 0) && pack.each <= (p.max ?? Infinity)));
+/** Counted by the whole package: burgers weigh 100 g each, however many. */
+const BY_THE_BOX: ReadonlySet<string> = new Set(["hamburger"]);
+
+const packFits = (food: ProductFood, pack: Pack, anyCount = false) =>
+  PACKS.every((p) => !p.foods.has(food.key) || (pack.in !== null && p.in !== pack.in) || ((BY_THE_BOX.has(food.key) ? pack.total : pack.each) >= (anyCount && p.in === "piece" ? 1 : (p.min ?? 0)) && pack.each <= (p.max ?? Infinity)));
 
 /** What still speaks against a food whose name is the product's. */
 function objection(index: ProductIndex, food: ProductFood, text: string, whole: string, input: ProductInput, brands: readonly string[]): ProductCandidate["why"] | null {
@@ -587,7 +590,8 @@ const GENERIC: ReadonlySet<string> = new Set(["pasta", "riso", "farina", "latte"
 /** For these a word that is harmless elsewhere is another food: «Farina tipo 1», «Farina di riso». */
 const STRICT = /^(?:farina|latte|riso)/;
 
-const POULTRY_STEMS = stemsOf("pollo tacchino");
+/** Meats and stand-ins that are no beef: «suino» goes without saying only for the cuts. */
+const NOT_BEEF_STEMS = stemsOf("pollo tacchino suino suina maiale vitello agnello cavallo equino salmone tonno merluzzo soia ceci");
 
 /** The food another one is made into: «Farina di castagne», «Pasta di acciughe», «Insalata di mare». */
 const KIND_STEMS = stemsOf("farina pasta insalata olio latte riso macinato burger hamburger");
@@ -628,14 +632,15 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   const left = [...stemsOf(bare.replace(NEUTRAL_PHRASES, " "))].filter((w) => !best.has(w) && (not.has(w) || (!varieties.has(w) && !plain.has(w) && !NEUTRAL_STEMS.has(w))) && !(/^\d+%?$|^%$/.test(w) && !(strict && /^\d{1,2}$/.test(w))));
   // A word that makes it something else, or another food beside this one: «Yogurt fragola».
   if (left.some((w) => CHANGING_STEMS.has(w) || not.has(w) || KIND_STEMS.has(w) || index.foodWords.has(w))) return none;
-  // «Hamburger di pollo» is no beef burger, and no food of ours.
-  if (food.key === "hamburger" && left.some((w) => POULTRY_STEMS.has(w))) return none;
+  // «Hamburger di pollo», «di suino» or «bovino e suino» is no beef burger, and no food of ours.
+  if (food.key === "hamburger" && [...said].some((w) => NOT_BEEF_STEMS.has(w))) return none;
   if (left.length && !shelf.open) return doubt("extra_words");
   // Where nothing else is sold, «Cannonau di Sardegna» is no fish and «avena senza lattosio» no milk.
-  if (!shelf.rest && !shelf.plant && strangeAllergens(food, bare)) return doubt("allergens");
+  // Nor is «Pastagialla», among the eggs, pasta: the words that go without saying here name no allergen.
+  if (!shelf.rest && !shelf.plant && strangeAllergens(food, bare.split(" ").filter((w) => !plain.has(wordStem(w))).join(" "))) return doubt("allergens");
   const pack = packOf(input);
   if (strangeUnit(food, input.name.toLowerCase(), pack)) return doubt("unit");
-  if (!input.variableWeight && !packFits(food, pack)) return doubt("pack_size");
+  if (!input.variableWeight && !packFits(food, pack, shelf.anyCount)) return doubt("pack_size");
   if (IN_SHELL_OR_NOT.has(food.key) && !SHELLED_WORDS.test(input.name.toLowerCase())) return doubt("form_unknown");
   return { ingredientId: food.id, candidates: [] };
 }

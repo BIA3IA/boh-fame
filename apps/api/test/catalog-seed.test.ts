@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RecipeDetail } from "@boh/contracts";
-import { acceptedByParent, loadBoughtAs, SEED_DATA_DIR, seedIngredients } from "@boh/db";
+import { acceptedByParent, loadBoughtAs, loadSubstitutes, SEED_DATA_DIR, seedIngredients } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -209,6 +209,27 @@ describe("the seed of step 7", () => {
     }
     await seedIngredients(ctx.db);
     expect(await boughtAs("tuorlo")).toBe(egg);
+  });
+
+  it("writes what stands in for an ingredient, and refuses one that isn't there or adds an allergen", async () => {
+    const substitutes = async (key: string) => (await loadSubstitutes(ctx.db, [await idOf(key)])).get(await idOf(key)) ?? [];
+    expect(await substitutes("macinato-manzo")).toMatchObject([{ ingredientId: await idOf("hamburger"), ratio: "1" }]);
+    expect(await substitutes("peperoncino-fresco")).toMatchObject([{ ingredientId: await idOf("peperoncino-secco"), ratio: "0.13" }]);
+    // One way only: who asks for hamburgers does not get mince.
+    expect(await substitutes("hamburger")).toEqual([]);
+    const file = JSON.parse(readFileSync(join(SEED_DATA_DIR, "ingredients.json"), "utf8")) as Array<{ key: string; substitutes?: unknown }>;
+    const dir = mkdtempSync(join(tmpdir(), "bohfame-seed-"));
+    try {
+      const path = join(dir, "ingredients.json");
+      const mince = file.find((i) => i.key === "macinato-manzo")!;
+      for (const [wrong, why] of [["zz-assente", /non è un altro alimento/], ["macinato-manzo", /non è un altro alimento/], ["burro", /allergeni/]] as const) {
+        mince.substitutes = [{ key: wrong, ratio: "1" }];
+        writeFileSync(path, JSON.stringify(file));
+        await expect(seedIngredients(ctx.db, path), wrong).rejects.toThrow(why);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("refuses a parent outside the file and a circular family", async () => {

@@ -1,7 +1,7 @@
 import type { AutoChange, Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsOfRequirement, foodsReallyBought, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -227,7 +227,7 @@ function authorOf(principalId: string | null, names: HouseNames | null, happened
   return who ? { name: who.name, inHouse: who.inHouse } : { name: null, inHouse: false };
 }
 
-/** `entries`: from `pantryEntries`, needed only for a row with a top-up. `foods`: from `pantryFoods`, for one bought for several ingredients. */
+/** `entries`: from `pantryEntries`, needed only for a row with a top-up. `foods`: from `pantryFoods`, for one bought for several ingredients or as another food. */
 export function toItem(r: ItemRow, names: HouseNames | null = null, entries: PantryEntries | null = null, foods?: PantryFood[]): ShoppingItem {
   return {
     id: r.id,
@@ -642,11 +642,11 @@ export async function pantryEntries(db: Db, listId: string, items: readonly Item
     .from(s.inventoryEvents)
     .where(ofList(listId))
     .orderBy(asc(s.inventoryEvents.createdAt), asc(s.inventoryEvents.id));
-  const several = new Set(items.filter(boughtForSeveral).map((i) => i.id));
+  const asOther = new Set(items.filter((i) => boughtForSeveral(i) || otherFoodsOf(i).length > 0).map((i) => i.id));
   for (const e of events) {
     const rows = (e.result as { fromList?: { itemIds: string[] } }).fromList?.itemIds ?? [];
     const bought = e.adjustments as PurchaseAdjustment[];
-    rows.forEach((id, n) => mine.has(id) && add(id, { here: e.pantryId === pantryId, quantity: bought[n]?.quantity ?? null, ...(several.has(id) && bought[n] ? { as: bought[n].ingredientId } : {}) }));
+    rows.forEach((id, n) => mine.has(id) && add(id, { here: e.pantryId === pantryId, quantity: bought[n]?.quantity ?? null, ...(asOther.has(id) && bought[n] ? { as: bought[n].ingredientId } : {}) }));
   }
   for (const i of items) if (i.addedToPantryAt && !out.has(i.id)) add(i.id, { here: false, quantity: null });
   return out;
@@ -708,16 +708,23 @@ export const boughtForSeveral = (i: Pick<ItemRow, "origin" | "content">): boolea
   return i.origin === "recipe" && !!c && !c.ingredientId && c.requirementIds.length > 1;
 };
 
+/** A product that is another food than its row's: a substitute, or the whole it comes out of (spesa.md §5.6). */
+const otherFoodsOf = (i: Pick<ItemRow, "origin" | "content">): string[] => {
+  const product = i.origin === "recipe" ? (i.content as ProposedItem | null)?.product : null;
+  return [...(product?.substitutes ?? []), ...(product?.boughtAs ?? [])].map((x) => x.ingredientId);
+};
+
 /**
- * Of the rows bought for several ingredients, those each can go into a pantry as, the one to propose
- * first (spesa.md §5.5). Read from the needs the row was written with, so lists already saved have
- * them too. Only what `principalId` sees: another member's private food is not theirs to choose.
+ * Of the rows bought for several ingredients, or with a product that is another food, those each can
+ * go into a pantry as, the one to propose first (spesa.md §5.5). Read from the needs the row was
+ * written with, so lists already saved have them too. Only what `principalId` sees: another member's
+ * private food is not theirs to choose.
  */
 export async function pantryFoods(db: Db, items: readonly ItemRow[], principalId: string | null): Promise<Map<string, PantryFood[]>> {
-  const several = items.filter(boughtForSeveral).map((i) => ({ id: i.id, needs: (i.content as ProposedItem).requirementIds }));
-  if (several.length === 0) return new Map();
-  const now = await readFoods(db, [...new Set(several.flatMap((i) => i.needs).flatMap(foodsOfRequirement))]);
-  const of = new Map(several.map((i) => [i.id, foodsBoughtFor(i.needs, now)]));
+  const asOther = items.filter((i) => boughtForSeveral(i) || otherFoodsOf(i).length > 0);
+  if (asOther.length === 0) return new Map();
+  const now = await readFoods(db, [...new Set([...asOther.flatMap((i) => (i.content as ProposedItem).requirementIds).flatMap(foodsOfRequirement), ...asOther.flatMap(otherFoodsOf)])]);
+  const of = new Map(asOther.map((i) => [i.id, foodsReallyBought(i.content as ProposedItem, now) ?? []]));
   const ids = [...of.values()].flat();
   const [seen, boughtAs] = await Promise.all([loadEffectiveIngredients(db, ids, principalId), loadBoughtAs(db, ids)]);
   return new Map([...of].map(([id, foods]) => [id, pantryFoodsOf(foods.flatMap((x) => (seen.has(x) ? [{ ingredientId: x, name: seen.get(x)!.canonicalName }] : [])), boughtAs)]));

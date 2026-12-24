@@ -70,6 +70,24 @@ export function foodsBoughtFor(requirementIds: readonly string[], foods: Pick<Fo
   return [...new Set(requirementIds.flatMap((id) => rootOf(foodsOfRequirement(id), foods) ?? []))];
 }
 
+/**
+ * What a product bought for a row really is, need by need: what stood in for a food the shop didn't
+ * have, or the whole it comes out of (eggs for yolks), otherwise the food of the need. Null when it is
+ * just the food of a row that has one.
+ */
+export function foodsReallyBought(item: Pick<ProposedItem, "requirementIds" | "product">, foods: Pick<FoodsNow, "into" | "parentOf">): string[] | null {
+  const others = [...(item.product?.substitutes ?? []), ...(item.product?.boughtAs ?? [])];
+  if (others.length === 0) return item.requirementIds.length > 1 ? foodsBoughtFor(item.requirementIds, foods) : null;
+  return [
+    ...new Set(
+      item.requirementIds.flatMap((id) => {
+        const other = others.find((x) => (x.requirementId ?? id) === id);
+        return other ? [foods.into.get(other.ingredientId) ?? other.ingredientId] : foodsBoughtFor([id], foods);
+      }),
+    ),
+  ];
+}
+
 type NeedOf = Pick<ProposedItem, "requirementIds"> & { ingredientId?: string | null };
 
 /**

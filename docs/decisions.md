@@ -142,7 +142,7 @@ Runtime da `mise.toml`: Node 26.13.1, pnpm 12.29.0. Tutte le dipendenze sono a v
 - **Ingredienti generici**: il motore accetta più ingredienti per un fabbisogno
   (`acceptedIngredientIds`), ma il catalogo non ha ancora una gerarchia, quindi oggi ogni riga
   accetta solo il suo ingrediente. Uova intere coprono «tuorlo» e «albume» tramite le
-  associazioni prodotto–ingrediente.
+  associazioni prodotto–ingrediente. (Superato il 24/12/2026: «Prodotti trovati da soli, anche al posto di quello che manca».)
 - **Conversioni culinarie** (`unit_conversions`): 24 conversioni editoriali specifiche per
   ingrediente con provenienza in `seed-data/unit-conversions.json` (es. cucchiaio d'olio 10 ml,
   spicchio d'aglio, patata media 200 g). Senza conversione la riga resta «unità non convertibile».
@@ -5882,7 +5882,8 @@ vecchie.
 - **«Uovo» viene dal catalogo, non dal codice**: tuorlo e albume hanno `boughtAs: "uovo"` nei dati del
   catalogo. Se il legame manca, o porta a un ingrediente che la riga non copre, è scelto il primo in ordine
   alfabetico. Una riga «tuorlo, albume» propone quindi «albume», e «uovo» non si può scegliere.
-- **Una riga per un ingrediente solo non cambia**: «tuorlo» da solo va in dispensa come tuorlo.
+- **Una riga per un ingrediente solo non cambia**: «tuorlo» da solo va in dispensa come tuorlo. (Dal 24/12/2026, se il
+  prodotto sono uova, va in dispensa come uova: «Prodotti trovati da soli, anche al posto di quello che manca».)
 - **Il server controlla la scelta**: solo un ingrediente della riga, altrimenti 422, anche se è di un altro o non
   esiste. Se la riga ne copre più di uno e la scelta manca, 422 con i nomi. Un ingrediente unito a un altro nel
   catalogo vale come quello rimasto.
@@ -7459,7 +7460,8 @@ né prodotto né prezzo. Il resto è deciso su delega della proprietaria, 24/12/
   non sono due scatole.
 - Se l'alimento **ha una sua conversione**, vince quella, come prima. Se nella stessa ricetta o
   settimana lo stesso alimento è chiesto anche in grammi o «q.b.», la somma non si sa: la riga resta
-  da confermare.
+  da confermare. (Dal 24/12/2026 grammi e rotoli si sommano: «Prodotti trovati da soli, anche al posto
+  di quello che manca».)
 - **Se in dispensa ce n'è**, in qualunque quantità, non sappiamo se basta: lo chiede, e «Non basta»
   compra le confezioni della ricetta.
 - **«Pezzi» sono confezioni solo per sfoglia, brisée e frolla** (`ONE_PIECE_PER_PACKAGE`): si vendono
@@ -7785,3 +7787,36 @@ legge.
 - Non toccate: le schede di «Cosa cucino» e delle stanze, che usano ancora «+ ?» (`partial.ts`); è un lavoro a parte.
 - Una riga q.b. con il prodotto del negozio usa le parole della lista («La spesa q.b. ha il prezzo di una confezione»):
   «circa» davanti al prezzo e la nota «prezzo stimato di una confezione» (`ONE_PACKAGE_ESTIMATE` in `pricing/format.ts`).
+
+## Prodotti trovati da soli, anche al posto di quello che manca (24/12/2026)
+
+Una lista vera aveva 38 righe senza prodotto o senza prezzo. La proprietaria: «trova tutto», con regole che
+valgano in generale. Le regole stanno in `alimenti.md` §5.2, §5.4 e §5.5, `spesa.md` §5.1, §5.3 e §5.6,
+`prodotti.md` §2.3.
+
+**Decisioni della proprietaria:**
+
+- **Macinato di manzo**: se il negozio non ce l'ha vanno bene gli hamburger di bovino.
+- **Peperoncino fresco**: se manca si usa quello secco.
+- **Tuorlo**: si compra come uovo. **Pane casereccio**: vale come pane.
+- **Per gli altri casi** le regole le sceglie chi implementa.
+
+**È una deviazione**: `alimenti.md` diceva che le sostituzioni sono sempre scelte esplicite, e la spec (§9.3) le
+propone come varianti della preparazione. Qui la ricetta non cambia: cambia solo che cosa si compra, solo se
+l'alimento non si può comprare in quel negozio, solo per le coppie scritte nel catalogo, e la riga lo dice.
+
+**Deciso su delega della proprietaria, si può cambiare:**
+
+- **Le altre coppie**: lamponi, ribes, mirtilli e more → frutti di bosco misti; Digestive → biscotti secchi;
+  zafferano in pistilli → in polvere; pane casereccio → baguette; pane per hamburger → panini.
+- **Peperoncino secco, 0,13 g per grammo di fresco**: è il rapporto fra le parti che non sono acqua
+  (`docs/sources.md`). Dice quanto comprarne, non quanto è piccante.
+- **Zafferano 1 a 1**: polvere e pistilli sono la stessa spezia. La polvere colora prima, quindi al massimo se ne
+  compra un po' troppa.
+- **«Peperoncino dolce in polvere» è paprika dolce**, «peperoncino in polvere piccante» è peperoncino secco.
+- **Un sostituto in dispensa non copre l'alimento**, e quando si compra ci va con il suo nome.
+- **Le uova in dispensa coprono anche tuorli e albumi**: prima la riga diceva «controlla». Vale solo se si sa quante sono.
+- **Pesi di un pezzo**: foglia di alloro 0,5 g, cespo di sedano 400 g, panino 75 g, baguette 250 g. Sono stime.
+- `ENGINE_VERSION` passa a 5 e `PRODUCT_MATCHER_VERSION` a 8: i prodotti già caricati si rileggono con il job notturno, le
+  liste aperte quando qualcuno le apre. Il timbro che lo decide conta anche i prezzi e gli abbinamenti di quello che si
+  compra al posto di un alimento: se torna il macinato, la lista lascia gli hamburger.

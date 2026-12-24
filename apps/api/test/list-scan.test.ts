@@ -92,6 +92,17 @@ describe("which rows a product is", () => {
     expect(await scan(list, { ingredientId: parent!.id })).toEqual({ toBuy: [wide], taken: [] });
   });
 
+  it("what the row says to buy instead ticks it, that food only", async () => {
+    const list = await mine();
+    const row = await addRow(list, { name: "macinato di manzo", food: "macinato-manzo" });
+    const [saved] = await ctx.db.select().from(s.shoppingItems).where(eq(s.shoppingItems.id, row));
+    const ingredientId = await idOf("hamburger");
+    expect(await scan(list, { ingredientId })).toEqual({ toBuy: [], taken: [] });
+    const content = { ...(saved!.content as ProposedItem), requirementIds: [`ing:${await idOf("macinato-manzo")}:mass`], product: { name: "Hamburger finti", substitutes: [{ ingredientId, name: "hamburger" }] } } as unknown as ProposedItem;
+    await ctx.db.update(s.shoppingItems).set({ content }).where(eq(s.shoppingItems.id, row));
+    expect(await scan(list, { ingredientId })).toEqual({ toBuy: [row], taken: [] });
+  });
+
   it("a box of eggs is the row of the yolks too", async () => {
     const list = await mine();
     const yolks = await addRow(list, { name: "tuorlo", food: "tuorlo" });

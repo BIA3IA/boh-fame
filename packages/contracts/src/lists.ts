@@ -79,6 +79,13 @@ export const ItemProduct = z.object({
   attribution: PriceAttribution.nullable().optional(),
   choice: ProductChoice.optional(),
   offerDay: OfferDay.optional(),
+  /**
+   * What it is, when it is not the food of the row: the shop has none of that one (spesa.md §5.6).
+   * `requirementId`: the need it stands in for; missing when the row has only one.
+   */
+  substitutes: z.array(z.object({ requirementId: z.string().optional(), ingredientId: Id, name: z.string() })).optional(),
+  /** The same for a food one buys as another, always: the eggs of a row of yolks (alimenti.md §5.4). */
+  boughtAs: z.array(z.object({ requirementId: z.string().optional(), ingredientId: Id })).optional(),
 });
 export type ItemProduct = z.infer<typeof ItemProduct>;
 
@@ -266,9 +273,10 @@ export const ShoppingItem = z.object({
    */
   addedToPantry: z.object({ at: Timestamp, by: ItemAuthor.nullable() }).nullable(),
   /**
-   * Only on a row bought for several ingredients with one product («tuorlo, uovo», one box of eggs):
-   * those it can go into a pantry as, the one to propose first (spesa.md §5.5). Empty when the row
-   * doesn't say them any more. Missing on every other row, and from an older server.
+   * What the row can go into a pantry as, when its own ingredient doesn't say it (spesa.md §5.5): one
+   * product bought for several («tuorlo, uovo»), the one to propose first; or a product that is
+   * another food (eggs for yolks, a substitute), that one alone. Empty when a row of several doesn't
+   * say them any more. Missing on every other row, and from an older server.
    */
   pantryFoods: z.array(PantryFood).optional(),
   version: z.int().nonnegative(),

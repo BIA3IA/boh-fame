@@ -26,6 +26,8 @@ export interface Shelf {
   open?: true;
   /** What everything here is even when its name doesn't say it: «Barbera d'Asti» among the red wines. */
   rest?: string;
+  /** However few: «2 uova» are eggs here, while by the name alone so few are chocolate ones. */
+  anyCount?: true;
   /** The brands that stand in for a food sell the real one here: Alpro among the plant drinks. */
   plant?: true;
 }
@@ -38,7 +40,7 @@ const BOTH_COLD = /surgelati e gelati|gelati e surgelati/g;
 
 const CITRUS_AND_FRUIT = [
   "limone", "arancia", "mela", "pera", "banana", "pesca", "nettarina", "albicocca", "ciliegia", "fragola", "lampone", "mirtillo", "more", "frutti-bosco", "uva", "anguria", "melone", "fico", "kiwi", "ananas", "mango", "avocado", "lime",
-  "pompelmo", "mandarino", "clementina", "cachi", "melagrana", "castagne", "susina", "cocco",
+  "pompelmo", "mandarino", "clementina", "cachi", "melagrana", "castagne", "susina", "cocco", "ribes",
 ];
 const HERBS = ["basilico", "prezzemolo", "rosmarino", "salvia", "alloro", "origano-fresco", "timo", "coriandolo", "menta", "erba-cipollina", "aneto", "maggiorana", "dragoncello", "finocchietto", "erbe-aromatiche"];
 const VEGETABLES = [
@@ -183,7 +185,7 @@ const FISH_NAMES = {
   polpo: ["polpo", "polpi"],
 } as const;
 const FROZEN_VEGETABLES = ["minestrone-surgelato", "piselli", "spinaci", "fagiolini", "broccolo", "cavolfiore", "cavolini-bruxelles", "asparagi", "carciofo", "cime-rapa", "edamame", "fave", "funghi-misti", "funghi-champignon", "zucca", "basilico", "prezzemolo", "bietola", "cicoria", "porro", "carota", "cipolla", "frutti-bosco"];
-const FROZEN_NAMES = { "minestrone-surgelato": ["minestrone", "minestrone leggero", "minestrone leggerezza", "minestrone legumi", "minestrone tradizione", "minestrone classico", "minestrone tradizionale", "minestrone verdure"], "funghi-champignon": ["funghi champignon", "champignon"], "funghi-misti": ["funghi misti", "misto funghi"], carciofo: ["cuori carciofo", "carciofi spicchi", "carciofi"], broccolo: ["broccoli", "broccoli rosette", "cime broccoli"], cavolfiore: ["cavolfiore", "cavolfiori rosette"], piselli: ["piselli", "pisellini", "piselli finissimi", "piselli novelli", "piselli primavera"], spinaci: ["spinaci", "spinaci foglia", "spinaci cubetti", "spinaci millefoglie"], fagiolini: ["fagiolini", "fagiolini finissimi", "fagiolini extra fini"], edamame: ["edamame", "soia edamame"], cipolla: ["cipolla", "cipolla cubetti"], prezzemolo: ["prezzemolo", "prezzemolo tritato"], basilico: ["basilico", "basilico tritato"] } as const;
+const FROZEN_NAMES = { "minestrone-surgelato": ["minestrone", "minestrone leggero", "minestrone leggerezza", "minestrone legumi", "minestrone tradizione", "minestrone classico", "minestrone tradizionale", "minestrone verdure"], "funghi-champignon": ["funghi champignon", "champignon"], "funghi-misti": ["funghi misti", "misto funghi"], carciofo: ["cuori carciofo", "carciofi spicchi", "carciofi"], broccolo: ["broccoli", "broccoli rosette", "cime broccoli"], cavolfiore: ["cavolfiore", "cavolfiori rosette"], piselli: ["piselli", "pisellini", "piselli finissimi", "piselli novelli", "piselli primavera"], spinaci: ["spinaci", "spinaci foglia", "spinaci cubetti", "spinaci millefoglie"], fagiolini: ["fagiolini", "fagiolini finissimi", "fagiolini extra fini"], edamame: ["edamame", "soia edamame"], cipolla: ["cipolla", "cipolla cubetti", "cipolla tritata"], prezzemolo: ["prezzemolo", "prezzemolo tritato"], basilico: ["basilico", "basilico tritato"] } as const;
 const CURED = ["prosciutto-cotto", "prosciutto-crudo", "pancetta", "guanciale", "speck", "mortadella", "salame", "salame-piccante", "bresaola", "coppa", "lardo", "strutto", "nduja", "wurstel", "cotechino"];
 const CURED_NAMES = {
   pancetta: ["pancetta", "pancetta dolce", "pancetta affumicata", "pancetta tesa", "pancetta arrotolata", "cubetti pancetta", "cubetti pancetta dolce", "cubetti pancetta affumicata"],
@@ -199,7 +201,7 @@ const CURED_NAMES = {
 } as const;
 const SPICES = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "zafferano", "zafferano-pistilli", "paprika-dolce", "paprika-affumicata", "paprika-piccante", "cannella", "cannella-stecca", "cumino", "curry", "garam-masala",
-  "chiodi-garofano", "anice-stellato", "semi-finocchio", "semi-coriandolo", "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "pepe-caienna", "sale-fino", "sale-grosso", "sale-fiocchi",
+  "chiodi-garofano", "anice-stellato", "semi-finocchio", "semi-coriandolo", "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "pepe-caienna", "aglio-polvere", "cipolla-polvere", "sale-fino", "sale-grosso", "sale-fiocchi",
   // Dried herbs: on this shelf «Rosmarino 20 g» is never the fresh one. Bay leaf has one food for both forms.
   "alloro", "rosmarino-secco", "salvia-secca", "timo-secco", "basilico-secco", "prezzemolo-secco", "menta-secca", "maggiorana-secca",
 ];
@@ -234,6 +236,8 @@ const SPICE_NAMES = {
   "sale-fino": ["sale fino", "sale marino fino", "sale iodato fino", "sale marino iodato fino"],
   "sale-grosso": ["sale grosso", "sale marino grosso", "sale iodato grosso", "sale marino iodato grosso"],
   "erbe-provenza": ["erbe provenza"],
+  "aglio-polvere": ["aglio polvere", "aglio granulare", "aglio granulato", "aglio macinato", "aglio disidratato"],
+  "cipolla-polvere": ["cipolla polvere", "cipolla granulare", "cipolla granulata", "cipolla macinata"],
 } as const;
 const OIL = ["olio-evo", "olio-oliva", "olio-semi", "olio-mais", "olio-arachidi", "olio-cocco", "olio-sesamo"];
 const OIL_NAMES = {
@@ -382,7 +386,7 @@ export const SHELVES: readonly Shelf[] = [
   { is: /^patate$/, within: /surgelat/, foods: [] },
   { is: /dietetici?|proteici$|sostitutivi pasto|alternative vegetali|^carne in scatola$|prodotti vegetali|^alimenti vegetali$|^alimentazione bambini$|carne pronta/, foods: [] },
   { is: /^conserve salmone$|^salmone$/, within: /prodotti alimentari|conserve/, foods: [] },
-  { is: /^biscotti$/, foods: ["savoiardi", "amaretti", "biscotti-secchi"], names: { "biscotti-secchi": ["biscotti secchi"] } },
+  { is: /^biscotti$/, foods: ["savoiardi", "amaretti", "biscotti-secchi", "biscotti-digestive"], names: { "biscotti-secchi": ["biscotti secchi"], "biscotti-digestive": ["digestive", "biscotti digestive"] } },
   { is: /^tavolette/, plain: "tavoletta cacao extra", not: "ripieno farcito caramello cookie oreo tuc biscotto cereali peperoncino sale dubai crunch cremoso mousse assortito assortite kinder modica granella nut nuts hazelnuts wafer gianduia bueno digestive petit stevia raffaello noir blocchi uovo nocciolato nocciole mandorle lindor coffee semi", open: true, foods: ["cioccolato-fondente", "cioccolato-latte", "cioccolato-bianco"], names: { "cioccolato-fondente": ["cioccolato fondente", "fondente", "extra fondente"], "cioccolato-latte": ["cioccolato latte"], "cioccolato-bianco": ["cioccolato bianco"] } },
   { is: /^(?:confetture|marmellate)$/, plain: FRUIT_IN_JAM, not: "mostarda gelatina peperoncino peperoni", open: true, foods: ["marmellata"], names: { marmellata: ["marmellata", "confettura", "confettura extra"] } },
   // Plant drinks
@@ -402,7 +406,8 @@ export const SHELVES: readonly Shelf[] = [
   { is: /^caffe macinato$/, not: "orzo ginseng decaffeinato deca dek decaf decaffe capsule cialde solubile grani", plain: "macinato espresso moka miscela aroma gusto crema cremoso", open: true, foods: ["caffe-macinato"], names: { "caffe-macinato": ["caffe"] }, rest: "caffe-macinato" },
   { is: /^caffe$/, not: "orzo ginseng decaffeinato deca dek capsule capsula cialde cialda solubile grani bevanda freddo cappuccino", plain: "espresso moka miscela aroma gusto", foods: ["caffe-macinato"], names: { "caffe-macinato": ["caffe macinato", "caffe moka"] } },
   { is: /^te$|^te, tisane e infusi$/, plain: "filtri filtro bustine classico nero", not: "verde bianco deteinato matcha earl grey limone pesca bergamotto preparato istantaneo solubile zuccherato rooibos chai polvere infuso freddo", open: true, foods: ["te"], names: { te: ["te", "te nero", "english breakfast"] } },
-  // Bread
+  // Bread. On the burger shelf a plain «4 panini» is for burgers
+  { is: /^(?:panini|pane) (?:per|da) hamburger/, plain: "pane panini pezzi ideale per morbido morbidi maxi", not: "cereali multicereali segale semi soia latte brioche burro olio glutine proteico hot dog", open: true, foods: ["pane-hamburger"], names: { "pane-hamburger": ["panini", "pane hamburger", "pane burger", "burger buns", "buns"] } },
   { is: /^pane (?:confezionato|a fette|e panini)|^panini per hamburger|^altro pane|^piadine/, plain: "pane fette panini piadine pezzi ideale per morbido morbidi maxi", not: "azzimo tipi cereali multicereali segale semi soia latte brioche burro olio glutine proteico pinsa hot dog carasau guttiau grissini bruschette bruschelle friselle tostato pizza sfogliata tigelle focaccia curcuma avena farro kamut", open: true, foods: BREAD, names: BREAD_NAMES },
   { is: /^crostini e taralli$/, foods: ["taralli", "friselle"], names: { taralli: ["taralli", "tarallini", "taralli classici", "taralli olio oliva", "taralli olio extravergine oliva", "tarallucci"], friselle: ["friselle", "friselle integrali", "frisella"] } },
   // Pulses and grains
@@ -414,7 +419,7 @@ export const SHELVES: readonly Shelf[] = [
   { is: /^(?:passata|polpa)$|^polpa di pomodoro$|^conserve di pomodoro$/, not: "ketchup sugo", open: true, foods: TOMATO, names: TOMATO_NAMES },
   { is: /^altri sughi pronti$/, plain: "olio extravergine extra vergine oliva senza aglio dop basilico gran cremoso", not: "rosso pistacchio pistacchi tonno rucola ricotta zucchine siciliana calabrese", foods: ["pesto-genovese"], names: { "pesto-genovese": ["pesto genovese", "pesto basilico genovese", "pesto basilico"] } },
   { is: /^salse(?: e condimenti)?$/, plain: "squeeze tubo vaso vasetto uova", not: "piccante hot curry tartufo aglio cipolla light senza vegetale dolce", foods: ["ketchup", "maionese", "senape", "salsa-soia", "salsa-worcester", "salsa-piccante"], names: { ketchup: ["ketchup", "tomato ketchup"], maionese: ["maionese", "mayo", "mayonnaise", "maionese classica"], senape: ["senape", "senape digione", "senape delicata", "senape dolce", "senape forte"], "salsa-soia": ["salsa soia"], "salsa-worcester": ["worcester", "worcestershire sauce", "salsa worcester"], "salsa-piccante": ["tabasco", "salsa piccante"] } },
-  { is: /^dado e brodo$|^dadi$/, plain: "sale glutammato", not: "gelatina insaporitore insaporire granulare risotto fungo funghi pesce cuore estratto senza", open: true, foods: ["dado", "brodo-vegetale", "brodo-pollo", "brodo-carne", "brodo-pesce"], names: { dado: ["dado", "dadi", "dado vegetale", "dado classico", "dado carne", "dado manzo", "dado pollo", "dadi vegetale", "dadi carne", "dadi classico"], "brodo-vegetale": ["brodo vegetale"], "brodo-pollo": ["brodo pollo"], "brodo-carne": ["brodo carne", "brodo manzo", "brodo carne manzo"] } },
+  { is: /^dado e brodo$|^dadi$/, plain: "sale glutammato", not: "gelatina insaporitore insaporire granulare risotto fungo funghi pesce cuore estratto senza", open: true, foods: ["dado", "brodo-vegetale", "brodo-pollo", "brodo-carne", "brodo-pesce"], names: { dado: ["dado", "dadi", "dado vegetale", "dado classico", "dado carne", "dado manzo", "dado pollo", "dadi vegetale", "dadi carne", "dadi classico"], "brodo-vegetale": ["brodo vegetale", "brodo verdure"], "brodo-pollo": ["brodo pollo"], "brodo-carne": ["brodo carne", "brodo manzo", "brodo carne manzo"] } },
   // Flour and baking
   { is: /^farina di grano|^altra farina$|^farine e altre miscele$/, plain: "farina pizzeria pasticceria", not: "lievita lievitante miscela mix preparato avena segale cereali macinata pietra taragna", open: true, foods: FLOUR, names: FLOUR_NAMES },
   { is: /^polenta$|^pure e polenta$|^pure, polenta/, plain: "farina polenta mais gialla", not: "taragna funghi formaggi fumetto legumi saraceno pure condita", open: true, foods: ["farina-mais-polenta", "polenta-istantanea"], names: { "farina-mais-polenta": ["farina mais polenta", "farina polenta", "farina mais", "farina bramata", "polenta bramata", "fioretto polenta", "farina gialla"], "polenta-istantanea": ["polenta istantanea", "farina mais polenta istantanea", "polenta lampo", "polenta valsugana", "polenta rapida"] } },
@@ -429,7 +434,7 @@ export const SHELVES: readonly Shelf[] = [
   { is: /secca e disidratata|frutta secca|frutta disidratata|prugne, uvetta|^semi$/, not: "tostato tostate salato salate salati pralinate brasile brasiliane amazzonia aroma piccante pecan macadamia wasabi miele caramellate affumicate cocktail tavoletta yogurt barretta liquirizia", open: true, foods: DRIED, names: DRIED_NAMES },
   // «Aromi», «Erbe aromatiche», «Aromi freschi»: among fruit and vegetables they are fresh.
   { is: /^(?:aromi|erbe)(?: aromatiche)?(?: fresche| freschi)?$|^aromatiche$/, within: /verdur|ortofrutta/, foods: HERBS },
-  { is: /surgelat|^verdure?$|^fagiolini$|^piselli$|^spinaci$|^minestroni/, within: /surgelat.*(?:verdur|minestron|funghi)/, foods: FROZEN_VEGETABLES, names: FROZEN_NAMES },
+  { is: /surgelat|^verdure?$|^fagiolini$|^piselli$|^spinaci$|^minestroni/, within: /surgelat.*(?:verdur|minestron|funghi)|verdur\p{L}* surgelat/u, foods: FROZEN_VEGETABLES, names: FROZEN_NAMES },
   {
     is: /^(?:frutta|verdura|frutta e verdura(?: bio)?|ortofrutta|(?:frutta|verdura) fresca|agrumi|altra frutta|frutta esotica|frutti di bosco|mele e pere|aglio, cipolle.*|altre verdure|carote, .*|cavoli.*|insalate.*|melanzane, .*|pomodori e pomodorini|patate e funghi)$/,
     plain: "insalata", not: "semi cicorino sommita frullato frullata essiccato essiccata macedonia estratto purea spremuta vapore julienne grigliata mondate cotte zuppa minestrone dessert capricciosa confettura polpa", open: true, foods: PRODUCE,
@@ -450,8 +455,8 @@ export const SHELVES: readonly Shelf[] = [
   // Oil, vinegar, spices, preserves
   { is: /^olio/, plain: "olio", not: "condimento condimenti composto sansa", open: true, foods: OIL, names: OIL_NAMES },
   { is: /^aceto/, not: "condimento glassa", open: true, foods: VINEGAR, names: VINEGAR_NAMES },
-  { is: /spezie|zafferano|^sale$|^sale e/, plain: "macinato macinata tritato tritata essiccato essiccata secco secca disidratato disidratata", not: "affumicato affumicata kit insaporitore misto", open: true, foods: SPICES, names: SPICE_NAMES },
-  { is: /passate|pelati|polpe|concentrati|^pomodoro$/, not: "ketchup", open: true, foods: TOMATO, names: TOMATO_NAMES },
+  { is: /spezie|zafferano|^sale$|^sale e/, plain: "macinato macinata tritato tritata essiccato essiccata secco secca disidratato disidratata", not: "affumicato affumicata kit insaporitore misto sale", open: true, foods: SPICES, names: SPICE_NAMES },
+  { is: /passate|pelati|polpe(?!tt)|concentrati|^pomodoro$/, not: "ketchup", open: true, foods: TOMATO, names: TOMATO_NAMES },
   { is: /tonno|acciughe|sgombri|pesce in scatola|altri ittici/, plain: "olio", not: "insalata pasta piccante piccanti patè pate capperi", open: true, foods: TINNED_FISH, names: TINNED_FISH_NAMES },
   { is: /sott'?oli|sott'?aceti|^olive|capperi|carciofini|cetriolini|melanzane e pomodori|peperoni e peperoncini|^funghi$/, plain: "olio", not: "ripiene farcite piccanti piccante condite insalata pate grigliate forno essiccate", open: true, foods: PICKLES, names: PICKLE_NAMES },
   { is: /^maionese/, foods: ["maionese"], names: { maionese: ["maionese", "maionese classica"] } },
@@ -462,7 +467,7 @@ export const SHELVES: readonly Shelf[] = [
   { is: /^latte(?: uht| fresco| microfiltrato| alta pastorizzazione)?$/, plain: "latte grassi fieno piu giorni", not: "capra asina pecora condensato kefir cappuccino barista cocco noce mandorla crescita cioccolato cacao frutta recappuccio polvere zuccherato soia caffe calcio omega vitamina", open: true, foods: MILK, names: MILK_NAMES },
   { is: /^panna|besciamella/, plain: "latte", not: "spray leggera soia montata zuccherata cocco avena riso funghi salmone", open: true, foods: CREAM, names: CREAM_NAMES },
   { is: /^burro$/, plain: "latte", not: "ridotto", open: true, foods: ["burro", "burro-salato", "burro-chiarificato"], names: { burro: ["burro", "burro panna fresca", "burro centrifuga", "burro tradizionale"], "burro-salato": ["burro salato"], "burro-chiarificato": ["burro chiarificato"] } },
-  { is: /^uova$/, plain: "pasta", not: "sode sgusciate strapazzate", open: true, foods: ["uovo", "uova-quaglia", "albume"], names: { uovo: ["uova", "uova fresche"], "uova-quaglia": ["uova quaglia"], albume: ["albume", "albume uovo"] } },
+  { is: /^uova$/, plain: "pasta pastagialla sfoglia gialla", anyCount: true, not: "sode sgusciate strapazzate", open: true, foods: ["uovo", "uova-quaglia", "albume"], names: { uovo: ["uova", "uova fresche"], "uova-quaglia": ["uova quaglia"], albume: ["albume", "albume uovo"] } },
   { is: /yogurt|greco bianco|intero bianco|magro bianco/, plain: "latte grassi fieno colato cremoso intero magro", not: "capra pecora dolce pesca", foods: YOGURT, names: YOGURT_NAMES },
   { is: /formagg|mozzarell|burrat|robiole|crescenze|gorgonzola|grattugiati|primosale|ricott|scamorze|stagionati/, plain: "latte", not: "erbe bufala capra capre caprino pecora ovina fuso fusa fusione formaggini cremosini sottilette snack stick sticks affumicato affumicata piccante tartufo ridotto", open: true, foods: CHEESE, names: CHEESE_NAMES },
   // Meat and fish
@@ -470,7 +475,7 @@ export const SHELVES: readonly Shelf[] = [
   { is: /salmone affumicato/, not: "pepe erbe aneto", open: true, foods: ["salmone-affumicato"], names: { "salmone-affumicato": ["salmone affumicato", "salmone norvegese affumicato", "salmone affumicato norvegese", "salmone scozzese affumicato"] } },
   { is: /salumi|bologna|bresaola|speck|^cubetti|^pancetta|prosciutto|^salame|wurstel/, not: "fegato ridotto snack merenda pepe carpaccio burger spianata", open: true, foods: CURED, names: CURED_NAMES },
   { is: /pollo e tacchino/, plain: "lenta crescita famiglia risparmio separate singole meta busto coscia fuso sottilissime straccetti classe antibiotic free", not: "piccanti piccante durango salad spicy limone paprika curry rosmarino erbe parmigiana milanese ginepro filanti", open: true, foods: POULTRY, names: MEAT_NAMES },
-  { is: /^carne|carne suina|manzo e vitello|altra carne|altre carni|anatra|coniglio|ovino|bovino|suino|trita e macinata|hamburger e polpette/, plain: "lenta crescita famiglia risparmio separate singole meta straccetti puro nazionale bovina bovino suina", not: "affettato piccanti piccante durango salad limone paprika curry rosmarino erbe parmigiana milanese equino cavallo tacchino spagnola bellavista toscana impasto pesto scatola gelatina inglese tradizionale", open: true, foods: MEAT, names: MEAT_NAMES },
+  { is: /^carne|carne suina|manzo e vitello|altra carne|altre carni|anatra|coniglio|ovino|bovino|suino|trita e macinata|hamburger e polpette|^hamburger(?! veg)/, plain: "lenta crescita famiglia risparmio separate singole meta straccetti puro nazionale bovina bovino suina", not: "affettato piccanti piccante durango salad limone paprika curry rosmarino erbe parmigiana milanese equino cavallo tacchino spagnola bellavista toscana impasto pesto scatola gelatina inglese tradizionale", open: true, foods: MEAT, names: MEAT_NAMES },
   // Bread, drinks
   { is: /pane grattugiato/, foods: ["pangrattato"], names: { pangrattato: ["pangrattato", "pane grattugiato"] } },
   { is: /^grissini|^cracker/, not: "cereali integrale integrali olive sesamo mais riso segale semi farro avena soia rosmarino pomodoro crusca frutti gusto kamut parmigiana iposodico iposodici brezel grano triangolosi petali cipolla pizza formaggio cioccolato rubata", open: true, foods: ["grissini", "crackers"], names: { crackers: ["crackers", "cracker", "crackers salati", "crackers non salati", "crackers salati superficie"], grissini: ["grissini", "grissini torinesi", "grissini stirati"] } },

@@ -142,6 +142,36 @@ describe("each cause of change brings the list up to date when read", () => {
     expect(after.autoChange?.change.changed).toBeGreaterThanOrEqual(1);
   });
 
+  it("the price of what is bought instead of the food, then the food itself on the shelf", async () => {
+    const c = await ctx.account();
+    const [context] = await ctx.db.select().from(s.salesContexts).where(eq(s.salesContexts.id, DEMO_IDS.contextBeta));
+    const sold = { usableQuantity: "400", usableUnit: "g" as const, providerId: context!.providerId };
+    const sell = async (key: string, name: string, priceCents: number) => {
+      const [food] = await ctx.db.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.key, key));
+      const [product] = await ctx.db.insert(s.products).values({ ...sold, name, packageLabel: "400 g", scope: "public" }).returning({ id: s.products.id });
+      const productId = product!.id;
+      await ctx.db.insert(s.productMatches).values({ productId, ingredientId: food!.id, scope: "public" });
+      const price = (cents: number) =>
+        ctx.db.insert(s.priceObservations).values({ ...sold, productId, contextId: DEMO_IDS.contextBeta, priceCents: cents, observedAt: new Date(clock.getTime() - 1000), observedAtPrecision: "instant", sourceType: "demo" });
+      await price(priceCents);
+      return { productId, price };
+    };
+    const burgers = await sell("hamburger", "Hamburger finti", 539);
+    const r = await recipe(c, input("Polpette finte", 2, "400 g di macinato di manzo"));
+    const made = await c.req("POST", "/shopping-lists", { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextBeta });
+    ok(made);
+    const list = made.json as ShoppingList;
+    const [bought] = (await read(c, list.id)).items;
+    expect(bought!.content!.product).toMatchObject({ productId: burgers.productId, estimatedCostCents: 539, substitutes: [{ name: "hamburger di manzo" }] });
+    clock = new Date(clock.getTime() + 60_000);
+    await burgers.price(639);
+    expect((await read(c, list.id)).items[0]!.content!.product).toMatchObject({ productId: burgers.productId, estimatedCostCents: 639 });
+    const mince = await sell("macinato-manzo", "Macinato finto", 990);
+    const after = (await read(c, list.id)).items[0]!;
+    expect(after.content!.product).toMatchObject({ productId: mince.productId, estimatedCostCents: 990 });
+    expect(after.content!.product).not.toHaveProperty("substitutes");
+  });
+
   it("calendar: a meal added on its days, one taken away, people changed", async () => {
     const c = await ctx.account();
     const ceci = await recipe(c, input("Hummus", 2, "200 g di ceci"));

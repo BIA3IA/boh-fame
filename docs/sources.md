@@ -978,7 +978,7 @@ Il catalogo degli alimenti del seed (`packages/db/seed-data/ingredients.json`) e
 alimenti: tutto sta nei file del repository. Decisione 1 di `docs/algoritmi/alimenti.md` (§3.3);
 il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
 
-- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (481 e 175 dal 23/12/2026, 502 e 185 dal 24/12/2026) scritti da noi, a mano,
+- **Lista nostra** (passo 7, 20/12/2026): 461 alimenti e 148 conversioni (481 e 175 dal 23/12/2026, 502 e 185, poi 517 e 222, dal 24/12/2026) scritti da noi, a mano,
   come conoscenza comune della cucina italiana di casa: nomi, plurali, sinonimi, nomi regionali,
   varietà, reparti, stagioni, allergeni, pesi medi e stime («stima editoriale», «peso medio
   indicativo», «formato tipico», con il numero nella provenienza di ogni conversione). **Nessun
@@ -986,13 +986,19 @@ il passo 7 in `docs/decisions.md`, «Catalogo, passo 7».
   CREA, né le tassonomie di Open Food Facts. Wikidata, USDA e FoodKeeper restano aiuti ammessi
   (§3.3) per un passo futuro: chi li usa scrive qui la data della verifica e la provenienza su
   ogni riga che ne viene.
-- **Due densità da fonti esterne** (23/12/2026), le uniche: servono perché le ricette scrivono panna e passata sia
+- **Numeri da fonti esterne** (23 e 24/12/2026), gli unici: servono perché le ricette scrivono panna, latte o vino sia
   in ml sia in grammi. Ne prendiamo un numero ciascuna, arrotondato, con la fonte sulla riga.
   - Panna fresca, 0,98 g/ml: FAO/INFOODS Density Database, versione 2.0 (2012), panna al 38% di grassi, 0,984
     (<https://www.fao.org/4/ap815e/ap815e.pdf>).
   - Passata di pomodoro, 1,06 g/ml: USDA FoodData Central 170460, purea di pomodoro senza sale, 250 g per tazza da
     236,6 ml. Letta il 23/12/2026 su una copia
     (<https://foodstruct.com/food/tomatoproducts-canned-puree-withoutsaltadded/calcium>), non sul sito USDA.
+  - Dallo stesso FAO/INFOODS 2.0, letto il 24/12/2026: acqua 1 (0,998), latte 1,03, vino bianco e rosso 0,99, rosato 1
+    (1,003), birra 1,01, caffè pronto 1, salsa di soia 1,12, panna acida 1 (1,005), sciroppo d'acero 1,32, olio di
+    arachidi 0,914. Il brodo non c'è: 1, come l'acqua, è una stima nostra.
+  - Zafferano, 0,7 g per cucchiaino: USDA FoodData Central 170934.
+  - Peperoncino secco, 0,13 g per grammo di fresco: dall'acqua di USDA FoodData Central 170106 (fresco, 88 g su 100) e
+    168570 (secco, 7,15 g su 100, letta su una copia, rawpawiq.com): 12 / 93.
 - **Reg. (UE) 1169/2011, allegato II** (EUR-Lex, contenuti CC BY 4.0, riuso consentito dalla
   Decisione 2011/833/UE): le 14 categorie di allergeni e le loro eccezioni. Ne prendiamo solo le
   categorie, che sono l'enum `allergen`; l'assegnazione a ogni alimento l'abbiamo scritta e

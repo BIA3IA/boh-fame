@@ -503,18 +503,22 @@ describe("one product for several ingredients (spesa.md §5.5)", () => {
     return { box, rows: await again(), again, putIn };
   }
 
-  it("in as eggs, a recalculation never buys a second box: at most the row says to check", async () => {
-    const { box, rows } = await recalculated("uovo", "6");
-    expect(rows.map((i) => i.id)).toEqual([box.id]);
-    expect(rows[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+  it.each([
+    ["eggs and yolks", undefined, DEMO_IDS.contextAlfa],
+    ["whites too, and then with no store", "2 uova\n4 tuorli\n2 albumi\n200 g spaghetti", null],
+  ])("in as eggs, enough for the yolks as well (%s): a recalculation has nothing to buy, nor to ask", async (_, ingredients, store) => {
+    const { box, rows, again } = await recalculated("uovo", "6", ingredients, store);
+    for (const now of [rows, await again()]) {
+      expect(now.map((i) => i.id)).toEqual([box.id]);
+      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: false });
+    }
   });
 
   it.each([
-    ["as yolks, nobody knows how many", "tuorlo", null, undefined, DEMO_IDS.contextAlfa],
-    ["as eggs, nobody knows how many", "uovo", null, undefined, DEMO_IDS.contextAlfa],
-    ["as eggs, for whites too, and then with no store", "uovo", "6", "2 uova\n4 tuorli\n2 albumi\n200 g spaghetti", null],
-  ])("the needs of the box come apart (%s): still one row, to check, also the second time", async (_, key, amount, ingredients, store) => {
-    const { box, rows, again } = await recalculated(key, amount, ingredients, store);
+    ["as yolks", "tuorlo"],
+    ["as eggs", "uovo"],
+  ])("the needs of the box come apart, nobody knows how many went in (%s): still one row, to check, also the second time", async (_, key) => {
+    const { box, rows, again } = await recalculated(key, null);
     for (const now of [rows, await again()]) {
       expect(now.map((i) => i.id)).toEqual([box.id]);
       expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
@@ -532,7 +536,59 @@ describe("one product for several ingredients (spesa.md §5.5)", () => {
     await putIn("5");
     for (const now of [await again(), await again()]) {
       expect(now.map((i) => i.id)).toEqual([box.id]);
-      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: true });
+      expect(now[0]).toMatchObject({ checked: true, topUp: null, toCheck: false });
     }
+  });
+});
+
+describe("a product that is another food than its row's (spesa.md §5.6)", () => {
+  const idOf = async (key: string) => (await ctx.db.select({ id: s.ingredients.id }).from(s.ingredients).where(eq(s.ingredients.key, key)))[0]!.id;
+  async function sell(food: string, name: string, priceCents: number) {
+    const [context] = await ctx.db.select().from(s.salesContexts).where(eq(s.salesContexts.id, DEMO_IDS.contextAlfa));
+    const sold = { usableQuantity: "400", usableUnit: "g" as const, providerId: context!.providerId };
+    const [p] = await ctx.db.insert(s.products).values({ ...sold, name, packageLabel: "400 g", scope: "public" }).returning({ id: s.products.id });
+    await ctx.db.insert(s.productMatches).values({ productId: p!.id, ingredientId: await idOf(food), scope: "public" });
+    await ctx.db.insert(s.priceObservations).values({ ...sold, productId: p!.id, contextId: DEMO_IDS.contextAlfa, priceCents, observedAt: new Date(Date.now() - 3_600_000), observedAtPrecision: "instant", sourceType: "demo" });
+    return p!.id;
+  }
+  async function shopFor(c: Client, ingredients: string, over: object = {}) {
+    const r = await recipe(c, input("Prova", 2, ingredients));
+    const body = { recipes: [{ recipeVersionId: r.shownVersion.id }], salesContextId: DEMO_IDS.contextAlfa, ...over };
+    const res = await c.req("POST", "/shopping-lists", body);
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    return { list: res.json as ShoppingList, body };
+  }
+
+  it("hamburgers for mince the shop doesn't have: said on the row, in the pantry as hamburgers, and the row is not asked for again", async () => {
+    const a = await ctx.account();
+    const burger = await idOf("hamburger");
+    const productId = await sell("hamburger", "Hamburger finti", 539);
+    const pantry = await pantryOf(a);
+    const { list, body } = await shopFor(a, "750 g macinato di manzo", { pantryId: pantry.id });
+    const row = list.items.find((i) => i.origin === "recipe")!;
+    expect(row.content).toMatchObject({ uncertainty: null, product: { productId, packages: 2, costCents: 1078, substitutes: [{ ingredientId: burger, name: "hamburger di manzo" }] } });
+    expect(row.pantryFoods).toEqual([{ ingredientId: burger, name: "hamburger di manzo" }]);
+
+    // The same product is what «Cambia prodotto» offers.
+    const offered = await a.req("GET", `/shopping-lists/${list.id}/items/${row.id}/products`);
+    expect(offered.json.options).toMatchObject([{ productId, substitutes: [{ name: "hamburger di manzo" }] }]);
+
+    expect((await purchase(a, list.id, { operationId: op(), pantryId: pantry.id, lines: [{ itemId: row.id, quantity: row.content!.product!.purchased, ingredientId: burger }] })).status).toBe(201);
+    expect(await lotsOf(a, pantry.id, burger)).toMatchObject([{ quantity: { value: "800", unit: "g" } }]);
+    expect(await lotsOf(a, pantry.id, await idOf("macinato-manzo"))).toEqual([]);
+    // Whether they are enough for the mince is not for the count to say: the row says to check, and nothing is added.
+    const plan = await a.req("POST", `/shopping-lists/${list.id}/recalculate`, body);
+    const { version } = (await a.req("GET", `/shopping-lists/${list.id}`)).json as ShoppingList;
+    const after = (await a.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: plan.json.recalculationId, expectedVersion: version })).json as ShoppingList;
+    expect(after.items).toMatchObject([{ id: row.id, topUp: null, toCheck: true }]);
+  });
+
+  it("the food itself, once the shop has it, is bought instead", async () => {
+    const a = await ctx.account();
+    const own = await sell("macinato-manzo", "Macinato finto", 990);
+    const { list } = await shopFor(a, "400 g macinato di manzo");
+    const row = list.items.find((i) => i.origin === "recipe")!;
+    expect(row.content!.product).toMatchObject({ productId: own });
+    expect(row.content!.product).not.toHaveProperty("substitutes");
   });
 });

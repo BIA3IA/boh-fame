@@ -79,12 +79,13 @@ async function ofThisProduct(db: Db, rows: ItemRow[], code: ValidCode): Promise<
 
 /** Rows of this food, or that accept it; and those with no food whose text is exactly one of its names, or the one you gave the code. */
 async function ofThisFood(db: Db, me: string, rows: ItemRow[], foodId: string | null, codeName: string | null): Promise<string[]> {
-  const several = await pantryFoods(db, rows, me);
+  const bought = await pantryFoods(db, rows, me);
   const stored = rows.flatMap((r) => contentOf(r)?.ingredientId ?? []);
   const seen = await loadEffectiveIngredients(db, stored, me);
   const foodsOf = (r: ItemRow): string[] => {
     const own = seen.get(contentOf(r)?.ingredientId ?? "")?.id;
-    return own ? [own] : (several.get(r.id) ?? []).map((f) => f.ingredientId);
+    // The substitute the row says to buy ticks it as much as its own food does.
+    return [...new Set([...(own ? [own] : []), ...(bought.get(r.id) ?? []).map((f) => f.ingredientId)])];
   };
   const asked = [...new Set(rows.flatMap(foodsOf))];
   const [accepted, boughtAs, names] = await Promise.all([loadAcceptedChildren(db, asked, me), loadBoughtAs(db, asked), namesOf(db, me, foodId)]);

@@ -72,9 +72,20 @@ export async function inputsStamp(db: Db, list: ListRow, now: Date): Promise<str
       -- A merged food is read as the one it went into.
       with recursive m(id) as (select id from ing0 union select i.merged_into_id from ingredients i join m on i.id = m.id where i.merged_into_id is not null)
       select id from m
+    ), oth as (
+      -- What one buys as it (eggs for yolks) or instead of it (hamburgers for mince): its price is on the row.
+      with recursive o(id) as (
+        select f.id from ingredients f where f.key in (
+          select i.attributes->>'boughtAs' from ingredients i where i.id in (select id from mrg)
+          union
+          select x->>'key' from ingredients i, jsonb_array_elements(case when jsonb_typeof(i.attributes->'substitutes') = 'array' then i.attributes->'substitutes' else '[]'::jsonb end) x where i.id in (select id from mrg)
+        )
+        union select i.merged_into_id from ingredients i join o on i.id = o.id where i.merged_into_id is not null
+      )
+      select id from o
     ), ing as (
       -- A parent is priced from its accepted children too («latte» from «latte intero»).
-      select id from mrg union select i.id from ingredients i where i.parent_id in (select id from mrg) and i.accepted_by_parent
+      select id from mrg union select id from oth union select i.id from ingredients i where i.parent_id in (select id from mrg) and i.accepted_by_parent
     ), pm as (
       select * from product_matches where ingredient_id in (select id from ing)
     )
