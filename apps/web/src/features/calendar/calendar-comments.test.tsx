@@ -509,8 +509,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
-    await openRow(user, panel, "Modifica");
-    await user.click(within(panel).getByRole("button", { name: "Elimina" }));
+    await user.click(within(panel).getByRole("button", { name: "Elimina il pasto" }));
     expect(within(panel).getByText(/Ci sono 3 commenti: spariscono con il pasto/)).toBeInTheDocument();
     expect(callsTo(fetchMock, "DELETE", `/meals/${MEAL}`)).toHaveLength(0);
     await user.click(within(panel).getByRole("button", { name: "Elimina comunque" }));
@@ -537,8 +536,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     });
     await user.click(await screen.findByRole("button", { name: /^Amatriciana/ }, LAZY));
     const panel = await screen.findByRole("dialog");
-    await openRow(user, panel, "Modifica");
-    await user.click(within(panel).getByRole("button", { name: "Elimina" }));
+    await user.click(within(panel).getByRole("button", { name: "Elimina il pasto" }));
     await openRow(user, panel, "Commenti");
     const list = await within(panel).findByRole("list", { name: "Commenti" });
     await user.click(menu(list));

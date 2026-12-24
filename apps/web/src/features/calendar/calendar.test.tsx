@@ -225,7 +225,8 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
       },
     });
     await user.click(await screen.findByRole("button", { name: /Carbonara/ }, LAZY));
-    await user.click(within((await openRow(user, await screen.findByRole("dialog"), "Modifica")).content).getByRole("button", { name: "Elimina" }));
+    // At the bottom of the panel, without opening «Modifica».
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Elimina il pasto" }));
     expect(String(callsTo(fetchMock, "DELETE", `/meals/${id}`)[0]![0])).toContain("expectedVersion=1");
     expect(await screen.findByText("Hai eliminato «Carbonara».")).toBeInTheDocument();
     // The button that had focus is gone: focus goes to «Annulla», which lasts 10 seconds.
@@ -316,9 +317,12 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     expect(within(panel).getByRole("button", { name: /^Modifica, / })).toHaveAttribute("aria-expanded", "false");
     expect(within(panel).queryByRole("button", { name: "Sposta" })).toBeNull();
     expect(within(panel).queryByRole("img")).toBeNull();
-    // Tab stays in it, both ways.
+    // Tab stays in it, both ways; the last thing in it is «Elimina il pasto», after «Aggiungi un altro pasto».
+    await user.tab({ shift: true });
+    expect(within(panel).getByRole("button", { name: "Elimina il pasto" })).toHaveFocus();
     await user.tab({ shift: true });
     expect(within(panel).getByRole("button", { name: /^Aggiungi un altro pasto/ })).toHaveFocus();
+    await user.tab();
     await user.tab();
     expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
     await user.keyboard("{Escape}");
@@ -650,12 +654,12 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
   };
   const noteOf = async (u: ReturnType<typeof user>, panel: HTMLElement) => within((await openRow(u, panel, "Modifica")).content).getByLabelText("Nota");
 
-  it("keeps Tab inside also when the last thing in it is a closed row", async () => {
+  it("keeps Tab inside also when the place is full: «Elimina il pasto» comes right after the closed rows", async () => {
     const u = user();
     // A full place: no «Aggiungi un altro pasto» after the rows.
     renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })]);
     const panel = await openTile(u, /^Gricia/);
-    const last = within(panel).getByRole("button", { name: /^Modifica/ });
+    const last = within(panel).getByRole("button", { name: "Elimina il pasto" });
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveFocus();
     await u.tab({ shift: true });
     expect(last).toHaveFocus();
@@ -665,10 +669,16 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
 
   it("keeps Tab inside also when the last button is off and a hidden list comes after what can be reached", async () => {
     const u = user();
-    renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })]);
+    const deleting = deferred<Response>();
+    renderCalendar([free(A, "Gricia"), free(B, "insalata", { position: 1 }), free("aaaaaaaa-0000-4000-8000-000000000003", "torta", { position: 2 })], {
+      [`DELETE /meals/${A}`]: () => deleting.promise,
+    });
     const panel = await openTile(u, /^Gricia/);
     const { content } = await openRow(u, panel, "Modifica");
     await u.click(within(content).getByRole("button", { name: "Sposta in un altro giorno" }));
+    // «Elimina il pasto», the last of all, is off while its request is on its way.
+    await u.click(within(panel).getByRole("button", { name: "Elimina il pasto" }));
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Elimina il pasto" })).toBeDisabled());
     // Nothing chosen yet: «Sposta qui» is off, so «Lascia stare» is the last that can be reached, and after it
     // there is only the hidden <select> of React Aria.
     expect(within(content).getByRole("button", { name: "Sposta qui" })).toBeDisabled();
@@ -777,7 +787,7 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     await u.type(within(form).getByLabelText("Cosa mangiate"), "torta");
     await u.click(within(form).getByRole("button", { name: "Aggiungi" }));
     await escape(u);
-    await u.click(within((await openRow(u, await openTile(u, /^pizza/), "Modifica")).content).getByRole("button", { name: "Elimina" }));
+    await u.click(within(await openTile(u, /^pizza/)).getByRole("button", { name: "Elimina il pasto" }));
     await escape(u);
     const panel = await openTile(u, /^Gricia/);
 

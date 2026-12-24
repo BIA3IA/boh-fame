@@ -772,7 +772,8 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - **Toccando una voce** si apre un foglio dal basso (`--radius-l`): ricetta (con «Apri la ricetta»),
   persone (con «Segui chi è a tavola»), «A tavola» con stato in badge e azioni `Ci sarò` / `Non ci
   sarò` e `Segna che …`, ospiti, nota; poi «Sposta», «Scambia con…», «Copia in…», «Cucina anche per un altro pasto», «Ho
-  cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4).
+  cucinato» (quando si può) ed «Elimina»; sotto, i commenti (§13.4). (Dal 24/12/2026 «Elimina il pasto» sta
+  in fondo al pannello, fuori da «Modifica»: `decisions.md`, «Eliminare un pasto dal pannello».)
 - **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
 - **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Fai la spesa»
@@ -786,8 +787,10 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
   stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
   «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
-- **Trascinare** una voce in un'altra cella la sposta; su una voce la scambia (con la conferma
-  «Scambiare carbonara e gricia?»). «Sposta» resta nel pannello per tastiera e lettori di schermo.
+- **Trascinare** una voce in un'altra cella la sposta, con le regole di «Sposta» (§4.4); se la cella è
+  piena si aggiunge, prima o dopo le altre dove dice una riga, e nella sua cella cambia l'ordine. Non
+  scambia mai: per quello c'è «Scambia». Un avviso con «Annulla» rimette tutto com'era. «Sposta» resta
+  nel pannello per tastiera e lettori di schermo. (Fino al 24/12/2026 qui c'era scritto che su una voce la scambiava, con una conferma.)
 - **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
 - **L'ingranaggio**, accanto a Settimana | Giorno anche sul telefono, apre le impostazioni del calendario:
   «Regole dei pasti» (§4.3), la dispensa (§9.2) e, per una casa, «Gestisci la casa».

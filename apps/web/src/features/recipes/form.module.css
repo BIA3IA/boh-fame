@@ -127,26 +127,28 @@
   min-width: 0;
 }
 
-/* «per − 4 + persone». */
+/* «Dosi per»: the choice, then what goes with it. On a phone one under the other, as wide as the
+   form; from 768 px on one row, from the left, so the choice stays still when the rest changes. */
 .yield {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.yield > span {
   color: var(--text-muted);
 }
 
-/* Its words, not its padding, line up with the column: under the field on a phone, at the end of the row on a desktop. */
-.yield > .textButton {
-  margin-inline: calc(-1 * var(--space-2));
-}
-
-.yield > p {
-  flex-basis: 100%;
+.yieldValue {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .yieldBox {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -183,7 +185,9 @@
 }
 
 .yieldBox input {
-  width: 4ch;
+  flex: 1 1 auto;
+  width: 3.5rem;
+  min-width: 0;
   min-height: var(--tap);
   padding: 0;
   border: 0;
@@ -195,17 +199,52 @@
 }
 
 /* Between − and +, two rules: an empty number still looks like a box to write in. */
-.yieldBox:not([data-words]) input {
-  width: 3.5rem;
+.yieldBox:is([data-kind="people"], [data-kind="pieces"]) input {
   border-inline: 1px solid var(--border);
   border-radius: 0;
 }
 
-.yieldBox[data-words] input {
-  width: 11rem;
+.yieldBox[data-kind="words"] input {
   padding: 0 var(--space-3);
   font-weight: inherit;
   text-align: left;
+}
+
+/* Next to its name the number keeps to its size. */
+.yieldBox[data-kind="pieces"] {
+  flex: none;
+}
+
+.yieldName {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .yield {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .yield > p {
+    flex-basis: 100%;
+  }
+
+  .yieldBox[data-kind="weight"] input {
+    width: 6rem;
+  }
+
+  .yieldBox[data-kind="words"] input {
+    width: 16rem;
+  }
+
+  .yieldName {
+    flex: none;
+    width: 12rem;
+  }
 }
 
 /* A quiet command inside the sheet: words, with the room of a button. */

@@ -141,8 +141,8 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByText("Messo da Anna.")).toBeInTheDocument();
     // A member changes it: the house meal has the same controls as one's own.
-    const { content } = await openRow(user, panel, "Modifica");
-    expect(within(content).getByRole("button", { name: "Elimina" })).toBeInTheDocument();
+    await openRow(user, panel, "Modifica");
+    expect(within(panel).getByRole("button", { name: "Elimina il pasto" })).toBeInTheDocument();
   });
 
   it("shows a house meal in «Mie» read-only, with a link to the house's week", async () => {

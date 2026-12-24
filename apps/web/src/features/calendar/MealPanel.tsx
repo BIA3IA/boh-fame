@@ -20,7 +20,7 @@ import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLab
 import { canProposeAlternative } from "./choice.ts";
 import { CookSection } from "./CookSection.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
-import { type EditAction, MealActions } from "./MealActions.tsx";
+import { type EditAction, MealActions, RemoveMeal } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
 import { AddLeftovers, CookForAnother, EatenSection, LeftoversLine } from "./Leftovers.tsx";
 import { cookForText, leftoversSummary } from "./leftovers-text.ts";
@@ -41,7 +41,7 @@ export { noticeOf, type PanelNotice } from "./notice.ts";
 export function Notice({ notice }: { notice: PanelNotice | null }) {
   if (!notice) return null;
   const tone = notice.tone === "error" ? styles.noticeError : styles.notice;
-  if (!notice.action) {
+  if (!notice.action && !notice.undo) {
     return (
       <p className={tone} role={notice.tone === "error" ? "alert" : "status"}>
         {notice.text}
@@ -51,9 +51,18 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
   return (
     <div className={`${tone} ${styles.noticeWithAction}`}>
       <p role="status">{notice.text}</p>
-      <Button variant="secondary" onClick={notice.action.run}>
-        {notice.action.label}
-      </Button>
+      <span className={styles.noticeButtons}>
+        {notice.action ? (
+          <Button variant="secondary" onClick={notice.action.run}>
+            {notice.action.label}
+          </Button>
+        ) : null}
+        {notice.undo ? (
+          <Button variant="secondary" onClick={notice.undo}>
+            Annulla
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -569,6 +578,7 @@ export function MealPanel({
               onDeleted={onDeleted}
               onSwap={onSwap}
               onDraft={setMoveDraft}
+              withDelete={inline}
             />
           </MealRow>
         ) : null}
@@ -579,6 +589,8 @@ export function MealPanel({
           Aggiungi un altro pasto {SLOT_IN_SENTENCE[meal.slot]}
         </Button>
       ) : null}
+      {/* The last thing in the panel, in sight without opening «Modifica»; a card of the day keeps it there. */}
+      {writable && !inline ? <RemoveMeal key={meal.id} meal={meal} onNotice={onNotice} onChanged={onChanged} onDeleted={onDeleted} /> : null}
     </>
   );
   if (inline) return body;

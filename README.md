@@ -245,7 +245,8 @@ Cosa funziona oggi (M0–M6):
   casa: ricette o voci libere, chi è a tavola, ospiti, commenti, «Proposte per questo posto». Un pasto
   può restare «Da decidere»: opzioni, «Mi va» con una scadenza, oppure «Gira la ruota». «Riempi i giorni
   vuoti» propone una ricetta per ogni posto vuoto e salva solo quando confermi. «Fai la spesa»
-  porta i pasti scelti in una lista e avvisa se poi il calendario cambia. «Ho cucinato» segna il pasto
+  porta i pasti scelti in una lista e avvisa se poi il calendario cambia. Un pasto si sposta con «Sposta»
+  o, su schermo largo, trascinandolo, e «Annulla» lo rimette dov'era. «Ho cucinato» segna il pasto
   e scala la dispensa del calendario una volta sola, anche se lo premete in due.
 - **Storico** (`/storico`): piatti cucinati con «Rifarei / Così così / Non rifarei» e note
   private; incluso nell'esportazione e nella cancellazione dei dati.

@@ -3674,7 +3674,7 @@ della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nel
 - **L'ordine nel posto** si cambia con «Prima» e «Dopo» nel pannello della voce, quando il posto ha più
   di una voce. **Trascinare** una voce su desktop (§13.3) non c'è ancora: «Sposta», «Prima» e «Dopo»
   fanno tutto quello che farebbe il trascinamento, anche da tastiera e lettore di schermo, e il
-  trascinamento arriva in un passo successivo, senza cambiare l'API.
+  trascinamento arriva in un passo successivo, senza cambiare l'API. (C'è dal 24/12/2026: «Calendario: trascinare i pasti».)
 - **Mentre si carica un'altra settimana** resta quella di prima, attenuata e non cliccabile (`inert`),
   così la pagina non salta e non si aggiunge un pasto nella settimana sbagliata. Se la voce aperta
   esce dalla settimana (spostata in un'altra), il pannello si chiude, l'avviso va sulla pagina e il
@@ -5454,11 +5454,11 @@ ricetta» e «Controlla e salva». La regola di stile è in `docs/design.md`, «
 quello che si salva non cambiano. I dettagli sono **decisi su delega della proprietaria, 22/12/2026, si
 può cambiare**:
 
-- **Ordine**: titolo, ingredienti (con «per 4 persone» nella stessa testata), procedimento, quanto ci
+- **Ordine**: titolo, ingredienti (con «Dosi per» subito sotto il titolo), procedimento, quanto ci
   vuole, che piatto è, «Altri dettagli» (descrizione, difficoltà, occasioni, caratteristiche), azioni.
   Le otto categorie si vedono tutte. Invio nel titolo porta al primo ingrediente.
-- **Dosi**: − e + sulle persone; «Pezzi o peso» passa a un testo libero («12 biscotti», «una teglia»).
-  Quello che non si riconosce resta com'è scritto. Da vuoto, + parte da 4.
+- **Dosi**: − e + sulle persone; da vuoto, + parte da 4. Quello che non si riconosce resta com'è scritto.
+  Dal 24/12/2026 persone, pezzi e peso si scelgono: vedi «Le dosi: persone, pezzi o peso».
 - **Righe**: ce n'è sempre una vuota in fondo, quindi «Aggiungi ingrediente» e «Aggiungi passaggio» non
   servono. Sposta su, sposta giù, inizia una parte da qui e togli stanno in un «⋯» per riga (con il menu
   la protezione dal doppio tocco non serve più); Alt con le frecce, Invio, Backspace e incolla restano.
@@ -5498,6 +5498,26 @@ può cambiare**:
 - **Titolo della ricetta**: un campo con la sua etichetta e il bordo. Il titolo della pagina resta il più
   grande, e in modifica non ripete il nome della ricetta.
 
+## Le dosi: persone, pezzi o peso (24/12/2026)
+
+La proprietaria, guardando «per − 32 + persone Pezzi o peso»: «non posso selezionare persone pezzi, o
+peso?». Le parole colorate accanto al campo non sembravano una scelta. **Deciso su delega della
+proprietaria, 24/12/2026, si può cambiare**:
+
+- **«Dosi per»** è un selettore a segmenti: Persone, Pezzi, Peso, Altro. Persone ha − e +; Pezzi ha
+  − e + e cosa sono («biscotti»); Peso ha il numero e g o kg. Sta sotto «Ingredienti», non più accanto:
+  parte da sinistra, così la scelta non si sposta quando cambia quello che ha di fianco.
+- **«Altro»** è per quello che non è un numero: «una teglia», «4-6 persone», «1 kg di pane». Prima si
+  scriveva nel testo libero; senza, non ci sarebbe più stato un posto dove scriverlo.
+- **La ricetta tiene ancora un testo solo**: contratti e database non cambiano. Un testo già scritto si
+  apre sotto la scelta che lo mostra intero, altrimenti sotto «Altro», e finché non lo si tocca si
+  salva identico. Ogni scelta tiene quello che ci si è scritto mentre si va avanti e indietro, ma si
+  salva solo quella accesa.
+- **Un numero di pezzi senza nome** si salva «12 pezzi»: «12» da solo vorrebbe dire dodici persone.
+- **Cambiare g in kg non converte il numero**: chi lo fa sta correggendo l'unità. «1.500» vale
+  millecinquecento, e il campo lo dice.
+- **Pezzi con l'accento** («12 bignè», «6 crêpes») ora si riconoscono, anche nelle ricette importate.
+
 ## Interfaccia: bordi, tendine e righe uguali in tutto il sito (22/12/2026)
 
 Richiesta della proprietaria, 22/12/2026: su «Boh, casa» la riga della casa era più stretta del
@@ -5515,8 +5535,7 @@ Sistemata la pagina e cercati gli stessi errori nelle altre. Le regole sono in `
 - **Ruota**: la nota sotto «Non lo so, riempila tu» è più corta; dice ancora che le idee vengono
   dai tuoi gusti e che mancano quelle che non mangi.
 - **Restano com'erano** calendario, `ScopePicker` e la pagina che importa: ci lavora altro codice in
-  parallelo. Nel modulo della ricetta solo «Pezzi o peso» si allinea alla colonna; in «Controlla e
-  salva» la riga della fonte usa la tendina comune.
+  parallelo. In «Controlla e salva» la riga della fonte usa la tendina comune.
 
 ## Interfaccia: le azioni della ricetta e lo storico (22/12/2026)
 
@@ -6417,6 +6436,33 @@ altra parte».
   posto rimasto vuoto resta dov'era.
 - **«Mostra colazione, merenda e dolce» resta sotto la griglia**: vale per la settimana che si guarda, non è un'impostazione.
 - **Mentre si salva la finestra non si chiude**, e senza rete lo dice subito invece di aspettare.
+
+**Ritorno alla versione precedente.** Cambia solo il sito.
+
+## Calendario: trascinare i pasti (24/12/2026)
+
+La proprietaria, guardando la settimana sul computer: «voglio poter trascinare le cose da un giorno all altro qui.»
+
+**Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
+
+- **Un pasto si trascina in un altro giorno, in un altro posto e, dentro il suo, prima o dopo gli altri** (l'ordine c'era già).
+  Su un posto pieno si aggiunge e non sostituisce né scambia: una riga dice dove va. Il progetto prevedeva uno scambio con
+  conferma (calendario.md §13.3): una domanda a metà di un gesto, e «Scambia» c'è già.
+- **Le regole sono quelle di «Sposta»**, scritte una volta sola (`features/calendar/move.ts`): un pasto cucinato cambia solo ordine,
+  uno di casa visto in «Il mio» si sposta nel calendario di casa, tre pasti al massimo per posto, da 14 giorni fa a 180 avanti. L'API non cambia.
+- **Si vede subito, e torna indietro se il server rifiuta**, con il motivo. Finché non risponde non si trascina altro.
+- **«Annulla» c'è anche dopo «Sposta»** e rimette giorno, posto, ordine, chi aveva detto che non c'era, «Saltato» e la scadenza del
+  voto. Resta finché non si fa altro. Se nel frattempo qualcuno ha cambiato il pasto non lo tocca, e lo dice.
+- **Nessuna libreria nuova**: `useDrag` e `useDrop` sono già in `react-aria-components`. Si usa il trascinamento del browser, quindi
+  nella griglia di un tablet parte tenendo premuto, e lo scorrimento resta normale.
+
+**Lasciato fuori:**
+
+- Il telefono e la vista Giorno: i giorni sono uno sotto l'altro, quello di arrivo è quasi sempre fuori dallo schermo. C'è «Sposta».
+- Portare un pasto in un'altra settimana passando sulle frecce: la griglia cambierebbe mentre si trascina. C'è «Sposta».
+- «Annulla» dopo la scadenza del voto: quella passata non torna, si decide a mano, e lo dice.
+- Nei commenti di un pasto di casa restano le due righe, spostato e rispostato: sono successe.
+- Firefox prima della versione 147 non trascina i pulsanti: lì c'è «Sposta».
 
 **Ritorno alla versione precedente.** Cambia solo il sito.
 
@@ -7431,3 +7477,24 @@ tutto così». Il come è **deciso su delega della proprietaria, 24/12/2026, si 
   fallisce subito e lo dice, invece di restare in attesa.
 - **Le risposte di «In lista» restano** se si chiude e si riapre; «In calendario» riparte da capo, come prima.
 - «Fai la spesa» e «Riempi» del calendario restano con la loro finestra: passarle a `Window` è un lavoro a parte.
+
+## Eliminare un pasto dal pannello (24/12/2026)
+
+La proprietaria, sul pannello di un pasto della settimana: «da qui é difficile cancellare i pasti». «Elimina» c'era, ma in
+fondo alla riga chiusa «Modifica», dopo nota e azioni. Il come è **deciso su delega della proprietaria, 24/12/2026, si può
+cambiare**.
+
+- **«Elimina il pasto» è l'ultima cosa del pannello**, dopo un filetto e dopo «Aggiungi un altro pasto»: un pulsante rosso a
+  contorno (`danger`), non pieno, perché non è l'azione principale. Prima viene il pasto, poi le righe; la fine del pannello è
+  il posto dove si cerca come toglierlo.
+- **Le parole**: «Elimina il pasto», uguali anche dentro «Modifica» delle schede del giorno. Il verbo resta quello di sempre
+  («Eliminare questo pasto?», «Hai eliminato…»); «il pasto» lo distingue dall'«Elimina» dei commenti, che sta nello stesso
+  pannello.
+- **Conferma e «Annulla» come prima**: senza commenti né opzioni il pasto se ne va subito e la pagina offre «Annulla» per
+  10 secondi; con commenti, un voto aperto o avanzi collegati la domanda prende il posto del pulsante, con il fuoco sul suo
+  titolo, «Elimina comunque» e «Lascia stare». Niente `Window`: una domanda in più dove l'annullamento c'è già sarebbe un
+  passo inutile.
+- **Chi può**: chi può modificare il pasto, come prima (non nei pasti di casa visti in «Mie», non fuori dalle settimane
+  aperte); il server decide comunque.
+- **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
+  sarebbe un muro.

@@ -181,6 +181,33 @@
   gap: var(--space-2) var(--space-3);
 }
 
+/* What a drag did, under the week: at the bottom of the window while the week goes on below it.
+   As wide as its words, so it hides few of the days. */
+.saidBelow {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 2;
+  width: fit-content;
+  max-width: min(100%, 40rem);
+  margin-top: var(--space-3);
+}
+
+.saidBelow > * {
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-m);
+}
+
+.saidBelow > .noticeWithAction {
+  flex-wrap: nowrap;
+  gap: var(--space-4);
+}
+
+.noticeButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .noticeWithAction p {
   margin: 0;
 }
@@ -406,6 +433,24 @@
 }
 
 .addAnother {
+  align-self: flex-start;
+}
+
+/* «Elimina il pasto», the last thing in the panel of a meal, past a rule: in sight, apart from the rest. */
+.removeMeal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.removeMeal > p {
+  margin: 0;
+}
+
+.removeMeal > button {
   align-self: flex-start;
 }
 

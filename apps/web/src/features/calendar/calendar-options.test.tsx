@@ -187,7 +187,7 @@ describe("a meal to be decided on the page", () => {
     // Nothing decides for the reader among several options: no orange «Scegli …» (4b, 4c).
     expect(within(dialog).queryByRole("button", { name: /^Scegli (Carbonara|Pizza)/ })).toBeNull();
     await openRow(user, dialog, "Modifica");
-    for (const label of ["Sposta in un altro giorno", "Scambia con un altro pasto", "Copia in un altro giorno", "Elimina"]) expect(within(dialog).getByRole("button", { name: label })).toBeEnabled();
+    for (const label of ["Sposta in un altro giorno", "Scambia con un altro pasto", "Copia in un altro giorno", "Elimina il pasto"]) expect(within(dialog).getByRole("button", { name: label })).toBeEnabled();
   });
 
   it("chooses an option, keeps «Annulla» on the decided meal and takes the choice back", async () => {
@@ -402,15 +402,17 @@ describe("a meal to be decided on the page", () => {
     expect(sent[0]).toMatchObject({ optionIds: [five[4]!.id, five[0]!.id] });
     // The form stays for another day; «Lascia stare» brings the buttons back.
     await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
-    await user.click(within(dialog).getByRole("button", { name: "Elimina" }));
+    await user.click(within(dialog).getByRole("button", { name: "Elimina il pasto" }));
     expect(within(dialog).getByText("C'è un voto aperto con 5 opzioni: sparisce con il pasto. Con «Annulla» torna tutto.")).toBeVisible();
-    // The question takes the place of the buttons, under its own title; «Lascia stare» brings them back to «Elimina».
-    expect(within(dialog).getByRole("group", { name: "Eliminare questo pasto?" })).toBeVisible();
-    expect(within(dialog).getByRole("button", { name: "Elimina comunque" })).toBeVisible();
-    expect(within(dialog).queryByRole("button", { name: "Sposta in un altro giorno" })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Lascia stare" }));
+    // The question takes the place of the button at the bottom, under its own title, with the focus there;
+    // «Lascia stare» brings back «Elimina il pasto».
+    const question = within(dialog).getByRole("group", { name: "Eliminare questo pasto?" });
+    expect(within(question).getByText("Eliminare questo pasto?")).toHaveFocus();
+    expect(within(question).getByRole("button", { name: "Elimina comunque" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Elimina il pasto" })).toBeNull();
+    await user.click(within(question).getByRole("button", { name: "Lascia stare" }));
     expect(within(dialog).queryByRole("group", { name: "Eliminare questo pasto?" })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Elimina" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Elimina il pasto" })).toHaveFocus();
   });
 
   it("an option withdrawn by someone else leaves the ones to copy; the choice made stays", async () => {
@@ -862,7 +864,7 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
 
   it("after a move past its time says one decides by hand", async () => {
     const meal = inVote([option(O1, "Carbonara", { votes: votes("Bianca") })], { closeRule: "evening_before", closesAt: eve }, { date: far });
-    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
+    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, slot: "lunch", vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
     const dialog = await press(user, /Da decidere/);
     await user.click(within((await openRow(user, dialog, "Modifica")).content).getByRole("button", { name: "Sposta in un altro giorno" }));
     await user.click(within(dialog).getByRole("button", { name: /^(Cena )?Pasto$|Pasto/ }));
