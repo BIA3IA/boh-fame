@@ -17,7 +17,7 @@ test("appunti personali: modifica, elimina, Annulla e persistenza", async ({ pag
   await lunch.getByRole("button", { name: /^Appunto personale/ }).click();
   panel = page.getByRole("dialog");
   await openRow(panel, "Commenti");
-  await expect(panel.getByText(/lo leggi solo tu/)).toBeVisible();
+  await expect(panel.getByText(/li leggi solo tu/)).toBeVisible();
   await panel.getByLabel("Scrivi un commento").fill("La prossima volta meno pepe");
   await panel.getByRole("button", { name: "Invia", exact: true }).click();
   const list = panel.getByRole("list", { name: "Commenti" });

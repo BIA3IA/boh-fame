@@ -168,7 +168,8 @@ due `Chip` e «Segna che Giulia non c'è».
 ### 4.4 La scheda di un pasto (22/12/2026)
 
 La stessa nel giorno e nel pannello della settimana (`MealPanel`). Dal 24/12/2026 la foto c'è
-anche nel pannello, sopra il titolo e bassa, con sotto «Apri la ricetta».
+anche nel pannello, sopra il titolo e bassa, con sotto «Apri la ricetta». Dal 24/12/2026 il pannello ha un
+ordine suo (`decisions.md`, «La settimana come un'agenda»): quello che segue vale per il giorno.
 
 - **Sempre in vista**: foto, titolo (è il link alla ricetta), «2 a tavola, 5 porzioni», la nota, chi l'ha
   messo, gli avvisi su allergie e ricette non disponibili, «In lista: …». Per un pasto da decidere anche

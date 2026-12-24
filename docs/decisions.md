@@ -6475,6 +6475,9 @@ altra parte».
 
 ## Calendario: trascinare i pasti (24/12/2026)
 
+> Dal 24/12/2026 la settimana è un'agenda («La settimana come un'agenda»): si trascina su un giorno o su un suo posto, non in una cella. Le
+> regole dello spostamento restano queste.
+
 La proprietaria, guardando la settimana sul computer: «voglio poter trascinare le cose da un giorno all altro qui.»
 
 **Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
@@ -7357,6 +7360,9 @@ qui sotto sono **decise su delega della proprietaria, 23/12/2026, si può cambia
 
 ## Il pannello di un pasto è una conversazione (23/12/2026)
 
+> Dal 24/12/2026 («La settimana come un'agenda») la conversazione è l'ultima cosa del pannello, e «Proponi un altro piatto» sta in «Altro».
+> Il resto vale ancora.
+
 La proprietaria, guardando il pannello di un pasto nel calendario: «magari riusciamo più che altro a farlo sembrare un forum con
 messaggi commentati? sa dx sx con nome di chi scrive? Poi da qui come si propongono dei piatti e poi si votano?».
 
@@ -7515,6 +7521,9 @@ tutto così». Il come è **deciso su delega della proprietaria, 24/12/2026, si 
 
 ## Eliminare un pasto dal pannello (24/12/2026)
 
+> Cambiato lo stesso giorno («La settimana come un'agenda»): nel pannello «Elimina il pasto» sta in alto, tra le azioni, sempre in vista.
+> Conferma e «Annulla» restano questi.
+
 La proprietaria, sul pannello di un pasto della settimana: «da qui é difficile cancellare i pasti». «Elimina» c'era, ma in
 fondo alla riga chiusa «Modifica», dopo nota e azioni. Il come è **deciso su delega della proprietaria, 24/12/2026, si può
 cambiare**.
@@ -7560,6 +7569,8 @@ aglio in «0,7 pz». Deciso su delega della proprietaria, 24/12/2026, si può ca
   tutte le sue ricette: non era un errore. La differenza vista veniva da un calendario cambiato dopo la lista.
 
 ## La barra del calendario: icona e lista della spesa (24/12/2026)
+
+> Dal 24/12/2026 («La settimana come un'agenda») «Riempi i giorni vuoti» è un'icona anche sul telefono.
 
 La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fai la spesa non si capisce affatto». Il come
 è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
@@ -7720,6 +7731,9 @@ Prima una lista cambiava solo quando qualcuno premeva «Vedi cosa cambia» negli
   ricetta sposta le posizioni: le scelte tra alternative e le facoltative tornano quelle di base.
 
 ## La settimana: pasti chiudibili, ogni piatto con la foto (24/12/2026)
+
+> Superata lo stesso giorno da «La settimana come un'agenda»: niente più griglia. Restano la foto su ogni piatto, i pasti che si chiudono dal
+> loro nome e la scelta ricordata sul dispositivo.
 
 La proprietaria voleva una settimana più compatta, con pranzo e cena visibili insieme su un portatile. Tra due bozze ha
 scelto «tutto con la foto»: ogni piatto ha la sua tessera con la foto, nessuno nascosto sotto «Altri N», e i pasti
@@ -7973,3 +7987,41 @@ rifiutato, resta così. Senza `OFF_LOOKUP_ENABLED=true` sul server il sito non c
 
 **Ritorno alla versione precedente.** Il seed non cambia lo stato di una fonte che c'è già, quindi la fonte resterebbe
 accesa: per spegnerla basta `ops.js provider-status open-food-facts disabled`.
+
+## La settimana come un'agenda (24/12/2026)
+
+La proprietaria, sulla settimana del calendario: «questo calendario così non mi piace, troviamo un modo migliore». Sul
+pannello di un pasto: «neanche qui mi piace, lì sotto è confusionario».
+
+**La settimana è una sua scelta** (24/12/2026), tra tre bozze: **un'agenda, una riga per giorno**. Vista la bozza su desktop:
+«la foto che hai mandato del calendario mi piace». La griglia aveva un riquadro per ogni posto di ogni giorno, quasi tutti
+vuoti; qui si disegna solo quello che c'è.
+
+- **Una riga per giorno**: numero e nome a sinistra (il link alla giornata), accanto i posti che hanno qualcosa. Un giorno
+  vuoto è una riga bassa. Una settimana normale sta in uno schermo da 1440×900; una molto piena si scorre.
+- **Una scheda sola**, uguale dappertutto: foto a sinistra, titolo, e solo ciò che chiede qualcosa o è fatto.
+- **Resta la foto su ogni piatto** («tutto con la foto»), con il disegno della categoria dove manca.
+- **I pasti si chiudono ancora**, dal nome del posto, per tutta la settimana e su quel dispositivo.
+
+Il resto, e tutto il **pannello**, è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**:
+
+- **Un «Aggiungi» per giorno**, che chiede il posto nel modulo, al posto di un «+» in ogni cella e sotto ogni piatto. Con il
+  mouse compare sulla riga; con la tastiera e il tocco ci si arriva sempre.
+- **Porzioni, «In lista», nota e numero dei commenti** non sono più sulla scheda: si leggono nel pannello, e nel nome
+  accessibile. I commenti nuovi restano sulla scheda.
+- **Trascinare**: su un giorno il pasto resta nel suo posto; i posti liberi compaiono mentre si trascina, solo quelli che la
+  settimana usa. Per un altro posto, e senza mouse, c'è «Sposta in un altro giorno».
+- **La testata è più corta**: niente frase sotto il titolo, il selettore accanto. Sul telefono non c'è più la fila dei sette
+  giorni, e «Riempi i giorni vuoti» è un'icona accanto all'ingranaggio.
+- **Una settimana vuota** è una riga di testo sopra i sette giorni, senza il disegno grande.
+- **L'ordine del pannello**: foto, titolo, giorno e posto, porzioni, «Apri la ricetta» e «Ho cucinato»; poi le azioni; poi chi è
+  a tavola; poi «Nota», «Avanzi» e «Spesa»; i commenti per ultimi.
+- **«Elimina il pasto» sta tra le azioni in alto**, con la sua icona e il suo nome: quieto, ma si vede appena si apre il
+  pannello. Prima era un pulsante rosso in fondo, sotto a tutto.
+- **Nel menu «Altro»** stanno le azioni più rare: proporre un altro piatto, aggiungere un altro pasto, collegare gli avanzi,
+  trasformare in voce libera, scambiare, copiare, cambiare l'ordine.
+- **Niente paragrafi di aiuto**: l'avviso sulle allergie nei commenti sta dietro una «i».
+- **«Da decidere» ha il disegno**, non le foto dei piatti proposti come nella bozza: l'API non le dà, e per una foto non si
+  cambia un contratto.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
