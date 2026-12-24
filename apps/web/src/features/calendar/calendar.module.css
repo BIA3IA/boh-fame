@@ -999,37 +999,13 @@ textarea.textarea {
   outline-offset: -3px;
 }
 
-/* In the panel a comment is its author and its words, one under the other, without sides. */
-.comments[data-plain] .commentText {
-  justify-content: flex-start;
-}
-
-.comments[data-plain] .commentList {
+/* In the panel the messages are closer: it is narrow, and they come after everything else. */
+.comments[data-tight] .commentList {
   gap: var(--space-3);
 }
 
-.comments[data-plain] .comment .commentMain:not([data-wide]) {
-  flex: 1;
-  align-items: stretch;
-  max-width: 100%;
-  gap: 2px;
-}
-
-.comments[data-plain] .commentBody {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
+.comments[data-tight] .commentBody {
   font-size: var(--text-s);
-}
-
-.comments[data-plain] .comment[data-fresh] .commentMain {
-  padding-left: var(--space-3);
-  border-left: 3px solid var(--primary);
-}
-
-.comments[data-plain] .initial {
-  display: none;
 }
 
 /* Down to the edge of the panel, over its bottom padding: nothing shows under it. */

@@ -16,7 +16,7 @@ import styles from "./calendar.module.css";
 /**
  * The comments of a house meal, or the private notes on a personal one
  * (docs/algoritmi/calendario.md §7, §13.4; calendario-giornaliero.md §6): a conversation, oldest
- * first, in a card of the day the others' on the left and one's own on the right, each signed with the name in the house
+ * first, the others' on the left and one's own on the right, each signed with the name in the house
  * and the time; the lines of the system in the middle, in italics. Notes have one writer: no sides.
  * «Modifica» and «Elimina» on one's own, «Togli» on the others' for who manages the house.
  * They are asked for while `active`: always in the panel, with the row open in a card of the day.
@@ -189,7 +189,7 @@ export function MealComments({
   }, []);
 
   return (
-    <div className={styles.comments} data-plain={pinned || undefined}>
+    <div className={styles.comments} data-tight={pinned || undefined}>
       {notice ? (
         <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
           {notice.text}

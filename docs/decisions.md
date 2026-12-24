@@ -7998,7 +7998,8 @@ pannello di un pasto: «neanche qui mi piace, lì sotto è confusionario».
 vuoti; qui si disegna solo quello che c'è.
 
 - **Una riga per giorno**: numero e nome a sinistra (il link alla giornata), accanto i posti che hanno qualcosa. Un giorno
-  vuoto è una riga bassa. Una settimana normale sta in uno schermo da 1440×900; una molto piena si scorre.
+  vuoto è una riga bassa. Una settimana normale, senza avvisi sopra, sta in uno
+  schermo da 1440×900; una molto piena si scorre.
 - **Una scheda sola**, uguale dappertutto: foto a sinistra, titolo, e solo ciò che chiede qualcosa o è fatto.
 - **Resta la foto su ogni piatto** («tutto con la foto»), con il disegno della categoria dove manca.
 - **I pasti si chiudono ancora**, dal nome del posto, per tutta la settimana e su quel dispositivo.
@@ -8016,11 +8017,13 @@ Il resto, e tutto il **pannello**, è **deciso su delega della proprietaria, 24/
 - **Una settimana vuota** è una riga di testo sopra i sette giorni, senza il disegno grande.
 - **L'ordine del pannello**: foto, titolo, giorno e posto, porzioni, «Apri la ricetta» e «Ho cucinato»; poi le azioni; poi chi è
   a tavola; poi «Nota», «Avanzi» e «Spesa»; i commenti per ultimi.
-- **«Elimina il pasto» sta tra le azioni in alto**, con la sua icona e il suo nome: quieto, ma si vede appena si apre il
+- **«Elimina» sta tra le azioni in alto**, accanto a «Sposta» e «Cambia», con la sua icona: quieto, ma si vede appena si apre il
   pannello. Prima era un pulsante rosso in fondo, sotto a tutto.
 - **Nel menu «Altro»** stanno le azioni più rare: proporre un altro piatto, aggiungere un altro pasto, collegare gli avanzi,
   trasformare in voce libera, scambiare, copiare, cambiare l'ordine.
 - **Niente paragrafi di aiuto**: l'avviso sulle allergie nei commenti sta dietro una «i».
+- **I commenti restano una conversazione**, gli altri a sinistra e i miei a destra, come aveva chiesto il 23/12/2026: nella bozza
+  del pannello erano una lista semplice. Sono più vicini tra loro.
 - **«Da decidere» ha il disegno**, non le foto dei piatti proposti come nella bozza: l'API non le dà, e per una foto non si
   cambia un contratto.
 
