@@ -415,8 +415,8 @@ describe("making and deleting", { timeout: 20_000 }, () => {
   it("none in use: it says so, and offers this one", async () => {
     renderAt(`/dispense/${HOME.id}`, [HOME, CELLAR]);
     await opened(HOME);
-    expect(screen.getByText(/non usano nessuna dispensa/)).toBeInTheDocument();
     expect(forShopping()).not.toBeChecked();
+    expect(forShopping()).toHaveAccessibleDescription("Ora idee, costi e nuove liste non usano nessuna dispensa. Vale solo su questo dispositivo.");
   });
 });
 

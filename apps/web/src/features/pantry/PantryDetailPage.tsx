@@ -43,10 +43,10 @@ function ForShopping({ pantryId, name, known, inHouse }: { pantryId: string; nam
   const other = named ? `«${named}»` : activePantry && !active && !known ? "un'altra dispensa" : undefined;
   return (
     <div className={styles.shopping}>
-      <Switch label="Conta per la spesa" word={active ? "Sì" : "No"} checked={active} onChange={(on) => setActivePantry(on ? pantryId : null)}>
+      <Switch label="Conta per la spesa" describedBy="shopping-text" word={active ? "Sì" : "No"} checked={active} onChange={(on) => setActivePantry(on ? pantryId : null)}>
         <span className={styles.shoppingName}>Conta per la spesa</span>
       </Switch>
-      <p className={styles.shoppingText}>
+      <p id="shopping-text" className={styles.shoppingText}>
         {active ? "Idee, costi e nuove liste usano quello che c'è qui." : other ? `Ora idee, costi e nuove liste usano ${other}.` : "Ora idee, costi e nuove liste non usano nessuna dispensa."}{" "}
         {inHouse ? "Vale su questo dispositivo; le liste di casa usano le dispense di casa." : "Vale solo su questo dispositivo."}
       </p>

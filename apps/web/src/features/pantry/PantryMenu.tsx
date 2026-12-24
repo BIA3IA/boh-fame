@@ -42,8 +42,8 @@ export function PantryMenu({ pantry, houses }: { pantry: PantryDetail | undefine
     <>
       <ActionMenu label="Altre azioni sulla dispensa" items={items} from="start" className={styles.menu!} />
       {view === "new" ? (
-        <Window title="Nuova dispensa" onClose={close}>
-          <NewPantryForm houses={houses} onCancel={close} />
+        <Window title="Nuova dispensa" busy={busy} onClose={close}>
+          <NewPantryForm houses={houses} onBusy={setBusy} onCancel={close} />
         </Window>
       ) : null}
       {pantry && view === "rename" ? (

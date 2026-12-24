@@ -243,11 +243,13 @@
     grid-column: span 3;
     padding-inline: var(--space-5);
   }
-
 }
 
+/* Two by two while they are all short; with a long one each takes the row, and its foods go in two
+   columns: a short card beside a long one would be mostly empty. */
 @media (min-width: 768px) and (max-width: 1079.98px) {
-  .group:last-child:nth-child(odd) {
+  .group:last-child:nth-child(odd),
+  .groups:has([data-span="4"], [data-span="6"]) > .group {
     grid-column: 1 / -1;
   }
 }
@@ -362,7 +364,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
   column-gap: var(--space-6);
 }
 
