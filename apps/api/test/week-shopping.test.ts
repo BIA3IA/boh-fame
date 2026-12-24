@@ -156,6 +156,13 @@ describe("«Fai la spesa» (§8.1)", () => {
     const before = await preview();
     expect(before.meals!.map((m) => m.id)).toEqual([w.mon.id, sat.id]);
     expect(before.lists[0]!.auto!.mealIds).toEqual([sat.id]);
+    // Adding to the list, what is taken out of the new days stays out too, with what already was.
+    const lunch = await put(w.c, w.cal.id, SAT, "lunch", w.frittata);
+    const { version } = await get(w.c, list.id);
+    const more = await shop(w.c, w.cal.id, { ...all, listId: list.id, expectedVersion: version, excludeMealIds: [w.mon.id, lunch.id] }, 200);
+    expect(more.selections.map((x) => x.meal!.id)).toEqual([w.wed.id, w.fri.id, sat.id]);
+    expect(await changesOf(w.c, list.id)).toEqual([]);
+    expect((await preview()).lists[0]!.auto!.mealIds).toEqual([]);
     // With something of it in the pantry it no longer changes by itself: nothing is promised.
     await ctx.db.update(s.shoppingItems).set({ addedToPantryAt: new Date() }).where(eq(s.shoppingItems.listId, list.id));
     expect((await preview()).lists[0]!.auto).toBeUndefined();

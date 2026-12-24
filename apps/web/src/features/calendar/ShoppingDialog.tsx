@@ -199,10 +199,11 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
         </p>
       )}
       {keepsUp ? <p className={f.hint}>Se aggiungi altri pasti a questi giorni, entrano da soli quando apri la lista.</p> : null}
-      {joins ? <p className={f.hint}>{joins.text}</p> : null}
+      {/* Of the meals as proposed: once they are chosen by hand it would talk of others. */}
+      {joins && takenOut.length === 0 && count === p?.mealCount ? <p className={f.hint}>{joins.text}</p> : null}
       {holding.length > 1 || joins ? (
         <ul className={styles.holding} aria-label="Liste aperte">
-          {[...holding, ...(joins && !holding.some((l) => l.id === joins.id) ? [{ id: joins.id, name: joins.name, count: 0, unsure: false }] : [])].map((l) => (
+          {[...holding, ...(joins && !holding.some((l) => l.id === joins.id) ? [{ id: joins.id, name: joins.name, count: 0, maybe: 0 }] : [])].map((l) => (
             <li key={l.id}>
               <span className={styles.holdingText}>
                 <span className={styles.holdingName}>{l.name}</span>

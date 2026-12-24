@@ -57,16 +57,17 @@ export interface HoldingList {
   name: string;
   /** How many of the meals left out it has. */
   count: number;
-  /** It may have them: it no longer knows for which meals its recipes are. */
-  unsure: boolean;
+  /** Of those, how many it only may have: it no longer knows for which meals its recipes are. */
+  maybe: number;
   /** The first and the last day of those meals: two lists made on the same day have the same name. */
   from?: string;
   to?: string;
 }
 
-/** «11 pasti · tra lunedì 28 e venerdì 1», «Forse 1 pasto · lunedì 28». */
+/** «11 pasti · tra lunedì 28 e venerdì 1», «Forse 1 pasto · lunedì 28», «11 pasti, forse altri 4 · …». */
 export function holdingText(l: HoldingList): string {
-  const n = l.unsure ? `Forse ${mealsLabel(l.count)}` : mealsLabel(l.count);
+  const sure = l.count - l.maybe;
+  const n = sure === 0 ? `Forse ${mealsLabel(l.maybe)}` : `${mealsLabel(sure)}${l.maybe === 0 ? "" : `, forse ${l.maybe === 1 ? "un altro" : `altri ${l.maybe}`}`}`;
   if (!l.from || !l.to) return n;
   return `${n} · ${l.from === l.to ? dayInSentence(l.from) : `tra ${dayInSentence(l.from)} e ${dayInSentence(l.to)}`}`;
 }
@@ -74,7 +75,7 @@ export function holdingText(l: HoldingList): string {
 /** The lists that have the meals left out, one each, however many meals; first the one they would go in. */
 export function holdingLists(out: readonly Listed[], here: { id: string; name: string; count: number } | null): HoldingList[] {
   const lists = new Map<string, HoldingList>();
-  if (here && here.count > 0) lists.set(here.id, { ...here, unsure: false });
+  if (here && here.count > 0) lists.set(here.id, { ...here, maybe: 0 });
   for (const x of out)
     for (const l of x.lists) {
       const had = lists.get(l.id);
@@ -83,7 +84,7 @@ export function holdingLists(out: readonly Listed[], here: { id: string; name: s
         id: l.id,
         name: l.name,
         count: (had?.count ?? 0) + 1,
-        unsure: (had?.unsure ?? true) && x.unsure === true,
+        maybe: (had?.maybe ?? 0) + (x.unsure ? 1 : 0),
         from: had?.from && had.from < date ? had.from : date,
         to: had?.to && had.to > date ? had.to : date,
       });

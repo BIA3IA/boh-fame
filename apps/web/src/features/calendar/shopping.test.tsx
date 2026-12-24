@@ -61,11 +61,12 @@ describe("the words of the shopping", () => {
   it("lists once each list that has them, whatever the meals", () => {
     const x = (id: string, lists: string[]) => ({ meal: { id, date: `2026-12-2${Number(id) + 3}`, slot: "dinner" as const, title: "Carbonara" }, lists: lists.map((l) => ({ id: l, name: l })) });
     expect(holdingLists([x("1", ["A"]), x("2", ["A", "B"]), x("3", ["A"])], null)).toEqual([
-      { id: "A", name: "A", count: 3, unsure: false, from: "2026-12-24", to: "2026-12-26" },
-      { id: "B", name: "B", count: 1, unsure: false, from: "2026-12-25", to: "2026-12-25" },
+      { id: "A", name: "A", count: 3, maybe: 0, from: "2026-12-24", to: "2026-12-26" },
+      { id: "B", name: "B", count: 1, maybe: 0, from: "2026-12-25", to: "2026-12-25" },
     ]);
-    expect(holdingText({ id: "A", name: "A", count: 3, unsure: false, from: "2026-12-24", to: "2026-12-26" })).toBe("3 pasti · tra giovedì 24 e sabato 26");
-    expect(holdingText({ id: "B", name: "B", count: 1, unsure: true, from: "2026-12-25", to: "2026-12-25" })).toBe("Forse 1 pasto · venerdì 25");
+    expect(holdingText({ id: "A", name: "A", count: 3, maybe: 0, from: "2026-12-24", to: "2026-12-26" })).toBe("3 pasti · tra giovedì 24 e sabato 26");
+    expect(holdingText({ id: "B", name: "B", count: 1, maybe: 1, from: "2026-12-25", to: "2026-12-25" })).toBe("Forse 1 pasto · venerdì 25");
+    expect(holdingText({ id: "C", name: "C", count: 5, maybe: 2 })).toBe("3 pasti, forse altri 2");
   });
 
   it("names days, with the number only when two share the name", () => {
@@ -337,6 +338,7 @@ describe("«Crea la lista della spesa»", { timeout: 20_000 }, () => {
     await user.click(day);
     expect(within(dialog).getByText("Nessun pasto scelto. 11 sono già in «Spesa di giovedì».")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Crea la lista" })).toBeDisabled();
+    expect(within(dialog).queryByText(/entrano da soli/)).toBeNull();
     await user.click(within(dialog).getByRole("checkbox", { name: /^Piatto 1 Pranzo$/ }));
     await user.click(within(dialog).getByRole("checkbox", { name: /^Piatto 6 Cena già in lista$/ }));
     await user.click(within(dialog).getByRole("button", { name: "Crea lista con 2 pasti" }));
