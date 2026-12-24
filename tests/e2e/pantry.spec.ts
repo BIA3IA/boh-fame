@@ -3,7 +3,7 @@ import { signIn } from "./account.ts";
 
 /**
  * «Finito» on a lot (docs/algoritmi/frigo.md §4.3): one tap, the lot leaves
- * «In dispensa» for «Finiti» with when it happened, and it stays so after a
+ * its place («Frigo») for «Finiti» with when it happened, and it stays so after a
  * reload. «Annulla» in its place, or a correction later, brings it back.
  */
 test("a lot marked «Finito» can be taken back, moves to «Finiti», survives a reload, and comes back with a correction", async ({ page }) => {
@@ -12,11 +12,20 @@ test("a lot marked «Finito» can be taken back, moves to «Finiti», survives a
   await page.getByRole("button", { name: "Crea la dispensa" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Casa E2E frigo" })).toBeVisible();
 
+  // A window opened from the menu gives the focus back to it.
+  const menu = page.getByRole("button", { name: "Altre azioni sulla dispensa" });
+  for (const item of ["Rinomina", "Nuova dispensa", "Elimina dispensa"]) {
+    await menu.click();
+    await page.getByRole("menuitem", { name: item }).click();
+    await page.getByRole("dialog", { name: item }).getByRole("button", { name: "Annulla" }).click();
+    await expect(menu).toBeFocused();
+  }
+
   await page.getByRole("combobox", { name: "Aggiungi un ingrediente" }).fill("burro");
   await page.getByRole("option", { name: /^burro/i }).first().click();
   await page.getByLabel("Quantità").fill("250");
   await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
-  const inPantry = page.getByRole("region", { name: /In dispensa/ });
+  const inPantry = page.getByRole("region", { name: /^Frigo/ });
   await expect(inPantry.getByText("250 g")).toBeVisible();
 
   await page.getByRole("button", { name: "Finito: burro" }).click();

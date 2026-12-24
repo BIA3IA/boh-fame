@@ -14,6 +14,7 @@ export function Switch({
   word,
   checked,
   pending = false,
+  describedBy,
   onChange,
 }: {
   label: string;
@@ -24,6 +25,8 @@ export function Switch({
   word: string;
   checked: boolean;
   pending?: boolean;
+  /** The id of the sentence that says what it changes. */
+  describedBy?: string;
   onChange: (next: boolean) => void;
 }) {
   return (
@@ -32,6 +35,7 @@ export function Switch({
         type="checkbox"
         role="switch"
         aria-label={label}
+        aria-describedby={describedBy}
         aria-disabled={pending || undefined}
         checked={checked}
         onChange={() => {

@@ -37,7 +37,8 @@ function spotOf(target: EventTarget | null): Spot | null {
  * The focus never falls to the top of the page when what had it goes away, whoever took it away:
  * you, someone else in the house, or an error. It goes to the button asked for with the returned
  * ref, else to the food's pencil, else to the next food's (never its «Finito»: a second Enter
- * would finish it), else to the title of the list. If you moved on meanwhile, it stays with you.
+ * would finish it), else to the title of the list, or of the first one left. If you moved on
+ * meanwhile, it stays with you.
  */
 export function useRowFocus(openId: string | null): RefObject<{ id: string; to: "undo" | "done" } | null> {
   const last = useRef<Spot | null>(null);
@@ -63,7 +64,7 @@ export function useRowFocus(openId: string | null): RefObject<{ id: string; to: 
     if (document.activeElement && document.activeElement !== document.body) return;
     // The form is still there, only a part of it went away.
     if (was.row.isConnected && openId === was.id) return;
-    const title = [was.titleId, "lots-title", "soon-title"].map((id) => (id ? document.getElementById(id) : null)).find(Boolean);
+    const title = (was.titleId ? document.getElementById(was.titleId) : null) ?? document.getElementById("lots-title") ?? document.querySelector<HTMLElement>("[data-group-title]");
     const next = () => was.others.reduce<HTMLElement | null>((found, id) => found ?? buttonOf(id, "fix"), null);
     ((wanted ? buttonOf(was.id, wanted) : null) ?? buttonOf(was.id, "fix") ?? next() ?? title)?.focus();
   });

@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Choice } from "../../components/ui/Segmented.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
+import { WindowActions } from "../../components/ui/Window.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { usePreference } from "../../lib/preferences.ts";
 import { ensureGuestSession, queryKeys } from "../../lib/queries.ts";
@@ -20,6 +21,7 @@ const ME = "me";
  * A new pantry, which then opens. `houses`: whose it may be, one's own unless one says otherwise.
  * `houseId`: a pantry of that house, which every member sees and changes (condivisione.md §6.1).
  * `replace`: the page it is made from is only there to make it, and «Indietro» skips it.
+ * `onCancel`: it is in a window, which `onBusy` keeps open while the pantry is being made.
  */
 export function NewPantryForm({
   start = "",
@@ -27,6 +29,7 @@ export function NewPantryForm({
   houseId = null,
   replace = false,
   onCancel,
+  onBusy,
 }: {
   /** The name already written. */
   start?: string;
@@ -34,6 +37,7 @@ export function NewPantryForm({
   houseId?: string | null;
   replace?: boolean;
   onCancel?: () => void;
+  onBusy?: (busy: boolean) => void;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -55,6 +59,8 @@ export function NewPantryForm({
         idempotencyKey: intentKey.current,
       });
     },
+    onMutate: () => onBusy?.(true),
+    onError: () => onBusy?.(false),
     onSuccess: (created, vars) => {
       intentKey.current = newIdempotencyKey();
       const list = vars.owner === ME ? queryKeys.pantries : houseKeys.pantries(vars.owner);
@@ -74,8 +80,15 @@ export function NewPantryForm({
   };
   const fieldError = create.error instanceof ApiError ? create.error.fieldErrors.name?.[0] : undefined;
 
+  const submit = (
+    <Button type="submit" disabled={!name.trim() || create.isPending}>
+      {create.isPending ? "Salvo…" : "Crea la dispensa"}
+    </Button>
+  );
+  const failed = create.isError && !fieldError ? <ErrorState error={create.error} /> : null;
+
   return (
-    <form className={replace ? `${styles.newPantry} ${styles.newPantryAlone}` : styles.newPantry} onSubmit={onSubmit} noValidate>
+    <form className={onCancel ? styles.windowForm : replace ? `${styles.newPantry} ${styles.newPantryAlone}` : styles.newPantry} onSubmit={onSubmit} noValidate>
       <div className={f.field}>
         <label htmlFor={inputId} className={f.label}>
           Nome della dispensa
@@ -110,17 +123,22 @@ export function NewPantryForm({
           className={styles.newPantryOwner}
         />
       ) : null}
-      <div className={styles.newPantryButtons}>
-        <Button type="submit" disabled={!name.trim() || create.isPending}>
-          {create.isPending ? "Salvo…" : "Crea la dispensa"}
-        </Button>
-        {onCancel ? (
-          <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
-            Annulla
-          </Button>
-        ) : null}
-      </div>
-      {create.isError && !fieldError ? <ErrorState error={create.error} /> : null}
+      {onCancel ? (
+        <>
+          {failed}
+          <WindowActions>
+            {submit}
+            <Button variant="secondary" onClick={onCancel} disabled={create.isPending}>
+              Annulla
+            </Button>
+          </WindowActions>
+        </>
+      ) : (
+        <>
+          <div className={styles.newPantryButtons}>{submit}</div>
+          {failed}
+        </>
+      )}
     </form>
   );
 }

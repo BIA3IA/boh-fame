@@ -82,7 +82,7 @@ export function AddFood({ pantry }: { pantry: PantryDetail }) {
   };
 
   return (
-    <div className={styles.add}>
+    <div className={`${styles.add} brand-surface`}>
       <AddLotForm
         key={formKey}
         pantry={pantry}
@@ -355,7 +355,7 @@ function AddLotForm({
               <input id={nameId} className={f.input} value={name} maxLength={160} autoComplete="off" onChange={(e) => setName(e.target.value)} />
             </div>
           ) : null}
-          <Button type="submit" disabled={add.isPending}>
+          <Button type="submit" variant="accent" disabled={add.isPending}>
             {add.isPending ? "Aggiungo…" : `Aggiungi ${ingredient.name}`}
           </Button>
         </>

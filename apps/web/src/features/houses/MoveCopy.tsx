@@ -18,9 +18,10 @@ const WHAT = { list: "la lista", pantry: "la dispensa" } as const;
 /**
  * «Porta in casa» (docs/algoritmi/condivisione.md §4): one's own pantry or list
  * becomes the house's. There is no way back except a copy, so the page says so
- * before doing it. Nothing shows for a person without houses.
+ * before doing it. Nothing shows for a person without houses. `titled`: false where the title is
+ * already there, as in a window.
  */
-export function MoveToHouse({ kind, id, name, storeName = null }: { kind: Kind; id: string; name: string; storeName?: string | null }) {
+export function MoveToHouse({ kind, id, name, storeName = null, titled = true }: { kind: Kind; id: string; name: string; storeName?: string | null; titled?: boolean }) {
   const qc = useQueryClient();
   const houses = useQuery(housesQuery);
   const items = houses.data?.items ?? [];
@@ -49,10 +50,12 @@ export function MoveToHouse({ kind, id, name, storeName = null }: { kind: Kind; 
     .join(" ");
 
   return (
-    <section className={styles.moveBox} aria-labelledby={headingId}>
-      <h3 id={headingId} className={styles.moveTitle}>
-        Porta in casa
-      </h3>
+    <section className={styles.moveBox} data-titled={titled} aria-labelledby={titled ? headingId : undefined}>
+      {titled ? (
+        <h3 id={headingId} className={styles.moveTitle}>
+          Porta in casa
+        </h3>
+      ) : null}
       <p className={f.hint}>
         {kind === "list"
           ? "La lista diventa della casa: tutti la vedono, la spuntano e la cambiano."
@@ -90,9 +93,9 @@ export function MoveToHouse({ kind, id, name, storeName = null }: { kind: Kind; 
 
 /**
  * «Copia tra le mie»: a personal copy of a house's pantry or list; the house
- * keeps the original. Opens the copy.
+ * keeps the original. Opens the copy. `titled`: as in `MoveToHouse`.
  */
-export function CopyToMine({ kind, id, name }: { kind: Kind; id: string; name: string }) {
+export function CopyToMine({ kind, id, name, titled = true }: { kind: Kind; id: string; name: string; titled?: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   // One key per intent: a retry after a network error does not make a second copy.
@@ -109,10 +112,12 @@ export function CopyToMine({ kind, id, name }: { kind: Kind; id: string; name: s
     },
   });
   return (
-    <section className={styles.moveBox} aria-labelledby={headingId}>
-      <h3 id={headingId} className={styles.moveTitle}>
-        Copia tra le mie
-      </h3>
+    <section className={styles.moveBox} data-titled={titled} aria-labelledby={titled ? headingId : undefined}>
+      {titled ? (
+        <h3 id={headingId} className={styles.moveTitle}>
+          Copia tra le mie
+        </h3>
+      ) : null}
       <p className={f.hint}>Una copia personale di «{name}», solo tua. La casa tiene la sua, così com'è.</p>
       <div>
         <Button variant="secondary" disabled={copy.isPending} onClick={() => copy.mutate()}>
