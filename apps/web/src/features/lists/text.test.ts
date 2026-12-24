@@ -64,6 +64,12 @@ describe("list text", () => {
     expect(needText(spaghetti)).toBe("servono 540\u00a0g · ne mancano 490\u00a0g");
   });
 
+  it("an amount without a weight is said in the recipe's words", () => {
+    const rolls = { ...spaghetti.content!, required: null, missing: null, hasUnknownPart: true, unmeasured: { amounts: [{ unit: "rotolo", value: "2" }], toTaste: false } };
+    expect(needText(item({ origin: "recipe", content: rolls }))).toBe("2\u00a0rotoli");
+    expect(needText(item({ origin: "recipe", content: { ...rolls, unmeasured: undefined } }))).toBe("q.b.");
+  });
+
   it("keeps a number with its unit, in a package label too", () => {
     expect(productText(spaghetti)).toBe("1 × Spaghetti · 500\u00a0g");
   });

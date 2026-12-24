@@ -2420,7 +2420,8 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
   la seconda quantità va nella nota). Lo stesso per «2 bicchieri (200 ml)», che prima dava 400 ml:
   probabilmente giusto, ma era un'ipotesi, e una quantità inventata è peggio di un'unità non
   convertita. Il prezzo: finché l'alimento non ha una conversione sua per quell'unità (passo 7),
-  queste righe restano «unità non convertibile» nel preventivo. Per le confezioni la regola di
+  queste righe restano da confermare nel preventivo (dal 24/12/2026 le confezioni si
+  contano: «Un rotolo è una confezione»). Per le confezioni la regola di
   prima resta anche sotto l'unità: «mezza bustina di lievito (8 g)» dà 4 g, come prima, perché
   «1/2 bustina di lievito (16 g)» (8 g) è il caso più comune; si rivede con il corpus.
 - **Dopo l'unità** il lettore legge anche «e mezzo» («1 cucchiaio e mezzo», «1 litro e mezzo»),
@@ -7307,6 +7308,50 @@ sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
 
 **Ritorno alla versione precedente.** Le righe possono restare: la versione di prima non conosce le categorie che fermano, quindi al
 massimo propone un alimento più largo, da confermare.
+
+## Un rotolo è una confezione (24/12/2026)
+
+La proprietaria, sul dettaglio per ingrediente di una ricetta con «1 rotolo di pasta sfoglia»: «qui
+non va bene che dice unità non convertibile e non fa vedere». La riga diceva «q.b.» e non mostrava
+né prodotto né prezzo. Il resto è deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+- **Le confezioni si contano.** Per «busta», «barattolo», «lattina», «scatola», «vasetto»,
+  «panetto», «rotolo» e «confezione» senza una conversione registrata per quell'alimento, «1
+  rotolo» è una confezione del prodotto del negozio, «2 rotoli» sono due; un rotolo e mezzo sono
+  due da comprare. **È una deviazione dalla spec** (§5.6 e, in §9.2, «una confezione» senza
+  dimensione): il formato in vendita può non essere quello della ricetta. Per questo il
+  prezzo è una **stima**: sta in «circa», mai nel totale certo, non dimostra mai che un budget
+  basta, non dice quanto avanza, e la riga ricorda di controllare il formato.
+- **Non «bustina», «dado» e «cubetto»**: si vendono a più per confezione, e «2 bustine di lievito»
+  non sono due scatole.
+- Se l'alimento **ha una sua conversione**, vince quella, come prima. Se nella stessa ricetta o
+  settimana lo stesso alimento è chiesto anche in grammi o «q.b.», la somma non si sa: la riga resta
+  da confermare.
+- **Se in dispensa ce n'è**, in qualunque quantità, non sappiamo se basta: lo chiede, e «Non basta»
+  compra le confezioni della ricetta.
+- **«Pezzi» sono confezioni solo per sfoglia, brisée e frolla** (`ONE_PIECE_PER_PACKAGE`): si vendono
+  una per confezione, e «2 pezzi» sono due rotoli. «Per la pasta sfoglia c'è scritto due pezzi nella
+  ricetta, mentre lì c'è scritto q.b.». Per un altro alimento venduto a peso, «2 pezzi» senza una
+  conversione può essere qualunque cosa: resta da confermare. Non la pasta fillo: un pezzo è un foglio.
+- **Quello che resta da confermare si vede lo stesso** («i prezzi dovrebbero esserci per tutto, anche
+  se q.b.»). Per «q.b.», «2 pizzichi» o «3 pezzi» di una cosa venduta a peso la riga mostra che cosa si
+  comprerebbe e a quanto una confezione (`possibleLines`), in grigio. Prima c'era solo un trattino.
+- **Lo sfuso non ha confezioni**: «1 rotolo» non è un etto al banco. Se il negozio vende l'alimento
+  solo sfuso, la riga resta da confermare e mostra il prodotto con il suo prezzo.
+- **Una risposta vale per le confezioni di allora**: «ce l'ho» o «una confezione basta» detto per una
+  non vale per tre, e la riga lo chiede di nuovo. Lo stesso per una riga della lista già spuntata: con
+  più confezioni di quelle comprate dice «controlla se basta», una volta sola; con meno non dice niente.
+- **Il dettaglio è un elenco in gruppi, non più una tabella a sei colonne con le etichette** («è molto
+  brutta e poco chiara»): «Da comprare», «Da confermare» (che dice di non essere nel totale), «In
+  dispensa». Ogni riga ha ingrediente e quantità, il prodotto, e a destra quanto si spende con sotto
+  quante confezioni. Giorno e fonte dei prezzi stanno in una riga sola in fondo quando sono uguali per
+  tutti, sotto il prodotto quando non lo sono.
+- La quantità si dice **con le parole della ricetta** («1 rotolo», «2 pizzichi»): «q.b.» solo dove
+  la ricetta non ne dice una. Al posto di «unità non convertibile» c'è «non sappiamo quanto pesa».
+- **Sotto i totali si legge «5 di 7 ingredienti nel conto»**, non più «con prezzo»: adesso il prezzo si vede anche per quelli da
+  confermare. Tolta la riga «Da comprare: da 5 a 6 ingredienti», che contava anche quelli e non tornava con i gruppi.
+- `ENGINE_VERSION` passa a 4. I preventivi già salvati restano come sono; le liste si aggiornano
+  quando si ricalcolano.
 
 ## Codice a barre, passo 8: la prova a mano (23/12/2026)
 

@@ -37,6 +37,12 @@ describe("what the pantry may have (spesa.md §4.3)", () => {
     expect(item!.pantryCheck!.ifBought.missing).toEqual({ value: "200", unit: "g" });
   });
 
+  it("«2 rotoli» with some at home: a question, and «Da comprare» means both", () => {
+    const [item] = rows({ ...priced, recipes: [recipe([line("spinaci", "spinaci", "2", null, { unitText: "confezione", baseDimension: "mass" })])], lots: [lot("spinaci", { value: "100", unit: "g" })] });
+    expect(item!.uncertainty).toBe("pantry_quantity_unknown");
+    expect(item!.pantryCheck!.ifBought).toMatchObject({ missing: null, uncertainty: "package_assumed", product: { packages: 2, estimatedCostCents: 398 } });
+  });
+
   it("says «from longer than usual» only when that is all there is", () => {
     const [old, vague] = [lot("spinaci", null), lot("spinaci", null)];
     expect(rows({ ...need("300"), lots: [old] }, { past: [old.lotId] })[0]!.pantryCheck!.reason).toBe("past_usual_life");
