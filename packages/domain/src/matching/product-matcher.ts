@@ -593,6 +593,15 @@ const STRICT = /^(?:farina|latte|riso)/;
 /** Meats and stand-ins that are no beef: «suino» goes without saying only for the cuts. */
 const NOT_BEEF_STEMS = stemsOf("pollo tacchino suino suina maiale vitello agnello cavallo equino salmone tonno merluzzo soia ceci");
 
+/**
+ * What a beef burger may be called besides. Anything else is a doubt, on an open shelf too: they are made
+ * of everything («di lenticchie», «di bufalo», «manzo e bacon»), and no list of the others would be whole.
+ */
+const BEEF_BURGER_STEMS = stemsOf(
+  "bovino bovina bovini manzo scottona vitellone adulto adulta angus black aberdeen chianina marchigiana romagnola maremmana podolica fassona fassone piemontese limousine charolaise wagyu razza carne puro pura " +
+    "nazionale italiano italiana igp classico classici maxi mini gran grande sottile sottili magro magri scelto scelti fresco freschi pezzi",
+);
+
 /** The food another one is made into: «Farina di castagne», «Pasta di acciughe», «Insalata di mare». */
 const KIND_STEMS = stemsOf("farina pasta insalata olio latte riso macinato burger hamburger");
 
@@ -634,6 +643,7 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   if (left.some((w) => CHANGING_STEMS.has(w) || not.has(w) || KIND_STEMS.has(w) || index.foodWords.has(w))) return none;
   // «Hamburger di pollo», «di suino» or «bovino e suino» is no beef burger, and no food of ours.
   if (food.key === "hamburger" && [...said].some((w) => NOT_BEEF_STEMS.has(w))) return none;
+  if (food.key === "hamburger" && left.some((w) => !BEEF_BURGER_STEMS.has(w))) return doubt("extra_words");
   if (left.length && !shelf.open) return doubt("extra_words");
   // Where nothing else is sold, «Cannonau di Sardegna» is no fish and «avena senza lattosio» no milk.
   // Nor is «Pastagialla», among the eggs, pasta: the words that go without saying here name no allergen.

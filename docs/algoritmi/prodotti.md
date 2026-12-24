@@ -126,8 +126,8 @@ caseificio che non conosciamo si abbina, perché gli scaffali vegetali e «senza
   «Cannonau di Sardegna» non è pesce.
 - Fra le bevande vegetali (`plant`) valgono anche le marche di soli sostituti: lì la loro avena è avena.
 - **Lo scaffale delle uova accetta anche poche uova** («2 Uova»): senza scaffale così poche sono di cioccolato.
-- **Hamburger** vuol dire di bovino: un'altra carne, un pesce o un legume nel nome non si abbina. La
-  confezione si giudica intera, perché «10 x 100 g» è normale.
+- **Hamburger** vuol dire di bovino. Un'altra carne o un pesce comune nel nome non si abbina; ogni altra parola che
+  non dice bovino, razza o formato («di lenticchie», «di bufalo», «manzo e bacon») lascia un dubbio. La confezione si giudica intera, perché «10 x 100 g» è normale.
 - Le parole che cambiano la cosa (`CHANGES_FOOD`: «ripieno», «lessato», «gratinato») e quelle proprie di uno
   scaffale (`not`) fermano sempre l'abbinamento.
 - Una categoria che non è in elenco è come nessuna: decide il nome, con le regole di prima.

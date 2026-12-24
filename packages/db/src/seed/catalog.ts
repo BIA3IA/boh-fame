@@ -21,7 +21,7 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Tx } from "../client.ts";
 import { saveRecipeVersion, recipeContentHash } from "../recipes/save.ts";
-import { loadPublicIngredientsByKey, lockVocabulary } from "../ingredients.ts";
+import { acceptedByParent, loadPublicIngredientsByKey, lockVocabulary } from "../ingredients.ts";
 import * as s from "../schema.ts";
 
 /** Override with BOHFAME_SEED_DATA_DIR when the seed CLI is bundled (production image). */
@@ -76,20 +76,6 @@ const IngredientSeed = z.array(
     .strict(),
 );
 type IngredientSeedItem = z.infer<typeof IngredientSeed>[number];
-
-/**
- * A line on the parent accepts the child (alimenti.md §3.2) only when the child adds no allergen:
- * its certain ones are certain on the parent too, its «may contain» ones are on the parent either
- * way. Farina di mandorle is in the «farina» family but does not cover a «farina» line, and milk
- * chocolate (milk certain) does not cover «cioccolato» (milk only «may contain»). Unreviewed
- * allergens on either side are not a promise, so not accepted; nor a child the file opts out.
- */
-export function acceptedByParent(child: Pick<IngredientSeedItem, "allergens" | "mayContain" | "accepted">, parent: Pick<IngredientSeedItem, "allergens" | "mayContain">): boolean {
-  if (child.accepted === false || !child.allergens || !parent.allergens) return false;
-  const certain = new Set(parent.allergens);
-  const covered = new Set([...parent.allergens, ...parent.mayContain]);
-  return child.allergens.every((a) => certain.has(a)) && child.mayContain.every((a) => covered.has(a));
-}
 
 /** Parents are keys of the file, never the ingredient itself, never a cycle (§3.6: the seed checks it). */
 function checkFamilies(items: readonly IngredientSeedItem[]): void {

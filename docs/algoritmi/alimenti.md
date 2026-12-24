@@ -472,6 +472,10 @@ Cosa resta sconosciuto, e come si vede:
   `ingredients.attributes.boughtAs`). Vale sempre, nel costo, nella lista e in dispensa.
 - **1 uovo = 1 tuorlo + 1 albume.** Tuorli e albumi escono dalle stesse uova, le uova intere no: 3 uova,
   4 tuorli e 3 albumi sono 3 + 4 = 7 uova. Le uova in dispensa coprono prima quelle intere, poi il resto.
+  Tuorli e albumi già separati in dispensa si usano prima di aprire altre uova.
+- Gli albumi escono gratis dai tuorli (o viceversa) solo se si comprano davvero uova: con un brick di tuorli gli
+  albumi hanno il loro prodotto e il loro prezzo, o il loro motivo. Chi sceglie il brick per una riga ha quello,
+  anche se la ricetta vuole pure uova intere.
 - Se il negozio vende l'alimento a sé (albume in brick), si può comprare quello.
 
 **Parti.** «Il succo di mezzo limone», «la scorza grattugiata di 1 arancia».
@@ -498,7 +502,8 @@ del sostituto per ogni grammo dell'alimento. Cosa ne fa la spesa sta in `spesa.m
 | biscotti Digestive | biscotti secchi | 1 |
 
 - **Vale in un verso solo**: chi chiede hamburger non riceve macinato.
-- **Non aggiunge mai un allergene**, certo o possibile: il seed rifiuta il file.
+- **Non aggiunge mai un allergene**, certo o possibile: il seed rifiuta il file, e quando si legge il catalogo la
+  coppia non vale se nel frattempo un'unione o un operatore ne ha aggiunto uno, o se nessuno li ha controllati.
 - **Non cambia la ricetta** e non è una catena: il sostituto di un sostituto non conta.
 - Si scrive solo dove la ricetta riesce lo stesso. Latte e bevanda di soia no: lì decide chi cucina.
 

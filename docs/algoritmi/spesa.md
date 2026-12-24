@@ -308,8 +308,9 @@ Un nome simile non basta: «panna da montare» non è «panna da cucina».
 **Prima di dire «non c'è»**, nell'ordine:
 
 1. i prodotti dell'alimento e dei suoi figli accettati; per tuorli e albumi anche le uova (`alimenti.md` §5.4);
-2. se nessuno si può comprare (mancano, non hanno un prezzo o non si confrontano con la quantità), quelli che
-   lo sostituiscono (§5.6).
+2. se nessuno si può comprare (mancano, non hanno un prezzo o non sono disponibili), quelli che lo
+   sostituiscono (§5.6). Non se il negozio ce l'ha ma la quantità non si confronta: lì manca un peso, non il
+   prodotto. E non per le quantità in confezioni («1 rotolo»), che non dicono quanto sostituto serve.
 
 Il motivo di una riga aperta è quello dell'alimento: «non sappiamo quanto pesa» se il negozio ce l'ha ma non si
 confronta, «nessun prodotto» solo se non ce l'ha.
@@ -421,6 +422,8 @@ Alcuni alimenti hanno nel catalogo chi li sostituisce (`alimenti.md` §5.5): mac
   potrebbero servire ad altro. Per lo stesso motivo, dopo averli messi in dispensa un ricalcolo dice
   «controlla» sulla riga, senza aggiungerne un'altra.
 - Il codice a barre del sostituto spunta la riga che lo dice.
+- **Il sostituto scelto a mano si ricorda solo per quando manca**: se il macinato torna, né gli hamburger scelti né
+  la loro marca contano più.
 
 ## 6. Il costo in un negozio
 

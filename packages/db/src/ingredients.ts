@@ -188,23 +188,41 @@ export async function loadBoughtAs(db: Db, ids: Iterable<string>): Promise<Map<s
   );
 }
 
+/** Allergens as a person or the seed wrote them: null or missing is «nobody looked». */
+type Reviewed = { allergens?: readonly Allergen[] | null | undefined; mayContain: readonly Allergen[] };
+
+/**
+ * A line on the parent accepts the child (alimenti.md §3.2) only when the child adds no allergen:
+ * its certain ones are certain on the parent too, its «may contain» ones are on the parent either
+ * way. Farina di mandorle is in the «farina» family but does not cover a «farina» line, and milk
+ * chocolate (milk certain) does not cover «cioccolato» (milk only «may contain»). Unreviewed
+ * allergens on either side are not a promise, so not accepted; nor a child the file opts out.
+ */
+export function acceptedByParent(child: Reviewed & { accepted?: boolean | undefined }, parent: Reviewed): boolean {
+  if (child.accepted === false || !child.allergens || !parent.allergens) return false;
+  const certain = new Set(parent.allergens);
+  const covered = new Set([...parent.allergens, ...parent.mayContain]);
+  return child.allergens.every((a) => certain.has(a)) && child.mayContain.every((a) => covered.has(a));
+}
+
 /**
  * Among `ids`, food → what one may buy when the shop has none of it (alimenti.md §5.5), the first to try
- * first, with how many grams of it stand in for one. Written by the seed like `loadBoughtAs`.
+ * first, with how many grams of it stand in for one. Written by the seed like `loadBoughtAs`. The seed
+ * refuses one with more allergens, but a merge or an operator can add some later: it is checked here too.
  */
 export async function loadSubstitutes(db: Db, ids: Iterable<string>): Promise<Map<string, Array<{ ingredientId: string; name: string; ratio: string }>>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
   const list = sql<Array<{ key: string; ratio: string }> | null>`${s.ingredients.attributes}->'substitutes'`;
   const isList = sql`jsonb_typeof(${s.ingredients.attributes}->'substitutes') = 'array'`;
-  const rows = await db.select({ id: s.ingredients.id, list }).from(s.ingredients).where(and(inArray(s.ingredients.id, unique), isList));
+  const rows = await db.select({ id: s.ingredients.id, allergens: s.ingredients.allergens, mayContain: s.ingredients.mayContain, list }).from(s.ingredients).where(and(inArray(s.ingredients.id, unique), isList));
   const byKey = await loadPublicIngredientsByKey(db, rows.flatMap((r) => r.list!.map((x) => x.key)));
   return new Map(
     rows.map((r) => [
       r.id,
       r.list!.flatMap(({ key, ratio }) => {
         const food = byKey.get(key);
-        return food && food.id !== r.id ? [{ ingredientId: food.id, name: food.canonicalName, ratio }] : [];
+        return food && food.id !== r.id && acceptedByParent(food, r) ? [{ ingredientId: food.id, name: food.canonicalName, ratio }] : [];
       }),
     ]),
   );
