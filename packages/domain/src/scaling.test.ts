@@ -23,6 +23,7 @@ describe("parseYield", () => {
     ["12 bignè", "pieces", "12"],
     ["6 crêpes", "pieces", "6"],
     ["4 o più persone", "unknown", null],
+    ["6 persone abbondanti", "unknown", null],
     ["1 kg", "weight", "1000"],
     ["una teglia", "unknown", null],
     ["", "unknown", null],

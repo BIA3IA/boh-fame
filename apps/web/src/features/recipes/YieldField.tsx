@@ -31,7 +31,7 @@ function explain(kind: Kind, parts: Parts): string {
   if (kind === "pieces" && !parts.pieces.number) return "Scrivi anche quanti: senza numero le dosi non si potranno ridimensionare.";
   // «1.500» is one thousand five hundred, as Italians write it.
   if (kind === "weight" && /^\d{1,3}\.\d{3}$/.test(parts.weight.number)) {
-    return `Vale ${parts.weight.number.replace(".", "")} ${parts.weight.unit}. Per i decimali usa la virgola.`;
+    return `Vale ${Number(parts.weight.number.replace(".", ""))} ${parts.weight.unit}. Per i decimali usa la virgola.`;
   }
   return parseYield(text).value === null ? "Resta scritto così, ma le dosi non si potranno ridimensionare." : "";
 }

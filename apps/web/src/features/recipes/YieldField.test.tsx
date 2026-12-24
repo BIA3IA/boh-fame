@@ -60,6 +60,10 @@ describe("YieldField", () => {
     expect(last()).toBe("13 Biscotti");
     await userEvent.clear(name);
     expect(last()).toBe("13 pezzi");
+    await userEvent.clear(screen.getByLabelText("Quanti pezzi"));
+    await userEvent.type(screen.getByLabelText("Quanti pezzi"), "1");
+    expect(last()).toBe("1 pezzo");
+    await userEvent.type(screen.getByLabelText("Quanti pezzi"), "3");
     await userEvent.type(name, "panini dolci");
     expect(last()).toBe("13 panini dolci");
     await userEvent.clear(screen.getByLabelText("Quanti pezzi"));
@@ -83,6 +87,9 @@ describe("YieldField", () => {
     expect(last()).toBe("");
     await userEvent.type(field, "1.500");
     expect(field).toHaveAccessibleDescription("Vale 1500 kg. Per i decimali usa la virgola.");
+    await userEvent.clear(field);
+    await userEvent.type(field, "0.500");
+    expect(field).toHaveAccessibleDescription("Vale 500 kg. Per i decimali usa la virgola.");
   });
 
   it("a whole text pasted in the number goes under its choice, and the focus stays", async () => {

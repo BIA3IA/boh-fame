@@ -49,7 +49,7 @@ export function peopleText(number: string): string {
 /** Without a name they are «pezzi»: a bare «12» would be read as twelve people. */
 export function piecesText(number: string, name: string): string {
   const what = name.trim();
-  return number ? `${number} ${what || "pezzi"}` : what;
+  return number ? `${number} ${what || (number === "1" ? "pezzo" : "pezzi")}` : what;
 }
 
 export function weightText(number: string, unit: WeightUnit): string {

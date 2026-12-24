@@ -25,8 +25,8 @@ export function parseYield(raw: string | null | undefined): RecipeYield {
     if (n) return { raw: text, kind: "weight", value: toDecimalString(weight[2] === "kg" ? n.times(1000) : n) };
   }
   const pieces = /^(?:circa\s+)?(\d+)\s+([a-zàèéêìòù'’ ]+)$/.exec(lower);
-  // «4 o più persone» is not four of something.
-  if (pieces && !/circa|più/.test(lower)) return { raw: text, kind: "pieces", value: pieces[1]! };
+  // «4 o più persone» and «6 persone abbondanti» are not four or six of something.
+  if (pieces && !/circa|più|\b(?:person[ae]|porzion[ei]|coperti|commensali)\b/.test(lower)) return { raw: text, kind: "pieces", value: pieces[1]! };
   return { raw: text, kind: "unknown", value: null };
 }
 
