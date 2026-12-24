@@ -1,5 +1,5 @@
 import type { IngredientLine, Me, Quote, RecipeDetail, SalesContext, UnresolvedReason } from "@boh/contracts";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -179,6 +179,17 @@ describe("the recipe page", { timeout: 20_000 }, () => {
     expect(screen.queryByRole("region", { name: "Costo" })).toBeNull();
     // Nobody's allergies are at stake here: the line says what it is, without the warning colour.
     expect(screen.getByText("ingrediente non riconosciuto").className).not.toContain("lineToCheck");
+  });
+
+  it("a site that signs with its own name is written once, a real author stays beside it", async () => {
+    const from = (author: string) => recipe({ attribution: { sourceKey: "giallozafferano", sourceName: "GialloZafferano", author, url: "https://ricette.example/Riso.html" } });
+    await open(from(" Giallozafferano "));
+    expect(screen.getByText(/^Da GialloZafferano/)).toHaveTextContent(/^Da GialloZafferano( · (?!Giallo).*)?$/);
+    expect(screen.getByText(/^Importata da GialloZafferano\. /)).toBeInTheDocument();
+    cleanup();
+    await open(from("Autrice Finta"));
+    expect(screen.getByText(/^Da GialloZafferano · Autrice Finta/)).toBeInTheDocument();
+    expect(screen.getByText(/^Importata da GialloZafferano, di Autrice Finta\. /)).toBeInTheDocument();
   });
 
   it("the total says the rest the source left out, once", async () => {

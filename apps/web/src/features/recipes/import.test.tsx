@@ -845,6 +845,11 @@ describe("«Da controllare» (docs/algoritmi/import.md §4.2)", () => {
 });
 
 describe("/importazioni/:draftId", () => {
+  it("a site that signs with its own name is written once", async () => {
+    renderAt(`/importazioni/${DRAFT}`, (url, method) => (url.endsWith(`/recipe-drafts/${DRAFT}`) && method === "GET" ? json({ ...draft, author: "Giallozafferano " }) : undefined));
+    expect(await screen.findByRole("heading", { name: "Da GialloZafferano" }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
   it("shows the source, what to check, and the prefilled form", async () => {
     renderAt(`/importazioni/${DRAFT}`);
     // The review page is a lazy chunk: under a loaded machine its first render takes more than 1 s.
