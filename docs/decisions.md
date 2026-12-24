@@ -6605,6 +6605,43 @@ cambia.
 **Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
 toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
 
+## Cheddar, formaggi stranieri e il peso di una fetta (24/12/2026)
+
+Nello smash burger per 2 della proprietaria «Cheddar», 4 fette, era «ingrediente non riconosciuto», e il costo
+diceva «6 ingredienti da confermare» su 9 con il listino Esselunga caricato. Le scelte sono **decise su delega della
+proprietaria, 24/12/2026, si può cambiare**.
+
+- **Formaggi nuovi**, tutti a peso, reparto latticini e uova, con latte certo: cheddar, gouda, camembert, maasdam
+  (anche «leerdammer»), fontal, halloumi, manchego, roquefort, raclette, montasio, quartirolo, primo sale, fiocchi di
+  latte (anche «cottage cheese»). Il catalogo arriva a 515. Feta, brie, emmental, edamer, groviera, asiago, fontina
+  c'erano già. Sinonimi nuovi: «sottiletta» e «sottilette» sono formaggio a fette, «philadelphia» è formaggio
+  spalmabile, «gruyere» senza accento è groviera. Prima «fiocchi di latte» finiva vicino al sale in fiocchi, con un
+  avviso sul latte.
+- **«A fette» e «affettato» si tolgono** anche per cheddar, gouda, maasdam, fontal e groviera, come per gli altri
+  formaggi da taglio. «Cheddar grattugiato», «salsa cheddar» e «2 fette di formaggio» restano non riconosciuti: non
+  si sa quale prodotto.
+- **Una fetta di formaggio confezionato pesa circa 20 g**: formaggio a fette, cheddar, emmental, edamer, gouda,
+  maasdam, fontal, provola, scamorza, provolone, asiago, fontina, groviera. È una conversione dell'alimento come la
+  fetta di pane o di prosciutto, con provenienza «stima editoriale», e il preventivo la scrive tra le ipotesi della
+  riga. Le confezioni da 150–200 g in vendita hanno 8–10 fette. Non la mozzarella: una fetta tagliata da una
+  mozzarella non ha un peso tipico. Anche **una sottiletta è un pezzo da 20 g**, così «4 sottilette» ha un prezzo.
+- **Una foglia di lattuga pesa circa 15 g** (stima editoriale): con il cespo da 300 g già registrato, «2 foglie» di
+  insalata sono un decimo di cespo, e si compra un cespo.
+- Nei listini i formaggi nuovi stanno sullo scaffale dei formaggi e con le marche dei formaggi
+  (`product-shelves.ts`, `product-brands.ts`). «Fontal» nel corpus dei prodotti adesso è fontal, non più una trappola.
+- L'abbinatore passa alla versione 4.
+
+**I 6 da confermare.** Ricostruiti con prodotti inventati, uno per alimento, tutti con un prezzo
+(`packages/domain/src/cost/smash-burger.test.ts`): erano il cheddar non riconosciuto, «2 foglie» di insalata senza un
+peso per foglia, e i quattro «q.b.» (pepe nero, cetriolini, maionese, ketchup). Nessuno era una scelta tra prodotti:
+non c'era un «caso chiaro» da scegliere da soli. Adesso ne restano 4, i «q.b.». Contarli come una confezione
+ciascuno sarebbe inventare una quantità, e il 24/12 si era già deciso che restano da confermare con il prezzo di una
+confezione in grigio («Un rotolo è una confezione»): resta così. I 2 prezzi mancanti dipendono dal listino di
+produzione, che qui non si apre.
+
+**Ritorno alla versione precedente.** Nessuna migrazione. Gli alimenti nuovi restano nel catalogo, ma il seed vecchio
+toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li usano.
+
 ## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
 
 Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
@@ -7516,3 +7553,60 @@ La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fa
   cambia nome e azione secondo lo stato si ritrova male, e la lista si apre già da «In lista» del pasto. Il dialogo
   continua a proporre di aggiungere a una lista aperta.
 - Il calcolo delle liste non cambia: solo nomi, testi e la forma dei pulsanti.
+
+## La spesa q.b. ha il prezzo di una confezione (24/12/2026)
+
+La proprietaria, su una lista «Spesa» dal calendario (Esselunga, senza dispensa): 38 righe su 84
+senza prezzo, tra cui le «q.b., quantità da completare» come aneto e basilico. Il dettaglio dei
+costi della ricetta per le stesse righe mostra già il prezzo di una confezione («Un rotolo è una
+confezione»), la lista no: costruiva le righe solo dalle confezioni da comprare e lasciava fuori
+`possibleLines`. Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+- Una riga q.b. (o con una quantità che non si confronta con il prodotto, «3 pezzi» di una cosa a
+  peso) mostra il prodotto del negozio e il prezzo di **una confezione**, con «circa» e la nota
+  «quantità da completare: prezzo stimato di una confezione».
+- **Nel totale conta come stima**: entra nella cifra «circa» di «Da spendere», mai nel totale certo,
+  e la lista con una riga così non è mai «completa». Non c'è una terza cifra «stimati» a parte: la
+  lista ha già un totale certo e uno «circa», e le confezioni assunte («1 rotolo») stanno lì.
+- **Se l'alimento può essere in dispensa**, la riga chiede «C'è?» come prima e non mostra il prezzo:
+  contarlo sarebbe comprarne una in più.
+- Le liste già salvate lo vedono con «Aggiorna i prezzi» (da nessun prezzo a «circa»).
+
+## Erbe e spezie del listino: secche tra le spezie, fresche tra la verdura (24/12/2026)
+
+Nella stessa lista, l'alloro e altre erbe avevano «Nessun prodotto in questo negozio». Il listino arriva
+con nome, marca e categoria; il riconoscimento non sapeva che sullo scaffale delle spezie un'erba è
+secca (le erbe secche del catalogo non erano tra le spezie), lasciava in dubbio ogni barattolo di
+alloro (alimento «fresco o no») e riconosceva le erbe fresche solo sotto una categoria detta «Aromi».
+Un prodotto né sicuro né in dubbio non viene nemmeno salvato. Deciso su delega della proprietaria,
+24/12/2026, si può cambiare.
+
+- **Spezie**: tra le spezie «Rosmarino 20 g» è il rosmarino secco, e così salvia, timo, basilico,
+  prezzemolo, menta e maggiorana. Senza categoria vale lo stesso se il nome lo dice («essiccato»,
+  «secco», «disidratato», «liofilizzato») o se la marca fa solo spezie (Cannamela e le altre della lista).
+- **Alloro**: nel catalogo è un alimento solo, fresco o secco; una ricetta usa l'uno o l'altro e i
+  negozi lo vendono secco. Un barattolo di alloro è alloro.
+- **Erbe fresche**: anche sotto «Erbe aromatiche» o «Aromi freschi» di frutta e verdura. Senza
+  categoria, basilico, prezzemolo, menta, coriandolo, aneto ed erba cipollina col solo nome e da 25 g
+  in su sono freschi (le erbe secche pesano pochi grammi); rosmarino, salvia e timo no, perché il
+  barattolo secco pesa come la vaschetta.
+- **Altri nomi sicuri**: «zafferano» (la polvere in bustine), «peperoncino macinato», «farina di semola
+  rimacinata». «Dado vegetale» resta in dubbio, come prima.
+- Un'erba fresca chiesta dalla ricetta non prende il prezzo di quella secca: sono alimenti diversi.
+  Se il negozio ha solo quella secca, la riga resta senza prodotto.
+- I prodotti già salvati si ricollegano con la rilettura notturna (versione 7 del riconoscimento);
+  quelli scartati prima tornano con il prossimo listino settimanale.
+
+## Nomi dei prodotti leggibili (24/12/2026)
+
+Alcuni listini mandano il nome con le entità HTML e il produttore ripetuto
+(«Pelosi S. &amp;amp; C. s.r.l. Alloro … Pelosi S. &amp;amp; C. s.r.l.»). Quando un listino arriva,
+`cleanProductText` (`packages/domain/src/text/product-name.ts`) decodifica le entità (anche quelle
+codificate due volte), toglie gli spazi doppi e lascia il produttore una volta sola, alla prima
+occorrenza e solo come parola intera («Coop» non tocca «Cooperativa»). Il nome pulito è anche quello
+che legge il matcher. Per i prodotti già salvati c'è la migrazione `0050_product-names-entities`, che
+fa la stessa cosa in SQL su `products` e sul prodotto copiato nelle righe delle liste salvate; se la
+si riesegue non cambia nulla. Le copie dentro i preventivi già salvati restano come sono: si
+rifanno al prossimo calcolo. Si è scelta una migrazione e non una pulizia a ogni lettura perché il
+nome sbagliato non deve restare nel database né arrivare a chi legge i dati per altre strade.
+Deciso su delega della proprietaria, 24/12/2026, si può cambiare.

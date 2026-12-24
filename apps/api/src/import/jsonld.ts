@@ -7,6 +7,7 @@
  * which gives the same object shape (docs/algoritmi/import.md §3.1).
  */
 
+import { decodeEntities } from "@boh/domain";
 import { extractMicrodataRecipes } from "./microdata.ts";
 
 /** jsonld-3 (22/12/2026): every photo number taken out of the steps (packages/domain/src/step-markers.ts); jsonld-2 left many. */
@@ -44,23 +45,8 @@ export interface ExtractedRecipe {
 // Text cleanup
 // ---------------------------------------------------------------------------
 
-const NAMED: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘",
-  rdquo: "”", ldquo: "“", laquo: "«", raquo: "»", deg: "°", frac12: "½", frac14: "¼", frac34: "¾", times: "×", middot: "·",
-  agrave: "à", aacute: "á", egrave: "è", eacute: "é", igrave: "ì", iacute: "í", ograve: "ò", oacute: "ó", ugrave: "ù", uacute: "ú",
-  Agrave: "À", Egrave: "È", Eacute: "É", Igrave: "Ì", Ograve: "Ò", Ugrave: "Ù", ccedil: "ç", ntilde: "ñ", euro: "€", copy: "©", reg: "®", trade: "™",
-};
-
-export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{1,8});/gi, (m, body: string) => {
-    if (body[0] === "#") {
-      const code = body[1] === "x" || body[1] === "X" ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10);
-      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "�";
-      return String.fromCodePoint(code);
-    }
-    return NAMED[body] ?? m;
-  });
-}
+// One decoder for imported pages and price lists.
+export { decodeEntities };
 
 /** HTML fragment → plain text lines. Block tags become line breaks; every other tag is dropped. */
 export function htmlToText(input: string): string {

@@ -105,6 +105,7 @@ const FLOUR_NAMES = {
 const CHEESE = [
   "mascarpone", "ricotta", "mozzarella", "parmigiano", "grana-padano", "pecorino-romano", "fontina", "gorgonzola", "formaggio-spalmabile", "robiola", "stracchino", "scamorza", "provola", "provolone", "asiago", "emmental", "edamer", "groviera",
   "comte", "taleggio", "caciocavallo", "burrata", "mozzarella-bufala", "feta", "ricotta-salata", "caprino", "brie", "pecorino-sardo", "pecorino-toscano",
+  "cheddar", "gouda", "camembert", "maasdam", "fontal", "halloumi", "manchego", "roquefort", "raclette", "montasio", "quartirolo", "primo-sale", "fiocchi-latte",
 ];
 const CHEESE_NAMES = {
   mozzarella: ["mozzarella", "mozzarelline", "mozzarella fior di latte", "fiordilatte", "mozzarella ciliegine", "mozzarella bocconcini", "mozzarella treccia", "mozzarella julienne", "mozzarella per pizza", "ciliegine di mozzarella", "treccia"],
@@ -199,8 +200,18 @@ const CURED_NAMES = {
 const SPICES = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "zafferano", "zafferano-pistilli", "paprika-dolce", "paprika-affumicata", "paprika-piccante", "cannella", "cannella-stecca", "cumino", "curry", "garam-masala",
   "chiodi-garofano", "anice-stellato", "semi-finocchio", "semi-coriandolo", "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "pepe-caienna", "sale-fino", "sale-grosso", "sale-fiocchi",
+  // Dried herbs: on this shelf «Rosmarino 20 g» is never the fresh one. Bay leaf has one food for both forms.
+  "alloro", "rosmarino-secco", "salvia-secca", "timo-secco", "basilico-secco", "prezzemolo-secco", "menta-secca", "maggiorana-secca",
 ];
 const SPICE_NAMES = {
+  alloro: ["alloro", "alloro foglie", "foglie alloro"],
+  "rosmarino-secco": ["rosmarino", "rosmarino aghi"],
+  "salvia-secca": ["salvia", "salvia foglie"],
+  "timo-secco": ["timo"],
+  "basilico-secco": ["basilico", "basilico foglie"],
+  "prezzemolo-secco": ["prezzemolo"],
+  "menta-secca": ["menta", "menta foglie"],
+  "maggiorana-secca": ["maggiorana"],
   "zenzero-polvere": ["zenzero", "zenzero macinato", "zenzero polvere"],
   cannella: ["cannella", "cannella macinata", "cannella polvere"],
   "cannella-stecca": ["cannella stecche", "cannella stecca", "stecche cannella"],
@@ -416,7 +427,8 @@ export const SHELVES: readonly Shelf[] = [
   { is: /^funghi conservati$/, foods: ["funghi-olio"], names: PICKLE_NAMES },
   // Fruit and vegetables
   { is: /secca e disidratata|frutta secca|frutta disidratata|prugne, uvetta|^semi$/, not: "tostato tostate salato salate salati pralinate brasile brasiliane amazzonia aroma piccante pecan macadamia wasabi miele caramellate affumicate cocktail tavoletta yogurt barretta liquirizia", open: true, foods: DRIED, names: DRIED_NAMES },
-  { is: /^aromi$/, within: /verdura|ortofrutta/, foods: HERBS },
+  // «Aromi», «Erbe aromatiche», «Aromi freschi»: among fruit and vegetables they are fresh.
+  { is: /^(?:aromi|erbe)(?: aromatiche)?(?: fresche| freschi)?$|^aromatiche$/, within: /verdur|ortofrutta/, foods: HERBS },
   { is: /surgelat|^verdure?$|^fagiolini$|^piselli$|^spinaci$|^minestroni/, within: /surgelat.*(?:verdur|minestron|funghi)/, foods: FROZEN_VEGETABLES, names: FROZEN_NAMES },
   {
     is: /^(?:frutta|verdura|frutta e verdura(?: bio)?|ortofrutta|(?:frutta|verdura) fresca|agrumi|altra frutta|frutta esotica|frutti di bosco|mele e pere|aglio, cipolle.*|altre verdure|carote, .*|cavoli.*|insalate.*|melanzane, .*|pomodori e pomodorini|patate e funghi)$/,
@@ -438,7 +450,7 @@ export const SHELVES: readonly Shelf[] = [
   // Oil, vinegar, spices, preserves
   { is: /^olio/, plain: "olio", not: "condimento condimenti composto sansa", open: true, foods: OIL, names: OIL_NAMES },
   { is: /^aceto/, not: "condimento glassa", open: true, foods: VINEGAR, names: VINEGAR_NAMES },
-  { is: /spezie|zafferano|^sale$|^sale e/, plain: "macinato macinata", not: "affumicato affumicata kit insaporitore misto", open: true, foods: SPICES, names: SPICE_NAMES },
+  { is: /spezie|zafferano|^sale$|^sale e/, plain: "macinato macinata tritato tritata essiccato essiccata secco secca disidratato disidratata", not: "affumicato affumicata kit insaporitore misto", open: true, foods: SPICES, names: SPICE_NAMES },
   { is: /passate|pelati|polpe|concentrati|^pomodoro$/, not: "ketchup", open: true, foods: TOMATO, names: TOMATO_NAMES },
   { is: /tonno|acciughe|sgombri|pesce in scatola|altri ittici/, plain: "olio", not: "insalata pasta piccante piccanti patè pate capperi", open: true, foods: TINNED_FISH, names: TINNED_FISH_NAMES },
   { is: /sott'?oli|sott'?aceti|^olive|capperi|carciofini|cetriolini|melanzane e pomodori|peperoni e peperoncini|^funghi$/, plain: "olio", not: "ripiene farcite piccanti piccante condite insalata pate grigliate forno essiccate", open: true, foods: PICKLES, names: PICKLE_NAMES },

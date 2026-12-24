@@ -11,7 +11,7 @@ const dept = (id: string | null) => (id === "pasta" ? ("dispensa" as const) : id
 
 function build(res: ReturnType<typeof computeQuote>, lineRecipe = new Map<string, ItemRecipeRef>(), hasStore = true) {
   return buildListItems(
-    { requirements: res.requirements, purchaseLines: res.purchaseLines, missingUnresolved: res.costs.missingPurchase.unresolved },
+    { requirements: res.requirements, purchaseLines: res.purchaseLines, possibleLines: res.possibleLines, missingUnresolved: res.costs.missingPurchase.unresolved },
     { lineRecipe, departmentOfIngredient: dept, hasStore },
   );
 }
@@ -81,6 +81,43 @@ describe("list aggregation (spec §15.1, fixture C, AC-17)", () => {
     expect(byName.get("guanciale")!.missing).toEqual({ value: "100", unit: "g" });
     const totals = listTotals(built.items.map((content) => ({ content, checked: false, state: "needed" as const })), true);
     expect(totals).toEqual({ knownCents: 0, undeterminedRows: 2, estimatedCents: 0, unpricedRows: 2, complete: false });
+  });
+
+  it("q.b. with a product in the store: one package as an estimate, as in the cost detail of the recipe, never in the certain total", () => {
+    const basilico = product("basilico", { value: "20", unit: "g" });
+    const pasta = product("pasta", { value: "500", unit: "g" });
+    const res = computeQuote(
+      input({
+        products: [basilico, pasta],
+        observations: [observation(basilico, 99), observation(pasta, 120)],
+        recipes: [recipe([line("basilico", "basilico", null, null), line("pasta", "pasta", "200", "g")])],
+      }),
+    );
+    const { items } = build(res);
+    const row = items.find((i) => i.name === "basilico")!;
+    expect(row).toMatchObject({ uncertainty: "quantity_unknown", missing: null, product: { productId: basilico.productId, packages: 1, costCents: null, estimatedCostCents: 99, leftover: null } });
+    const totals = listTotals(items.map((content) => ({ content, checked: false, state: "needed" as const })), true);
+    expect(totals).toEqual({ knownCents: 120, undeterminedRows: 1, estimatedCents: 219, unpricedRows: 0, complete: false });
+  });
+
+  it("q.b. of a food that may be at home asks first, without a package price", () => {
+    const sale = product("sale", { value: "1", unit: "kg" });
+    const res = computeQuote(input({ products: [sale], observations: [observation(sale, 40)], recipes: [recipe([line("sale", "sale", null, null)])], lots: [lot("sale", null)] }));
+    expect(build(res).items).toMatchObject([{ name: "sale", product: null }]);
+  });
+
+  it("two q.b. foods sold as the same product: each row shows one package", () => {
+    const erbe = product("erbe", { value: "10", unit: "g" }, { ingredientIds: ["salvia", "rosmarino"] });
+    const res = computeQuote(
+      input({
+        products: [erbe],
+        observations: [observation(erbe, 150)],
+        recipes: [recipe([line("salvia", "salvia", null, null), line("rosmarino", "rosmarino", null, null)])],
+      }),
+    );
+    const { items } = build(res);
+    expect(items.every((i) => i.product)).toBe(true);
+    for (const row of items) expect(row.product).toMatchObject({ packages: 1, estimatedCostCents: 150, costCents: null });
   });
 
   it("«2 rotoli» is a row to buy: two packages, an estimate, and the words of the recipe", () => {

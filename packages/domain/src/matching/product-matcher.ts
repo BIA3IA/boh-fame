@@ -27,7 +27,7 @@ import { CHANGING_STEMS, LINK_WORDS, NEUTRAL_PHRASES, NEUTRAL_STEMS, type Shelf,
  */
 
 /** Bumped whenever the same product and catalogue can give a different result. */
-export const PRODUCT_MATCHER_VERSION = 6;
+export const PRODUCT_MATCHER_VERSION = 7;
 
 /** What the product rules need to know of a food: the lists below name foods by key, which never changes. */
 export interface ProductFood extends CatalogIngredient {
@@ -99,7 +99,7 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   "olio-semi": ["olio di girasole"],
   "farina-00": ["farina di grano tenero tipo 00", "farina di frumento tipo 00", "farina 00 di grano tenero", "farina tipo 00 di grano tenero"],
   "farina-0": ["farina di grano tenero tipo 0", "farina di frumento tipo 0", "farina 0 di grano tenero", "farina tipo 0 di grano tenero"],
-  semola: ["semola di grano duro", "semola rimacinata", "semola di grano duro rimacinata"],
+  semola: ["semola di grano duro", "semola rimacinata", "semola di grano duro rimacinata", "farina di semola rimacinata", "farina di semola di grano duro rimacinata", "semola rimacinata di grano duro"],
   "amido-mais": ["maizena"],
   zucchero: ["zucchero", "zucchero bianco", "zucchero bianco semolato"],
   "sale-grosso": ["sale marino grosso", "sale grosso marino"],
@@ -144,7 +144,15 @@ export const PRODUCT_NAMES: Readonly<Record<string, readonly string[]>> = {
   "macinato-vitello": ["macinato di vitello"],
   "macinato-pollo": ["macinato di pollo"],
   "cosce-pollo": ["fusi di pollo", "sovracosce di pollo"],
-  "peperoncino-secco": ["peperoncino in polvere", "peperoncino frantumato"],
+  "peperoncino-secco": ["peperoncino in polvere", "peperoncino frantumato", "peperoncino macinato", "peperoncino in fiocchi", "peperoncino in scaglie"],
+  // Pistils say so («zafferano in pistilli»); the bare name is the powder in sachets.
+  zafferano: ["zafferano"],
+  alloro: ["alloro in foglie", "alloro foglie", "foglie alloro"],
+  ...Object.fromEntries(
+    [["rosmarino-secco", "rosmarino", "o"], ["salvia-secca", "salvia", "a"], ["timo-secco", "timo", "o"], ["basilico-secco", "basilico", "o"], ["prezzemolo-secco", "prezzemolo", "o"], ["menta-secca", "menta", "a"], ["maggiorana-secca", "maggiorana", "a"]].map(
+      ([key, herb, end]) => [key, [`${herb} essiccat${end}`, `${herb} disidratat${end}`, `${herb} liofilizzat${end}`]],
+    ),
+  ),
   uvetta: ["uva sultanina", "uva passa"],
   nocciole: ["nocciole sgusciate"],
   mandorle: ["mandorle sgusciate"],
@@ -227,7 +235,24 @@ const SPICES: readonly string[] = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry", "chiodi-garofano", "anice-stellato", "semi-finocchio",
   "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano", "zafferano", "zafferano-pistilli",
   "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo",
+  "rosmarino-secco", "salvia-secca", "timo-secco", "basilico-secco", "prezzemolo-secco", "menta-secca", "maggiorana-secca",
 ];
+/**
+ * Herbs sold fresh or dried under the same name, and their dried food. The name says dried, or the
+ * maker sells only spices: «Rosmarino 20 g» of Cannamela is the dried one.
+ */
+const DRIED: ReadonlyMap<string, string> = new Map([
+  ["rosmarino", "rosmarino-secco"], ["salvia", "salvia-secca"], ["timo", "timo-secco"], ["basilico", "basilico-secco"], ["prezzemolo", "prezzemolo-secco"], ["menta", "menta-secca"], ["maggiorana", "maggiorana-secca"],
+]);
+const DRIED_WORDS = /(?<!\p{L})(?:essiccat[oaie]|secc(?:o|a|hi|he)|disidratat[oaie]|liofilizzat[oaie])(?!\p{L})/u;
+/** One food in the catalogue for fresh and dried: a recipe's bay leaf is either, and shops sell it dried. */
+const ONE_FORM: ReadonlySet<string> = new Set(["alloro"]);
+/**
+ * Leafy herbs whose dried pots weigh a few grams: from this weight up, without a spice maker, they are fresh
+ * («Basilico 40 g»). Not rosemary, sage or thyme, whose dried pots weigh as much as a fresh tray.
+ */
+const LEAFY: ReadonlySet<string> = new Set(["basilico", "prezzemolo", "menta", "coriandolo", "aneto", "erba-cipollina"]);
+const LEAFY_FRESH_MIN_G = 25;
 const RAW_MEAT: readonly string[] = [
   "petto-pollo", "cosce-pollo", "ali-pollo", "pollo-pezzi", "pollo-intero", "macinato-pollo", "petto-tacchino", "macinato-manzo", "macinato-maiale", "macinato-misto", "macinato-vitello", "fettine-manzo", "spezzatino-manzo",
   "manzo-brasato", "bistecca-manzo", "filetto-manzo", "roastbeef", "hamburger", "fettine-vitello", "lonza-maiale", "filetto-maiale", "costine-maiale", "braciole-maiale", "spezzatino-maiale", "agnello", "costolette-agnello",
@@ -325,7 +350,7 @@ const FORMATS = [
   String.raw`(?!0+ )${NUMBER} ?${UNIT}\.?`,
   // «g 500», «kg. 1»
   String.raw`${UNIT}\.? ?${NUMBER}`,
-  String.raw`(?:conf(?:ezione)?\.? )?(?:da )?\d+ ?(?:pz|pezz[oi]|bustine|uova(?= ))\.?`,
+  String.raw`(?:conf(?:ezione)?\.? )?(?:da )?\d+ ?(?:pz|pezz[oi]|bustine|cubetti|dadi|uova(?= ))\.?`,
   String.raw`conf(?:ezione)?\.? da \d+`,
   String.raw`[x×] ?\d+`,
 ].map((p) => new RegExp(String.raw`(?<![\p{L}\d.,'])${p}(?![\p{L}\d%])`, "gu"));
@@ -504,6 +529,8 @@ function surelyFresh(food: ProductFood, text: string, name: string, pack: Pack):
   if (pack.in === "piece") return food.dimension === "count" && (pack.total === 1 || (pack.total <= FRESH_MAX_PIECES && !isSingular(food, text)));
   if (pack.in !== "g") return false;
   if (ALWAYS_FRESH.has(food.key)) return pack.total >= FRESH_MIN_G;
+  // Only the bare name: «Prezzemolo tritato 50 g» is frozen or dried.
+  if (LEAFY.has(food.key)) return nameKey(text) === nameKey(food.name) && pack.total >= LEAFY_FRESH_MIN_G;
   return pack.total >= FRESH_BIG_G && !FRESH_OR_NOT.has(food.key) && !isSingular(food, text);
 }
 
@@ -537,7 +564,7 @@ function objection(index: ProductIndex, food: ProductFood, text: string, whole: 
   if (strangeUnit(food, name, pack)) return "unit";
   if (produce && DOSES.test(name)) return "form_unknown";
   if (!input.variableWeight) {
-    if (produce ? !surelyFresh(food, text, name, pack) : FRESH_OR_NOT.has(food.key) && !FRESH_WORDS.test(name)) return "form_unknown";
+    if (produce ? !ONE_FORM.has(food.key) && !surelyFresh(food, text, name, pack) : FRESH_OR_NOT.has(food.key) && !FRESH_WORDS.test(name)) return "form_unknown";
     // One chocolate egg, or a box of them, is «uovo»; hens' eggs are «uova».
     if (!packFits(food, pack) || (food.key === "uovo" && pack.in === "piece" && isSingular(food, text))) return "pack_size";
   } else if (pack.in !== "piece") {
@@ -613,6 +640,16 @@ function onShelf(index: ProductIndex, shelf: Shelf, input: ProductInput): Produc
   return { ingredientId: food.id, candidates: [] };
 }
 
+/** The dried food of a herb, when the name says dried or its makers sell only dried ones. */
+function driedOf(index: ProductIndex, id: string, input: ProductInput, brands: readonly string[]): string | null {
+  const food = index.foods.get(id);
+  const dried = food && DRIED.get(food.key);
+  const driedFood = dried && index.byKey.get(dried);
+  if (!driedFood || FRESH_WORDS.test(input.name.toLowerCase())) return null;
+  const spiceMaker = brands.length > 0 && brands.every((b) => index.brands.get(nameKey(b)) !== "any" && madeBy(index, b, driedFood) && !madeBy(index, b, food));
+  return DRIED_WORDS.test(input.name.toLowerCase()) || spiceMaker ? driedFood.id : null;
+}
+
 /** The longest start of the name the catalogue knows: «biscotti al burro» → biscotti, never burro. */
 function startOf(index: ProductIndex, text: string): string[] {
   const words = text.split(" ");
@@ -643,8 +680,9 @@ export function matchProduct(index: ProductIndex, input: ProductInput): ProductM
       const found = find(index, text);
       if (!found.length || (only && !found.every((e) => only(index.foods.get(e.id)!)))) continue;
       if (found.length > 1) return { ingredientId: null, candidates: candidates(found.map((e) => e.id), "several_foods") };
-      const { id, sure } = found[0]!;
-      if (!sure) return { ingredientId: null, candidates: candidates([id], "generic_name") };
+      const { id: named, sure } = found[0]!;
+      if (!sure) return { ingredientId: null, candidates: candidates([named], "generic_name") };
+      const id = driedOf(index, named, input, brands) ?? named;
       const against = objection(index, index.foods.get(id)!, text, whole, input, brands);
       return against ? { ingredientId: null, candidates: candidates([id], against) } : { ingredientId: id, candidates: [] };
     }

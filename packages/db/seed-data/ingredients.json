@@ -5099,7 +5099,8 @@
   "aliases": [
    "formaggio cremoso",
    "formaggio fresco cremoso",
-   "formaggio spalmabile"
+   "formaggio spalmabile",
+   "philadelphia"
   ],
   "allergens": [
    "latte"
@@ -5216,6 +5217,7 @@
   "department": "latticini_uova",
   "aliases": [
    "gruviera",
+   "gruyere",
    "gruyère"
   ],
   "allergens": [
@@ -5344,6 +5346,163 @@
   "dimension": "mass",
   "department": "latticini_uova",
   "aliases": [],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "cheddar",
+  "name": "cheddar",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "cheddar inglese",
+   "cheddar rosso",
+   "formaggio cheddar",
+   "red cheddar"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "gouda",
+  "name": "gouda",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "formaggio gouda",
+   "gouda olandese"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "camembert",
+  "name": "camembert",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "formaggio camembert"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "maasdam",
+  "name": "maasdam",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "leerdammer",
+   "maasdammer"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "fontal",
+  "name": "fontal",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "halloumi",
+  "name": "halloumi",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "formaggio halloumi",
+   "halloumi cipriota"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "manchego",
+  "name": "manchego",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "formaggio manchego"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "roquefort",
+  "name": "roquefort",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "raclette",
+  "name": "raclette",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "formaggio raclette"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "montasio",
+  "name": "montasio",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "quartirolo",
+  "name": "quartirolo",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "quartirolo lombardo"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "primo-sale",
+  "name": "primo sale",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "primosale"
+  ],
+  "allergens": [
+   "latte"
+  ]
+ },
+ {
+  "key": "fiocchi-latte",
+  "name": "fiocchi di latte",
+  "dimension": "mass",
+  "department": "latticini_uova",
+  "aliases": [
+   "cottage cheese",
+   "formaggio cottage"
+  ],
   "allergens": [
    "latte"
   ]
@@ -7321,7 +7480,9 @@
   "aliases": [
    "fette di formaggio",
    "formaggio fuso a fette",
-   "formaggio per toast"
+   "formaggio per toast",
+   "sottiletta",
+   "sottilette"
   ],
   "allergens": [
    "latte"

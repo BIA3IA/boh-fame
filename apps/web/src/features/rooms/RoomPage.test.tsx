@@ -212,7 +212,7 @@ describe("room: my panel and leaving", { timeout: 20_000 }, () => {
 });
 
 describe("room list", { timeout: 20_000 }, () => {
-  const amount = (value: string) => ({ required: { value, unit: "g" as const }, missing: { value, unit: "g" as const }, hasUnknownPart: false, quantityText: null });
+  const amount = (value: string) => ({ required: { value, unit: "g" as const }, missing: { value, unit: "g" as const }, hasUnknownPart: false, quantityText: null, packages: null });
   const row = (value: string, over: Partial<ShoppingItem> = {}): ShoppingItem => ({
     id: CANDIDATE,
     origin: "recipe",
