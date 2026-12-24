@@ -58,6 +58,34 @@ describe("nothing changed: nothing is computed, nothing moves", () => {
     expect((await read(c, list.id)).version).toBe(list.version);
     expect(((await listRow(list.id)).autoRecalc as { stamp: string }).stamp).not.toBe(stamp);
   });
+
+  it("in the middle of the shopping, a change that changes no row bumps nothing: ticked rows keep their version", async () => {
+    const c = await ctx.account();
+    const r = await recipe(c, input("Riso e lenticchie", 2, "200 g di riso\n100 g di carote"));
+    const { list } = await weekList(c, [["2026-12-28", r, 2]]);
+    const riso = row(list, "riso");
+    ok(await c.req("PUT", `/shopping-lists/${list.id}/items/${riso.id}/check`, { checked: true }));
+    const ticked = await read(c, list.id);
+    const rowVersion = ticked.items.find((i) => i.id === riso.id)!.version;
+    clock = new Date(clock.getTime() + 24 * 3600_000);
+    const after = await read(c, list.id);
+    expect(after.version).toBe(ticked.version);
+    expect(after.items.find((i) => i.id === riso.id)!.version).toBe(rowVersion);
+    expect(after.autoChange ?? null).toBeNull();
+  });
+
+  it("a department chosen by hand stays when the row changes", async () => {
+    const c = await ctx.account();
+    const r = await recipe(c, input("Riso al limone", 2, "200 g di riso"));
+    const { list } = await weekList(c, [["2026-12-28", r, 2]]);
+    const riso = row(list, "riso");
+    const moved = riso.department === "surgelati" ? "dispensa" : "surgelati";
+    ok(await c.req("PATCH", `/shopping-lists/${list.id}/items/${riso.id}`, { expectedVersion: riso.version, department: moved }));
+    ok(await c.req("POST", `/recipes/${r.id}/versions`, { expectedVersion: r.version, recipe: input("Riso al limone", 2, "300 g di riso") }));
+    const after = await read(c, list.id);
+    expect(req(after, "riso")).toEqual({ value: "300", unit: "g" });
+    expect(row(after, "riso").department).toBe(moved);
+  });
 });
 
 describe("each cause of change brings the list up to date when read", () => {

@@ -784,7 +784,7 @@ const backInPantry = {
 
 /** Nothing to check, and nothing said about it. */
 export const LOOKED_AT = { toCheck: false, checkedFor: null };
-const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.packages ? { packages: check.packages } : {}), ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
+export const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.packages ? { packages: check.packages } : {}), ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
 
 /** Of a bought row only the note of what other meals keep moves: it is why there may be more to buy. */
 const reservedNow = (reserved: ProposedItem["reserved"]) =>
@@ -803,7 +803,8 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
           itemKey: sql`case when exists (select 1 from shopping_items o where o.list_id = ${listId}::uuid and o.item_key = ${op.item.key} and o.id <> ${op.itemId}::uuid) then ${`${op.item.key}#${op.itemId}`} else ${op.item.key} end`,
           content: op.item,
           name: op.item.name.slice(0, 300),
-          department: op.item.department,
+          // A department somebody chose by hand (it differs from the computed one) stays theirs.
+          department: sql`case when ${s.shoppingItems.department}::text is distinct from (${s.shoppingItems.content}->>'department') then ${s.shoppingItems.department} else ${op.item.department}::department end`,
           state: stateOfItem(op.item),
           topUp: null,
           ...LOOKED_AT,

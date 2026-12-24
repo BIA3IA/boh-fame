@@ -32,16 +32,35 @@ export function autoChangeText(change: AutoChange, at: string): string {
 /** What the list did by itself: a line to read, never a button to press. Rows don't move; new ones go at the bottom. */
 export function AutoChanged({ list, now = Date.now() }: { list: ShoppingList; now?: number }) {
   const auto = list.autoChange;
-  const [closed, setClosed] = useState<string | null>(null);
+  const key = `boh:auto-change-seen:${list.id}`;
+  const [closed, setClosed] = useState<string | null>(() => readSeen(key));
   if (!auto || list.status !== "active" || closed === auto.at || now - Date.parse(auto.at) > FRESH_MS) return null;
+  const { added, changed, removed, more, recipes } = auto.change;
+  if (!added && !changed && !removed && !more && !recipes) return null;
+  const close = () => {
+    setClosed(auto.at);
+    try {
+      window.localStorage.setItem(key, auto.at);
+    } catch {
+      // A browser that keeps nothing: it is closed on this page only.
+    }
+  };
   return (
     <div className={`${styles.listNotice} ${styles.noPrint} ${styles.pantryNotice}`} role="status">
       <p className={f.hint}>{autoChangeText(auto.change, auto.at)}</p>
-      <Button variant="quiet" onClick={() => setClosed(auto.at)}>
+      <Button variant="quiet" onClick={close}>
         Ok
       </Button>
     </div>
   );
+}
+
+function readSeen(key: string): string | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 /**

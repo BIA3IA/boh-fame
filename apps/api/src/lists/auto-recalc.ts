@@ -1,10 +1,12 @@
 import type { AutoChange } from "@boh/contracts";
 import { schema as s, type Database, type Tx } from "@boh/db";
 import { ENGINE_VERSION, zonedDate } from "@boh/domain";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
+import { priceSources } from "../pricing/visibility.ts";
+import { AppError } from "../http/errors.ts";
 import { inTransaction } from "../transaction.ts";
-import { applyPlan, assertFoodsUnchanged, assertPantryUnchanged, listContext, lockItems, planFor, writeSelections, type ListRow } from "./service.ts";
+import { applyPlan, assertFoodsUnchanged, checkValues, assertPantryUnchanged, listContext, lockItems, planFor, writeSelections, type ListRow } from "./service.ts";
 import { withCalendar } from "./week-meals.ts";
 import { assertNotTakenMeanwhile, proposeAuto } from "./week.ts";
 
@@ -45,10 +47,15 @@ export async function inputsStamp(db: Db, list: ListRow, now: Date): Promise<str
   const [row] = await db.execute<{ stamp: string }>(sql`
     with sel as (
       select recipe_id, recipe_version_id, meal_id from list_recipe_selections where list_id = ${list.id}::uuid
-    ), day_meals as (
+    ), own_meals as (
       select m.* from meals m
       where ${list.calendarId}::uuid is not null and m.calendar_id = ${list.calendarId}::uuid
         and (m.date = any(${days}::date[]) or m.id in (select meal_id from sel where meal_id is not null))
+    ), day_meals as (
+      -- Leftovers count in the people of the meal they come from, on whatever day they are.
+      select * from own_meals
+      union
+      select m.* from meals m where m.leftovers_of_meal_id in (select id from own_meals)
     ), rec as (
       select r.id, r.current_version_id, r.version, r.updated_at, r.status from recipes r
       where r.id in (select recipe_id from sel union select recipe_id from day_meals where deleted_at is null)
@@ -59,12 +66,20 @@ export async function inputsStamp(db: Db, list: ListRow, now: Date): Promise<str
       select ri.* from recipe_ingredients ri where ri.recipe_version_id in (select id from ver)
     ), cor as (
       select c.* from recipe_ingredient_corrections c where c.recipe_ingredient_id in (select id from lin)
+    ), ing0 as (
+      select ingredient_id as id from lin where ingredient_id is not null union select ingredient_id from cor where ingredient_id is not null
+    ), mrg as (
+      -- A merged food is read as the one it went into.
+      with recursive m(id) as (select id from ing0 union select i.merged_into_id from ingredients i join m on i.id = m.id where i.merged_into_id is not null)
+      select id from m
     ), ing as (
-      select ingredient_id as id from lin where ingredient_id is not null union select ingredient_id from cor
+      -- A parent is priced from its accepted children too («latte» from «latte intero»).
+      select id from mrg union select i.id from ingredients i where i.parent_id in (select id from mrg) and i.accepted_by_parent
     ), pm as (
       select * from product_matches where ingredient_id in (select id from ing)
     )
-    select md5(concat_ws('|',
+    -- Nulls stay in their place: every part is positional.
+    select md5(array_to_string(array[
       ${ENGINE_VERSION}::text, ${zonedDate(now)}::text,
       ${list.salesContextId}::text, ${list.pantryId}::text, ${list.loyaltyEligibility}::text, ${days}::text,
       ${JSON.stringify([list.excludedMealIds, list.releasedMealIds])}::text,
@@ -77,10 +92,14 @@ export async function inputsStamp(db: Db, list: ListRow, now: Date): Promise<str
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from pm x),
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from products x where x.id in (select product_id from pm)),
       (select count(*)::text || ':' || coalesce(max(created_at)::text, '') from price_observations
-        where ${list.salesContextId}::uuid is not null and context_id = ${list.salesContextId}::uuid and product_id in (select product_id from pm)),
+        where ${list.salesContextId}::uuid is not null and context_id in (select source_id from ${priceSources(sql`${list.salesContextId}::uuid`)} src)
+          and product_id in (select product_id from pm)),
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from day_meals x),
-      (select row_to_json(p)::text from pantries p where p.id = ${list.pantryId}::uuid)
-    )) as stamp
+      -- Everything taken: the shopping is done, what is eaten from the pantry since is not for this list.
+      case when exists (select 1 from shopping_items i where i.list_id = ${list.id}::uuid and i.origin = 'recipe' and i.state = 'needed')
+        and not exists (select 1 from shopping_items i where i.list_id = ${list.id}::uuid and i.origin = 'recipe' and i.state = 'needed' and not i.checked)
+        then 'shopped' else (select row_to_json(p)::text from pantries p where p.id = ${list.pantryId}::uuid) end
+    ]::text[], '|', '~')) as stamp
   `);
   return row!.stamp;
 }
@@ -131,7 +150,7 @@ export async function autoRecalc(db: Database, config: Config, list: ListRow, re
 
 /** Some of it is already in the pantry: the shopping happened, the list is history now (never touched). */
 async function inPantry(db: Database | Tx, listId: string): Promise<boolean> {
-  const [hit] = await db.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.listId, listId), isNotNull(s.shoppingItems.addedToPantryAt))).limit(1);
+  const [hit] = await db.select({ id: s.shoppingItems.id }).from(s.shoppingItems).where(and(eq(s.shoppingItems.listId, listId), or(isNotNull(s.shoppingItems.addedToPantryAt), isNotNull(s.shoppingItems.addedToPantryEventId)))).limit(1);
   return !!hit;
 }
 
@@ -146,17 +165,42 @@ async function recalcOnce(db: Database, config: Config, list: ListRow, readerId:
   if (state?.at && now.getTime() - new Date(state.at).getTime() < AUTO_GAP_MS) return "skipped";
   if (await inPantry(db, list.id)) return "skipped";
   const principalId = await computedBy(db, list, readerId);
-  let proposal;
+  const since = lastTransient.get(list.id);
+  if (since !== undefined && now.getTime() - since < TRANSIENT_GAP_MS) return "skipped";
   try {
-    proposal = await proposeAuto(db, config, principalId, list, now);
+    const outcome = await computeAndApply(db, config, list, principalId, stamp, now);
+    lastTransient.delete(list.id);
+    return outcome;
   } catch (err) {
-    // Remembered, so it is not tried again on every read: a change will try it again.
-    await db
-      .update(s.shoppingLists)
-      .set({ autoRecalc: { ...(state ?? {}), stamp, failed: true } satisfies AutoRecalcState })
-      .where(and(eq(s.shoppingLists.id, list.id), eq(s.shoppingLists.version, list.version)));
+    if (transient(err)) {
+      // Somebody moved something meanwhile, or the database blinked: the next read after a while tries again.
+      lastTransient.set(list.id, now.getTime());
+    } else {
+      // Remembered, so it is not tried again on every read: a change will try it again.
+      await db
+        .update(s.shoppingLists)
+        .set({ autoRecalc: { ...(state ?? {}), stamp, failed: true } satisfies AutoRecalcState })
+        .where(and(eq(s.shoppingLists.id, list.id), eq(s.shoppingLists.version, list.version)));
+    }
     throw err;
   }
+}
+
+/** A conflict with somebody else's change, or a database that did not answer: worth another try. */
+function transient(err: unknown): boolean {
+  if (err instanceof AppError) return err.status === 409 || err.extra.retryable === true;
+  const code = (err as { code?: unknown; cause?: { code?: unknown } } | null)?.code ?? (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+  // Connection (08), serialization and deadlock (40), resources (53), shutdown (57), a socket (E…):
+  // they pass. Anything else (integrity, data, a bug) comes again with the same inputs.
+  return typeof code === "string" && /^(08|40|53|57|E[A-Z])/.test(code);
+}
+
+/** Per process: after a passing failure the list waits this long before trying again. */
+const TRANSIENT_GAP_MS = 60_000;
+const lastTransient = new Map<string, number>();
+
+async function computeAndApply(db: Database, config: Config, list: ListRow, principalId: string, stamp: string, now: Date): Promise<AutoOutcome> {
+  const proposal = await proposeAuto(db, config, principalId, list, now);
   return inTransaction(db, async (tx): Promise<AutoOutcome> => {
     // The same locks, in the same order, as «Applica» of a recalculation.
     const [calendar] = list.calendarId ? await tx.select().from(s.calendars).where(eq(s.calendars.id, list.calendarId)).for("update") : [];
@@ -172,7 +216,9 @@ async function recalcOnce(db: Database, config: Config, list: ListRow, readerId:
     if (calendar && own) await assertNotTakenMeanwhile(tx, locked, calendar, proposal);
     const items = await lockItems(tx, list.id);
     await assertFoodsUnchanged(tx, proposal, items, locked.version);
-    const plan = await planFor(tx, list.id, items, proposal);
+    // Applied without anybody looking (spesa.md §8): an unticked row only past meals needed may have been bought.
+    const planned = await planFor(tx, list.id, items, proposal, { unseen: true });
+    const plan = { ...planned, ops: material(planned.ops, items) };
     const sameRecipes = JSON.stringify(await selectionsOf(tx, list.id)) === JSON.stringify(proposal.selections.map(selectionKey));
     if (plan.ops.length === 0 && sameRecipes) {
       // Nothing to show: the rows and their computed time stay, only the stamp moves.
@@ -184,7 +230,7 @@ async function recalcOnce(db: Database, config: Config, list: ListRow, readerId:
     }
     await applyPlan(tx, list.id, plan.ops);
     await writeSelections(tx, list.id, proposal);
-    const change = changeOf(plan.ops, sameRecipes);
+    const change = changeOf(plan, sameRecipes);
     const next: AutoRecalcState = { stamp, at: now.toISOString(), change };
     await tx
       .update(s.shoppingLists)
@@ -198,6 +244,36 @@ async function recalcOnce(db: Database, config: Config, list: ListRow, readerId:
       })
       .where(eq(s.shoppingLists.id, list.id));
     return "applied";
+  });
+}
+
+type Op = Awaited<ReturnType<typeof planFor>>["ops"][number];
+type Item = Awaited<ReturnType<typeof lockItems>>[number];
+
+/**
+ * Only the ops that change a row. A recalculation by hand rewrites every ticked row (same top-up,
+ * same check); done by itself on every change it would bump them all, give a 409 to a note being
+ * written, and say «aggiornata» with nothing new.
+ */
+export function material(ops: readonly Op[], items: readonly Item[]): Op[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const same = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
+  const reserved = (i: Item) => (i.content as { reserved?: unknown } | null)?.reserved;
+  return ops.filter((op) => {
+    if (op.op === "add" || op.op === "update" || op.op === "remove") return true;
+    const i = byId.get(op.itemId);
+    if (!i) return true;
+    if (op.op === "keep_checked") {
+      const c = checkValues(op.check);
+      return !(i.state === "needed" && same(i.topUp, op.topUp) && i.toCheck === c.toCheck && same(i.checkedFor, c.checkedFor) && same(reserved(i), op.item.reserved) && (!op.topUp || i.addedToPantryAt === null));
+    }
+    if (op.op === "to_check") {
+      const c = checkValues(op.check);
+      return !(i.state === "needed" && i.toCheck === c.toCheck && same(i.checkedFor, c.checkedFor) && same(reserved(i), op.reserved) && i.addedToPantryAt === null);
+    }
+    if (op.op === "settle") return !(i.state === "needed" && i.topUp === null && !i.toCheck && i.checkedFor === null);
+    if (op.op === "not_needed") return i.state !== "not_needed";
+    return true;
   });
 }
 
@@ -219,14 +295,16 @@ async function selectionsOf(tx: Tx, listId: string) {
   return rows.map((r) => selectionKey({ recipeVersionId: r.recipeVersionId, input: r.input, meal: { id: r.mealId } }));
 }
 
-/** «Cosa è cambiato», in counts: rows added, changed, gone; ticked rows that now need more. */
-function changeOf(ops: ReadonlyArray<{ op: string; topUp?: unknown }>, sameRecipes: boolean): AutoChange {
-  const count = (f: (o: { op: string; topUp?: unknown }) => boolean) => ops.filter(f).length;
+/** «Cosa è cambiato», in counts, of the rows that really change: added, changed, gone; ticked rows that now need more. */
+function changeOf(plan: { ops: readonly Op[]; changes: ReadonlyArray<{ kind: string; itemId: string | null }> }, sameRecipes: boolean): AutoChange {
+  const touched = new Set(plan.ops.flatMap((o) => ("itemId" in o ? [o.itemId] : [])));
+  const real = plan.changes.filter((c) => c.itemId === null || touched.has(c.itemId));
+  const count = (...kinds: string[]) => real.filter((c) => kinds.includes(c.kind)).length;
   return {
-    added: count((o) => o.op === "add"),
-    changed: count((o) => o.op === "update"),
-    removed: count((o) => o.op === "remove"),
-    more: count((o) => o.op === "keep_checked" && o.topUp != null),
+    added: count("add"),
+    changed: count("update", "to_check", "not_needed", "top_up_done"),
+    removed: count("remove"),
+    more: count("top_up"),
     recipes: !sameRecipes,
   };
 }
