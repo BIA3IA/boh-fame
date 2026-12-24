@@ -7532,6 +7532,28 @@ cambiare**.
 - **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
   sarebbe un muro.
 
+## La barra del calendario: icona e lista della spesa (24/12/2026)
+
+La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fai la spesa non si capisce affatto». Il come
+è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **«Riempi i giorni vuoti» diventa un'icona su desktop** (il calendario con il più), accanto all'ingranaggio, con la stessa
+  cornice e la stessa altezza. Il nome accessibile resta «Riempi i giorni vuoti», e lo stesso nome compare in un
+  suggerimento al passaggio del mouse e al fuoco della tastiera (React Aria `Tooltip`, si chiude con Esc).
+- **Sul telefono, e dove non c'è il mouse (un tablet), resta scritto.** Senza passaggio del mouse un calendario con il più non si capisce, e si confonderebbe con
+  «Aggiungi» dei giorni; in fondo alla pagina lo spazio per le parole c'è.
+- **«Fai la spesa» diventa «Crea la lista della spesa»**, con il carrello: dice quello che esce, una lista, non un'uscita
+  al supermercato. Solo icona sarebbe ancora meno chiaro, ed è l'azione principale della pagina. La parola è la stessa
+  ovunque: il titolo del dialogo è «Lista della spesa dai pasti», i testi d'aiuto e i test dicono «Crea la lista della
+  spesa».
+- **Il dialogo dice subito cosa succede**, nella prima riga sotto il titolo: quanti pasti, quali giorni, quale lista
+  («Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una nuova lista.»; con una lista aperta scelta,
+  «nella lista «…»»). Il riepilogo sotto i campi resta per i dettagli (voci libere, pasti già in un'altra lista).
+- **Niente «Apri la lista» al posto del pulsante** quando i pasti di quei giorni sono già in una lista: un pulsante che
+  cambia nome e azione secondo lo stato si ritrova male, e la lista si apre già da «In lista» del pasto. Il dialogo
+  continua a proporre di aggiungere a una lista aperta.
+- Il calcolo delle liste non cambia: solo nomi, testi e la forma dei pulsanti.
+
 ## La spesa q.b. ha il prezzo di una confezione (24/12/2026)
 
 La proprietaria, su una lista «Spesa» dal calendario (Esselunga, senza dispensa): 38 righe su 84

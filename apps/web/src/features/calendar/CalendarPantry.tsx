@@ -87,7 +87,7 @@ export function PantrySection({ calendar, choice, onNotice, onSaving }: { calend
       <h3 id={id}>{choice.label}</h3>
       {/* Not `disabled` while it saves: it would lose the focus, and Escape with it. */}
       <Select label="Quale usa il calendario" value={value} onChange={(v) => v && v !== value && !choose.isPending && choose.mutate(v)} options={choice.options}>
-        <p className={f.hint}>Per «Ho cucinato», le ricette proposte e «Fai la spesa».</p>
+        <p className={f.hint}>Per «Ho cucinato», le ricette proposte e «Crea la lista della spesa».</p>
       </Select>
     </section>
   );
