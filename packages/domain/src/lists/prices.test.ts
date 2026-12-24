@@ -27,6 +27,19 @@ const rows = (items: ReturnType<typeof content>, over: Partial<ExistingItem> = {
 const prices = (written: ExistingItem[], now: ReturnType<typeof content>) => onlyPrices(written, planRecalculation(written, now));
 
 describe("onlyPrices", () => {
+  it("a q.b. row saved without a price gets the estimate of one package", () => {
+    const basilico = product("basilico", { value: "20", unit: "g" });
+    const res = computeQuote(input({ products: [basilico], observations: [observation(basilico, 99)], recipes: [recipe([line("basilico", "basilico", null, null)])] }));
+    const make = (possibleLines?: typeof res.possibleLines) =>
+      buildListItems(
+        { requirements: res.requirements, purchaseLines: res.purchaseLines, missingUnresolved: res.costs.missingPurchase.unresolved, ...(possibleLines ? { possibleLines } : {}) },
+        { lineRecipe: new Map(), departmentOfIngredient: () => "altro", hasStore: true },
+      ).items;
+    const { ops, changes } = prices(rows(make()), make(res.possibleLines));
+    expect(changes).toMatchObject([{ name: "basilico", beforeCents: null, afterCents: 99 }]);
+    expect(ops).toMatchObject([{ op: "update", item: { product: { costCents: null, estimatedCostCents: 99 } } }]);
+  });
+
   it("the rows with another price, and only those", () => {
     const { ops, changes } = prices(rows(content({ pasta: 87, riso: 250 })), content({ pasta: 109, riso: 250 }));
     expect(changes).toEqual([{ itemId: "pasta", name: "pasta", beforeCents: 87, afterCents: 109 }]);

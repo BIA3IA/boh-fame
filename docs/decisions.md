@@ -7461,3 +7461,21 @@ cambiare**.
   aperte); il server decide comunque.
 - **Nelle schede del giorno resta dentro «Modifica»**: lì le schede sono una sotto l'altra, e un pulsante rosso per ognuna
   sarebbe un muro.
+
+## La spesa q.b. ha il prezzo di una confezione (24/12/2026)
+
+La proprietaria, su una lista «Spesa» dal calendario (Esselunga, senza dispensa): 38 righe su 84
+senza prezzo, tra cui le «q.b., quantità da completare» come aneto e basilico. Il dettaglio dei
+costi della ricetta per le stesse righe mostra già il prezzo di una confezione («Un rotolo è una
+confezione»), la lista no: costruiva le righe solo dalle confezioni da comprare e lasciava fuori
+`possibleLines`. Deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+- Una riga q.b. (o con una quantità che non si confronta con il prodotto, «3 pezzi» di una cosa a
+  peso) mostra il prodotto del negozio e il prezzo di **una confezione**, con «circa» e la nota
+  «quantità da completare: prezzo stimato di una confezione».
+- **Nel totale conta come stima**: entra nella cifra «circa» di «Da spendere», mai nel totale certo,
+  e la lista con una riga così non è mai «completa». Non c'è una terza cifra «stimati» a parte: la
+  lista ha già un totale certo e uno «circa», e le confezioni assunte («1 rotolo») stanno lì.
+- **Se l'alimento può essere in dispensa**, la riga chiede «C'è?» come prima e non mostra il prezzo:
+  contarlo sarebbe comprarne una in più.
+- Le liste già salvate lo vedono con «Aggiorna i prezzi» (da nessun prezzo a «circa»).

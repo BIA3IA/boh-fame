@@ -162,7 +162,12 @@ export async function rowsOf(db: Database, evaluation: Evaluation) {
   const hasStore = evaluation.ctx !== null;
   const build = (ev: Pick<Evaluation, "result" | "attributions">) =>
     buildListItems(
-      { requirements: ev.result.requirements, purchaseLines: attributedPurchaseLines(ev), missingUnresolved: ev.result.costs.missingPurchase.unresolved },
+      {
+        requirements: ev.result.requirements,
+        purchaseLines: attributedPurchaseLines(ev),
+        possibleLines: attributedPurchaseLines(ev, ev.result.possibleLines),
+        missingUnresolved: ev.result.costs.missingPurchase.unresolved,
+      },
       { lineRecipe, departmentOfIngredient: (id) => departmentOf(id ? ingredientOf.get(id) : null), hasStore },
     );
   const plain = build(evaluation);
