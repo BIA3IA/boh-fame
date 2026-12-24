@@ -131,13 +131,14 @@ Cosa funziona oggi (M0–M6):
   quanto», posto, scadenza (con una data proposta), «L'ho aperto», modifica e rimozione con controllo
   di versione, le basi in un tocco; la prima dispensa è già quella della spesa.
   «Boh, dispensa» apre subito l'ultima guardata e il selettore dice di chi è («La mia», «Casa …»).
-  In testa «Da usare presto» (scaduto o entro tre giorni), poi «Tutto il resto»: una riga per cosa, con
-  le modifiche chiuse dietro la matita.
+  In testa «Da usare presto» (scaduto o entro tre giorni), poi una scheda per posto («Frigo», «Freezer»,
+  «Dispensa», «Senza un posto»): una riga per cosa, con le modifiche chiuse dietro la matita. «Conta per la
+  spesa» è un interruttore; nome, nuova dispensa, casa ed eliminazione stanno in un menu.
   Su ogni ingrediente «Finito» (un tocco, con «Annulla») e «Buttato» (tutto o una parte, con il motivo se vuoi);
   finiti e buttati restano tra i «Finiti» con quando e, in casa, chi. Ogni cambiamento è un evento
   che non si cancella e si applica una volta sola (`docs/algoritmi/frigo.md` §4).
   Eventi di inventario idempotenti (acquisto/consumo) via API; un acquisto senza quantità diventa
-  «c'è, non so quanto», con una data diventa una scorta a sé.
+  «c'è», senza numero; con una data diventa una scorta a sé.
   «Da tenere sempre» (con una soglia facoltativa, anche per tutta la casa) e «Da ricomprare»
   dai fatti: finito, buttato, non c'è o sotto soglia, mai per stima; una cosa «non so quanto»
   non diventa da ricomprare (`docs/algoritmi/frigo.md` §5.5).

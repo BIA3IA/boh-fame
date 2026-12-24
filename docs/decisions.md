@@ -7860,3 +7860,24 @@ La stessa catena compariva più volte con nomi simili, senza dire quale sceglier
 - Niente loghi o immagini delle catene: non abbiamo la licenza.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## La dispensa per posto, con il cibo prima delle impostazioni (24/12/2026)
+
+La proprietaria, guardando «Boh, dispensa» sul sito: «pure qui non mi piace, confuso», e «rendi tutto più bello
+please». Le impostazioni pesavano quanto il cibo, e tutto stava in un elenco senza gruppi.
+
+**Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
+
+- **Una scheda per posto**: «Da usare presto» in testa, poi «Frigo», «Freezer», «Dispensa», «Senza un posto». Se nessuna
+  cosa ha un posto resta un elenco solo. Cambia l'elenco unico «Tutto il resto» deciso prima.
+- **Sul desktop la larghezza delle schede dipende da quante cose hanno**: una regola nel codice (`arrange.ts`) sceglie
+  la divisione con meno altezza e meno vuoto, senza cambiare l'ordine.
+- **La quantità è in grassetto sotto il nome.** «c'è, non so quanto» diventa «c'è»: per chi aggiunge la scelta si chiama ancora
+  «Ce l'ho ma non so quanto».
+- **Aggiungere è nel blocco melanzana**, in cima.
+- **«Conta per la spesa» è un interruttore** accanto, al posto del paragrafo in fondo con «Usala per la spesa». Ora si può anche
+  spegnere: allora idee, costi e nuove liste non usano nessuna dispensa. Vale su questo dispositivo, come prima.
+- **Un menu solo** per rinominare, creare, portare in casa, copiare ed eliminare, al posto di «Nuova dispensa» in cima e della
+  tendina «Nome e altre azioni» in fondo.
+
+**Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.

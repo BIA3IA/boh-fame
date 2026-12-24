@@ -65,14 +65,15 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(bruno).toHaveURL(/\/dispense\/[0-9a-f-]{36}$/);
   await expect(bruno.getByRole("heading", { level: 1, name: /^Boh, dispensa ?: Cucina$/ })).toBeFocused();
   // One of his own too: the choice says which is which, and the house's page leads to the house's.
-  await bruno.getByRole("button", { name: "Nuova dispensa" }).click();
+  const menu = bruno.getByRole("button", { name: "Altre azioni sulla dispensa" });
+  await menu.click();
+  await bruno.getByRole("menuitem", { name: "Nuova dispensa" }).click();
   await bruno.getByLabel("Nome della dispensa").fill("Casa");
   await expect(bruno.getByRole("radiogroup", { name: "Di chi è" }).getByRole("radio", { name: "Mia" })).toBeChecked();
   await bruno.getByRole("button", { name: "Crea la dispensa" }).click();
   const pantries = bruno.getByRole("navigation", { name: "Dispense" });
   await expect(pantries.getByRole("link", { name: "La mia" })).toHaveAttribute("aria-current", "page");
-  // One under the other on a phone they share their edges with the field; with room, one row.
-  const newOne = bruno.getByRole("button", { name: "Nuova dispensa" });
+  // Always one row: on a phone the choice and its menu share the edges of the block under them, with room the menu follows the choice.
   const edges = async (l: Locator) => {
     const b = (await l.boundingBox())!;
     return [Math.round(b.x), Math.round(b.x + b.width)];
@@ -80,13 +81,13 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   const before = bruno.viewportSize()!;
   for (const width of [320, 390]) {
     await bruno.setViewportSize({ width, height: 800 });
-    const field = await edges(bruno.getByRole("form", { name: "Aggiungi un ingrediente" }));
-    expect(await edges(pantries)).toEqual(field);
-    expect(await edges(newOne)).toEqual(field);
+    const [left, right] = await edges(bruno.locator(".brand-surface", { has: bruno.getByRole("form", { name: "Aggiungi un ingrediente" }) }));
+    expect((await edges(pantries))[0]).toBe(left);
+    expect((await edges(menu))[1]).toBe(right);
   }
   for (const width of [700, 1440]) {
     await bruno.setViewportSize({ width, height: 800 });
-    const [choice, button] = [(await pantries.boundingBox())!, (await newOne.boundingBox())!];
+    const [choice, button] = [(await pantries.boundingBox())!, (await menu.boundingBox())!];
     expect(button.x).toBeGreaterThan(choice.x + choice.width);
     expect(button.y).toBeLessThan(choice.y + choice.height);
   }
@@ -111,7 +112,7 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(anna).toHaveURL(LIST_URL);
   const listUrl = anna.url();
   await expect(anna.getByText(`Lista di ${house}`, { exact: false })).toBeVisible();
-  await anna.locator("summary", { hasText: "Aggiungi a mano" }).click();
+  await anna.getByRole("button", { name: /^Aggiungi a mano/ }).click();
   await anna.getByLabel("Aggiungi a mano").fill("Tovaglioli");
   await anna.getByRole("button", { name: "Aggiungi", exact: true }).click();
   await expect(anna.getByRole("checkbox", { name: /^Tovaglioli/ })).toBeVisible();
@@ -121,6 +122,7 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await bruno.getByRole("group", { name: "Di chi sono le liste" }).getByRole("button", { name: house }).click();
   await bruno.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await expect(bruno).toHaveURL(listUrl);
+  await bruno.getByRole("button", { name: "Dettagli di Tovaglioli" }).click();
   await expect(bruno.getByText("aggiunta a mano da Anna")).toBeVisible();
 
   // Bruno ticks it; Anna sees the tick and its author without reloading (4 s poll).

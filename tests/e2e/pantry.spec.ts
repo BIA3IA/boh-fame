@@ -3,7 +3,7 @@ import { signIn } from "./account.ts";
 
 /**
  * «Finito» on a lot (docs/algoritmi/frigo.md §4.3): one tap, the lot leaves
- * «In dispensa» for «Finiti» with when it happened, and it stays so after a
+ * its place («Frigo») for «Finiti» with when it happened, and it stays so after a
  * reload. «Annulla» in its place, or a correction later, brings it back.
  */
 test("a lot marked «Finito» can be taken back, moves to «Finiti», survives a reload, and comes back with a correction", async ({ page }) => {
@@ -16,7 +16,7 @@ test("a lot marked «Finito» can be taken back, moves to «Finiti», survives a
   await page.getByRole("option", { name: /^burro/i }).first().click();
   await page.getByLabel("Quantità").fill("250");
   await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
-  const inPantry = page.getByRole("region", { name: /In dispensa/ });
+  const inPantry = page.getByRole("region", { name: /^Frigo/ });
   await expect(inPantry.getByText("250 g")).toBeVisible();
 
   await page.getByRole("button", { name: "Finito: burro" }).click();

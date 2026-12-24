@@ -108,11 +108,12 @@ describe("house pantry while it refreshes", { timeout: 20_000 }, () => {
     expect(screen.getByRole("button", { name: "Correggi riso" })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("keeps the name you are typing in the settings", async () => {
+  it("keeps the name you are typing while you rename it", async () => {
     const user = userEvent.setup();
     const { client, setPantry } = renderPantry();
     await screen.findByRole("heading", { level: 1, name: "Boh, dispensa: Dispensa di casa" }, LAZY);
-    await user.click(screen.getByText("Nome e altre azioni"));
+    await user.click(screen.getByRole("button", { name: "Altre azioni sulla dispensa" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rinomina" }));
     const name = screen.getByLabelText("Nome");
     await user.clear(name);
     await user.type(name, "Dispensa nuova");

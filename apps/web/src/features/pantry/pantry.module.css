@@ -4,60 +4,56 @@
   margin-top: var(--space-5);
 }
 
-.group {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
 /* The closed rows at the end: no gap between them, one line each (Disclosure). */
 .folds {
   min-width: 0;
 }
 
-/* Whose pantry it is, then «Nuova dispensa». One under the other they are as wide as the field
-   below, with the same edges; side by side, as soon as there is room, each as wide as its words
-   and the button at the end of the row. */
+/* Whose pantry it is and, right beside it, the «⋯» with what can be done with it. On a phone the
+   choice takes the row and the menu closes it. */
 .switcher {
   container-type: inline-size;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-.switcher > * {
-  flex: 1 0 100%;
+.switcherPlaces,
+.alone {
+  flex: 1 1 0;
   min-width: 0;
-  max-width: 100%;
 }
 
 .switcherPlaces > nav {
   display: flex;
 }
 
-.switcherNew {
-  display: grid;
-}
-
-.switcherNew:not([data-open]) > button {
-  justify-self: stretch;
-}
-
 @container (min-width: 35rem) {
   .switcherPlaces,
-  .whose {
-    flex: 1 1 0;
+  .alone {
+    flex: 0 1 auto;
   }
 
   .switcherPlaces > nav {
     display: inline-flex;
   }
+}
 
-  /* The form keeps a row of its own. */
-  .switcherNew:not([data-open]) {
-    flex: none;
-  }
+.name {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.switcher > .menu {
+  border: 1px solid var(--border);
+}
+
+/* The forms of its windows. */
+.windowForm {
+  display: grid;
+  gap: var(--space-4);
 }
 
 .deleted {
@@ -97,28 +93,59 @@
   max-width: 60ch;
 }
 
+/* What one comes to do, in the block of the colour of the brand, and beside it the one choice that
+   says what this pantry is for. */
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+    gap: var(--space-4);
+  }
+}
+
+/* As tall as its words: when the form beside it opens, it does not stretch with it. */
 .shopping {
   display: grid;
-  justify-items: start;
-  gap: var(--space-2);
+  align-self: start;
   min-width: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+}
+
+.shoppingName {
+  font-weight: var(--weight-strong);
 }
 
 .shoppingText {
   margin: 0;
-  max-width: 68ch;
   color: var(--text-muted);
+  font-size: var(--text-s);
 }
 
-.shoppingText:focus {
-  outline: none;
-}
-
-/* The top of the page: one field with the barcode beside it, no card around it. */
+/* The colours its fields and lists use and `brand-surface` leaves to the page: on plum they are the
+   dark theme's, in both. No overflow here: the list of the ingredients comes out of it. */
 .add {
+  --bg: var(--surface);
+  --success: #a9d59b;
+  --warning: #efcb6c;
   display: grid;
+  align-content: center;
   gap: var(--space-3);
-  max-width: 40rem;
+  min-width: 0;
+  padding: 20px var(--space-4);
+  border-radius: var(--radius-l);
+}
+
+@media (min-width: 768px) {
+  .add {
+    padding: var(--space-5);
+  }
 }
 
 .barcodePanel {
@@ -162,12 +189,102 @@
   color: var(--text-muted);
 }
 
+.add input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.food {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+/* Nothing yet: what to tap first and what this page is for, under the two blocks above. */
+@media (min-width: 768px) {
+  .food[data-start] {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+    gap: var(--space-4);
+  }
+}
+
+/* What there is, by where it is kept: one card per place, on a wide screen side by side and always
+   edge to edge (`arrange`). */
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.group {
+  min-width: 0;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+
+/* The state of what is in it, as on the rows: the frame makes it the first thing one sees. */
+.group[data-group="soon"] {
+  border-color: var(--warning);
+}
+
+.group[data-group="soon"] .cardTitle > svg {
+  color: var(--warning);
+}
+
+@media (min-width: 768px) {
+  .groups {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .group {
+    grid-column: span 3;
+    padding-inline: var(--space-5);
+  }
+
+}
+
+@media (min-width: 768px) and (max-width: 1079.98px) {
+  .group:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1080px) {
+  .group[data-span="2"] {
+    grid-column: span 2;
+  }
+
+  .group[data-span="3"] {
+    grid-column: span 3;
+  }
+
+  .group[data-span="4"] {
+    grid-column: span 4;
+  }
+
+  .group[data-span="6"] {
+    grid-column: 1 / -1;
+  }
+}
+
+.none {
+  min-width: 0;
+}
+
 .cardTitle {
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   margin: 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.cardTitle > svg {
+  flex: none;
+  color: var(--text-muted);
 }
 
 .count {
@@ -238,21 +355,25 @@
   cursor: default;
 }
 
+/* Rows with thin rules, not cards (docs/design.md, «La dispensa»); the open one grows where it is.
+   Rows side by side are as tall as each other, so their lines meet. */
 .lots {
   list-style: none;
   margin: 0;
   padding: 0;
-  /* Columns of low rows with thin rules, not cards (docs/design.md, «La dispensa»); the open one
-     grows where it is. Rows side by side are as tall as each other, so their lines meet. */
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   column-gap: var(--space-6);
+}
+
+.group > .lots {
+  margin-top: var(--space-3);
 }
 
 .lot {
   min-width: 0;
-  padding-block: var(--space-2);
-  border-bottom: 1px solid var(--border-soft);
+  padding-block: 10px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .lotMain {
@@ -289,20 +410,21 @@
   overflow-wrap: anywhere;
 }
 
-.lotHead {
+.lotName {
+  font-size: 1.0625rem;
+  font-weight: var(--weight-strong);
+}
+
+/* How much there is, then the rest, quieter. */
+.lotFacts {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: var(--space-2);
-}
-
-.lotName {
-  font-weight: 650;
+  column-gap: var(--space-3);
 }
 
 .lotQty {
-  font-weight: 650;
-  color: var(--accent);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
 }
 
@@ -409,30 +531,6 @@
   gap: var(--space-3);
 }
 
-/* The pantry's name is a few words: its field and «Rinomina» don't span the page. */
-.renameForm {
-  max-width: 32rem;
-  margin-bottom: 0;
-}
-
-/* As in `.newPantry`: beside the field, or under it and as wide. */
-.renameForm > :first-child {
-  flex-grow: 999;
-}
-
-.renameForm > button {
-  flex-grow: 1;
-}
-
-/* Deleting comes last, apart from everything that can be undone. */
-.deleteBox {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-2);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-soft);
-}
-
 /* forms.module.css fields grow along a row; in these columns they must not. */
 .addForm > *,
 .basics > *,
@@ -513,9 +611,4 @@
 .suggestionDate {
   color: var(--text-muted);
   font-size: 0.9375rem;
-}
-
-/* The fold below draws its own line. */
-.folds .lot:last-child {
-  border-bottom: 0;
 }

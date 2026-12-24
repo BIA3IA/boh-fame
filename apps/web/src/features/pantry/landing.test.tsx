@@ -92,6 +92,12 @@ const LAZY = { timeout: 8000 };
 const opened = (p: { name: string }) => screen.findByRole("heading", { level: 1, name: `Boh, dispensa: ${p.name}` }, LAZY);
 const choice = () => screen.queryByRole("navigation", { name: "Dispense" });
 const words = () => within(choice()!).getAllByRole("link").map((a) => a.textContent);
+const MENU = "Altre azioni sulla dispensa";
+const fromMenu = async (user: ReturnType<typeof userEvent.setup>, action: string) => {
+  await user.click(screen.getByRole("button", { name: MENU }));
+  await user.click(screen.getByRole("menuitem", { name: action }));
+};
+const forShopping = () => screen.getByRole("switch", { name: "Conta per la spesa" });
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -180,7 +186,10 @@ describe("the choice among the pantries", { timeout: 20_000 }, () => {
     await opened(HOME);
     expect(choice()).toBeNull();
     expect(screen.queryByText(/chi è in casa la vede/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Nuova dispensa" })).toBeInTheDocument();
+    // With nothing to choose from, the row says what it is called, and its menu is beside it.
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: MENU }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rinomina", "Nuova dispensa", "Elimina dispensa"]);
     own.unmount();
     window.localStorage.clear();
     renderAt("/dispense", [SHARED], [MILANO]);
@@ -297,14 +306,13 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     await screen.findByText("Ancora nessuna dispensa", undefined, LAZY);
     expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/dispense");
-    expect(screen.queryByRole("button", { name: "Nuova dispensa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: MENU })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Crea la dispensa" }));
     await opened({ name: "Dispensa" });
     // The form is gone: the focus lands on the title of what it made.
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Boh, dispensa: Dispensa" })).toHaveFocus());
     expect(readPreference("pantryId")).toBe(id(7));
-    // Nothing to choose, so nothing about the shopping.
-    expect(screen.queryByRole("heading", { name: "Per la spesa" })).toBeNull();
+    expect(forShopping()).toBeChecked();
   });
 
   it("the list did not load: it does not say there are none", async () => {
@@ -318,7 +326,7 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     const user = userEvent.setup();
     const { fetchMock } = renderAt("/dispense", [HOME, SHARED], [MILANO]);
     await opened(HOME);
-    await user.click(screen.getByRole("button", { name: "Nuova dispensa" }));
+    await fromMenu(user, "Nuova dispensa");
     const whose = screen.getByRole("radiogroup", { name: "Di chi è" });
     expect(within(whose).getByRole("radio", { name: "Mia" })).toBeChecked();
     await user.type(screen.getByLabelText("Nome della dispensa"), "Garage");
@@ -331,7 +339,6 @@ describe("making and deleting", { timeout: 20_000 }, () => {
 
   it("deleting one opens another and says which one is gone; deleting the last goes to the form", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("confirm", () => true);
     writePreference("pantryId", HOME.id);
     // The list takes its time after the deletion: the one that is gone does not open again meanwhile.
     const again = deferred<void>();
@@ -343,8 +350,8 @@ describe("making and deleting", { timeout: 20_000 }, () => {
       },
     });
     await opened(HOME);
-    await user.click(screen.getByText("Nome e altre azioni"));
-    await user.click(screen.getByRole("button", { name: "Elimina dispensa" }));
+    await fromMenu(user, "Elimina dispensa");
+    await user.click(screen.getByRole("button", { name: "Elimina" }));
     await opened(CELLAR);
     expect(screen.getByText("Hai eliminato «Casa».")).toBeInTheDocument();
     expect(screen.queryByText("Dispensa non trovata")).toBeNull();
@@ -352,11 +359,28 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     expect(readPreference("pantryId")).toBeNull();
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
 
-    await user.click(screen.getByText("Nome e altre azioni"));
-    await user.click(screen.getByRole("button", { name: "Elimina dispensa" }));
+    await fromMenu(user, "Elimina dispensa");
+    await user.click(screen.getByRole("button", { name: "Elimina" }));
     await screen.findByText("Ancora nessuna dispensa", undefined, LAZY);
     expect(router.state.location.pathname).toBe("/dispense");
     expect(readPreference("lastPantryId")).toBeNull();
+  });
+
+  it("a house's one that one may not delete: the window says who can", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = renderAt("/dispense", [SHARED], [MILANO], {
+      [`GET /pantries/${SHARED.id}`]: () => json({ ...summary(SHARED), canDelete: false, lots: [] }),
+    });
+    await opened(SHARED);
+    await user.click(screen.getByRole("button", { name: MENU }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rinomina", "Nuova dispensa", "Copia tra le mie", "Elimina dispensa"]);
+    await user.click(screen.getByRole("menuitem", { name: "Elimina dispensa" }));
+    const dialog = screen.getByRole("dialog", { name: "Elimina dispensa" });
+    expect(within(dialog).getByText(/la elimina chi gestisce la casa o chi l'ha creata/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Elimina" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Ho capito" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toEqual([]);
   });
 
   it("the address of one that is not there: said, and the button opens one that is", async () => {
@@ -372,23 +396,27 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     expect(fetchMock.mock.calls.filter(([url]) => url.endsWith(`/pantries/${id(6)}`)).length).toBeLessThan(3);
   });
 
-  it("only the button makes it the one in use for the shopping, and it says what that does", async () => {
+  it("only the switch makes it the one in use for the shopping, and it says what that does", async () => {
     const user = userEvent.setup();
     writePreference("pantryId", HOME.id);
     renderAt(`/dispense/${CELLAR.id}`, [HOME, CELLAR]);
     await opened(CELLAR);
-    expect(screen.getByText(/contano quello che c'è in «Casa», non qui/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Usala per la spesa" }));
+    expect(screen.getByText(/^Ora idee, costi e nuove liste usano «Casa»/)).toBeInTheDocument();
+    expect(forShopping()).not.toBeChecked();
+    await user.click(forShopping());
     expect(readPreference("pantryId")).toBe(CELLAR.id);
-    expect(screen.queryByRole("button", { name: "Usala per la spesa" })).toBeNull();
-    expect(screen.getByText(/^Fatto: idee, costi e nuove liste ora contano quello che c'è qui/)).toHaveFocus();
+    expect(forShopping()).toBeChecked();
+    expect(screen.getByText(/^Idee, costi e nuove liste usano quello che c'è qui/)).toBeInTheDocument();
+    // And back: none is, not the one before.
+    await user.click(forShopping());
+    expect(readPreference("pantryId")).toBeNull();
   });
 
   it("none in use: it says so, and offers this one", async () => {
     renderAt(`/dispense/${HOME.id}`, [HOME, CELLAR]);
     await opened(HOME);
-    expect(screen.getByText(/non contano quello che c'è in nessuna dispensa/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Usala per la spesa" })).toBeInTheDocument();
+    expect(screen.getByText(/non usano nessuna dispensa/)).toBeInTheDocument();
+    expect(forShopping()).not.toBeChecked();
   });
 });
 
@@ -584,15 +612,14 @@ describe("one that is no longer there", { timeout: 20_000 }, () => {
 
   it("«Indietro» after deleting one never stops at its page", async () => {
     const user = userEvent.setup();
-    vi.stubGlobal("confirm", () => true);
     const { router } = renderAt(`/dispense/${HOME.id}`, [HOME, CELLAR]);
     await opened(HOME);
     await user.click(await screen.findByRole("link", { name: "Cantina" }));
     await opened(CELLAR);
     await user.click(within(choice()!).getByRole("link", { name: "Casa" }));
     await opened(HOME);
-    await user.click(screen.getByText("Nome e altre azioni"));
-    await user.click(screen.getByRole("button", { name: "Elimina dispensa" }));
+    await fromMenu(user, "Elimina dispensa");
+    await user.click(screen.getByRole("button", { name: "Elimina" }));
     await opened(CELLAR);
     await act(() => router.navigate(-2));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/dispense/${CELLAR.id}`));
@@ -605,7 +632,7 @@ it("a second pantry is not put in use for the shopping by itself", { timeout: 20
   const user = userEvent.setup();
   renderAt("/dispense", [HOME]);
   await opened(HOME);
-  await user.click(screen.getByRole("button", { name: "Nuova dispensa" }));
+  await fromMenu(user, "Nuova dispensa");
   await user.type(screen.getByLabelText("Nome della dispensa"), "Garage");
   await user.click(screen.getByRole("button", { name: "Crea la dispensa" }));
   await opened({ name: "Garage" });

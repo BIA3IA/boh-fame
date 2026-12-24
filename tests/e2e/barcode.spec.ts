@@ -124,7 +124,7 @@ test("a code by hand, then from the camera: checked, shown, and remembered once 
   await page.getByLabel("Nome sulla confezione").fill("Burro di prova");
   const remembered = page.waitForResponse((r) => r.url().endsWith("/barcode-foods") && r.request().method() === "PUT");
   await page.getByRole("form", { name: "Aggiungi un ingrediente" }).getByRole("button", { name: /^Aggiungi (?!con il codice)/ }).click();
-  await expect(page.getByRole("region", { name: /In dispensa/ }).getByText("250 g")).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Frigo/ }).getByText("250 g")).toBeVisible();
   expect((await remembered).status()).toBe(200);
   // The reader is back with the focus, for the next thing in the bag.
   await expect(page.getByRole("group", { name: "Aggiungi con il codice" })).toBeFocused();
@@ -216,6 +216,8 @@ test("the list, ticked with the code: at once, undone, and added when it was not
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
   await page.reload();
+  // A department with everything taken opens closed.
+  await page.getByRole("button", { name: "Altro 1/1" }).click();
   await expect(page.getByRole("checkbox", { name: /Tovaglioli/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /burro/i })).not.toBeChecked();
 });

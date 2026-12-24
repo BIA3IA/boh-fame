@@ -14,14 +14,29 @@ export interface MenuAction {
   onAction: () => void;
 }
 
-/** «⋯»: actions needed now and then, behind one button (React Aria: arrows, Esc, first letter). */
-export function ActionMenu({ label, items, className, "data-part": part }: { label: string; items: readonly MenuAction[]; className?: string; "data-part"?: string }) {
+/**
+ * «⋯»: actions needed now and then, behind one button (React Aria: arrows, Esc, first letter).
+ * `from`: the edge of the button the list starts from, «start» where the button is on the left.
+ */
+export function ActionMenu({
+  label,
+  items,
+  from = "end",
+  className,
+  "data-part": part,
+}: {
+  label: string;
+  items: readonly MenuAction[];
+  from?: "start" | "end";
+  className?: string;
+  "data-part"?: string;
+}) {
   return (
     <MenuTrigger>
       <Button aria-label={label} className={[s.dots, className].filter(Boolean).join(" ")} data-part={part}>
         <Icon as={Ellipsis} />
       </Button>
-      <Popover className={s.popover} placement="bottom end" offset={4}>
+      <Popover className={s.popover} placement={`bottom ${from}`} offset={4}>
         <Menu aria-label={label} className={s.menu}>
           {items.map((item) => (
             <MenuItem key={item.id} id={item.id} textValue={item.label} isDisabled={item.disabled ?? false} onAction={item.onAction} className={s.item}>
