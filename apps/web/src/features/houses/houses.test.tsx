@@ -244,7 +244,7 @@ describe("owner selector and house lists", () => {
 
   it("a tick on an amount that changed meanwhile: said with before and now, the list read again, the other ticks kept (issue #130)", async () => {
     const OTHER = "99999999-9999-4999-8999-999999999999";
-    const amount = (quantityText: string) => ({ required: null, missing: null, hasUnknownPart: false, quantityText });
+    const amount = (quantityText: string) => ({ required: null, missing: null, hasUnknownPart: false, quantityText, packages: null });
     const row = { ...item, name: "birre", quantityText: "2 bottiglie" as string | null, checked: false, checkedAt: null as string | null, checkedBy: null };
     let items = [row, { ...row, id: OTHER, name: "pane", quantityText: null }];
     const busy = () => json({ error: { code: "DEPENDENCY_UNAVAILABLE", message: "Riprova.", fieldErrors: {}, retryable: true, requestId: "r" } }, 503);
