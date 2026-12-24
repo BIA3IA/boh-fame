@@ -70,7 +70,9 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   // The meal says which list has it, and shopping again would leave it out.
   await page.goto(week);
   const meal = mondayCell(page, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ });
-  await expect(mondayCell(page, "Cena").getByText("In lista", { exact: true })).toBeVisible();
+  // An icon on the tile, with the list in its name and on hover.
+  await expect(meal.getByTitle(/^In lista: /)).toBeVisible();
+  await expect(meal).toHaveAccessibleName(/, in lista: /);
   await page.getByRole("button", { name: "Crea la lista della spesa" }).click();
   await expect(dialog.getByRole("status")).toHaveText("0 pasti, 1 voce non nella spesa, 1 pasto già in un'altra lista");
   await expect(dialog.getByRole("button", { name: "Crea la lista" })).toBeDisabled();
