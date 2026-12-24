@@ -1,4 +1,5 @@
 import { createDb } from "../client.ts";
+import { clearGuessedPeople } from "../seed/bare-yields.ts";
 import { removeSampleCatalog, seedCatalog, seedIngredients, seedTags } from "../seed/catalog.ts";
 import { seedDemo, seedRegistry } from "../seed/index.ts";
 import { seedOffCategories } from "../seed/off-categories.ts";
@@ -37,6 +38,9 @@ try {
   const markers = await cleanStepPhotoMarkers(db);
   console.log(`Ingredienti: ${ingredients}. ${recipes} Associazioni prodotto–ingrediente dei provider: ${mappings}. Categorie di Open Food Facts: ${categories}. Numeri delle foto tolti dai passaggi: ${markers.versionIds.length} versioni, ${markers.draftIds.length} bozze.`);
   if (markers.versionIds.length || markers.draftIds.length) console.log(`Versioni ripulite: ${markers.versionIds.join(", ") || "nessuna"}. Bozze ripulite: ${markers.draftIds.join(", ") || "nessuna"}.`);
+  const yields = await clearGuessedPeople(db);
+  console.log(`Numeri senza unità tolti dalle persone: ${yields.versionIds.length} versioni, ${yields.draftIds.length} bozze, ${yields.selections} ricette nelle liste, ${yields.candidates} nelle stanze.`);
+  if (yields.versionIds.length || yields.draftIds.length) console.log(`Versioni corrette: ${yields.versionIds.join(", ") || "nessuna"}. Bozze corrette: ${yields.draftIds.join(", ") || "nessuna"}.`);
   if (process.env.DEMO_MODE === "true") {
     await seedDemo(db);
     console.log("Registro fonti e dati demo inseriti.");

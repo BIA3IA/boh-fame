@@ -176,10 +176,14 @@ async function loadQuoteRecipes(
 function quoteRecipe(
   v: { recipeId: string; title: string; yieldKind: LoadedRecipe["yieldKind"]; yieldValue: string | null; yieldRaw: string | null },
   lines: EngineLine[],
-  input: RecipeInput,
+  asked: RecipeInput,
   index: number,
 ): LoadedRecipe {
   const original = { raw: v.yieldRaw, kind: v.yieldKind, value: dec(v.yieldValue) };
+  // A recipe nobody knows for how many is computed as written, and the answer says so (no target):
+  // lists, rooms and open pages can still ask for people of one that was thought to be in people.
+  // Amounts picked for those people go with them.
+  const input = original.kind === "unknown" && asked.targetYield ? { ...asked, targetYield: null, quantityOverrides: [] } : asked;
   let scale = "1";
   if (input.targetYield) {
     const k = scaleFactor(original, input.targetYield);
