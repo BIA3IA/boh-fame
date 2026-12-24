@@ -2,7 +2,7 @@ import { z } from "zod";
 import { BarcodeText } from "./barcodes.ts";
 import { IsoDate } from "./calendar.ts";
 import { Ownership } from "./houses.ts";
-import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
+import { DataSourceType, DecimalString, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
 import { Freshness, OfferDay, PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SalesContext, SufficiencyConfirmation, Unmeasured } from "./pricing.ts";
@@ -436,6 +436,8 @@ export const ItemSeen = z.object({
   required: Quantity.nullable(),
   missing: Quantity.nullable(),
   hasUnknownPart: z.boolean(),
+  /** «2 rotoli», with no amount: how many packages. Null when the row does not count them; missing from a page of before. */
+  packages: DecimalString.nullable().optional(),
   quantityText: z.string().nullable(),
 });
 export type ItemSeen = z.infer<typeof ItemSeen>;

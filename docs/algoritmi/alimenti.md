@@ -441,7 +441,9 @@ Cosa resta sconosciuto, e come si vede:
 - **q.b.**: in lista c'è «controlla di avere: sale». Per comprarlo serve la conferma «una
   confezione basta» (spec §9.4).
 - **Unità non convertibile**: la quantità resta nella sua unità («1 filo») e il requisito si
-  segna «unità non convertibile», come fa già il motore.
+  segna «unità non convertibile», come fa già il motore. Fanno eccezione le parole che dicono una
+  confezione intera («1 rotolo»): si contano come confezioni, con un prezzo stimato
+  (`docs/decisions.md`, «Un rotolo è una confezione»).
 - **Mai uno zero al posto di un dato che manca**: né nella quantità, né nel peso, né nel costo.
 
 ### 5.4 Uova e parti di un alimento

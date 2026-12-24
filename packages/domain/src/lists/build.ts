@@ -90,7 +90,7 @@ export function buildListItems(source: ListSource, ctx: ListBuildContext): Built
       name: reqs.map((r) => r.name).join(", "),
       department: ctx.departmentOfIngredient(first.ingredient?.id ?? null),
       required: sumSameUnit(reqs.map((r) => (r.required !== null ? { value: r.required, unit: r.baseUnit } : null))),
-      missing: reqs.length === 1 && first.missing !== null ? { value: first.missing, unit: first.baseUnit } : reqs.length === 1 && line.packagesAssumed ? null : line.needed,
+      missing: reqs.length === 1 && first.missing !== null ? { value: first.missing, unit: first.baseUnit } : line.packagesAssumed && reqs.every((r) => r.required === null) ? null : line.needed,
       hasUnknownPart: reqs.some((r) => r.hasUnknownPart),
       ...unmeasuredIn(reqs),
       gaps: reqs.flatMap(gapOf),

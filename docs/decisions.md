@@ -7278,6 +7278,11 @@ né prodotto né prezzo. Il resto è deciso su delega della proprietaria, 24/12/
 - **Quello che resta da confermare si vede lo stesso** («i prezzi dovrebbero esserci per tutto, anche
   se q.b.»). Per «q.b.», «2 pizzichi» o «3 pezzi» di una cosa venduta a peso la riga mostra che cosa si
   comprerebbe e a quanto una confezione (`possibleLines`), in grigio. Prima c'era solo un trattino.
+- **Lo sfuso non ha confezioni**: «1 rotolo» non è un etto al banco. Se il negozio vende l'alimento
+  solo sfuso, la riga resta da confermare e mostra il prodotto con il suo prezzo.
+- **Una risposta vale per le confezioni di allora**: «ce l'ho» o «una confezione basta» detto per una
+  non vale per tre, e la riga lo chiede di nuovo. Lo stesso per una riga della lista già spuntata: con
+  più confezioni di quelle comprate dice «controlla se basta», una volta sola; con meno non dice niente.
 - **Il dettaglio è un elenco in gruppi, non più una tabella a sei colonne con le etichette** («è molto
   brutta e poco chiara»): «Da comprare», «Da confermare» (che dice di non essere nel totale), «In
   dispensa». Ogni riga ha ingrediente e quantità, il prodotto, e a destra quanto si spende con sotto

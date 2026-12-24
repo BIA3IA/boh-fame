@@ -10,7 +10,7 @@ import type {
   SufficiencyConfirmation,
   UnresolvedReason,
 } from "@boh/contracts";
-import { costGaps, packagesIn, unitLabel } from "@boh/domain";
+import { costGaps, packagesNeeded, unitLabel } from "@boh/domain";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -103,7 +103,15 @@ function needLabel(r: Requirement) {
 /** «rotolo», «pezzo»: the word the recipe counts packages with. */
 const perPackage = (r: Requirement) => (r.unmeasured?.amounts ?? []).map((a) => unitLabel(a.unit, false)).join(" o ");
 
-function Confirm({ req, onConfirm }: { req: Requirement; onConfirm: (kind: SufficiencyConfirmation["kind"] | null) => void }) {
+/** There is nothing one can count for it: what the shop has is loose, or by weight. */
+const notConvertible = (quote: Quote, requirementId: string) =>
+  [...quote.costs.missingPurchase.unresolved, ...quote.costs.fullPurchase.unresolved].some((u) => u.requirementId === requirementId && u.reason === "unit_not_convertible");
+
+/** To settle by hand: also «1 confezione» of what the shop sells loose, which is missing but can't be counted. */
+const toSettle = (quote: Quote, r: Requirement) =>
+  r.status === "to_confirm" || (r.confirmation !== null && !r.confirmation.valid) || (r.status === "to_buy" && r.hasUnknownPart && notConvertible(quote, r.requirementId));
+
+function Confirm({ req, onePackage, onConfirm }: { req: Requirement; onePackage: boolean; onConfirm: (kind: SufficiencyConfirmation["kind"] | null) => void }) {
   const inPantry = req.presenceUnknownLotIds.length > 0;
   const invalid = req.confirmation && !req.confirmation.valid;
   return (
@@ -123,8 +131,8 @@ function Confirm({ req, onConfirm }: { req: Requirement; onConfirm: (kind: Suffi
           <Button variant="secondary" onClick={() => onConfirm("sufficient")}>
             {inPantry ? "Basta" : "Ce l'ho, basta"}
           </Button>
-          {/* «1 rotolo» already says how many to buy: there the answer is «Non basta». */}
-          {req.hasUnknownPart && (req.required !== null || !packagesIn(req.unmeasured)) ? (
+          {/* «1 rotolo» already says how many to buy: there the answer is «Non basta». Not when the shop has it loose. */}
+          {onePackage ? (
             <Button variant="secondary" onClick={() => onConfirm("one_package")}>
               Compro una confezione
             </Button>
@@ -152,9 +160,15 @@ function linesFor(quote: Quote, requirementId: string): PurchaseLine[] {
 
 const GROUPS: Array<{ title: string; hint: string | null; has: RequirementStatus[] }> = [
   { title: "Da comprare", hint: null, has: ["to_buy", "partial"] },
-  { title: "Da confermare", hint: "Non sono in «Da spendere» finché non confermi: qui vedi quanto costano se li compri.", has: ["to_confirm"] },
+  { title: "Da confermare", hint: "Non sono in «Da spendere»: qui vedi quanto costano se li compri.", has: ["to_confirm"] },
   { title: "In dispensa", hint: "Non serve comprarli.", has: ["available"] },
 ];
+
+/** Its group. One with nothing but a possible purchase is in no total: it is not «Da comprare», whatever the pantry says. */
+function groupOf(quote: Quote, r: Requirement): RequirementStatus {
+  const counted = linesOf(quote.purchaseLines, r.requirementId).length > 0;
+  return r.status !== "available" && !counted && linesOf(quote.possibleLines, r.requirementId).length > 0 ? "to_confirm" : r.status;
+}
 
 /** When and where a price was seen. */
 function Seen({ line }: { line: PurchaseLine }) {
@@ -177,13 +191,14 @@ function PriceOf({ line }: { line: PurchaseLine }) {
         {euro(line.estimatedCostCents)}
       </span>
       <span className={styles.note}>
-        {line.variableWeight ? "a peso" : line.packages === 1 ? "1\u00a0confezione" : `${line.packages}\u00a0confezioni da ${euro(line.appliedPriceCents)}`}
+        {line.variableWeight ? `${qtyLabel(line.purchased)} a peso` : line.packages === 1 ? "1\u00a0confezione" : `${line.packages}\u00a0confezioni da ${euro(line.appliedPriceCents)}`}
         {line.appliedPriceCents < line.basePriceCents ? (
           <>
             {" · in offerta, prima "}
             <s>{euro(line.basePriceCents)}</s>
           </>
         ) : null}
+        {line.indicativeSource ? " · prezzo indicativo" : ""}
       </span>
     </span>
   );
@@ -220,7 +235,7 @@ export function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; opti
               {l.productName}
               {/* Many names already end with the size. */}
               {l.productName.includes(l.packageLabel) ? null : <span className={styles.muted}> · {keepUnits(l.packageLabel)}</span>}
-              {l.packagesAssumed ? <span className={styles.note}>una confezione per ogni {perPackage(r)}: controlla il formato</span> : null}
+              {l.packagesAssumed && perPackage(r) ? <span className={styles.note}>una confezione per ogni {perPackage(r)}: controlla il formato</span> : null}
               {l.requirementIds.length > 1 ? (
                 <span className={styles.note}>
                   la stessa confezione serve anche per {l.requirementIds.filter((x) => x !== r.requirementId).map((x) => names.get(x) ?? "un'altra riga").join(", ")}: la paghi una volta
@@ -231,11 +246,13 @@ export function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; opti
               {seenOnce ? null : (
                 <span className={`${styles.note} ${l.fresh ? "" : styles.stale}`}>
                   visto il <Seen line={l} />
+                  {l.fresh ? "" : ": può essere cambiato"}
                 </span>
               )}
             </span>
           ))}
           {lines.length === 0 ? <span className={styles.muted}>{reason ? REASON[reason] : r.status === "available" ? "ce l'hai già" : "nessun prodotto da mostrare"}</span> : null}
+          {lines.length > 0 && reason === "unit_not_convertible" ? <span className={styles.note}>{REASON[reason]}</span> : null}
           {r.status === "partial" ? <span className={styles.note}>una parte ce l'hai in dispensa</span> : null}
           {r.status === "to_confirm" && lines.length > 0 && r.presenceUnknownLotIds.length > 0 ? <span className={styles.note}>ce l'hai in dispensa, ma non sappiamo se basta</span> : null}
           {r.confirmation?.valid ? (
@@ -254,7 +271,7 @@ export function Details({ quote, optionalLineIds, onUndo }: { quote: Quote; opti
   return (
     <>
       {GROUPS.map((g, i) => {
-        const rows = quote.requirements.filter((r) => g.has.includes(r.status));
+        const rows = quote.requirements.filter((r) => g.has.includes(groupOf(quote, r)));
         if (rows.length === 0) return null;
         return (
           <section key={g.title} aria-labelledby={`${id}-${i}`} data-counted={g.has.includes("to_buy") || undefined} className={styles.needGroup}>
@@ -387,7 +404,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
     setConfirmations((c) => {
       const next = { ...c };
       if (kind === null) delete next[req.requirementId];
-      else next[req.requirementId] = { requirementId: req.requirementId, kind, requiredQuantity: req.required, scale: req.scale };
+      else next[req.requirementId] = { requirementId: req.requirementId, kind, requiredQuantity: req.required, scale: req.scale, packages: packagesNeeded(req) };
       return next;
     });
 
@@ -429,7 +446,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
 
   const incomplete = q ? Object.values(q.costs).some((m) => m.coverage !== "complete") : false;
   const missingPrices = q ? Object.values(q.costs).some((m) => costGaps(m).prices > 0) : false;
-  const toConfirm = q ? q.requirements.filter((r) => r.status === "to_confirm" || (r.confirmation && !r.confirmation.valid)) : [];
+  const toConfirm = q ? q.requirements.filter((r) => toSettle(q, r)) : [];
   const budget = q?.budget;
 
   return (
@@ -524,7 +541,7 @@ export function CostPanel({ recipe, target, choices }: { recipe: RecipeDetail; t
                   </h3>
                   <ul className={styles.confirmList}>
                     {toConfirm.map((r) => (
-                      <Confirm key={r.requirementId} req={r} onConfirm={confirm(r)} />
+                      <Confirm key={r.requirementId} req={r} onePackage={r.hasUnknownPart && (packagesNeeded(r) === null || notConvertible(q, r.requirementId))} onConfirm={confirm(r)} />
                     ))}
                   </ul>
                 </section>

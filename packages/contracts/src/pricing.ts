@@ -371,6 +371,8 @@ export const SufficiencyConfirmation = z.object({
   requiredQuantity: DecimalString.nullable(),
   /** Scale factor of the recipes when confirmed. */
   scale: DecimalString,
+  /** How many packages the need was when confirmed («2 rotoli»); null when it was not in packages. */
+  packages: DecimalString.nullable().optional(),
 });
 export type SufficiencyConfirmation = z.infer<typeof SufficiencyConfirmation>;
 

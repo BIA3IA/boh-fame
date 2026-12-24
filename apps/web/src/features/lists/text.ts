@@ -65,10 +65,11 @@ export function reservedText(item: ShoppingItem, meals: NonNullable<ShoppingList
   return `${what} in dispensa già per ${of.length === 1 ? `${dayInSentence(of[0]!.date)} ${SLOT_IN_SENTENCE[of[0]!.slot]}` : `${of.length} pasti prima della spesa`}`;
 }
 
-/** "490 g", "490 g + q.b.", "2 pacchi": how much to buy. Null when the row doesn't say. */
+/** "490 g", "490 g + q.b.", "3 confezioni", "2 pacchi": how much to buy. Null when the row doesn't say. */
 function amountText(s: ItemSeen): string | null {
   if (s.quantityText) return s.quantityText;
   const q = s.missing ?? s.required;
+  if (!q && s.packages) return `${s.packages.replace(".", ",")} ${s.packages === "1" ? "confezione" : "confezioni"}`;
   return q ? `${qtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
 }
 

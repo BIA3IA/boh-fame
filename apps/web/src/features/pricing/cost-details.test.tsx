@@ -77,4 +77,34 @@ describe("«Dettaglio per ingrediente»", () => {
     expect(row("Latte")).toHaveTextContent("2 confezioni da 1,29");
     expect(row("Latte")).toHaveTextContent("una parte ce l'hai in dispensa");
   });
+
+  it("what can only be a possible purchase is never under «Da comprare», and says why", () => {
+    show(
+      quote({
+        requirements: [requirement("Seitan", { status: "to_buy", unmeasured: { amounts: [{ unit: "pezzo", value: "3" }], toTaste: false } })],
+        possibleLines: [bought("Seitan", "Seitan finto", 250)],
+        unresolved: [{ requirementId: "Seitan", metric: "missing_purchase", reason: "unit_not_convertible" }],
+      }),
+    );
+    expect(screen.queryByRole("region", { name: "Da comprare" })).toBeNull();
+    expect(group("Da confermare")).toContainElement(row("Seitan"));
+    expect(row("Seitan")).toHaveTextContent("2,50");
+    expect(row("Seitan")).toHaveTextContent("non sappiamo quanto pesa");
+  });
+
+  it("says when a price is indicative, by weight, or old", () => {
+    show(
+      quote({
+        requirements: [requirement("Zucchine", { status: "to_buy", required: "300" }), requirement("Farina", { status: "to_buy", required: "500" })],
+        purchaseLines: [
+          bought("Zucchine", "Zucchine finte", 90, { variableWeight: true, purchased: { value: "300", unit: "g" }, fresh: false }),
+          bought("Farina", "Farina finta", 85, { indicativeSource: true, observedAt: "2026-12-20T10:00:00.000Z" }),
+        ],
+      }),
+    );
+    expect(row("Zucchine")).toHaveTextContent(/300\sg a peso/);
+    expect(row("Zucchine")).toHaveTextContent("può essere cambiato");
+    expect(row("Farina")).toHaveTextContent("prezzo indicativo");
+    expect(row("Farina")).not.toHaveTextContent("può essere cambiato");
+  });
 });

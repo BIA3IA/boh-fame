@@ -1,5 +1,6 @@
 import type { ItemProduct, ItemSeen, ItemState, ListPriceChange, PantryGap, PantryHolds, ProposedItem, Quantity, RecalculationChange, ShoppingItem } from "@boh/contracts";
-import { D } from "../decimal.ts";
+import { D, toDecimalString } from "../decimal.ts";
+import { packagesNeeded } from "../cost/engine.ts";
 import { fromBase, toBase } from "../quantity.ts";
 import { answerPantry, settlePackages, stateOfItem } from "./pantry-check.ts";
 import { asOne, type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
@@ -34,6 +35,8 @@ export interface NeedToCheck {
   gaps?: readonly PantryGap[];
   /** Some of it had no amount. */
   hasUnknownPart: boolean;
+  /** Packages needed, when they were more than the ones bought («1 rotolo», then three). */
+  packages?: string;
   /** The needs it is about, when they are not the row's own: two foods merged into one (`readRows`). */
   of?: readonly string[];
 }
@@ -106,9 +109,18 @@ function costChange(a: ProposedItem, b: ProposedItem): Pick<RecalculationChange,
   return beforeCents === afterCents ? {} : { cost: { beforeCents, afterCents, ...(indicative ? { indicative } : {}) } };
 }
 
+/** The words of an amount with no measure («2 rotoli», «q.b.»), in any order. */
+const wordsOf = ({ unmeasured: u }: ProposedItem): string =>
+  u ? `${u.amounts.map((a) => `${a.unit} ${new D(a.value).toString()} ${a.wholePackage ?? false}`).sort().join()}|${u.toTaste}` : "";
+
+/** More packages than before; not when nobody counted them. */
+const morePackages = (before: string | null | undefined, now: string | null | undefined): boolean => !!now && new D(now).gt(before ?? 0);
+
 function sameContent(a: ProposedItem, b: ProposedItem): boolean {
   return (
     sameQuantity(amount(a), amount(b)) &&
+    // A row of before does not have the words: nothing changed for that.
+    (!a.unmeasured || packagesNeeded(a) === packagesNeeded(b)) &&
     a.product?.productId === b.product?.productId &&
     a.product?.packages === b.product?.packages &&
     a.product?.costCents === b.product?.costCents &&
@@ -144,12 +156,12 @@ function withAnswer(before: ProposedItem, p: ProposedItem): ProposedItem {
   const { answer, answeredFor = null } = before.pantryCheck ?? {};
   if (!answer || !p.pantryCheck) return p;
   if (answer === "buy") return answerPantry(p, answer);
-  return bigger(answeredFor, p.required) || (p.hasUnknownPart && !before.hasUnknownPart) ? p : answerPantry(p, answer, answeredFor);
+  return bigger(answeredFor, p.required) || (p.hasUnknownPart && !before.hasUnknownPart) || (!!before.unmeasured && morePackages(packagesNeeded(before), packagesNeeded(p))) ? p : answerPantry(p, answer, answeredFor);
 }
 
 /** What the engine asks for, and what the pantry covers, with some meals counted in. */
 export interface Need {
-  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart" | "gaps" | "pantryCheck">>;
+  items: ReadonlyArray<Pick<ProposedItem, "key" | "requirementIds" | "required" | "missing" | "hasUnknownPart" | "unmeasured" | "gaps" | "pantryCheck">>;
   /** Names of what the pantry covers. */
   covered: readonly string[];
 }
@@ -188,6 +200,7 @@ export const seenOf = (i: Pick<ShoppingItem, "content" | "quantityText">): ItemS
   required: i.content?.required ?? null,
   missing: i.content?.missing ?? null,
   hasUnknownPart: i.content?.hasUnknownPart ?? false,
+  packages: i.content ? packagesNeeded(i.content) : null,
   quantityText: i.quantityText,
 });
 
@@ -198,7 +211,8 @@ export const seenOf = (i: Pick<ShoppingItem, "content" | "quantityText">): ItemS
 export function sameToBuy(seen: ItemSeen, now: ItemSeen): boolean {
   if (seen.hasUnknownPart !== now.hasUnknownPart || (seen.quantityText ?? "") !== (now.quantityText ?? "")) return false;
   const [a, b] = [seen.missing ?? seen.required, now.missing ?? now.required];
-  if (!a || !b) return a === b;
+  if (!a && !b) return seen.packages === undefined || now.packages === undefined || seen.packages === now.packages;
+  if (!a || !b) return false;
   const [x, y] = [toBase(a), toBase(b)];
   return x.dimension === y.dimension && x.value.minus(y.value).abs().lte(roundingOf(D.max(x.value, y.value)));
 }
@@ -254,19 +268,23 @@ function stillToBuy(rows: readonly ExistingItem[], p: ProposedItem, all: Pick<Pr
 
 /**
  * Whether to say «controlla se basta» on a bought row: the missing part is unknown, or some of the
- * need has no amount («spaghetti», «q.b.») while the row was bought for amounts one knew. The need is
+ * need has no amount («spaghetti», «q.b.») while the row was bought for amounts one knew, or it is
+ * more packages than were bought («1 rotolo», then three: no amount can say it). The need is
  * the one with the meals gone by, which only grows with new meals: looked at once, it is said again
  * only when there is more to cook, or less in the pantry.
  */
-function checkFor(rows: readonly ExistingItem[], p: ProposedItem, unknown: boolean, all: Pick<ProposedItem, "required" | "hasUnknownPart">): Check | null {
+function checkFor(rows: readonly ExistingItem[], p: ProposedItem, unknown: boolean, all: Pick<ProposedItem, "required" | "hasUnknownPart" | "unmeasured">): Check | null {
   const e = rows[0]!;
   // In this pantry, the meals gone by are already taken away.
   const allHere = rows.every((r) => !!r.entered?.length && r.entered.every((x) => x.here));
   const noAmount = p.hasUnknownPart || (all.hasUnknownPart && !allHere);
   // Salt and oil: with no amount to compare, all one can tell is that the pantry has none left.
   const gone = allHere && noAmount && !!p.gaps?.some((g) => g.holds === "nothing");
-  if (!unknown && !gone && !(noAmount && !rows.some((r) => r.content!.hasUnknownPart))) return null;
-  const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart };
+  const boughtPackages = packagesOfAll(rows.map((r) => packagesNeeded(r.content!)));
+  const needPackages = packagesNeeded(all);
+  const short = boughtPackages !== null && morePackages(boughtPackages, needPackages);
+  if (!unknown && !gone && !short && !(noAmount && !rows.some((r) => r.content!.hasUnknownPart))) return null;
+  const now: NeedToCheck = { required: all.required, gaps: p.gaps ?? [], hasUnknownPart: all.hasUnknownPart, ...(short ? { packages: needPackages! } : {}) };
   // An answer is about what there was when it was given: until then, the row keeps up.
   const answer = answerOf(rows);
   if (answer && !more(answer, now)) {
@@ -290,11 +308,16 @@ function answerOf(rows: readonly ExistingItem[]): NeedToCheck | null {
   if (rows.length === 1) return rows[0]!.checkedFor ?? null;
   if (rows.every((r) => !r.checkedFor) || rows.some((r) => !r.checkedFor && r.topUp)) return null;
   const each = rows.map((r): NeedToCheck => r.checkedFor ?? r.content!);
-  return { required: together(each.map((x) => x.required)), gaps: readGaps(each.flatMap((x) => x.gaps ?? [])), hasUnknownPart: each.some((x) => x.hasUnknownPart) };
+  const packages = packagesOfAll(rows.map((r) => r.checkedFor?.packages ?? packagesNeeded(r.content!)));
+  return { required: together(each.map((x) => x.required)), gaps: readGaps(each.flatMap((x) => x.gaps ?? [])), hasUnknownPart: each.some((x) => x.hasUnknownPart), ...(packages ? { packages } : {}) };
 }
 
+/** The packages of several rows; null when one does not count them. */
+const packagesOfAll = (each: ReadonlyArray<string | null>): string | null =>
+  each.some((x) => x === null) ? null : toDecimalString(each.reduce((sum, x) => sum.plus(x!), new D(0)));
+
 function more(before: NeedToCheck, now: NeedToCheck): boolean {
-  return (now.hasUnknownPart && !before.hasUnknownPart) || bigger(before.required, now.required) || (now.gaps ?? []).some((g) => wider(before.gaps?.find((x) => x.requirementId === g.requirementId), g));
+  return (now.hasUnknownPart && !before.hasUnknownPart) || bigger(before.required, now.required) || morePackages(before.packages, now.packages) || (now.gaps ?? []).some((g) => wider(before.gaps?.find((x) => x.requirementId === g.requirementId), g));
 }
 
 const HOLDS = ["nothing", "known", "unknown"] as const satisfies readonly PantryHolds[];
@@ -444,7 +467,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     if (!atHome && (e.state !== stateOfItem(next) || !sameContent(e.content!, next))) {
       ops.push({ op: "update", itemId: e.id, item: next });
       changes.push({ kind: "update", itemId: e.id, name: p.name, before: amount(e.content), after: amount(next), ...costChange(e.content!, next) });
-    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameOfferDay(e.content!, next) || !sameCheck(e.content!, next) || !sameReserved(e.content!, next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
+    } else if (!sameContent(e.content!, next) || !sameChoice(e.content!, next) || !sameOfferDay(e.content!, next) || !sameCheck(e.content!, next) || !sameReserved(e.content!, next) || wordsOf(e.content!) !== wordsOf(next) || (e.stored ?? e).content!.key !== p.key || !sameQuantity(amount(p), amountOf(ownIn(needOf(e), e)))) {
       // The same to buy, for other meals: from now on the row counts from today. Or of a food that
       // has another name now. Or only what the question is about moved. Nothing to say.
       ops.push({ op: "update", itemId: e.id, item: next });
@@ -482,6 +505,7 @@ const amountOf = (i: Pick<ProposedItem, "required" | "missing"> | undefined): Qu
 /** More is needed than when the row was written, in the same unit. */
 function grown(before: ProposedItem, after: ProposedItem): boolean {
   const [a, b] = [amount(before), amount(after)];
+  if (!a && !b) return !!before.unmeasured && morePackages(packagesNeeded(before), packagesNeeded(after));
   return !!a && !!b && a.unit === b.unit && new D(b.value).gt(a.value);
 }
 

@@ -427,6 +427,12 @@ export function packagesIn(unmeasured: Unmeasured | undefined): D | null {
   return sum.gt(0) ? sum : null;
 }
 
+/** The same for a need as it is shown: null next to an amount, since nobody can say how much there is in all. */
+export function packagesNeeded(need: { required: unknown; unmeasured?: Unmeasured | undefined }): string | null {
+  const packages = need.required === null ? packagesIn(need.unmeasured) : null;
+  return packages && toDecimalString(packages);
+}
+
 function unmeasuredOf(req: Req): Unmeasured | undefined {
   if (req.unknownReasons.size === 0) return undefined;
   return { amounts: [...req.unconverted].map(([unit, a]) => ({ unit, value: toDecimalString(a.value), ...(a.wholePackage ? { wholePackage: true } : {}) })), toTaste: req.unknownReasons.has("quantity_unknown") };
@@ -533,7 +539,10 @@ function validConfirmation(c: SufficiencyConfirmation, req: Req): boolean {
   }
   if (req.unknownReasons.size > 0 && req.scale.gt(parseDecimalString(c.scale))) return false;
   if (c.kind === "one_package" && req.unknownReasons.size === 0) return false;
-  return true;
+  const packages = packagesOf(req);
+  if (packages && c.packages) return packages.lte(parseDecimalString(c.packages));
+  // Said before anyone counted the packages: one is not an answer about three.
+  return !(packages && c.kind === "one_package" && packages.gt(1));
 }
 
 interface Allocation {
@@ -797,7 +806,7 @@ interface Candidate {
 type PricedCandidate = Candidate & { priced: PricedObservation };
 
 /** The part of a requirement that decides its products. */
-type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension">;
+type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension"> & Partial<Pick<Req, "otherDimension">>;
 
 /** How much to buy: an amount in the requirement's dimension, a number of packages, or null for "one package". */
 type Need = D | { packages: D } | null;
@@ -818,6 +827,9 @@ type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: U
 /** The need as an amount of this product. */
 const amountOf = (c: Candidate, need: Need): D | null => (need === null || need instanceof D ? need : need.packages.times(c.usableInReq));
 
+/** 125 g in ml and back is 124,99…9 or 125,00…1 g: a ratio within the last digits of a whole number is that number. */
+const settled = (ratio: D): D => ratio.toDecimalPlaces(15);
+
 /** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
 function packagesFor(c: Candidate, wanted: Need): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
   const need = amountOf(c, wanted);
@@ -827,11 +839,11 @@ function packagesFor(c: Candidate, wanted: Need): { purchased: D; packages: numb
     return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: null };
   }
   if (inc) {
-    const steps = need.div(inc).ceil();
+    const steps = settled(need.div(inc)).ceil();
     const purchased = steps.times(inc);
     return { purchased, packages: Math.max(1, steps.toNumber()), exactCost: purchased.times(price).div(c.usableInReq), leftover: purchased.minus(need) };
   }
-  const n = need.div(c.usableInReq).ceil();
+  const n = settled(need.div(c.usableInReq)).ceil();
   const purchased = n.times(c.usableInReq);
   return { purchased, packages: n.toNumber(), exactCost: n.times(price), leftover: purchased.minus(need) };
 }
@@ -844,6 +856,10 @@ function convertIncrement(c: Candidate): D | null {
   // Same ratio as the usable quantity, so it is expressed in the requirement's dimension.
   return c.usableInReq.times(inc.value).div(usable.value);
 }
+
+/** «Una confezione» of what is sold loose is no amount: an increment is a step of the scale, not a package. */
+const countsPackages = (p: EngineProduct): boolean => p.increment === null;
+const inPackages = (need: Need): need is { packages: D } => need !== null && !(need instanceof D);
 
 /** The package has no certain price: weighed, or sold loose. */
 function isLoose(p: EngineProduct): boolean {
@@ -893,8 +909,7 @@ class Selector {
   select(req: Req, need: Need): SelectOutcome {
     const out = this.pick(req, need);
     if (!out.ok) return out;
-    const assumed = need !== null && !(need instanceof D);
-    return { ok: true, selection: { req, candidate: out.candidate, choice: out.choice, need: amountOf(out.candidate, need), assumed } };
+    return { ok: true, selection: { req, candidate: out.candidate, choice: out.choice, need: amountOf(out.candidate, need), assumed: inPackages(need) } };
   }
 
   /** What the remembered choice leaves among products that can all be bought; null when there is none. */
@@ -912,8 +927,11 @@ class Selector {
   }
 
   pick(req: Wanted, need: Need): Picked {
-    const all = this.candidates(req);
-    if (all.length === 0) return { ok: false, reason: "no_product" };
+    const found = this.candidates(req);
+    // «3 pezzi» of what is sold by weight: the shop has it, one can't tell how much of it is needed.
+    if (found.length === 0) return { ok: false, reason: req.otherDimension && this.candidates({ ...req, dimension: req.otherDimension }).length > 0 ? "unit_not_convertible" : "no_product" };
+    const all = inPackages(need) ? found.filter((c) => countsPackages(c.product)) : found;
+    if (all.length === 0) return { ok: false, reason: "unit_not_convertible" };
     const withPrice = all.filter((c) => c.priced !== null);
     if (withPrice.length === 0) return { ok: false, reason: "missing_price" };
     let usable = withPrice.filter((c) => c.priced!.obs.availability !== "unavailable");
@@ -1015,10 +1033,12 @@ function purchaseMetric(
     let purchaseNeed: D | null = total;
     if (onePackage > 0) {
       if (total.isZero()) purchaseNeed = null;
-      else if (product.increment || total.mod(usable.value).isZero()) purchaseNeed = total.plus(usable.value);
+      else if (product.increment || settled(total.div(usable.value)).isInteger()) purchaseNeed = total.plus(usable.value);
     }
     const pk = packagesFor(unit, purchaseNeed);
     const assumed = group.some((sel) => sel.assumed);
+    // What was asked for in grams or pieces: a package assumed is not an amount anybody wrote.
+    const known = needs.reduce<D>((s, n, i) => (n === null || group[i]!.assumed ? s : s.plus(n)), ZERO);
     const leftover = onePackage > 0 || assumed ? null : pk.leftover;
     const indicative = isIndicative(product, priced.obs) || assumed;
     const estimated = roundCents(pk.exactCost);
@@ -1052,8 +1072,8 @@ function purchaseMetric(
       ...(priced.obs.indicative ? { indicativeSource: true } : {}),
       ...(assumed ? { packagesAssumed: true } : {}),
       requirementIds: group.map((g) => g.req.id),
-      // Only one-package needs: the package is what was asked for. Mixed: the known part.
-      needed: q(onePackage > 0 && total.isZero() ? pk.purchased : total, usable.dimension),
+      // Only needs in packages: the packages are what was asked for. Mixed: the known part.
+      needed: q(known.isZero() ? (onePackage > 0 && total.isZero() ? pk.purchased : total) : known, usable.dimension),
       packages: pk.packages,
       purchased: q(pk.purchased, usable.dimension),
       leftover: leftover === null ? null : q(leftover.isNegative() ? ZERO : leftover, usable.dimension),
@@ -1097,7 +1117,7 @@ export function productsFor(
   const need: Need = row.amount ? toBase(row.amount).value : packages ? { packages } : null;
   const options = selector
     .candidates(wanted)
-    .filter((c): c is PricedCandidate => c.priced !== null && c.priced.obs.availability !== "unavailable")
+    .filter((c): c is PricedCandidate => c.priced !== null && c.priced.obs.availability !== "unavailable" && (!packages || countsPackages(c.product)))
     .map((c) => {
       const usable = toBase(c.product.usable);
       const amount = amountOf(c, need);
@@ -1279,7 +1299,7 @@ export function computeQuote(input: EngineInput): EngineResult {
   const possible = purchaseMetric(
     "full_purchase",
     states.flatMap((st) => {
-      if (st.req.unresolvedIngredient || full.cells.get(st.req.id)?.kind !== "unresolved") return [];
+      if (st.req.unresolvedIngredient || st.status === "available" || full.cells.get(st.req.id)?.kind !== "unresolved") return [];
       if (st.req.unknownReasons.size > 0) return [st];
       const { otherDimension } = st.req;
       return otherDimension ? [{ ...st, req: { ...st.req, dimension: otherDimension, known: ZERO } }] : [];

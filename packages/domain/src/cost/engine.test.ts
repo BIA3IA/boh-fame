@@ -454,6 +454,54 @@ describe("amounts in packages (docs/decisions.md, «Un rotolo è una confezione�
     expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
   });
 
+  it("a food measured in ml and sold by weight: two packages stay two, not three for the last digit", () => {
+    const passata = product("passata", { value: "125", unit: "g" });
+    const conversions = [{ ingredientId: "passata", fromUnit: "ml" as const, fromUnitText: null, toUnit: "g" as const, factor: "1.03", provenance: "t" }];
+    for (const n of ["1", "2", "3", "7"]) {
+      const res = computeQuote(input({ products: [passata], observations: [observation(passata, 100)], conversions, recipes: [recipe([line("passata", "passata", n, null, { unitText: "confezione", baseDimension: "volume" })])] }));
+      expect(res.purchaseLines[0]!.packages, n).toBe(Number(n));
+      expect(res.costs.fullPurchase.estimatedTotalCents, n).toBe(Number(n) * 100);
+    }
+  });
+
+  it("what is sold loose has no packages: «1 rotolo» is not one step of the scale", () => {
+    const loose = product("sfoglia", { value: "1", unit: "kg" }, { productId: "p-sfusa", increment: { value: "100", unit: "g" } });
+    const only = { products: [loose], observations: [observation(loose, 900)] };
+    const res = run([packed("2")], only);
+    expect(res.purchaseLines).toEqual([]);
+    expect(res.costs.fullPurchase.unresolved).toEqual([{ requirementId: id, metric: "full_purchase", reason: "unit_not_convertible" }]);
+    expect(res.possibleLines).toMatchObject([{ productId: "p-sfusa" }]);
+    // Next to a package, the package is taken, however dear.
+    const both = { products: [loose, roll], observations: [observation(loose, 10), observation(roll, 129)] };
+    expect(run([packed("2")], both).purchaseLines[0]).toMatchObject({ productId: "p-230", packages: 2 });
+    const row = { ingredientId: "sfoglia", acceptedIngredientIds: ["sfoglia"], dimension: "mass" as const, amount: null };
+    expect(productsFor(input(both), { ...row, packages: new D(2) }).options.map((o) => o.productId)).toEqual(["p-230"]);
+  });
+
+  it("an answer about one package is not an answer about three", () => {
+    const answered = (kind: "sufficient" | "one_package", packages?: string) => req(run([packed("3")], { confirmations: [{ ...confirm(id, null, kind), ...(packages ? { packages } : {}) }] }), "sfoglia").confirmation;
+    expect(answered("sufficient", "3")).toMatchObject({ valid: true });
+    expect(answered("sufficient", "4")).toMatchObject({ valid: true });
+    expect(answered("sufficient", "1")).toMatchObject({ valid: false });
+    // Given before the packages were counted: «ce l'ho» holds, «una confezione» does not.
+    expect(answered("sufficient")).toMatchObject({ valid: true });
+    expect(answered("one_package")).toMatchObject({ valid: false });
+  });
+
+  it("«3 pezzi» of what is sold by weight: the shop has it, and it isn't «nessun prodotto»", () => {
+    const seitan = product("seitan", { value: "200", unit: "g" });
+    const pieces = line("seitan", "seitan", "3", "piece", { baseDimension: "mass" });
+    const quote = (extra: Partial<EngineInput> = {}) => computeQuote(input({ products: [seitan], observations: [observation(seitan, 250)], recipes: [recipe([pieces])], ...extra }));
+    const res = quote();
+    expect(res.costs.fullPurchase.unresolved[0]!.reason).toBe("unit_not_convertible");
+    expect(res.possibleLines).toMatchObject([{ packages: 1, appliedPriceCents: 250 }]);
+    expect(quote({ products: [], observations: [] }).costs.fullPurchase.unresolved[0]!.reason).toBe("no_product");
+    // Already at home: nothing to propose.
+    const home = quote({ lots: [lot("seitan", { value: "3", unit: "piece" })] });
+    expect(req(home, "seitan").status).toBe("available");
+    expect(home.possibleLines).toEqual([]);
+  });
+
   it("changing product keeps the number of packages", () => {
     const row = { ingredientId: "sfoglia", acceptedIngredientIds: ["sfoglia"], dimension: "mass" as const, amount: null };
     const shelf = input({ products: [roll], observations: [observation(roll, 129)] });

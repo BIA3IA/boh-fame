@@ -460,6 +460,45 @@ describe("recalculation plan (spec §15.3, AC-33)", () => {
   });
 });
 
+describe("rows counted in packages (docs/decisions.md, «Un rotolo è una confezione»)", () => {
+  const rolls = (value: string, unit = "rotolo") =>
+    item("sfoglia", null, { unmeasured: { amounts: [{ unit, value }], toTaste: false }, uncertainty: "package_assumed", requirementIds: ["ing:sfoglia:mass"] });
+
+  it("more rolls on a row not bought yet are an update; the same number in other words is written without a word", () => {
+    expect(planRecalculation([existing("i", rolls("1"))], [rolls("3")])).toMatchObject({ ops: [{ op: "update" }], changes: [{ kind: "update" }] });
+    const reworded = planRecalculation([existing("i", rolls("1"))], [rolls("1", "confezione")]);
+    expect(reworded.ops).toMatchObject([{ op: "update", item: { unmeasured: { amounts: [{ unit: "confezione" }] } } }]);
+    expect(reworded.changes.map((c) => c.kind)).not.toContain("update");
+    expect(planRecalculation([existing("i", rolls("1"))], [rolls("1")]).ops).toEqual([]);
+  });
+
+  it("bought one, and now three are needed: to check, once", () => {
+    const row = (extra: Partial<ExistingItem> = {}) => existing("i", rolls("1"), true, extra);
+    const [op] = planRecalculation([row()], [rolls("3")]).ops as Array<{ check: NeedToCheck }>;
+    expect(op!.check).toMatchObject({ open: true, packages: "3" });
+    const looked = row({ toCheck: false, checkedFor: op!.check });
+    expect(planRecalculation([looked], [rolls("3")])).toMatchObject({ ops: [{ check: { open: false } }], changes: [{ kind: "unchanged_checked" }] });
+    expect(planRecalculation([looked], [rolls("4")])).toMatchObject({ ops: [{ check: { open: true, packages: "4" } }], changes: [{ kind: "to_check" }] });
+    for (const n of ["1", "0.5"]) expect(planRecalculation([row()], [rolls(n)]).changes.map((c) => c.kind), n).toEqual(["unchanged_checked"]);
+  });
+
+  it("a row of before, without the words, asks nothing by itself", () => {
+    expect(planRecalculation([existing("i", item("sfoglia", null), true)], [rolls("1")]).changes.map((c) => c.kind)).toEqual(["unchanged_checked"]);
+  });
+
+  it("one product for rolls and for grams of another food: the grams are what is known", () => {
+    const roll = product("sfoglia", { value: "230", unit: "g" });
+    const res = computeQuote(
+      input({
+        products: [roll],
+        observations: [observation(roll, 129)],
+        recipes: [recipe([line("sfoglia", "sfoglia", "1", null, { unitText: "rotolo", baseDimension: "mass" }), line("sfoglia o brisée", "sfoglia", "100", "g", { position: 2, acceptedIngredientIds: ["sfoglia", "brisee"] })])],
+      }),
+    );
+    expect(build(res).items).toMatchObject([{ missing: { value: "100", unit: "g" }, product: { packages: 2, costCents: null } }]);
+  });
+});
+
 describe("the amount a tick was put on (issue #130)", () => {
   const seen = (missing: string | null, over: Partial<ItemSeen> = {}): ItemSeen => ({ required: null, missing: missing === null ? null : { value: missing, unit: "g" }, hasUnknownPart: false, quantityText: null, ...over });
 
@@ -479,5 +518,10 @@ describe("the amount a tick was put on (issue #130)", () => {
       expect(sameToBuy(now, seen("200")), JSON.stringify(now)).toBe(false);
     }
     expect(sameToBuy(seen(null, { quantityText: "2 pacchi" }), seen(null, { quantityText: "6 pacchi" }))).toBe(false);
+    const rolls = (packages?: string) => seen(null, { hasUnknownPart: true, ...(packages ? { packages } : {}) });
+    expect(sameToBuy(rolls("1"), rolls("3"))).toBe(false);
+    expect(sameToBuy(rolls("3"), rolls("3"))).toBe(true);
+    // An app opened before the packages were counted does not say them.
+    expect(sameToBuy(rolls(), rolls("3"))).toBe(true);
   });
 });
