@@ -65,7 +65,7 @@ async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: C
     observations: market.observations,
     conversions,
     loyaltyEligibility: await hasCard(db, me, ctx),
-    ...(choice ? { preferences: { [ingredientId]: { productId: choice.productId, brand: choice.brand } } } : {}),
+    ...(choice ? { preferences: { [ingredientId]: { productId: choice.productId, brand: choice.brand, standIn: choice.standIn } } } : {}),
   };
   return {
     market,

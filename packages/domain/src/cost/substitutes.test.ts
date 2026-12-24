@@ -68,6 +68,10 @@ describe("what stands in for a food the shop doesn't have (spesa.md §5.6)", () 
     const [bought] = toBuy(run([mince()], [[dear, 700], [own, 500], [other, 900]], { preferences }));
     expect(bought!.productId).toBe(own.productId);
     expect(bought).not.toHaveProperty("choice");
+    // Chosen in another chain: here only its brand is known, and that it stood in for the mince.
+    const elsewhere = { macinato: { productId: null, brand: "Marca A", standIn: true } };
+    expect(toBuy(run([mince()], [[own, 500], [other, 900]], { preferences: elsewhere }))[0]).not.toHaveProperty("choice");
+    expect(toBuy(run([mince()], [[burgers, 539], [dear, 700]], { preferences: elsewhere }))).toMatchObject([{ productId: dear.productId, choice: { outcome: "brand" } }]);
   });
 
   it("«Cambia prodotto» offers the stand-ins only when the food is not there", () => {
@@ -176,6 +180,20 @@ describe("yolks and whites without the eggs, or with some already there", () => 
     expect(bought({})).toEqual([six.productId]);
     expect(bought({ productOverrides: { [id]: yolks.productId } })).toEqual([six.productId, yolks.productId].sort());
     expect(bought({ preferences: { tuorlo: { productId: yolks.productId, brand: null } } })).toEqual([six.productId, yolks.productId].sort());
+  });
+
+  it("an egg linked to yolks and whites too, chosen for the yolks, is not bought twice", () => {
+    const linked = product("uovo", pieces("1"), { ingredientIds: ["uovo", "tuorlo", "albume"] });
+    const preferences = { tuorlo: { productId: linked.productId, brand: null } };
+    const count = (lines: EngineLine[]) => toBuy(run(lines, [[linked, 30]], { preferences })).map((l) => l.packages);
+    expect(count([yolk("5"), white("3")])).toEqual([5]);
+    expect(count([egg("2"), yolk("5"), white("3")])).toEqual([7]);
+  });
+
+  it("the yolks somebody chose are not here: the eggs they chose are", () => {
+    const dear = product("uovo", pieces("6"));
+    const preferences = { tuorlo: { productId: yolks.productId, brand: null }, uovo: { productId: dear.productId, brand: null } };
+    expect(toBuy(run([yolk("3")], [[six, 200], [dear, 400]], { preferences }))).toMatchObject([{ productId: dear.productId, choice: { outcome: "product" } }]);
   });
 
   it("the eggs chosen for one row are the box of all of them", () => {

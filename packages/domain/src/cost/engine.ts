@@ -154,6 +154,8 @@ export interface ProductPreference {
   productId: string | null;
   /** Of the last product chosen for this food, in any chain. */
   brand: string | null;
+  /** That product only stood in for the food: its brand counts when something has to again. */
+  standIn?: boolean;
 }
 
 export interface EngineInput {
@@ -1027,13 +1029,21 @@ class Selector {
 
   /** What the remembered choice leaves among products that can all be bought; null when there is none. */
   private preferred(req: Wanted, usable: Candidate[], standIn: boolean): { outcome: ChoiceOutcome; pool: Candidate[] } | null {
-    const pref = (req.ingredientId ? this.input.preferences?.[req.ingredientId] : undefined) ?? (req.whole ? this.input.preferences?.[req.whole] : undefined);
+    const own = this.follow(req.ingredientId, req, usable, standIn);
+    if (own?.outcome === "product" || own?.outcome === "brand") return own;
+    // The yolks somebody chose are not here: the eggs they chose are what they would buy.
+    const whole = this.follow(req.whole, req, usable, standIn);
+    return whole?.outcome === "product" || whole?.outcome === "brand" ? whole : (own ?? whole);
+  }
+
+  private follow(food: string | null | undefined, req: Wanted, usable: Candidate[], standIn: boolean): { outcome: ChoiceOutcome; pool: Candidate[] } | null {
+    const pref = food ? this.input.preferences?.[food] : undefined;
     if (!pref) return null;
     const product = usable.filter((c) => c.product.productId === pref.productId);
     if (product.length) return { outcome: "product", pool: product };
     // Hamburgers chosen when there was no mince say nothing of the mince, nor of its brand.
     const picked = this.input.products.find((p) => p.productId === pref.productId);
-    if (!standIn && picked && !picked.ingredientIds.some((id) => covers(req, id))) return null;
+    if (!standIn && (pref.standIn || (picked && !picked.ingredientIds.some((id) => covers(req, id))))) return null;
     const brand = brandKey(pref.brand);
     if (brand) {
       const same = usable.filter((c) => brandKey(c.product.brand) === brand);
@@ -1131,9 +1141,9 @@ function purchaseMetric(
   for (const [food, family] of families) {
     if (family.length < 2 || !family.some((x) => x.req.whole)) continue;
     const chosen = new Map(family.flatMap((x) => { const c = selector.chosen(x.req, x.need); return c ? [[x.req, c] as const] : []; }));
-    // Who chose a carton of yolks gets that, and takes no part in the eggs.
+    // Who chose a carton of yolks gets that, and takes no part in the eggs. A box linked to yolks too is still eggs.
     const together = family
-      .filter(({ req }) => !chosen.has(req) || !wholeOf(req, { candidate: chosen.get(req)!, substitute: null }) === !req.whole)
+      .filter(({ req }) => !req.whole || !chosen.has(req) || chosen.get(req)!.product.ingredientIds.includes(food))
       .sort((a, b) => Number(!!a.req.whole) - Number(!!b.req.whole) || b.need.comparedTo(a.need));
     if (together.length < 2) continue;
     const largest = together.find((x) => x.req.whole);
