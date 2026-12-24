@@ -13,11 +13,14 @@ const RICE = ["riso", "riso-carnaroli", "riso-arborio", "riso-vialone-nano", "ri
 const CHEESE = [
   "mascarpone", "ricotta", "mozzarella", "parmigiano", "grana-padano", "pecorino-romano", "fontina", "gorgonzola", "formaggio-spalmabile", "robiola", "stracchino", "scamorza", "provola",
   "provolone", "asiago", "emmental", "groviera", "taleggio", "caciocavallo", "burrata", "mozzarella-bufala", "feta", "ricotta-salata", "caprino", "brie", "pecorino-sardo", "pecorino-toscano", "edamer", "comte",
+  "cheddar", "gouda", "camembert", "maasdam", "fontal", "halloumi", "manchego", "roquefort", "raclette", "montasio", "quartirolo", "primo-sale", "fiocchi-latte",
 ];
 const SPICES = [
   "pepe-nero", "pepe-bianco", "pepe-rosa", "peperoncino-secco", "noce-moscata", "zafferano", "zafferano-pistilli", "paprika-dolce", "paprika-affumicata", "cannella", "cannella-stecca", "cumino", "curry",
   "chiodi-garofano", "anice-stellato", "semi-finocchio", "cardamomo", "curcuma", "zenzero-polvere", "ginepro", "semi-senape", "erbe-provenza", "origano",
   "garam-masala", "paprika-piccante", "pepe-caienna", "semi-coriandolo",
+  // Their herbs are dried; bay leaf is one food for both forms.
+  "alloro", "rosmarino-secco", "salvia-secca", "timo-secco", "basilico-secco", "prezzemolo-secco", "menta-secca", "maggiorana-secca",
 ];
 
 /** Foods by the kind of producer that makes them. */
