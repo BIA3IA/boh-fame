@@ -1,9 +1,3 @@
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
 .twoCols {
   display: grid;
   gap: var(--space-3);
@@ -40,118 +34,10 @@
   margin: 0;
 }
 
-/* «Boh, negozio e prezzi»: the store in use, or the question; then, below, where prices come from. */
-.storesPage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.currentStore,
-.ask,
-.answers {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-/* Two halves of the wide page: what is yours, or the question, and beside it the list. */
-.sideBySide {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-}
-
-@media (min-width: 768px) {
-  .sideBySide {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    align-items: start;
-  }
-
-  /* The list's title stands level with the question beside it, whatever is on its right. */
-  .sideBySide > .answers .resultsTitle {
-    font-size: 1.25rem;
-  }
-
-  .sideBySide > .answers .resultsHead {
-    align-items: flex-start;
-  }
-
-  /* A visitor has nothing to search with: the list, and beside it what an account adds. */
-  .visitor .answers {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-    gap: var(--space-6);
-  }
-
-  .visitor .otherWays > section {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-}
-
-@media (min-width: 1100px) {
-  .sideBySide {
-    gap: var(--space-7);
-  }
-}
-
-.current {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.currentText {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-/* Not the facts: their dots hang in a negative margin of their own (Pieces). */
-.currentText > p {
-  margin: 0;
-}
-
-.currentText > .currentName {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-  margin-bottom: var(--space-1);
-}
-
-.currentText > .currentPrices {
-  text-wrap: pretty;
-  margin-top: var(--space-2);
-}
-
 .products {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-/* One box with a thin line between the stores, not a box each. */
-.storeList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface);
 }
 
 /* Low rows with a thin line between them, two columns where there is room: the price stays near
@@ -177,71 +63,11 @@
   grid-column: 1 / -1;
 }
 
-/* The action on the right, whatever the length of the name. */
-.store {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-4);
-}
-
-.store + .store {
-  border-top: 1px solid var(--border-soft);
-}
-
-.store > :last-child {
-  flex: none;
-}
-
-.storeText,
 .productText {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-}
-
-.storeHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-2);
-}
-
-.storeName {
-  margin: 0;
-  font-weight: 700;
-  font-size: 1.0625rem;
-  color: var(--text);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-/* 44 px to press, one line of room in the row. */
-a.storeName {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
-  margin-block: calc((1.5em - var(--tap)) / 2);
-}
-
-a.storeName:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-}
-
-.storeFacts {
-  color: var(--text-muted);
-  font-size: 0.9375rem;
-}
-
-.hasPrices {
-  color: var(--success);
-}
-
-.store > .storeText {
-  flex: 1;
 }
 
 .productSearch {
@@ -456,7 +282,6 @@ a.storeName:hover {
 }
 
 /* forms.module.css fields grow along a row; in these columns they must not. */
-.stack > *,
 .priceForm > *,
 .inlineForm > *,
 .productsSection > * {
@@ -468,108 +293,7 @@ a.storeName:hover {
   min-width: 0;
 }
 
-/* The one way to a store: a question, a field, the stores. */
-.results {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.findStore {
-  scroll-margin-top: var(--space-7);
-}
-
-.findStore:not(.sideBySide) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
-.ask > *,
-.answers > *,
-.results > * {
-  margin: 0;
-}
-
-/* The position goes under the field where the column is narrow, and fills it. */
-.finder {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3) var(--space-2);
-}
-
-.locate {
-  flex: 1 0 auto;
-}
-
-.place {
-  display: flex;
-  flex: 999 1 22rem;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.placeRow {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.placeRow > input {
-  flex: 1;
-  min-width: 0;
-}
-
-.finderNote {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.resultsHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-}
-
-.resultsTitle {
-  font-size: 1.0625rem;
-  margin: 0;
-}
-
-/* «Non è il posto giusto?» and the other places with that name. */
-.otherPlaces {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.credit {
-  color: var(--text-muted);
-  font-size: var(--text-s);
-}
-
-/* A new store, or none at all: two buttons in a row; the open form, or the sign-in, takes it all. */
-.otherWays {
-  --side-by-side: 30rem;
-}
-
-.otherWays > section {
-  flex: 1 0 100%;
-}
-
-.otherWays > * + section {
-  margin-top: var(--space-2);
-}
-
 /* A store found nearby: whose prices, and who to credit for its name and address. */
 .headNote {
   margin: var(--space-2) 0 0;
-}
-
-.sources {
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--border-soft);
 }

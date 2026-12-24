@@ -230,10 +230,10 @@ describe("the page of a store", () => {
   });
 });
 
-it("the list of stores shows five, then five more, and does not repeat the one in use", async () => {
+it("the list of stores shows nine, then the others, and does not repeat the one in use", async () => {
   open({ "GET /sales-contexts": () => json({ items: Array.from({ length: 12 }, (_, i) => store(i)) }) }, "/negozi");
   const first = await screen.findByRole("list", { name: "Negozi" }, { timeout: 5000 });
-  expect(within(first).getAllByRole("listitem")).toHaveLength(5);
+  expect(within(first).getAllByRole("listitem")).toHaveLength(9);
   await userEvent.click(within(first).getByRole("button", { name: "Usa Bottega di prova per le stime" }));
   const current = await screen.findByRole("region", { name: "Il tuo negozio" });
   await waitFor(() => expect(current).toHaveFocus());
@@ -242,12 +242,52 @@ it("the list of stores shows five, then five more, and does not repeat the one i
   const list = screen.getByRole("list", { name: "Negozi" });
   expect(within(list).queryByText("Bottega di prova")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Mostra altri negozi" }));
-  expect(within(list).getAllByRole("listitem")).toHaveLength(10);
-  expect(within(list).getAllByRole("listitem")[5]).toHaveFocus();
+  expect(within(list).getAllByRole("listitem")).toHaveLength(11);
+  expect(within(list).getAllByRole("listitem")[9]).toHaveFocus();
   expect(screen.getByText(/una volta alla settimana/)).toBeInTheDocument();
 });
 
-it("the nearby shops are five at a time, and another search starts again from five", async () => {
+describe("the stores of one chain", () => {
+  const prices = (n: number) => ({ pricedProducts: n, lastObservedAt: null });
+  const chain = (n: number, storeName: string, count: number, over: Partial<SalesContext> = {}) => store(n, { retailerName: "Esselunga", storeName, coverage: prices(count), ...over });
+  const inUse = chain(0, "Esselunga Borgo Finto", 40);
+  const online = chain(1, "Esselunga online, prezzi indicativi", 2500, { channel: "online", city: null });
+
+  const list = async (items: SalesContext[]) => {
+    writePreference("salesContextId", ID);
+    open({ "GET /sales-contexts": () => json({ items }), [`GET /sales-contexts/${ID}`]: () => json(inUse) }, "/negozi");
+    const current = await screen.findByRole("region", { name: "Il tuo negozio" }, { timeout: 5000 });
+    await userEvent.click(within(current).getByRole("button", { name: "Cambia negozio" }));
+    return { current, cards: screen.getByRole("list", { name: "Negozi" }) };
+  };
+
+  it("are one card, the fullest first, and the one in use says there is a fuller one", async () => {
+    const { current, cards } = await list([inUse, online, store(2)]);
+    expect(current).toHaveTextContent("«Esselunga online, prezzi indicativi» è più completo: 2500 cibi con prezzo.");
+    const rows = within(within(cards).getByRole("list", { name: "Negozi Esselunga" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Il più completo");
+    expect(rows[0]).toHaveTextContent("È il sito della catena");
+    expect(within(rows[1]!).getByText("In uso")).toBeInTheDocument();
+  });
+
+  it("are never cut in two by «Mostra altri»", async () => {
+    const singles = Array.from({ length: 8 }, (_, i) => store(i + 10, { coverage: prices(3000) }));
+    const { cards } = await list([...singles, inUse, online, chain(2, "Esselunga Altro Borgo", 10), store(30)]);
+    expect(within(within(cards).getByRole("list", { name: "Negozi Esselunga" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("Ne vedi 11 su 12", { selector: "[role=status]" })).toBeInTheDocument();
+  });
+
+  it("an area's online catalogue of no chain is not called a chain's site, and says how one gets the shopping", async () => {
+    const { cards } = await list([inUse, store(3, { channel: "online", fulfillment: "delivery" })]);
+    const row = within(cards).getByText("Negozio 3").closest("li")!;
+    expect(row).toHaveTextContent("Catalogo online per questa area.");
+    expect(row).toHaveTextContent("Consegna");
+    expect(row).not.toHaveTextContent("sito della catena");
+  });
+});
+
+it("the nearby shops are nine at a time, and another search starts again from nine", async () => {
   const items: NearbyResult["items"] = Array.from({ length: 13 }, (_, i) => ({
     osmId: `node/${i + 1}`,
     name: `Vicino ${i + 1}`,
@@ -280,16 +320,14 @@ it("the nearby shops are five at a time, and another search starts again from fi
   );
   await userEvent.type(await screen.findByLabelText("Comune, indirizzo o CAP", {}, { timeout: 5000 }), "Borgo Finto{Enter}");
   const rows = async () => within(await screen.findByRole("list", { name: "Negozi vicini" })).getAllByRole("listitem");
-  expect(await rows()).toHaveLength(5);
+  expect(await rows()).toHaveLength(9);
   expect(screen.getByText("13 negozi trovati")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Mostra altri negozi vicini" }));
-  expect(await rows()).toHaveLength(10);
-  expect((await rows())[5]).toHaveFocus();
-  await userEvent.click(screen.getByRole("button", { name: "Mostra altri negozi vicini" }));
   expect(await rows()).toHaveLength(13);
+  expect((await rows())[9]).toHaveFocus();
   expect(screen.queryByRole("button", { name: "Mostra altri negozi vicini" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "5 km" }));
-  await waitFor(async () => expect(await rows()).toHaveLength(5));
+  await waitFor(async () => expect(await rows()).toHaveLength(9));
 });
 
 describe("the only store with prices, for who never chose one", () => {
