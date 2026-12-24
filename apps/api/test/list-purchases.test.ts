@@ -591,4 +591,9 @@ describe("a product that is another food than its row's (spesa.md §5.6)", () =>
     expect(row.content!.product).toMatchObject({ productId: own });
     expect(row.content!.product).not.toHaveProperty("substitutes");
   });
+
+  it("grams of whole milk, sold by the litre: it weighs as «latte», its parent", async () => {
+    const { list } = await shopFor(await ctx.account(), "1587,5 g di latte intero");
+    expect(list.items.find((i) => i.origin === "recipe")!.content).toMatchObject({ uncertainty: null, product: { packages: 2, costCents: 330 } });
+  });
 });

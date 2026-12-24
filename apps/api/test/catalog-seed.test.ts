@@ -6,7 +6,7 @@ import { acceptedByParent, loadBoughtAs, loadSubstitutes, schema, SEED_DATA_DIR,
 import { parseIngredientsText, parseStepsText, violatesDiet } from "@boh/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadEngineLines } from "../src/pricing/quote-service.ts";
+import { loadConversions, loadEngineLines } from "../src/pricing/quote-service.ts";
 import { createTestContext } from "./harness.ts";
 
 /**
@@ -94,6 +94,15 @@ describe("the catalogue of step 7", () => {
       ["medium", 50],
       ["large", 58],
     ]);
+  });
+
+  it("a child has its parent's density unless it has its own, and nothing else of the parent's", async () => {
+    const [milk, skimmed, evo] = [await idOf("latte"), await idOf("latte-scremato"), await idOf("olio-evo")];
+    const of = async (id: string) => (await loadConversions(ctx.db, [id])).filter((c) => c.ingredientId !== null);
+    // «latte» also has a spoon and a glass; skimmed milk has nothing of its own.
+    expect((await of(milk)).length).toBeGreaterThan(1);
+    expect(await of(skimmed)).toMatchObject([{ ingredientId: skimmed, fromUnit: "ml", toUnit: "g", factor: "1.03" }]);
+    expect((await of(evo)).filter((c) => c.fromUnit === "ml")).toMatchObject([{ ingredientId: evo, factor: "0.92" }]);
   });
 
   it("a line on the parent carries its accepted children to the cost engine, only those", async () => {

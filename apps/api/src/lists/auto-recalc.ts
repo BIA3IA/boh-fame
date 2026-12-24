@@ -99,7 +99,9 @@ export async function inputsStamp(db: Db, list: ListRow, now: Date): Promise<str
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from lin x),
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from cor x),
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from ingredients x where x.id in (select id from ing)),
-      (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from unit_conversions x where x.ingredient_id in (select id from ing)),
+      (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from unit_conversions x
+        -- A child has its parent's density.
+        where x.ingredient_id in (select id from ing union select i.parent_id from ingredients i where i.id in (select id from ing))),
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from pm x),
       (select md5(string_agg(row_to_json(x)::text, ',' order by x.id)) from products x where x.id in (select product_id from pm)),
       (select count(*)::text || ':' || coalesce(max(created_at)::text, '') from price_observations
