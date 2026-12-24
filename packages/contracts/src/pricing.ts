@@ -307,9 +307,9 @@ export const UnresolvedReason = z.enum([
   "pantry_quantity_unknown",
   /** No product of any shop is linked to this food: it was never seen, or only with a doubt (operator queue). */
   "no_product",
-  /** Other shops' products are linked to it; none was ever seen in this one, which has others. */
+  /** Other shops' products are linked to it, and the price list of this store's chain never had one. */
   "not_in_store",
-  /** This shop has had it: no price today (only an offer that is over or not ours), or nothing is known of the shop at all. */
+  /** No price today: withdrawn, or only an offer that is over or not ours; or the store has no price list of its chain, so nobody knows what it sells. */
   "missing_price",
   "unavailable",
 ]);

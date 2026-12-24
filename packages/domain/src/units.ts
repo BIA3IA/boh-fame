@@ -136,7 +136,7 @@ export const UNITS_NOT_YET_READ: ReadonlySet<string> = new Set(["filetto"]);
  * «qualche noce» is the food.
  */
 const A_FEW_UNITS = UNITS.filter((u) => u.kind !== "misura" && u.kind !== "indefinita" && !UNITS_NOT_YET_READ.has(u.key)).flatMap((u) => [u.singular, u.plural]);
-export const A_FEW_RE = new RegExp(String.raw`^(?:qualche|alcun[ie])\s+(?:(?:${A_FEW_UNITS.join("|")})\s+(?:di\s+|d'))?(?=\S)`, "i");
+export const A_FEW_RE = new RegExp(String.raw`^(?:qualche|alcun[ie])\s+(?:(?:${A_FEW_UNITS.join("|")})\s+(?:di\s+|d'))?(?=[^\s\d])`, "i");
 
 /**
  * Foods sold rolled up one per package: «2 pezzi di pasta sfoglia» are two packages, while two pieces of

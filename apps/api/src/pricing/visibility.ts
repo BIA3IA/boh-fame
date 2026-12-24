@@ -1,7 +1,7 @@
 import { attributionFor, type ContextCoverage, type PriceObservation, type Product, type ProductWithPrice, type Promotion, SALES_CONTEXTS_MAX, type SalesContext } from "@boh/contracts";
 import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
 import { DEFAULT_TIME_ZONE } from "@boh/domain";
-import { and, eq, inArray, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql, type Column, type SQL } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { ACCOUNT_KINDS, accountRequired, hasAccount } from "../security/session.ts";
@@ -336,6 +336,25 @@ export async function latestObservations(
     );
   for (const r of rows) out.set(r.productId, r);
   return out;
+}
+
+/**
+ * Which of these products the price list of the store's chain never had, not even at a price since
+ * withdrawn (docs/algoritmi/spesa.md §5.7). A store without such a list answers none: a few prices
+ * typed by a person or read from a crowd say nothing of what else is on its shelves.
+ */
+export async function neverStocked(db: Db, contextId: string, productIds: string[], principalId: string | null, shared = false): Promise<string[]> {
+  if (productIds.length === 0) return [];
+  const visible = and(pricesOf(contextId), observationVisible(principalId, shared))!;
+  const list = await db
+    .select({ id: s.priceObservations.id })
+    .from(s.priceObservations)
+    .innerJoin(s.salesContexts, eq(s.salesContexts.id, s.priceObservations.contextId))
+    .where(and(visible, isNotNull(s.salesContexts.retailerId)))
+    .limit(1);
+  if (list.length === 0) return [];
+  const had = new Set((await db.selectDistinct({ id: s.priceObservations.productId }).from(s.priceObservations).where(and(visible, inArray(s.priceObservations.productId, productIds)))).map((r) => r.id));
+  return productIds.filter((id) => !had.has(id));
 }
 
 /**

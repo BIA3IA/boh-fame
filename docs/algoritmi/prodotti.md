@@ -134,6 +134,9 @@ caseificio che non conosciamo si abbina, perché gli scaffali vegetali e «senza
 
 - **Il maiale salato** (pancetta, guanciale, prosciutto…) di un altro animale o vegetale non si abbina: «bacon di
   tacchino» non è pancetta.
+- **Nomi che fanno anche da ripieno o da pubblicità** (`CLOSED_NAMES`: «bacon», «filetti di pollo», «salmone affumicato»):
+  una parola in più che non conosciamo lascia un dubbio, anche dove di solito basta il nome («Bacon di funghi», «Wrap
+  salmone affumicato»).
 - **«Patate per forno», «cipolle in rete», «peperoni tricolore»**: il consiglio d'uso e la confezione non cambiano
   l'alimento. «Patatine speziate» e «crocchette» sì, e restano fuori.
 - Un discount mette insieme cose che altri separano («Olio e aceto», «Dadi e brodi», «Pane e panini»): lo scaffale ha

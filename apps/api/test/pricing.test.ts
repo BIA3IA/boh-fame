@@ -333,7 +333,7 @@ describe("quotes (spec §12, §20.6)", () => {
     expect(q.costs.fullPurchase).toMatchObject({ totalCents: null, knownSubtotalCents: 0, coverage: "none" });
     expect(q.budget!.status).toBe("unknown");
     // Demo products never become candidates outside a demo context (AC-53).
-    expect(q.unresolvedRequirements.filter((u) => u.metric === "full_purchase").every((u) => u.reason !== "missing_price")).toBe(true);
+    expect(q.unresolvedRequirements.filter((u) => u.metric === "full_purchase").every((u) => u.reason !== "missing_price" && u.reason !== "not_in_store")).toBe(true);
   });
 });
 

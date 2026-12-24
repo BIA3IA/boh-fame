@@ -7846,9 +7846,10 @@ La proprietaria, su una lista vera con 23 righe senza prezzo su 81: «va ancora 
 loro codici stanno in `spesa.md` §5.7, con la prova scritta a mano che le ripete.
 
 - **Una causa nuova, `not_in_store`**: prima «questo negozio non ce l'ha» e «il prezzo è scaduto» erano tutti e due
-  `missing_price`. È un valore in più, gli altri non cambiano significato.
+  `missing_price`. È un valore in più, e si dice solo se del negozio abbiamo il listino della catena.
 - **Alimenti, scaffali e misure**: sistemate le cause generali, non quella lista. Le erbe fresche hanno il peso di
-  mazzetto, ciuffo, rametto e foglia: sono stime, e lo dicono.
+  mazzetto, ciuffo, rametto e foglia: sono stime, e lo dicono. «8 foglie grandi» non dice quanto pesa un pezzo, e resta
+  da confermare: contarle come otto mazzetti darebbe un prezzo sbagliato.
 - **La colla di pesce può contenere pesce**: la gelatina in fogli ora avvisa chi lo evita.
 - **«Bacon» è pancetta, «panna montata» è panna fresca, «marmellata di frutti di bosco» è marmellata**: è quello che si
   compra.

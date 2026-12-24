@@ -232,6 +232,7 @@ describe("a store's price list, family by family", () => {
 /** 24/12/2026, the list of fifteen recipes with 23 rows without a price: shelves and names that said nothing (prodotti.md §2.3). */
 describe("what a discount shop writes on the shelf", () => {
   const FROZEN = "Surgelati > Patatine surgelate";
+  const CHICKEN = "Carne e pesce > Pollo e tacchino";
   it.each([
     ["Frutta e verdura > Verdura", "Patate selezionate per forno 1,5 kg", "patata"],
     ["Frutta e verdura > Verdura", "Peperoni misti 500 g", "peperone"],
@@ -241,6 +242,9 @@ describe("what a discount shop writes on the shelf", () => {
     ["Surgelati > Frutta surgelata", "Misto frutti di bosco 300 g", "frutti-bosco"],
     [FROZEN, "Patatine fritte stick 1 kg", "patatine-surgelate"],
     ["Salumi", "Bacon affumicato a fette 150 g", "pancetta"],
+    ["Salumi", "Bacon a cubetti 150 g", "pancetta"],
+    ["Pesce", "Salmone affumicato selvaggio Sockeye 100 g", "salmone-affumicato"],
+    ["Pane", "Pane in cassetta integrale 400 g", "pane-integrale"],
     ["Salumi", "Guanciale stagionato al pepe 200 g", "guanciale"],
     ["Salumi", "Cotechino precotto 500 g", "cotechino"],
     ["Spezie", "Semi di sesamo 100 g", "semi-sesamo"],
@@ -290,6 +294,30 @@ describe("what a discount shop writes on the shelf", () => {
     ["Olio e aceto", "Condimento all'olio di oliva 250 g"],
     ["Olio e aceto", "Spray staccante olio di semi 200 g"],
     ["Biscotti", "Digestive al cioccolato 300 g"],
+    // Bacon of something else, or made into something else
+    ["Salumi", "Turkey bacon 150 g"],
+    ["Salumi", "Beef bacon 150 g"],
+    ["Salumi", "Bacon di funghi 150 g"],
+    ["Salumi", "Plant based bacon 150 g"],
+    ["Salumi", "Cotechino precotto e lenticchie 500 g"],
+    // Ready to cook: dressed or breaded, with allergens the name does not tell
+    [CHICKEN, "Filetti di pollo teriyaki 500 g"],
+    [CHICKEN, "Filetti di pollo in tempura 500 g"],
+    [CHICKEN, "Filetti di pollo ai cereali 500 g"],
+    [CHICKEN, "Filetti di pollo saporiti 500 g"],
+    [CHICKEN, "Cosce di pollo con anca BBQ 500 g"],
+    ["Pesce", "Paté di salmone affumicato 100 g"],
+    ["Pesce", "Wrap salmone affumicato 150 g"],
+    ["Olio e aceto", "Aceto pulizia bianco 1000 g"],
+    ["Olio e aceto", "Vinaigrette olio e aceto balsamico 250 g"],
+    ["Olio e aceto", "Aceto di mele capsule 60 g"],
+    ["Surgelati > Frutta surgelata", "Mirtilli rossi 300 g"],
+    ["Surgelati > Frutta surgelata", "Purea di mango 300 g"],
+    ["Confetture e marmellate", "Confettura di bacon 200 g"],
+    ["Pane", "Pangrattato paprika 400 g"],
+    ["Frutta e verdura > Verdura", "Patate per forno al tartufo 500 g"],
+    ["Frutta e verdura > Verdura", "Patate per gnocchi e purè 1000 g"],
+    ["Frutta e verdura > Verdura", "Peperoni mix antipasto 300 g"],
   ])("%s: %s is not guessed", (category, name) => {
     const [, amount] = /(\d+) g$/.exec(name)!;
     expect(food(category, name, { amount: Number(amount) })).toBeNull();

@@ -433,12 +433,15 @@ Una riga senza prodotto dice sempre perché (`uncertainty`). Un prezzo sbagliato
 |---|---|---|
 | `ingredient_unresolved` | non sappiamo quale alimento è («pane tostato», «1 peperoncino») | dirlo nella ricetta |
 | `no_product` | nessun prodotto abbinato a questo alimento, in nessun negozio, o l'abbinamento è in dubbio | sceglierlo a mano; chi gestisce il sito guarda i dubbi |
-| `not_in_store` | altri negozi hanno un prodotto abbinato, in questo non se n'è mai visto uno | comprarlo altrove |
-| `missing_price` | questo negozio ce l'ha, ma il prezzo è scaduto, o era solo un'offerta finita; o del negozio non conosciamo nessun prezzo per gli alimenti di questo conto | aspettare la prossima lettura |
+| `not_in_store` | altri negozi hanno un prodotto abbinato, il listino di questa catena non l'ha mai avuto | comprarlo altrove |
+| `missing_price` | questo negozio l'aveva, ma il prezzo è scaduto, ritirato, o era solo un'offerta finita; o del negozio non abbiamo il listino della catena, e pochi prezzi sparsi non dicono cosa manca | aspettare la prossima lettura |
 | `unavailable` | c'è, ma il negozio dice che è finito | |
 | `unit_not_convertible` | la dose non diventa grammi, millilitri o pezzi del prodotto | una conversione nel catalogo |
 | `quantity_unknown`, `pantry_quantity_unknown` | manca la dose, o quanto ce n'è in dispensa | dirlo |
 | `no_store` | nessun negozio scelto | sceglierlo |
+
+Una riga q.b. mostra comunque la confezione che si comprerebbe, anche se è venduta a pezzi («Basilico in vaso»): è un
+suggerimento e non entra nei totali.
 
 `no_product` non distingue «mai visto» da «in dubbio»: lo dice la coda di chi gestisce il catalogo.
 

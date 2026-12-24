@@ -370,6 +370,9 @@ const NAME_PACKAGE_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?=$|\s*[,
 /** The same for food sold or cooked by the piece: «1 cotechino da 500 g», «2 petti di pollo da 200 g l'uno». */
 const EACH_WEIGHT_RE = /^(.+?)\s+da\s+(\d+(?:[.,]\d+)?)\s*([a-z]+)\.?(?:\s+(?:l'un[oa]|ciascun[oa]|cadaun[oa]))?(?=$|\s*[,(])\s*/i;
 
+/** The weight after two foods or after a half is not of each piece counted: «2 orate da 400 g o 2 branzini da 400 g». */
+const NOT_EACH_RE = /\d|\be\s+mezz[oa]\b/i;
+
 /** Eggs are counted even when their size is given in grams: «4 uova da 60 g» are four eggs. */
 const COUNTED_RE = /^uov[ao]\b/i;
 
@@ -531,9 +534,10 @@ function readLine(input: string, { trailing = true, parts = true, few = true, ea
       }
       // «1 cotechino da 500 g», «4 hamburger da 150 g»: the weight of each piece is written, no need to guess it.
       const each = eachWeight && !half ? EACH_WEIGHT_RE.exec(rest) : null;
-      const em = each ? measureUnit(each[3]!) : null;
+      const em = each && !NOT_EACH_RE.test(each[1]!) ? measureUnit(each[3]!) : null;
       const en = each ? parseItalianNumber(each[2]!) : null;
-      if (each && em && en) {
+      // «4 pomodori da 1 kg» may be the weight of all four: several pieces of a kilo or more stay a question.
+      if (each && em && en && (max.eq(1) || en.times(em.factor).lt(em.unit === "kg" || em.unit === "l" ? 1 : 1000))) {
         const counted = COUNTED_RE.test(each[1]!);
         const count = min.eq(max) ? min.toString() : `${min.toString()}-${max.toString()}`;
         if (counted || count !== "1") unitNotes.push(`${counted ? "" : `${count.replaceAll(".", ",")} `}da ${each[2]} ${each[3]}`);

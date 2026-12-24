@@ -30,7 +30,7 @@ export async function unpricedByChain(db: Database, config: Pick<Config, "PRICE_
     .select({ contextId: s.salesContexts.id, chain: s.retailers.name })
     .from(s.salesContexts)
     .innerJoin(s.retailers, eq(s.retailers.id, s.salesContexts.retailerId))
-    .where(and(eq(s.salesContexts.scope, "public"), eq(s.salesContexts.dataMode, "provider")))
+    .where(and(eq(s.salesContexts.scope, "public"), eq(s.salesContexts.dataMode, "provider"), readable(s.salesContexts.providerId)))
     .orderBy(asc(s.retailers.name));
   if (chains.length === 0) return [];
   const versions = (await db.select({ id: s.recipes.currentVersionId }).from(s.recipes).where(and(publicRecipeSql(), isNotNull(s.recipes.currentVersionId))).orderBy(asc(s.recipes.id))).map((r) => r.id!);
@@ -42,6 +42,9 @@ export async function unpricedByChain(db: Database, config: Pick<Config, "PRICE_
   const out: UnpricedOfChain[] = [];
   for (const { contextId, chain } of chains) {
     const observations = await listPrices(db, config, contextId, products.map((p) => p.productId));
+    const had = await everListed(db, contextId);
+    // A chain nobody has read yet is no shop without anything: the same rule as `neverStocked`.
+    const notStocked = had.size === 0 ? [] : products.map((p) => p.productId).filter((id) => !had.has(id));
     const causes = new Map<ItemUncertainty, { rows: number; foods: Map<string, number> }>();
     let rows = 0;
     let unpriced = 0;
@@ -52,6 +55,7 @@ export async function unpricedByChain(db: Database, config: Pick<Config, "PRICE_
         lots: null,
         products,
         observations,
+        notStocked,
         conversions,
         excludedIngredients,
         loyaltyEligibility: false,
@@ -90,7 +94,7 @@ export async function unpricedByChain(db: Database, config: Pick<Config, "PRICE_
 }
 
 /** The provider of the row may be read and is not a demo. `accountOnly` is about who reads the site: here the operator does. */
-const readable = (providerId: typeof s.products.providerId | typeof s.priceObservations.providerId) =>
+const readable = (providerId: typeof s.products.providerId | typeof s.priceObservations.providerId | typeof s.salesContexts.providerId) =>
   sql`exists (select 1 from ${s.priceProviders} pp where pp.id = ${providerId} and not pp.is_demo and pp.status in (${sql.join(READABLE_PROVIDER_STATUSES.map((x) => sql`${x}`), sql`, `)}))`;
 
 async function publicProducts(db: Database, ingredientIds: string[]): Promise<EngineProduct[]> {
@@ -123,6 +127,15 @@ async function publicProducts(db: Database, ingredientIds: string[]): Promise<En
     });
   }
   return [...out.values()];
+}
+
+/** Every product the chain's list ever had, at any price: also one withdrawn since. */
+async function everListed(db: Database, contextId: string): Promise<Set<string>> {
+  const rows = await db
+    .selectDistinct({ id: s.priceObservations.productId })
+    .from(s.priceObservations)
+    .where(and(eq(s.priceObservations.contextId, contextId), isNull(s.priceObservations.ownerPrincipalId), readable(s.priceObservations.providerId)));
+  return new Set(rows.map((r) => r.id));
 }
 
 /** The newest price of each product in the chain's own list; behind an offer alone, the last full one. */

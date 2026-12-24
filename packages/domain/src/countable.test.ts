@@ -9,9 +9,7 @@ import { normalizeIngredientName, parseIngredientLine } from "./ingredient-line.
 interface SeedFood { key: string; name: string; plural?: string; dimension: string; aliases: string[]; regional?: string[]; abbreviations?: string[]; varieties?: string[] }
 const foods = seedFile as SeedFood[];
 const pieces = new Set((conversionsFile as Array<{ ingredient: string; from: string; to: string }>).filter((c) => c.from === "piece" || c.to === "piece").map((c) => c.ingredient));
-/** They have a weight per piece only because shops sell pots and bunches: «basilico 5» is more likely five leaves. */
-const HERBS = ["basilico", "prezzemolo", "menta", "aneto", "erba-cipollina", "coriandolo", "rosmarino", "salvia", "timo", "maggiorana", "dragoncello"];
-const counted = foods.filter((f) => (f.dimension === "count" || pieces.has(f.key)) && !HERBS.includes(f.key));
+const counted = foods.filter((f) => f.dimension === "count" || pieces.has(f.key));
 const namesOf = (f: SeedFood) => [f.name, f.plural, ...f.aliases, ...(f.regional ?? []), ...(f.abbreviations ?? [])].filter((n): n is string => !!n).map(normalizeIngredientName);
 
 /** Names of counted foods that are not whole pieces, or are too vague: a number after them is not a count. */

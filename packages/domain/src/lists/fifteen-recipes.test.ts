@@ -2,7 +2,7 @@ import type { Department, ItemUncertainty, Unit } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import conversionsFile from "../../../db/seed-data/unit-conversions.json" with { type: "json" };
 import seedFile from "../../../db/seed-data/ingredients.json" with { type: "json" };
-import { computeQuote, type EngineConversion, type EngineLine } from "../cost/engine.ts";
+import { computeQuote, type EngineConversion, type EngineLine, type EngineProduct } from "../cost/engine.ts";
 import { input, line, observation, product, recipe } from "../cost/fixtures.ts";
 import { parseIngredientLine } from "../ingredient-line.ts";
 import { buildMatcherIndex, matchLine } from "../matching/matcher.ts";
@@ -69,12 +69,13 @@ function engineLines(text: string): EngineLine[] {
   });
 }
 
-function rows() {
+function rows(elsewhere: { products: EngineProduct[]; notStocked: string[] } = { products: [], notStocked: [] }) {
   const products = shelf.flatMap((p) => (p.found ? [product(p.found, p.usable, { name: p.name, variableWeight: p.loose })] : []));
   const result = computeQuote(
     input({
       recipes: Object.values(RECIPES).map((texts) => recipe(texts.flatMap(engineLines))),
-      products,
+      products: [...products, ...elsewhere.products],
+      notStocked: elsewhere.notStocked,
       observations: products.map((p) => observation(p, 250)),
       conversions,
       excludedIngredients: [{ ingredientId: "acqua", reason: "tap_water" }],
@@ -106,5 +107,16 @@ describe("a list of fifteen recipes in a discount shop (spesa.md §5.7)", () => 
       ingredient_unresolved: ["pane tostato", "peperoncino"],
     });
     expect(items).toHaveLength(88);
+  });
+
+  it("a price is of a sensible amount: nobody buys eight packs of herbs", () => {
+    const packs = Object.fromEntries(rows().flatMap((i) => (i.product && i.product.packages > 2 ? [[i.name, i.product.packages]] : [])));
+    // 750 g of cheese in tubs of 200 g; the three rolls the recipes ask for.
+    expect(packs).toEqual({ "formaggio fresco spalmabile": 4, "pasta sfoglia": 3 });
+  });
+
+  it("what other shops have and this one never had is «not in store»", () => {
+    const smoked = product("paprika-affumicata", { value: "40", unit: "g" });
+    expect(rows({ products: [smoked], notStocked: [smoked.productId] }).find((i) => i.name === "paprika affumicata")).toMatchObject({ product: null, uncertainty: "not_in_store" });
   });
 });

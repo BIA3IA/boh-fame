@@ -48,7 +48,7 @@ export const ItemUncertainty = z.enum([
   "unit_not_convertible",
   "ingredient_unresolved",
   "no_product",
-  /** As in `UnresolvedReason`: linked products exist, none was ever seen in this shop. */
+  /** As in `UnresolvedReason`: linked products exist, the chain's price list never had one. */
   "not_in_store",
   "missing_price",
   "unavailable",

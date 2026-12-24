@@ -225,6 +225,27 @@ describe("a store of the chain", () => {
     expect((await a.req("GET", `/sales-contexts/${store}`)).json.coverage).toMatchObject({ pricedProducts: 0 });
   });
 
+  it("says apart what the list never had, what it had, and a store without a list (spesa.md §5.7)", async () => {
+    const a = await ctx.account();
+    const [store, conad, r] = [await nearby(a), await nearby(a, "Conad"), await spaghetti(a)];
+    const why = async (at: string) => (await quoted(a, r, at)).costs.fullPurchase.unresolved.map((u) => u.reason);
+    const FARINA = { ...SPAGHETTI, externalId: "farina-00", name: "Farina 00 500 g" };
+    await send([SPAGHETTI], { chain: "Lidl" });
+    // Eurospin's list has not been read yet, Conad's never will: nobody can say what they sell.
+    expect(await why(store)).toEqual(["missing_price"]);
+    await send([FARINA]);
+    // The recipe asks for spaghetti alone: the flour of the list is enough to know there is one.
+    expect(await why(store)).toEqual(["not_in_store"]);
+    expect(await why(conad)).toEqual(["missing_price"]);
+
+    await send([SPAGHETTI, FARINA]);
+    expect(await why(store)).toEqual([]);
+    await ctx.db.execute(sql`
+      update price_observations set provenance = coalesce(provenance, '{}'::jsonb) || '{"priceRole":"withdrawn"}'::jsonb
+      where product_id in (select id from products where name = ${SPAGHETTI.name})`);
+    expect(await why(store)).toEqual(["missing_price"]);
+  });
+
   it("an offer alone does not hide the person's own price when it does not apply", async () => {
     const a = await ctx.account();
     const [store, r] = [await nearby(a), await spaghetti(a)];
