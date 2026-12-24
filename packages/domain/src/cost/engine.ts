@@ -31,11 +31,12 @@ import type {
   Unit,
   UnresolvedReason,
   UnresolvedRequirement,
+  Unmeasured,
 } from "@boh/contracts";
 import { D, parseDecimalString, toDecimalString } from "../decimal.ts";
 import { BASE_UNIT, dimensionOf, fromBase, toBase, unitToBaseFactor } from "../quantity.ts";
 import { scaleLine } from "../scaling.ts";
-import { unitByKey } from "../units.ts";
+import { ONE_PIECE_PER_PACKAGE, unitByKey } from "../units.ts";
 import { distributeCents, roundAndDistribute } from "./rounding.ts";
 import { DEFAULT_TIME_ZONE, zonedDate } from "./time.ts";
 
@@ -176,6 +177,8 @@ export interface EngineResult {
   extras: { extraMin: number; extraMax: number };
   requirements: Requirement[];
   purchaseLines: PurchaseLine[];
+  /** For the needs without an amount: what one would buy, in no total. */
+  possibleLines: PurchaseLine[];
   excluded: Array<{ lineId: string; name: string; reason: ExclusionReason }>;
   unresolvedRequirements: UnresolvedRequirement[];
   assumptions: string[];
@@ -305,6 +308,10 @@ interface Req {
   known: D;
   hasKnown: boolean;
   unknownReasons: Set<UnknownReason>;
+  /** Amounts in words with no conversion, by unit: «rotolo» → 1. */
+  unconverted: Map<string, { value: D; wholePackage: boolean }>;
+  /** How the food is measured in the catalogue, when that is not `dimension`: no conversion between the two. */
+  otherDimension: Dimension | null;
   /** Sum of the scales of the meals using it: one per meal, even for the same revision (spesa.md A.2). */
   scale: D;
   mealsSeen: Set<number>;
@@ -317,6 +324,8 @@ interface ResolvedLine {
   known: D | null;
   dimension: Dimension;
   unknown: UnknownReason | null;
+  /** With `unit_not_convertible`: how many of which unit. */
+  unconverted?: { unit: string; value: D; wholePackage?: boolean };
   assumptions: string[];
 }
 
@@ -372,9 +381,15 @@ function resolveLine(line: EngineLine, recipe: EngineRecipe, conversions: Engine
     if (path.conversions.length) assumptions.push(`${line.name}: ${label} convertito con ${path.conversions.map((c) => c.provenance).join(" e ")}.`);
     return { known: amount.times(path.rate), dimension: line.baseDimension, unknown: null, assumptions };
   };
+  // «2 pezzi di pasta sfoglia»: two packages, whatever they weigh.
+  const byThePiece = line.baseDimension !== "count" && ONE_PIECE_PER_PACKAGE.has(line.ingredientName?.toLocaleLowerCase("it") ?? "");
   if (line.unit) {
     const base = toBase({ value: toDecimalString(value), unit: line.unit });
-    return toFood(`dim:${base.dimension}`, base.value, line.unit) ?? { known: base.value, dimension: base.dimension, unknown: null, assumptions };
+    const inFood = toFood(`dim:${base.dimension}`, base.value, line.unit);
+    if (!inFood && byThePiece && base.dimension === "count") {
+      return { known: null, dimension: fallbackDim, unknown: "unit_not_convertible", unconverted: { unit: "pezzo", value: base.value, wholePackage: true }, assumptions };
+    }
+    return inFood ?? { known: base.value, dimension: base.dimension, unknown: null, assumptions };
   }
   if (line.unitText) {
     const inFood = toFood(`text:${line.unitText}`, value, line.unitText);
@@ -396,10 +411,35 @@ function resolveLine(line: EngineLine, recipe: EngineRecipe, conversions: Engine
       if (inVolume) return inVolume;
       assumptions.length = before;
     }
-    return { known: null, dimension: fallbackDim, unknown: "unit_not_convertible", assumptions };
+    return { known: null, dimension: fallbackDim, unknown: "unit_not_convertible", unconverted: { unit: line.unitText, value, wholePackage: byThePiece && line.unitText === "pezzo" }, assumptions };
   }
   return { known: null, dimension: fallbackDim, unknown: "quantity_unknown", assumptions };
 }
+
+/**
+ * How many packages amounts with no conversion ask for, when every one counts whole packages: «1 rotolo
+ * di pasta sfoglia» is one to buy, whatever it weighs. Null when an amount is missing or in other words.
+ */
+export function packagesIn(unmeasured: Unmeasured | undefined): D | null {
+  if (!unmeasured || unmeasured.toTaste || unmeasured.amounts.length === 0) return null;
+  if (!unmeasured.amounts.every((a) => a.wholePackage || unitByKey(a.unit)?.wholePackage)) return null;
+  const sum = unmeasured.amounts.reduce((n, a) => n.plus(a.value), ZERO);
+  return sum.gt(0) ? sum : null;
+}
+
+/** The same for a need as it is shown: null next to an amount, since nobody can say how much there is in all. */
+export function packagesNeeded(need: { required: unknown; unmeasured?: Unmeasured | undefined }): string | null {
+  const packages = need.required === null ? packagesIn(need.unmeasured) : null;
+  return packages && toDecimalString(packages);
+}
+
+function unmeasuredOf(req: Req): Unmeasured | undefined {
+  if (req.unknownReasons.size === 0) return undefined;
+  return { amounts: [...req.unconverted].map(([unit, a]) => ({ unit, value: toDecimalString(settled(a.value)), ...(a.wholePackage ? { wholePackage: true } : {}) })), toTaste: req.unknownReasons.has("quantity_unknown") };
+}
+
+/** A need all in packages. Next to grams nobody can say how much there is in all: that one stays open. */
+const packagesOf = (req: Req): D | null => (req.hasKnown ? null : packagesIn(unmeasuredOf(req)));
 
 interface Excluded {
   lineId: string;
@@ -455,6 +495,8 @@ function buildRequirements(input: Pick<EngineInput, "recipes" | "conversions" | 
           known: ZERO,
           hasKnown: false,
           unknownReasons: new Set(),
+          unconverted: new Map(),
+          otherDimension: line.baseDimension && line.baseDimension !== resolved.dimension ? line.baseDimension : null,
           scale: ZERO,
           mealsSeen: new Set(),
           order: [recipeIndex, line.position],
@@ -474,6 +516,10 @@ function buildRequirements(input: Pick<EngineInput, "recipes" | "conversions" | 
         req.hasKnown = true;
       }
       if (resolved.unknown) req.unknownReasons.add(resolved.unknown);
+      if (resolved.unconverted) {
+        const { unit, value, wholePackage = false } = resolved.unconverted;
+        req.unconverted.set(unit, { value: value.plus(req.unconverted.get(unit)?.value ?? 0), wholePackage });
+      }
       req.assumptions.push(...resolved.assumptions);
     }
   });
@@ -493,7 +539,10 @@ function validConfirmation(c: SufficiencyConfirmation, req: Req): boolean {
   }
   if (req.unknownReasons.size > 0 && req.scale.gt(parseDecimalString(c.scale))) return false;
   if (c.kind === "one_package" && req.unknownReasons.size === 0) return false;
-  return true;
+  const packages = packagesOf(req);
+  if (packages && c.packages) return packages.lte(parseDecimalString(c.packages));
+  // Said before anyone counted the packages: one is not an answer about three.
+  return !(packages && c.kind === "one_package" && packages.gt(1));
 }
 
 interface Allocation {
@@ -570,7 +619,7 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
       }
       const cap = capacity.get(lot.lotId);
       if (!cap) continue;
-      const capInReq = convertBase(cap.value, cap.dimension, req.dimension, [lot.ingredientId], input.conversions);
+      const capInReq = packagesOf(req) ? null : convertBase(cap.value, cap.dimension, req.dimension, [lot.ingredientId], input.conversions);
       if (capInReq === null) {
         // Same ingredient, measured in a way we cannot compare: presence, not quantity.
         st.presenceUnknownLotIds.push(lot.lotId);
@@ -627,6 +676,9 @@ function allocate(input: AllocationInput, reqs: Req[]): { states: Map<string, Re
     if (req.unknownReasons.size > 0) {
       st.missing = null;
       if (st.confirmed === "one_package") {
+        st.status = "to_buy";
+        st.extra = "certain";
+      } else if (packagesOf(req) && (!st.hasPresence || st.confirmed === "not_enough")) {
         st.status = "to_buy";
         st.extra = "certain";
       } else {
@@ -754,7 +806,10 @@ interface Candidate {
 type PricedCandidate = Candidate & { priced: PricedObservation };
 
 /** The part of a requirement that decides its products. */
-type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension">;
+type Wanted = Pick<Req, "id" | "ingredientId" | "accepted" | "dimension"> & Partial<Pick<Req, "otherDimension">>;
+
+/** How much to buy: an amount in the requirement's dimension, a number of packages, or null for "one package". */
+type Need = D | { packages: D } | null;
 
 interface Selection {
   req: Req;
@@ -762,26 +817,42 @@ interface Selection {
   choice: ProductChoice | null;
   /** Needed quantity in the requirement's dimension; null for "one package". */
   need: D | null;
+  /** The need was a number of packages: its amount is that of the shop's package. */
+  assumed: boolean;
 }
 
 type Picked = { ok: true; candidate: PricedCandidate; choice: ProductChoice | null } | { ok: false; reason: UnresolvedReason };
 type SelectOutcome = { ok: true; selection: Selection } | { ok: false; reason: UnresolvedReason };
 
+/** The need as an amount of this product. */
+const amountOf = (c: Candidate, need: Need): D | null => (need === null || need instanceof D ? need : need.packages.times(c.usableInReq));
+
+/**
+ * A count this close to a whole number is that number: 125 g in ml and back is 125,00…1 g, and a recipe
+ * for three made for two is scaled by 0.666667, so its 3 packages are 2.000001 and not three to buy.
+ * The same tolerance the lists have (`roundingOf`, lists/diff.ts).
+ */
+const settled = (count: D): D => {
+  const whole = count.round();
+  return count.minus(whole).abs().lte(whole.times("0.00001")) ? whole : count;
+};
+
 /** Packages for a need; `need` null is «una confezione basta»: one package, leftover unknown (spesa.md A.8). */
-function packagesFor(c: Candidate, need: D | null): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
+function packagesFor(c: Candidate, wanted: Need): { purchased: D; packages: number; exactCost: D; leftover: D | null } {
+  const need = amountOf(c, wanted);
   const price = new D(c.priced!.applied);
   const inc = c.product.increment ? convertIncrement(c) : null;
   if (need === null) {
     return { purchased: c.usableInReq, packages: 1, exactCost: price, leftover: null };
   }
   if (inc) {
-    const steps = need.div(inc).ceil();
+    const steps = settled(need.div(inc)).ceil();
     const purchased = steps.times(inc);
-    return { purchased, packages: Math.max(1, steps.toNumber()), exactCost: purchased.times(price).div(c.usableInReq), leftover: purchased.minus(need) };
+    return { purchased, packages: Math.max(1, steps.toNumber()), exactCost: purchased.times(price).div(c.usableInReq), leftover: D.max(0, purchased.minus(need)) };
   }
-  const n = need.div(c.usableInReq).ceil();
+  const n = settled(need.div(c.usableInReq)).ceil();
   const purchased = n.times(c.usableInReq);
-  return { purchased, packages: n.toNumber(), exactCost: n.times(price), leftover: purchased.minus(need) };
+  return { purchased, packages: n.toNumber(), exactCost: n.times(price), leftover: D.max(0, purchased.minus(need)) };
 }
 
 function convertIncrement(c: Candidate): D | null {
@@ -792,6 +863,10 @@ function convertIncrement(c: Candidate): D | null {
   // Same ratio as the usable quantity, so it is expressed in the requirement's dimension.
   return c.usableInReq.times(inc.value).div(usable.value);
 }
+
+/** «Una confezione» of what is sold loose is no amount: an increment is a step of the scale, not a package. */
+const countsPackages = (p: EngineProduct): boolean => p.increment === null;
+const inPackages = (need: Need): need is { packages: D } => need !== null && !(need instanceof D);
 
 /** The package has no certain price: weighed, or sold loose. */
 function isLoose(p: EngineProduct): boolean {
@@ -838,9 +913,10 @@ class Selector {
     return out;
   }
 
-  select(req: Req, need: D | null): SelectOutcome {
+  select(req: Req, need: Need): SelectOutcome {
     const out = this.pick(req, need);
-    return out.ok ? { ok: true, selection: { req, candidate: out.candidate, choice: out.choice, need } } : out;
+    if (!out.ok) return out;
+    return { ok: true, selection: { req, candidate: out.candidate, choice: out.choice, need: amountOf(out.candidate, need), assumed: inPackages(need) } };
   }
 
   /** What the remembered choice leaves among products that can all be bought; null when there is none. */
@@ -857,9 +933,12 @@ class Selector {
     return pref.productId ? { outcome: "product_missing", pool: usable } : null;
   }
 
-  pick(req: Wanted, need: D | null): Picked {
-    const all = this.candidates(req);
-    if (all.length === 0) return { ok: false, reason: "no_product" };
+  pick(req: Wanted, need: Need): Picked {
+    const found = this.candidates(req);
+    // «3 pezzi» of what is sold by weight: the shop has it, one can't tell how much of it is needed.
+    if (found.length === 0) return { ok: false, reason: req.otherDimension && this.candidates({ ...req, dimension: req.otherDimension }).length > 0 ? "unit_not_convertible" : "no_product" };
+    const all = inPackages(need) ? found.filter((c) => countsPackages(c.product)) : found;
+    if (all.length === 0) return { ok: false, reason: "unit_not_convertible" };
     const withPrice = all.filter((c) => c.priced !== null);
     if (withPrice.length === 0) return { ok: false, reason: "missing_price" };
     let usable = withPrice.filter((c) => c.priced!.obs.availability !== "unavailable");
@@ -877,7 +956,7 @@ class Selector {
     return { ok: true, candidate, choice: { outcome: preferred.outcome, extraCents: comparable ? Math.max(0, extra) : null } };
   }
 
-  private cheapest(usable: Candidate[], need: D | null): PricedCandidate {
+  private cheapest(usable: Candidate[], need: Need): PricedCandidate {
     // Determined candidates win over indicative ones: only they can prove a total.
     const determined = usable.filter((c) => !isIndicative(c.product, c.priced!.obs));
     const pool = determined.length ? determined : usable;
@@ -916,7 +995,7 @@ interface PurchaseResult {
 function purchaseMetric(
   metric: "full_purchase" | "missing_purchase",
   states: ReqState[],
-  pick: (st: ReqState) => { kind: "zero" } | { kind: "need"; need: D | null } | { kind: "unresolved"; reason: UnresolvedReason },
+  pick: (st: ReqState) => { kind: "zero" } | { kind: "need"; need: Need } | { kind: "unresolved"; reason: UnresolvedReason },
   selector: Selector,
 ): PurchaseResult & { selections: Map<string, Selection> } {
   const cells = new Map<string, Cell>();
@@ -961,11 +1040,14 @@ function purchaseMetric(
     let purchaseNeed: D | null = total;
     if (onePackage > 0) {
       if (total.isZero()) purchaseNeed = null;
-      else if (product.increment || total.mod(usable.value).isZero()) purchaseNeed = total.plus(usable.value);
+      else if (product.increment || settled(total.div(usable.value)).isInteger()) purchaseNeed = total.plus(usable.value);
     }
     const pk = packagesFor(unit, purchaseNeed);
-    const leftover = onePackage > 0 ? null : pk.leftover;
-    const indicative = isIndicative(product, priced.obs);
+    const assumed = group.some((sel) => sel.assumed);
+    // What was asked for in grams or pieces: a package assumed is not an amount anybody wrote.
+    const known = needs.reduce<D>((s, n, i) => (n === null || group[i]!.assumed ? s : s.plus(n)), ZERO);
+    const leftover = onePackage > 0 || assumed ? null : pk.leftover;
+    const indicative = isIndicative(product, priced.obs) || assumed;
     const estimated = roundCents(pk.exactCost);
     // Known needs pay for what they use; the unknown ones share the rest of the purchase.
     const rest = D.max(pk.purchased.minus(total), ZERO);
@@ -995,9 +1077,10 @@ function purchaseMetric(
       usable: q(usable.value, usable.dimension),
       variableWeight: isLoose(product),
       ...(priced.obs.indicative ? { indicativeSource: true } : {}),
+      ...(assumed ? { packagesAssumed: true } : {}),
       requirementIds: group.map((g) => g.req.id),
-      // Only one-package needs: the package is what was asked for. Mixed: the known part.
-      needed: q(onePackage > 0 && total.isZero() ? pk.purchased : total, usable.dimension),
+      // Only needs in packages: the packages are what was asked for. Mixed: the known part.
+      needed: q(known.isZero() ? (onePackage > 0 && total.isZero() ? pk.purchased : total) : known, usable.dimension),
       packages: pk.packages,
       purchased: q(pk.purchased, usable.dimension),
       leftover: leftover === null ? null : q(leftover.isNegative() ? ZERO : leftover, usable.dimension),
@@ -1022,28 +1105,30 @@ function purchaseMetric(
 
 export interface ProductsFor {
   /** Every product with a price and not sold out, the cheapest first. */
-  options: Array<Omit<ProductOption, "attribution"> & { observationId: string; uncertainty: "variable_weight" | "indicative_source" | null }>;
+  options: Array<Omit<ProductOption, "attribution"> & { observationId: string; uncertainty: "variable_weight" | "indicative_source" | "package_assumed" | null }>;
   /** The one a list would have, with the choices remembered. */
   picked: { productId: string; choice: ProductChoice | null } | null;
 }
 
 /**
  * The products one shopping row could be, for its need alone (docs/algoritmi/spesa.md A.4), with the
- * rules of a whole computation. `amount` null: «una confezione basta».
+ * rules of a whole computation. `amount` null: as many as `packages`, or «una confezione basta».
  */
 export function productsFor(
   input: Pick<EngineInput, "now" | "shoppingAt" | "products" | "observations" | "conversions" | "loyaltyEligibility" | "preferences">,
-  row: { ingredientId: string; acceptedIngredientIds: string[]; dimension: Dimension; amount: Quantity | null },
+  row: { ingredientId: string; acceptedIngredientIds: string[]; dimension: Dimension; amount: Quantity | null; packages?: D | null },
 ): ProductsFor {
   const selector = new Selector({ ...input, recipes: [], lots: null, excludedIngredients: [], productOverrides: {}, confirmations: [], budget: null, people: null, evaluationMode: "manual" });
   const wanted: Wanted = { id: "", ingredientId: row.ingredientId, accepted: row.acceptedIngredientIds, dimension: row.dimension };
-  const need = row.amount ? toBase(row.amount).value : null;
+  const packages = row.amount ? null : (row.packages ?? null);
+  const need: Need = row.amount ? toBase(row.amount).value : packages ? { packages } : null;
   const options = selector
     .candidates(wanted)
-    .filter((c): c is PricedCandidate => c.priced !== null && c.priced.obs.availability !== "unavailable")
+    .filter((c): c is PricedCandidate => c.priced !== null && c.priced.obs.availability !== "unavailable" && (!packages || countsPackages(c.product)))
     .map((c) => {
       const usable = toBase(c.product.usable);
-      const pk = packagesFor({ ...c, usableInReq: usable.value }, need === null ? null : need.times(usable.value).div(c.usableInReq));
+      const amount = amountOf(c, need);
+      const pk = packagesFor({ ...c, usableInReq: usable.value }, amount === null ? null : amount.times(usable.value).div(c.usableInReq));
       const cents = roundCents(pk.exactCost);
       const per = PRICE_PER[usable.dimension];
       return {
@@ -1055,8 +1140,8 @@ export function productsFor(
           packageLabel: c.product.packageLabel,
           packages: pk.packages,
           purchased: q(pk.purchased, usable.dimension),
-          leftover: pk.leftover === null ? null : q(D.max(pk.leftover, ZERO), usable.dimension),
-          costCents: isIndicative(c.product, c.priced.obs) ? null : cents,
+          leftover: pk.leftover === null || packages ? null : q(D.max(pk.leftover, ZERO), usable.dimension),
+          costCents: isIndicative(c.product, c.priced.obs) || packages ? null : cents,
           estimatedCostCents: cents,
           observedAt: c.priced.obs.observedAt,
           sourceType: c.priced.obs.sourceType,
@@ -1064,7 +1149,7 @@ export function productsFor(
           ...(c.priced.offerDay ? { offerDay: c.priced.offerDay } : {}),
           unitPrice: { cents: roundCents(new D(c.priced.applied).times(per.base).div(usable.value)), per: per.unit },
           observationId: c.priced.obs.observationId,
-          uncertainty: isLoose(c.product) ? ("variable_weight" as const) : c.priced.obs.indicative ? ("indicative_source" as const) : null,
+          uncertainty: isLoose(c.product) ? ("variable_weight" as const) : c.priced.obs.indicative ? ("indicative_source" as const) : packages ? ("package_assumed" as const) : null,
         },
       };
     })
@@ -1192,7 +1277,9 @@ export function computeQuote(input: EngineInput): EngineResult {
       const r = st.req;
       if (r.unresolvedIngredient) return { kind: "unresolved", reason: "ingredient_unresolved" };
       if (r.unknownReasons.size > 0) {
-        return st.confirmed === "one_package" ? { kind: "need", need: null } : { kind: "unresolved", reason: unknownReason(r) };
+        if (st.confirmed === "one_package") return { kind: "need", need: null };
+        const packages = packagesOf(r);
+        return packages ? { kind: "need", need: { packages } } : { kind: "unresolved", reason: unknownReason(r) };
       }
       return r.known.isZero() ? { kind: "zero" } : { kind: "need", need: r.known };
     },
@@ -1207,8 +1294,24 @@ export function computeQuote(input: EngineInput): EngineResult {
       if (r.unresolvedIngredient) return { kind: "unresolved", reason: "ingredient_unresolved" };
       if (st.missing !== null) return st.missing.isZero() ? { kind: "zero" } : { kind: "need", need: st.missing };
       if (st.confirmed === "one_package") return { kind: "need", need: null };
+      const packages = packagesOf(r);
+      if (packages) return st.status === "to_buy" ? { kind: "need", need: { packages } } : { kind: "unresolved", reason: "pantry_quantity_unknown" };
       return { kind: "unresolved", reason: r.unknownReasons.size > 0 ? unknownReason(r) : "pantry_quantity_unknown" };
     },
+    selector,
+  );
+
+  // The needs without an amount, or with one no product can be compared to («3 pezzi» of what is sold
+  // by weight): what one would buy, to show next to them. In no total.
+  const possible = purchaseMetric(
+    "full_purchase",
+    states.flatMap((st) => {
+      if (st.req.unresolvedIngredient || st.status === "available" || full.cells.get(st.req.id)?.kind !== "unresolved") return [];
+      if (st.req.unknownReasons.size > 0) return [st];
+      const { otherDimension } = st.req;
+      return otherDimension ? [{ ...st, req: { ...st.req, dimension: otherDimension, known: ZERO } }] : [];
+    }),
+    (st) => ({ kind: "need", need: st.req.known.isZero() ? null : st.req.known }),
     selector,
   );
 
@@ -1222,11 +1325,12 @@ export function computeQuote(input: EngineInput): EngineResult {
       consumptionCells.set(r.id, { kind: "unresolved", reason: "ingredient_unresolved" });
       continue;
     }
-    if (r.unknownReasons.size > 0) {
+    // «1 rotolo» is used whole; with «una confezione basta» nobody said how much of it.
+    if (r.unknownReasons.size > 0 && (!packagesOf(r) || st.confirmed === "one_package")) {
       consumptionCells.set(r.id, { kind: "unresolved", reason: unknownReason(r) });
       continue;
     }
-    if (r.known.isZero()) {
+    if (r.unknownReasons.size === 0 && r.known.isZero()) {
       consumptionCells.set(r.id, { kind: "zero" });
       continue;
     }
@@ -1236,8 +1340,9 @@ export function computeQuote(input: EngineInput): EngineResult {
       consumptionCells.set(r.id, { kind: "unresolved", reason: cell?.kind === "unresolved" ? cell.reason : "missing_price" });
       continue;
     }
-    const exact = r.known.times(sel.candidate.priced.applied).div(sel.candidate.usableInReq);
-    const indicative = isIndicative(sel.candidate.product, sel.candidate.priced.obs);
+    const used = sel.assumed ? sel.need! : r.known;
+    const exact = used.times(sel.candidate.priced.applied).div(sel.candidate.usableInReq);
+    const indicative = isIndicative(sel.candidate.product, sel.candidate.priced.obs) || sel.assumed;
     const cell: Cell = {
       kind: "priced",
       exact,
@@ -1283,6 +1388,7 @@ export function computeQuote(input: EngineInput): EngineResult {
       lineIds: r.lineIds,
       required: r.hasKnown ? toDecimalString(r.known) : null,
       hasUnknownPart: r.unknownReasons.size > 0 || r.unresolvedIngredient,
+      ...(r.unknownReasons.size > 0 ? { unmeasured: unmeasuredOf(r)! } : {}),
       scale: toDecimalString(r.scale),
       allocated: toDecimalString(st.allocated),
       missing: st.missing === null ? null : toDecimalString(st.missing),
@@ -1320,6 +1426,7 @@ export function computeQuote(input: EngineInput): EngineResult {
     extras,
     requirements,
     purchaseLines: [...full.lines, ...missing.lines],
+    possibleLines: possible.lines,
     excluded,
     unresolvedRequirements: [...costs.consumption.unresolved, ...costs.fullPurchase.unresolved, ...costs.missingPurchase.unresolved],
     assumptions,

@@ -738,7 +738,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 }}
               />
             )}
-            {said?.dragged && !panelOpen ? (
+            {said?.dragged ? (
               <div className={styles.saidBelow}>
                 <Notice notice={said.notice} />
               </div>

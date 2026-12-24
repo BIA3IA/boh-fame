@@ -37,6 +37,11 @@ export interface UnitDef {
   generalMl?: string;
   /** The word is also a food («noce», «dado»): the food wins if the whole phrase is an alias (§5.1). */
   alsoFood?: true;
+  /**
+   * The word names what a shop sells as one package: «1 rotolo di pasta sfoglia» is one to buy. Not
+   * a «bustina», a «dado» or a «cubetto»: a package on the shelf usually holds several.
+   */
+  wholePackage?: true;
 }
 
 const measure = (key: string, singular: string, plural: string, abbreviations: string[], dbUnit: Unit, factor = "1"): UnitDef => ({
@@ -87,16 +92,16 @@ export const UNITS: readonly UnitDef[] = [
   unit("cucina", "ciuffo", "ciuffi"),
 
   unit("confezione", "bustina", "bustine"),
-  unit("confezione", "busta", "buste"),
-  unit("confezione", "barattolo", "barattoli"),
-  unit("confezione", "lattina", "lattine"),
-  unit("confezione", "scatola", "scatole"),
-  unit("confezione", "vasetto", "vasetti"),
-  unit("confezione", "panetto", "panetti"),
+  unit("confezione", "busta", "buste", { wholePackage: true }),
+  unit("confezione", "barattolo", "barattoli", { wholePackage: true }),
+  unit("confezione", "lattina", "lattine", { wholePackage: true }),
+  unit("confezione", "scatola", "scatole", { wholePackage: true }),
+  unit("confezione", "vasetto", "vasetti", { wholePackage: true }),
+  unit("confezione", "panetto", "panetti", { wholePackage: true }),
   unit("confezione", "cubetto", "cubetti"),
   unit("confezione", "dado", "dadi", { alsoFood: true }),
-  unit("confezione", "rotolo", "rotoli"),
-  unit("confezione", "confezione", "confezioni", { abbreviations: ["conf"] }),
+  unit("confezione", "rotolo", "rotoli", { wholePackage: true }),
+  unit("confezione", "confezione", "confezioni", { abbreviations: ["conf"], wholePackage: true }),
 
   unit("indefinita", "q.b.", "q.b.", { key: "qb", abbreviations: ["qb", "quanto basta", "a piacere", "un po'"] }),
 ];
@@ -124,6 +129,13 @@ export const SOME_TRAILING_RE = /[\s,]*\bun\s+p(?:o'?|ò)[.]?$/i;
  * merluzzo» are aliases, and reading «filetti» as a unit would break them.
  */
 export const UNITS_NOT_YET_READ: ReadonlySet<string> = new Set(["filetto"]);
+
+/**
+ * Foods sold rolled up one per package: «2 pezzi di pasta sfoglia» are two packages, while two pieces of
+ * another food may be anything. Names of the catalogue, lower case; a test keeps them true. Not «pasta
+ * fillo»: a piece of it is one of the many sheets of a package.
+ */
+export const ONE_PIECE_PER_PACKAGE: ReadonlySet<string> = new Set(["pasta sfoglia", "pasta brisée", "pasta frolla"]);
 
 const BY_KEY = new Map(UNITS.map((u) => [u.key, u]));
 const BY_WORD = new Map<string, UnitDef>();
