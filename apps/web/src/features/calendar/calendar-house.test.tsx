@@ -129,12 +129,14 @@ describe("«Boh, calendario» di casa", { timeout: 20_000 }, () => {
 
     await user.click(within(picker).getByRole("button", { name: /Casa Milano/ }));
     await waitFor(() => expect(router.state.location.search).toBe(`?casa=${HOUSE}`));
-    // One sentence, and the house is managed from a button at the end of the page, after the days.
+    // One sentence, and the house is managed from the gear on the bar of the calendar.
     await screen.findByText(/Lo cambiate tutti\./);
-    const manage = await screen.findByRole("link", { name: "Gestisci la casa" });
-    expect(manage).toHaveAttribute("href", `/casa/${HOUSE}`);
-    const firstMeal = await screen.findByRole("button", { name: /^Carbonara/ });
-    expect(firstMeal.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await screen.findByRole("button", { name: /^Carbonara/ });
+    expect(screen.queryByRole("link", { name: "Gestisci la casa" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Impostazioni del calendario" }));
+    const settings = await screen.findByRole("dialog", { name: "Impostazioni del calendario" });
+    expect(within(settings).getByRole("link", { name: "Gestisci la casa" })).toHaveAttribute("href", `/casa/${HOUSE}`);
+    await user.click(within(settings).getByRole("button", { name: "Chiudi" }));
     await user.click(await screen.findByRole("button", { name: /^Carbonara/ }));
     const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
     expect(within(panel).getByText("Messo da Anna.")).toBeInTheDocument();

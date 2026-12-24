@@ -158,7 +158,7 @@ function RecordItem({ record, onRemoved }: { record: CookingRecord; onRemoved: (
         {recipe ? null : <p>Ricetta non più disponibile</p>}
         {/* «Rifalla» goes straight to the kitchen: what one doesn't eat is said here. */}
         <DietaryBadge check={recipe?.dietary} />
-        <p>{record.servings ? `Per ${record.servings}` : "Dosi originali"}</p>
+        <p>{record.servings ? `Per ${record.servings}` : "Dosi della ricetta"}</p>
         {record.calendar ? <p>Dal {record.calendar.houseName ? `calendario di ${houseLabel(record.calendar.houseName)}` : "tuo calendario"}</p> : null}
         {c && c.adjustments.length > 0 ? (
           <p>

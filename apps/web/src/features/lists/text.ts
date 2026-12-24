@@ -2,18 +2,19 @@ import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, t
 import { addBase, type BaseQuantity, fromBase, isAtHome, isPantryQuestion, toBase, zonedDate } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
-import { euro, qtyLabel } from "../pricing/format.ts";
+import { euro, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
 
 export const UNCERTAINTY: Record<ItemUncertainty, string> = {
   quantity_unknown: "quantità da completare",
   pantry_quantity_unknown: "non sappiamo se quello in dispensa basta",
-  unit_not_convertible: "unità non convertibile",
+  unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
   ingredient_unresolved: "ingrediente da riconoscere",
   no_product: "nessun prodotto in questo negozio",
   missing_price: "prezzo mancante",
   unavailable: "esaurito in questo negozio",
   variable_weight: "peso variabile: prezzo indicativo",
   indicative_source: "prezzo indicativo: nel tuo negozio può essere diverso",
+  package_assumed: "contiamo le confezioni come la ricetta: controlla il formato",
   no_store: "nessun negozio scelto",
   in_other_package: "già nella confezione di un'altra riga",
 };
@@ -43,8 +44,8 @@ export function needText(item: ShoppingItem): string | null {
   // A restock row is not a recipe's need: how much to buy, if anything says it.
   if (item.origin === "restock") return c.required ? `da comprare: ${qtyLabel(c.required)}` : null;
   const parts: string[] = [];
-  if (c.required) parts.push(`servono ${qtyLabel(c.required)}${c.hasUnknownPart ? " + q.b." : ""}`);
-  else if (c.hasUnknownPart) parts.push("q.b.");
+  if (c.required) parts.push(`servono ${qtyLabel(c.required)}${c.hasUnknownPart ? ` + ${unmeasuredLabel(c.unmeasured)}` : ""}`);
+  else if (c.hasUnknownPart) parts.push(unmeasuredLabel(c.unmeasured));
   if (c.missing && c.required && c.missing.value !== c.required.value) parts.push(`ne mancano ${qtyLabel(c.missing)}`);
   return parts.join(" · ") || null;
 }
@@ -64,10 +65,15 @@ export function reservedText(item: ShoppingItem, meals: NonNullable<ShoppingList
   return `${what} in dispensa già per ${of.length === 1 ? `${dayInSentence(of[0]!.date)} ${SLOT_IN_SENTENCE[of[0]!.slot]}` : `${of.length} pasti prima della spesa`}`;
 }
 
-/** "490 g", "490 g + q.b.", "2 pacchi": how much to buy. Null when the row doesn't say. */
+/** "490 g", "490 g + q.b.", "3 confezioni", "2 pacchi": how much to buy. Null when the row doesn't say. */
 function amountText(s: ItemSeen): string | null {
   if (s.quantityText) return s.quantityText;
   const q = s.missing ?? s.required;
+  if (!q && s.packages) {
+    // One buys whole ones.
+    const n = Math.ceil(Number(s.packages));
+    return `${n} ${n === 1 ? "confezione" : "confezioni"}`;
+  }
   return q ? `${qtyLabel(q)}${s.hasUnknownPart ? " + q.b." : ""}` : s.hasUnknownPart ? "q.b." : null;
 }
 
