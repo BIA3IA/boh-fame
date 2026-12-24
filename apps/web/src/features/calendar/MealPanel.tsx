@@ -41,7 +41,7 @@ export { noticeOf, type PanelNotice } from "./notice.ts";
 export function Notice({ notice }: { notice: PanelNotice | null }) {
   if (!notice) return null;
   const tone = notice.tone === "error" ? styles.noticeError : styles.notice;
-  if (!notice.action) {
+  if (!notice.action && !notice.undo) {
     return (
       <p className={tone} role={notice.tone === "error" ? "alert" : "status"}>
         {notice.text}
@@ -51,9 +51,18 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
   return (
     <div className={`${tone} ${styles.noticeWithAction}`}>
       <p role="status">{notice.text}</p>
-      <Button variant="secondary" onClick={notice.action.run}>
-        {notice.action.label}
-      </Button>
+      <span className={styles.noticeButtons}>
+        {notice.action ? (
+          <Button variant="secondary" onClick={notice.action.run}>
+            {notice.action.label}
+          </Button>
+        ) : null}
+        {notice.undo ? (
+          <Button variant="secondary" onClick={notice.undo}>
+            Annulla
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -61,7 +70,7 @@ export function Notice({ notice }: { notice: PanelNotice | null }) {
 type Row = "cook" | "another" | "table" | "comments" | "edit";
 
 /**
- * A meal, the same in the day (`inline`, a card with its photo) and in the week (a panel, without):
+ * A meal, the same in the day (`inline`, a card) and in the week (a panel):
  * on top what it is and how to propose another dish, always in sight; below, rows that open on one
  * thing each, all closed at the start (docs/algoritmi/calendario-giornaliero.md §4). In the panel,
  * opened on one meal on purpose, the conversation is in sight too; in a card of the day it is the
@@ -293,6 +302,7 @@ export function MealPanel({
   const alternative = canProposeAlternative(meal, today) && writable && !cooked ? (meal.houseId ? "Proponi un altro piatto" : "Aggiungi un'alternativa") : null;
   const Title = inline ? "h4" : "h3";
   const name = undecided ? "Da decidere" : meal.title;
+  const recipeHref = meal.recipe?.available && meal.recipe.id ? `/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}` : null;
   const portions = writable && hasPeople && !cooked;
   // «Ho cucinato» (§9.1), and what one can take back. Without `cooked` the server is one of before.
   const cookRow =
@@ -359,18 +369,23 @@ export function MealPanel({
         {photo?.(meal)}
         <div className={styles.mealHeadText}>
           <Title ref={title} tabIndex={-1} className={styles.mealName}>
-            {meal.recipe?.available && meal.recipe.id ? <Link to={`/ricette/${meal.recipe.id}${meal.recipe.slug ? `/${meal.recipe.slug}` : ""}`}>{name}</Link> : name}
+            {recipeHref ? <Link to={recipeHref}>{name}</Link> : name}
           </Title>
           {facts.length ? <p className={`${styles.facts} num`}>{cap(facts.join(", "))}</p> : null}
           <LeftoversLine meal={meal} writable={writable} />
           {meal.note ? <p className={styles.noteText}>{meal.note}</p> : null}
           {meal.createdBy ? <p className={styles.facts}>Messo da {authorLabel(meal.createdBy)}.</p> : null}
+          {recipeHref && !inline ? (
+            <ButtonLink variant="secondary" to={recipeHref} className={`${styles.openHouse} fill-narrow`}>
+              Apri la ricetta
+            </ButtonLink>
+          ) : null}
           {meal.recipe && !meal.recipe.available ? (
             <p className={styles.warn}>
               {meal.recipe.unavailable === "not_shared" ? "Ricetta non più condivisa con la casa" : "Ricetta non più disponibile"}: resta il titolo, e il pasto non entra nella spesa.
             </p>
           ) : null}
-          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La resa non è in persone: dosi originali.</p> : null}
+          {meal.recipe?.available && !meal.recipe.yieldInServings ? <p className={f.hint}>La ricetta non dice un numero preciso di persone: le dosi restano quelle scritte.</p> : null}
           {warnings.length ? (
             <div role="note">
               {warnings.map((w) => (

@@ -72,6 +72,25 @@
   }
 }
 
+/* A small laptop: the line holds an ordinary week and its buttons without going to a second row. */
+@media (min-width: 600px) and (max-width: 1099.98px) {
+  .bar {
+    column-gap: var(--space-3);
+  }
+
+  .tools {
+    gap: var(--space-2);
+  }
+
+  .view {
+    width: 12rem;
+  }
+
+  .weekTitle {
+    font-size: 1.125rem;
+  }
+}
+
 @media (max-width: 599.98px) {
   .when,
   .tools {
@@ -91,16 +110,6 @@
    the same height for the finger (docs/design.md, «Link e pulsanti»). */
 .rowButton {
   padding-inline: var(--space-3);
-  font-size: var(--text-s);
-}
-
-/* «Gestisci la casa», after the days: small, and as wide as the column on a phone. */
-.manageFoot {
-  display: flex;
-  margin-top: var(--space-6);
-}
-
-.manageHouse {
   font-size: var(--text-s);
 }
 
@@ -170,6 +179,33 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
+}
+
+/* What a drag did, under the week: at the bottom of the window while the week goes on below it.
+   As wide as its words, so it hides few of the days. */
+.saidBelow {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 2;
+  width: fit-content;
+  max-width: min(100%, 40rem);
+  margin-top: var(--space-3);
+}
+
+.saidBelow > * {
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-m);
+}
+
+.saidBelow > .noticeWithAction {
+  flex-wrap: nowrap;
+  gap: var(--space-4);
+}
+
+.noticeButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .noticeWithAction p {
@@ -948,10 +984,6 @@ textarea.textarea {
   max-width: 24rem;
 }
 
-.pantryRow {
-  max-width: 34rem;
-}
-
 /* «Ho cucinato»: the form of cook mode, and what one can take back, a hairline apart. */
 .cookSection {
   display: flex;
@@ -1029,12 +1061,6 @@ textarea.textarea {
   flex: none;
 }
 
-.peopleField {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
 /* The day: as wide as the page, one place under the other, from the first of the day to the last
    (docs/design.md, «Il giorno»). */
 .dayGrid {
@@ -1096,6 +1122,19 @@ textarea.textarea {
   aspect-ratio: 16 / 9;
 }
 
+/* In the week's panel, above the title: low enough to leave the title and what one does in sight. */
+.panelPhoto {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 13rem;
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+}
+
+.panelPhoto > img,
 .dayPhoto > img {
   position: absolute;
   inset: 0;
@@ -1211,55 +1250,27 @@ textarea.textarea {
   font-size: var(--text-s);
 }
 
-/* «Metti in calendario» on the recipe page (§4.1): bordered surface panel below the action row. */
-.putPanel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: var(--page-reading);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-}
-
-.putTitle {
-  margin: 0;
-  font-size: 1rem;
-  font-family: var(--font-display);
-}
-
+/* «Metti in calendario» on the recipe page (§4.1): the questions two by two, on a phone one under
+   the other, as wide as the window. */
 .putForm {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-4);
 }
 
 .putFields {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--space-3);
-  width: 100%;
+  gap: var(--space-4) var(--space-3);
 }
 
-.putCalendarField {
-  flex: none;
-  width: 100%;
-  max-width: 14rem;
+@media (max-width: 480px) {
+  .putFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-/* On a phone the questions and the buttons all end where the panel does, as in «In lista». */
-@media (max-width: 640px) {
-  .putFields > *,
-  .putForm > .formActions,
-  .putForm > .formActions > * {
-    width: 100%;
-    max-width: none;
-  }
-
-  .putForm > .formActions {
-    flex-direction: column;
-  }
+.putDone {
+  outline: none;
 }

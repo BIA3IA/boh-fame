@@ -542,8 +542,8 @@ export async function evaluateRecipes(db: Db, config: Config, principalId: strin
 }
 
 /** Purchase lines with the licence credit of every price from a real provider (ODbL). */
-export function attributedPurchaseLines(ev: Pick<Evaluation, "result" | "attributions">): Quote["purchaseLines"] {
-  return ev.result.purchaseLines.map((l) => {
+export function attributedPurchaseLines(ev: Pick<Evaluation, "result" | "attributions">, lines = ev.result.purchaseLines): Quote["purchaseLines"] {
+  return lines.map((l) => {
     const credit = ev.attributions.get(l.observationId);
     return credit ? { ...l, attribution: credit } : l;
   });
@@ -588,6 +588,7 @@ export async function storeQuote(db: Db, principalId: string, ev: Evaluation, no
     requirements: result.requirements,
     // Source and licence travel with every price from a real provider (ODbL attribution).
     purchaseLines: attributedPurchaseLines(ev),
+    possibleLines: attributedPurchaseLines(ev, result.possibleLines),
     excluded: result.excluded,
     unresolvedRequirements: result.unresolvedRequirements,
     assumptions: result.assumptions,

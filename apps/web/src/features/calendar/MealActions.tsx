@@ -6,13 +6,13 @@ import { Button } from "../../components/ui/Button.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { api } from "../../lib/api.ts";
-import { copyDefault, copyNeedsChoice, DEADLINE_LOST, deadlineLost, deleteLines, stillCopyable } from "./choice.ts";
+import { copyDefault, copyNeedsChoice, deleteLines, stillCopyable } from "./choice.ts";
 import { CopyOptions } from "./CopyOptions.tsx";
-import { dayLong, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
+import { dayLong, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
 import { useDraft } from "./draft.ts";
 import { useIdempotencyKey } from "./idempotency.ts";
 import { LinkForm } from "./Leftovers.tsx";
-import { leftoversLost } from "./leftovers-text.ts";
+import { canLeavePlace, moveMeal, movedNotice, reorderedText } from "./move.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { SlotSuggestions } from "./SlotSuggestions.tsx";
 import styles from "./calendar.module.css";
@@ -71,8 +71,9 @@ export function MealActions({
 
   const patch = (body: Record<string, unknown>) => api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, ...body } });
   const reorder = useMutation({
-    mutationFn: (position: number) => patch({ position }),
-    onSuccess: (_, position) => onNotice({ tone: "success", text: position < meal.position ? "Spostato prima." : "Spostato dopo." }),
+    mutationFn: (position: number) => moveMeal(meal, { date: meal.date, slot: meal.slot, position }),
+    // No «Annulla»: the button next to this one takes it back.
+    onSuccess: (_, position) => onNotice({ tone: "success", text: reorderedText(meal, position) }),
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onChanged,
   });
@@ -204,7 +205,7 @@ export function MealActions({
   const cooked = !!meal.cooked;
   const pairs = [
     ...(meal.kind === "recipe" && !cooked ? [opener("recipe", "Cambia ricetta")] : []),
-    ...(cooked ? [] : [opener("move", "Sposta", "quiet", "Sposta in un altro giorno"), swap]),
+    ...(!canLeavePlace(meal) ? [] : [opener("move", "Sposta", "quiet", "Sposta in un altro giorno"), swap]),
     opener("copy", "Copia", "quiet", "Copia in un altro giorno"),
   ];
   return (
@@ -248,15 +249,6 @@ const TITLE: Record<EditAction, string> = {
   delete: "Eliminare questo pasto?",
 };
 
-/** «Marco e Sara», «Luca e un ospite», «2 ospiti»: the guests a move takes along (§4.4). */
-export function guestsPhrase(guests: ReadonlyArray<{ name: string | null }>): string {
-  const named = guests.flatMap((g) => (g.name ? [g.name] : []));
-  const unnamed = guests.length - named.length;
-  const parts = [...named, ...(unnamed === 1 ? ["un ospite"] : unnamed > 1 ? [`${unnamed} ospiti`] : [])];
-  const phrase = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}` : (parts[0] ?? "");
-  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
-}
-
 /** «Sposta» and «Copia in…»: a day and a place; the meal goes at the end of it (§4.4). */
 function MoveForm({
   meal,
@@ -293,7 +285,7 @@ function MoveForm({
   const run = useMutation({
     mutationFn: () =>
       mode === "move"
-        ? api<Meal>(`/meals/${meal.id}`, { method: "PATCH", body: { expectedVersion: meal.version, date, slot } })
+        ? moveMeal(meal, { date, slot })
         : api<Meal>(`/meals/${meal.id}/copy`, { method: "POST", body: copyBody, idempotencyKey: idem.keyFor(copyBody) }),
     onSuccess: (saved) => {
       idem.done();
@@ -302,29 +294,7 @@ function MoveForm({
       setStart({ date, slot });
       if (mode === "copy") return onNotice({ tone: "success", text: `Copiato ${where}${meal.leftovers?.length ? ", senza gli avanzi" : ""}.` });
       onMoved();
-      // Who is at the table is a fact of the day: on another day everyone is back, and the guests
-      // come along with a question (§4.4).
-      const table = date !== meal.date ? meal.table : null;
-      const left = leftoversLost(meal, saved) ? " I suoi avanzi restano dov'erano, e la spesa non li conta più." : "";
-      const lost = (deadlineLost(meal, saved) ? ` ${DEADLINE_LOST}` : "") + left;
-      if (!table) return onNotice({ tone: "success", text: `Spostato ${where}.${lost}` });
-      const back = (table.absent.length > 0 ? `Spostato ${where}: a tavola tornano tutti, controlla chi c'è.` : `Spostato ${where}.`) + lost;
-      const guests = table.guests;
-      if (guests.length === 0) return onNotice({ tone: "success", text: back });
-      onNotice({
-        tone: "success",
-        text: `${back} ${guestsPhrase(guests)} ${guests.length > 1 ? "vengono" : "viene"} anche ${weekdayOf(date)}?`,
-        action: {
-          label: guests.length > 1 ? "Toglili" : "Togli l'ospite",
-          run: () => {
-            onNotice(null);
-            void Promise.all(guests.map((g) => api(`/meals/${meal.id}/guests/${g.id}`, { method: "DELETE" })))
-              .then(() => onNotice({ tone: "success", text: guests.length > 1 ? "Ospiti tolti." : "Ospite tolto." }))
-              .catch((err: unknown) => onNotice(noticeOf(err)))
-              .finally(() => void onDone());
-          },
-        },
-      });
+      onNotice(movedNotice(meal, saved, { onNotice, onChanged: onDone }));
     },
     onError: (err) => onNotice(noticeOf(err)),
     onSettled: onDone,

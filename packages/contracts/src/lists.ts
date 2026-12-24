@@ -2,10 +2,10 @@ import { z } from "zod";
 import { BarcodeText } from "./barcodes.ts";
 import { IsoDate } from "./calendar.ts";
 import { Ownership } from "./houses.ts";
-import { DataSourceType, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
+import { DataSourceType, DecimalString, Id, Limits, Quantity, Timestamp } from "./primitives.ts";
 import { Category } from "./recipes.ts";
 import { ClientOperationId, RestockReason } from "./pantry.ts";
-import { Freshness, OfferDay, PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SalesContext, SufficiencyConfirmation } from "./pricing.ts";
+import { Freshness, OfferDay, PantryHolds, PriceAttribution, ProductChoice, QuoteRecipeInput, SalesContext, SufficiencyConfirmation, Unmeasured } from "./pricing.ts";
 import { FreeEntry, LIST_HAND_RECIPES, LIST_PLAN_MEALS, ListCalendar, SelectionMeal } from "./week-shopping.ts";
 
 /**
@@ -52,6 +52,8 @@ export const ItemUncertainty = z.enum([
   "unavailable",
   "variable_weight",
   "indicative_source",
+  /** The recipe counts packages («1 rotolo»): we take the shop's as the same. */
+  "package_assumed",
   "no_store",
   /** Nothing missing in the price: the package of another row is enough for both. */
   "in_other_package",
@@ -141,6 +143,7 @@ export const ProposedItem = z.object({
   /** Still to buy after the pantry; null when not determinable. */
   missing: Quantity.nullable(),
   hasUnknownPart: z.boolean(),
+  unmeasured: Unmeasured.optional(),
   gaps: z.array(PantryGap).optional(),
   product: ItemProduct.nullable(),
   uncertainty: ItemUncertainty.nullable(),
@@ -433,6 +436,8 @@ export const ItemSeen = z.object({
   required: Quantity.nullable(),
   missing: Quantity.nullable(),
   hasUnknownPart: z.boolean(),
+  /** «2 rotoli», with no amount: how many packages. Null when the row does not count them; missing from a page of before. */
+  packages: DecimalString.nullable().optional(),
   quantityText: z.string().nullable(),
 });
 export type ItemSeen = z.infer<typeof ItemSeen>;

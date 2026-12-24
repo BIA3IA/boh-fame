@@ -1,7 +1,7 @@
 import type { CalendarDays, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { Plus, Vote } from "lucide-react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import f from "../forms.module.css";
@@ -87,9 +87,13 @@ export function DaySection({
   );
 }
 
-/** Only a real photo: without one the card is its text. A meal the house votes on has the vote's icon there. */
-export function MealImage({ meal }: { meal: Meal }) {
-  if (meal.kind === "undecided" && meal.houseId) {
+/**
+ * Only a real photo: without one, or when its site no longer has it, the meal is its text. In a card
+ * of the day a meal the house votes on has the vote's icon there; the week's panel (`panel`) shows the dishes instead.
+ */
+export function MealImage({ meal, panel = false }: { meal: Meal; panel?: boolean }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!panel && meal.kind === "undecided" && meal.houseId) {
     return (
       <div className={`${styles.dayPhoto} ${own.dayVote}`} aria-hidden="true">
         <Icon as={Vote} size={40} />
@@ -97,10 +101,11 @@ export function MealImage({ meal }: { meal: Meal }) {
     );
   }
   const recipe = meal.recipe?.available ? meal.recipe : null;
-  if (!recipe?.imageUrl) return null;
+  const url = recipe?.imageUrl;
+  if (!url || failed === url) return null;
   return (
-    <div className={styles.dayPhoto}>
-      <img src={recipe.imageUrl} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" />
+    <div className={panel ? styles.panelPhoto : styles.dayPhoto}>
+      <img src={url} alt={recipe.imageAlt ?? ""} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
     </div>
   );
 }

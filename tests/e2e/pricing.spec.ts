@@ -63,7 +63,7 @@ test("pantry → demo store → recipe: three metrics with coverage, update on s
 
   // 300 g in the pantry against 360 g: spaghetti are only partly covered.
   await cost.getByText("Dettaglio per ingrediente").click();
-  await expect(cost.getByRole("row", { name: /Spaghetti/ }).first()).toContainText("In parte in dispensa");
+  await expect(cost.getByRole("region", { name: "Da comprare" }).getByRole("listitem").filter({ hasText: "Spaghetti" })).toContainText("una parte ce l'hai in dispensa");
 
   const fullBefore = await tile(page, "Spesa partendo da zero").textContent();
   await page.getByLabel("Più persone").click();

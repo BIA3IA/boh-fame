@@ -1,6 +1,6 @@
 import type { CalendarDays, CalendarSuggestionsResponse, CalendarSummary, HistoricalOption, Meal, MealComment, MealOption, OptionHistory, RecipeSummary } from "@boh/contracts";
 import { addDays, daysFrom, zonedDate, zonedHour } from "@boh/domain";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -584,6 +584,30 @@ describe("the engine's recipes in the sheet of the options (§9.1)", () => {
   });
 });
 
+describe("the photo in the week's panel", () => {
+  const recipe = { id: RECIPE, available: true, unavailable: null, slug: "carbonara", yieldInServings: true, imageUrl: "https://example.test/carbonara.jpg", imageAlt: "Carbonara nel piatto", categories: ["primi" as const] };
+
+  it("is above the title with a button to the recipe, and leaves no hole when it doesn't load", async () => {
+    const { user } = open([recipeMeal({ recipe })]);
+    const panel = await press(user, /Carbonara/);
+    const photo = within(panel).getByRole("img", { name: "Carbonara nel piatto" });
+    expect(photo).toHaveAttribute("src", recipe.imageUrl);
+    expect(photo.compareDocumentPosition(within(panel).getByRole("heading", { name: "Carbonara" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(panel).getByRole("link", { name: "Apri la ricetta" })).toHaveAttribute("href", `/ricette/${RECIPE}/carbonara`);
+    const frame = photo.parentElement!;
+    fireEvent.error(photo);
+    expect(photo).not.toBeInTheDocument();
+    expect(frame).not.toBeInTheDocument();
+  });
+
+  it("a meal still to be decided has neither photo nor button", async () => {
+    const { user } = open([undecided([option(O1, "Carbonara"), mineOption])]);
+    const panel = await press(user, /Da decidere/);
+    expect(within(panel).queryByRole("img")).toBeNull();
+    expect(within(panel).queryByRole("link", { name: "Apri la ricetta" })).toBeNull();
+  });
+});
+
 describe("a meal to be decided in the day view", () => {
   const DAY = `&vista=giorno&data=${today}`;
   it("is a card like the others: its title once, no picture, the options with their buttons", async () => {
@@ -838,7 +862,7 @@ describe("«Mi va» and the deadline on the page (step 4b)", () => {
 
   it("after a move past its time says one decides by hand", async () => {
     const meal = inVote([option(O1, "Carbonara", { votes: votes("Bianca") })], { closeRule: "evening_before", closesAt: eve }, { date: far });
-    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
+    const { user } = open([meal], () => ({ [`PATCH /meals/${MEAL}`]: () => json({ ...meal, slot: "lunch", vote: { ...meal.vote!, closeRule: "manual", closesAt: null } }) }), "house", farWeek);
     const dialog = await press(user, /Da decidere/);
     await user.click(within((await openRow(user, dialog, "Modifica")).content).getByRole("button", { name: "Sposta in un altro giorno" }));
     await user.click(within(dialog).getByRole("button", { name: /^(Cena )?Pasto$|Pasto/ }));

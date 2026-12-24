@@ -2420,7 +2420,8 @@ righe, tutte in meglio (tabella nella PR). Scelte che il documento lasciava aper
   la seconda quantità va nella nota). Lo stesso per «2 bicchieri (200 ml)», che prima dava 400 ml:
   probabilmente giusto, ma era un'ipotesi, e una quantità inventata è peggio di un'unità non
   convertita. Il prezzo: finché l'alimento non ha una conversione sua per quell'unità (passo 7),
-  queste righe restano «unità non convertibile» nel preventivo. Per le confezioni la regola di
+  queste righe restano da confermare nel preventivo (dal 24/12/2026 le confezioni si
+  contano: «Un rotolo è una confezione»). Per le confezioni la regola di
   prima resta anche sotto l'unità: «mezza bustina di lievito (8 g)» dà 4 g, come prima, perché
   «1/2 bustina di lievito (16 g)» (8 g) è il caso più comune; si rivede con il corpus.
 - **Dopo l'unità** il lettore legge anche «e mezzo» («1 cucchiaio e mezzo», «1 litro e mezzo»),
@@ -3673,7 +3674,7 @@ della proprietaria, 20/12/2026, si può cambiare**; il documento è corretto nel
 - **L'ordine nel posto** si cambia con «Prima» e «Dopo» nel pannello della voce, quando il posto ha più
   di una voce. **Trascinare** una voce su desktop (§13.3) non c'è ancora: «Sposta», «Prima» e «Dopo»
   fanno tutto quello che farebbe il trascinamento, anche da tastiera e lettore di schermo, e il
-  trascinamento arriva in un passo successivo, senza cambiare l'API.
+  trascinamento arriva in un passo successivo, senza cambiare l'API. (C'è dal 24/12/2026: «Calendario: trascinare i pasti».)
 - **Mentre si carica un'altra settimana** resta quella di prima, attenuata e non cliccabile (`inert`),
   così la pagina non salta e non si aggiunge un pasto nella settimana sbagliata. Se la voce aperta
   esce dalla settimana (spostata in un'altra), il pannello si chiude, l'avviso va sulla pagina e il
@@ -5577,8 +5578,8 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
 **Ricetta.** Prima: due domande sempre aperte e quattro pulsanti larghi uno sotto l'altro.
 
 - «Cucina passo passo» è largo e in zucca. Sotto, uguali e affiancati, «In lista» e «In calendario»:
-  ognuno apre il suo riquadro lì sotto, uno alla volta. Tutti e due hanno il chevron, perché tutti e
-  due aprono qualcosa; niente icona davanti, così a 320 px le parole stanno su una riga.
+  ognuno apriva il suo riquadro lì sotto (dal 24/12/2026 una finestra sopra la pagina: «La ricetta: «In lista» e «In
+  calendario» in una finestra»). Niente icona davanti, così a 320 px le parole stanno su una riga.
 - «In lista» chiede «Per chi» (solo a chi ha una casa) e «Dove» (solo se c'è una lista aperta), con le
   liste dalla più recente: poche e con nomi corti sono segmenti, altrimenti la tendina le mostra
   tutte. Cambiando «Per chi» si torna a «Lista nuova», perché le liste sono altre.
@@ -5593,7 +5594,7 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
   la lista sarebbe tua invece che della casa scelta l'ultima volta. Se le liste non si leggono lo dice,
   con «Riprova», e se ne può fare comunque una nuova; se non si leggono le case, no.
 - L'errore di una richiesta sparisce quando si cambia una risposta: parlava di quella di prima.
-- Sul telefono le domande e i pulsanti di «In lista» e «In calendario» sono larghi quanto il riquadro.
+- Sul telefono le domande e i pulsanti di «In lista» e «In calendario» sono larghi quanto la finestra.
 - Su desktop le azioni stanno nella colonna di sempre, larghe al massimo 36rem.
 
 **Storico.** Prima: una scheda per volta, con la data ripetuta e sei pulsanti.
@@ -6254,7 +6255,8 @@ aperta vale quello che segue: **deciso su delega della proprietaria, 22/12/2026,
 **La dispensa del calendario.**
 
 - `PATCH /calendars/:id` con `pantryId`; `null` torna alla predefinita. La usano «Ho cucinato», le proposte e
-  «Fai la spesa». Si sceglie in una riga chiusa in fondo alla pagina, che c'è solo se le dispense sono più di una.
+  «Fai la spesa». Si sceglie nelle impostazioni del calendario (dal 24/12/2026; prima in una riga chiusa in fondo
+  alla pagina), solo se le dispense sono più di una.
 - **Uscire da una casa** (o venirne tolti) stacca la dispensa di quella casa dal calendario personale e scrive
   `calendars.notice = 'pantry_left_house'`, colonna in più rispetto al documento. Finché l'avviso c'è non si usa
   nessuna predefinita: scalare da una dispensa non scelta sarebbe peggio che chiedere.
@@ -6439,6 +6441,63 @@ antipasto di pesce resta un antipasto. Con poche ricette restano vuoti più post
 
 **Migrazione e ritorno indietro.** Solo una tabella nuova. La versione vecchia non la conosce: propone senza guardare le regole, che
 restano per quando si torna avanti. Provato: i test API del codice di main (66b05cb6) sullo schema nuovo passano tutti, 1663.
+
+## Calendario: la foto nel pannello del pasto (24/12/2026)
+
+La proprietaria, sul pannello laterale di un pasto: «qui voglio vedere anche la foto». Il resto è
+**deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **La foto sta sopra il titolo**, in 16:9 e mai più alta di 208 px, così titolo e azioni restano in vista. È quella del
+  riquadro della settimana: collegata dalla fonte, mai copiata. Se manca o non si carica non resta né un buco né un'icona rotta,
+  anche nella vista Giorno.
+- **«Apri la ricetta» è un pulsante** sotto il titolo: il titolo era già un link, ma non si capiva.
+- Un pasto ancora da votare non ha una foto sua: i piatti proposti restano senza miniatura, la foto arriva quando si decide.
+
+## Calendario: l'ingranaggio delle impostazioni (24/12/2026)
+
+La proprietaria, guardando il calendario: «qui quel gestisci una regola non mi piace, dovrebbe essere tipo un ingranaggio da un
+altra parte».
+
+**Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
+
+- **Un ingranaggio accanto a Settimana | Giorno**, su telefono e desktop, apre la finestra «Impostazioni del calendario» con
+  «Regole dei pasti» e, per una casa, «Gestisci la casa». Sotto i giorni non resta né l'una né l'altra.
+- **Ci va anche la dispensa del calendario** (solo se sono più di una): è un'altra scelta che si fa una volta, e sarebbe
+  rimasta da sola sotto la griglia. L'avviso «Scegli una dispensa» resta nella pagina, perché chiede una risposta.
+- **Il numero delle regole attive sta sull'ingranaggio** e nel suo nome accessibile: cambiano le proposte, quindi si deve sapere
+  che ci sono senza aprire. «Riempi i giorni vuoti» lo dice prima di cercare e indica l'ingranaggio; «Cambia la regola» in un
+  posto rimasto vuoto resta dov'era.
+- **«Mostra colazione, merenda e dolce» resta sotto la griglia**: vale per la settimana che si guarda, non è un'impostazione.
+- **Mentre si salva la finestra non si chiude**, e senza rete lo dice subito invece di aspettare.
+
+**Ritorno alla versione precedente.** Cambia solo il sito.
+
+## Calendario: trascinare i pasti (24/12/2026)
+
+La proprietaria, guardando la settimana sul computer: «voglio poter trascinare le cose da un giorno all altro qui.»
+
+**Deciso su delega della proprietaria, 24/12/2026, si può cambiare:**
+
+- **Un pasto si trascina in un altro giorno, in un altro posto e, dentro il suo, prima o dopo gli altri** (l'ordine c'era già).
+  Su un posto pieno si aggiunge e non sostituisce né scambia: una riga dice dove va. Il progetto prevedeva uno scambio con
+  conferma (calendario.md §13.3): una domanda a metà di un gesto, e «Scambia» c'è già.
+- **Le regole sono quelle di «Sposta»**, scritte una volta sola (`features/calendar/move.ts`): un pasto cucinato cambia solo ordine,
+  uno di casa visto in «Il mio» si sposta nel calendario di casa, tre pasti al massimo per posto, da 14 giorni fa a 180 avanti. L'API non cambia.
+- **Si vede subito, e torna indietro se il server rifiuta**, con il motivo. Finché non risponde non si trascina altro.
+- **«Annulla» c'è anche dopo «Sposta»** e rimette giorno, posto, ordine, chi aveva detto che non c'era, «Saltato» e la scadenza del
+  voto. Resta finché non si fa altro. Se nel frattempo qualcuno ha cambiato il pasto non lo tocca, e lo dice.
+- **Nessuna libreria nuova**: `useDrag` e `useDrop` sono già in `react-aria-components`. Si usa il trascinamento del browser, quindi
+  nella griglia di un tablet parte tenendo premuto, e lo scorrimento resta normale.
+
+**Lasciato fuori:**
+
+- Il telefono e la vista Giorno: i giorni sono uno sotto l'altro, quello di arrivo è quasi sempre fuori dallo schermo. C'è «Sposta».
+- Portare un pasto in un'altra settimana passando sulle frecce: la griglia cambierebbe mentre si trascina. C'è «Sposta».
+- «Annulla» dopo la scadenza del voto: quella passata non torna, si decide a mano, e lo dice.
+- Nei commenti di un pasto di casa restano le due righe, spostato e rispostato: sono successe.
+- Firefox prima della versione 147 non trascina i pulsanti: lì c'è «Sposta».
+
+**Ritorno alla versione precedente.** Cambia solo il sito.
 
 ## «Pistacchi non salati» (23/12/2026)
 
@@ -7302,6 +7361,50 @@ sono **decise su delega della proprietaria, 23/12/2026, si può cambiare**.
 **Ritorno alla versione precedente.** Le righe possono restare: la versione di prima non conosce le categorie che fermano, quindi al
 massimo propone un alimento più largo, da confermare.
 
+## Un rotolo è una confezione (24/12/2026)
+
+La proprietaria, sul dettaglio per ingrediente di una ricetta con «1 rotolo di pasta sfoglia»: «qui
+non va bene che dice unità non convertibile e non fa vedere». La riga diceva «q.b.» e non mostrava
+né prodotto né prezzo. Il resto è deciso su delega della proprietaria, 24/12/2026, si può cambiare.
+
+- **Le confezioni si contano.** Per «busta», «barattolo», «lattina», «scatola», «vasetto»,
+  «panetto», «rotolo» e «confezione» senza una conversione registrata per quell'alimento, «1
+  rotolo» è una confezione del prodotto del negozio, «2 rotoli» sono due; un rotolo e mezzo sono
+  due da comprare. **È una deviazione dalla spec** (§5.6 e, in §9.2, «una confezione» senza
+  dimensione): il formato in vendita può non essere quello della ricetta. Per questo il
+  prezzo è una **stima**: sta in «circa», mai nel totale certo, non dimostra mai che un budget
+  basta, non dice quanto avanza, e la riga ricorda di controllare il formato.
+- **Non «bustina», «dado» e «cubetto»**: si vendono a più per confezione, e «2 bustine di lievito»
+  non sono due scatole.
+- Se l'alimento **ha una sua conversione**, vince quella, come prima. Se nella stessa ricetta o
+  settimana lo stesso alimento è chiesto anche in grammi o «q.b.», la somma non si sa: la riga resta
+  da confermare.
+- **Se in dispensa ce n'è**, in qualunque quantità, non sappiamo se basta: lo chiede, e «Non basta»
+  compra le confezioni della ricetta.
+- **«Pezzi» sono confezioni solo per sfoglia, brisée e frolla** (`ONE_PIECE_PER_PACKAGE`): si vendono
+  una per confezione, e «2 pezzi» sono due rotoli. «Per la pasta sfoglia c'è scritto due pezzi nella
+  ricetta, mentre lì c'è scritto q.b.». Per un altro alimento venduto a peso, «2 pezzi» senza una
+  conversione può essere qualunque cosa: resta da confermare. Non la pasta fillo: un pezzo è un foglio.
+- **Quello che resta da confermare si vede lo stesso** («i prezzi dovrebbero esserci per tutto, anche
+  se q.b.»). Per «q.b.», «2 pizzichi» o «3 pezzi» di una cosa venduta a peso la riga mostra che cosa si
+  comprerebbe e a quanto una confezione (`possibleLines`), in grigio. Prima c'era solo un trattino.
+- **Lo sfuso non ha confezioni**: «1 rotolo» non è un etto al banco. Se il negozio vende l'alimento
+  solo sfuso, la riga resta da confermare e mostra il prodotto con il suo prezzo.
+- **Una risposta vale per le confezioni di allora**: «ce l'ho» o «una confezione basta» detto per una
+  non vale per tre, e la riga lo chiede di nuovo. Lo stesso per una riga della lista già spuntata: con
+  più confezioni di quelle comprate dice «controlla se basta», una volta sola; con meno non dice niente.
+- **Il dettaglio è un elenco in gruppi, non più una tabella a sei colonne con le etichette** («è molto
+  brutta e poco chiara»): «Da comprare», «Da confermare» (che dice di non essere nel totale), «In
+  dispensa». Ogni riga ha ingrediente e quantità, il prodotto, e a destra quanto si spende con sotto
+  quante confezioni. Giorno e fonte dei prezzi stanno in una riga sola in fondo quando sono uguali per
+  tutti, sotto il prodotto quando non lo sono.
+- La quantità si dice **con le parole della ricetta** («1 rotolo», «2 pizzichi»): «q.b.» solo dove
+  la ricetta non ne dice una. Al posto di «unità non convertibile» c'è «non sappiamo quanto pesa».
+- **Sotto i totali si legge «5 di 7 ingredienti nel conto»**, non più «con prezzo»: adesso il prezzo si vede anche per quelli da
+  confermare. Tolta la riga «Da comprare: da 5 a 6 ingredienti», che contava anche quelli e non tornava con i gruppi.
+- `ENGINE_VERSION` passa a 4. I preventivi già salvati restano come sono; le liste si aggiornano
+  quando si ricalcolano.
+
 ## Codice a barre, passo 8: la prova a mano (23/12/2026)
 
 **Deciso su delega della proprietaria, 23/12/2026, si può cambiare:** la prova di `docs/sources.md` si fa con un comando sul
@@ -7309,3 +7412,20 @@ server (`ops.js off-trial <codici>`), non accendendo la fonte per tutti. Mostra 
 ha mai visto il prodotto: i codici già ricordati e i listini delle catene non contano, o la prova sembrerebbe più bella. Non
 salva niente: né i codici, né le risposte, né l'esito nel registro della fonte. Si ferma subito se rispondono `429`, `503`,
 `401` o `403`, e dopo due codici di fila senza risposta.
+
+## La ricetta: «In lista» e «In calendario» in una finestra (24/12/2026)
+
+La proprietaria, guardando «Metti in calendario» aperto sulla ricetta: «non mi piace come diventa questo, che apri e si allunga
+tutto così». Il come è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
+
+- **I due pulsanti aprono una finestra sopra la pagina**, che non si sposta: compatta e al centro su desktop, un foglio dal basso
+  sul telefono. È `Window` (`components/ui/`), uguale per tutte e due; regole in `docs/design.md`, «La finestra».
+- **Senza chevron**: indicava un riquadro che si apre lì sotto, e non c'è più.
+- **Le domande a due a due** (Calendario, Giorno, Pasto, Persone), una sotto l'altra sul telefono. I pulsanti in fondo sono
+  affiancati e larghi quanto la finestra, impilati dove le parole non ci stanno. Anche «In lista» ora ha «Annulla».
+- **La conferma del calendario sta nella stessa finestra** («Messa in calendario», con «Apri il calendario» e «Resta qui»): sotto
+  i pulsanti spostava la pagina anche lei.
+- **Mentre la richiesta è in corso la finestra non si chiude**, altrimenti non si saprebbe com'è finita. Senza rete la richiesta
+  fallisce subito e lo dice, invece di restare in attesa.
+- **Le risposte di «In lista» restano** se si chiude e si riapre; «In calendario» riparte da capo, come prima.
+- «Fai la spesa» e «Riempi» del calendario restano con la loro finestra: passarle a `Window` è un lavoro a parte.

@@ -1,16 +1,17 @@
 import { CALENDAR_LIMITS, isPublicVisibility, MEAL_SLOTS, type CalendarSummary, type Meal, type MealSlot, type RecipeDetail } from "@boh/contracts";
 import { addDays, mondayOf, nextMainMeal, zonedDate } from "@boh/domain";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { DateField } from "../../components/ui/DateField.tsx";
 import { Select } from "../../components/ui/Select.tsx";
+import { Window, WindowActions } from "../../components/ui/Window.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useSearchContext } from "../../lib/context.ts";
 import f from "../forms.module.css";
 import { houseLabel, useScope } from "../houses/data.ts";
-import { calendarKeys, calendarsQuery, dayLong, recipeSharesQuery, SLOT_IN_SENTENCE, SLOT_LABEL } from "./data.ts";
+import { calendarKeys, calendarsQuery, dayLong, recipeSharesQuery, SLOT_LABEL } from "./data.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import styles from "./calendar.module.css";
 
@@ -44,30 +45,17 @@ function calendarHref(calendar: CalendarSummary, date: string): string {
   return `/calendario?${p}`;
 }
 
-export interface PutInCalendarResult {
+interface PutInCalendarResult {
   date: string;
   slot: MealSlot;
   houseName: string | null;
   href: string;
 }
 
-export function PutInCalendarPanel({
-  id,
-  recipe,
-  target,
-  onDone,
-  onClose,
-}: {
-  id: string;
-  recipe: RecipeDetail;
-  target: string;
-  onDone: (result: PutInCalendarResult) => void;
-  onClose: () => void;
-}) {
+export function PutInCalendar({ recipe, target, onClose }: { recipe: RecipeDetail; target: string; onClose: () => void }) {
   const [context] = useSearchContext();
   const { scope, houses } = useScope();
   const qc = useQueryClient();
-  const headingId = useId();
   const today = zonedDate(new Date());
   const minDate = addDays(today, -CALENDAR_LIMITS.writeDaysBack);
   const maxDate = addDays(today, CALENDAR_LIMITS.writeDaysAhead);
@@ -120,6 +108,7 @@ export function PutInCalendarPanel({
   const [slot, setSlot] = useState<MealSlot>(() => defaultSlotFor(recipe));
   const [servings, setServings] = useState(() => defaultPeopleFor(recipe, target, context.people));
   const [servingsTouched, setServingsTouched] = useState(false);
+  const [done, setDone] = useState<PutInCalendarResult | null>(null);
   const [notice, setNotice] = useState<PanelNotice | null>(null);
 
   const displayedServings = selectedHouse && !servingsTouched && houseInfo && houseInfo.memberCount > 0 ? houseInfo.memberCount : servings;
@@ -135,6 +124,8 @@ export function PutInCalendarPanel({
   const sharedNow = useRef(false);
 
   const put = useMutation({
+    // Offline it says so, instead of waiting for the network with the window held open.
+    networkMode: "always",
     mutationFn: async () => {
       if (!selected) throw new ApiError(422, "VALIDATION_FAILED", "Scegli un calendario.");
       sharedNow.current = false;
@@ -155,7 +146,7 @@ export function PutInCalendarPanel({
       void qc.invalidateQueries({ queryKey: calendarKeys.all });
       if (selectedHouse) void qc.invalidateQueries({ queryKey: calendarKeys.shares(selectedHouse.houseId) });
       if (selected) {
-        onDone({
+        setDone({
           date,
           slot,
           houseName: selectedHouse ? selectedHouse.houseName : null,
@@ -179,16 +170,15 @@ export function PutInCalendarPanel({
   };
 
   return (
-    <section id={id} className={styles.putPanel} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.putTitle}>
-        Metti in calendario
-      </h2>
+    <Window title={done ? "Messa in calendario" : "Metti in calendario"} busy={put.isPending} onClose={onClose}>
       {notice ? (
         <p className={notice.tone === "error" ? styles.noticeError : styles.notice} role={notice.tone === "error" ? "alert" : "status"}>
           {notice.text}
         </p>
       ) : null}
-      {calendars.isPending || !sharesReady ? (
+      {done ? (
+        <Done result={done} onClose={onClose} />
+      ) : calendars.isPending || !sharesReady ? (
         <p className={f.hint} role="status">
           Carico i calendari…
         </p>
@@ -204,7 +194,6 @@ export function PutInCalendarPanel({
             {available.length > 1 ? (
               <Select
                 label="Calendario"
-                className={styles.putCalendarField}
                 value={selectedId}
                 onChange={(v) => {
                   setPickedCalendarId(v);
@@ -214,7 +203,7 @@ export function PutInCalendarPanel({
                 options={available.map((c) => ({ value: c.id, label: c.owner.kind === "house" ? houseLabel(c.owner.houseName) : "Il mio" }))}
               />
             ) : null}
-            <DateField label="Giorno" value={date} onChange={setDate} min={minDate} max={maxDate} invalid={!validDate} className={styles.dateField}>
+            <DateField label="Giorno" value={date} onChange={setDate} min={minDate} max={maxDate} invalid={!validDate}>
               {!validDate ? (
                 <p className={f.hint} role="status">
                   {date
@@ -223,10 +212,9 @@ export function PutInCalendarPanel({
                 </p>
               ) : null}
             </DateField>
-            <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} className={styles.slotField} />
-          </div>
-          <div className={styles.peopleField}>
+            <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} />
             <Stepper
+              field
               label="Persone"
               value={displayedServings}
               min={CALENDAR_LIMITS.servingsMin}
@@ -236,20 +224,21 @@ export function PutInCalendarPanel({
                 setServingsTouched(true);
               }}
             />
-            {selectedHouse ? (
-              <p className={f.hint}>
-                {follows ? "Seguono chi è a tavola: se qualcuno non c'è, scendono da sole." : "Restano queste, anche se cambia chi è a tavola."}
-              </p>
-            ) : null}
           </div>
+          {selectedHouse ? (
+            <p className={f.hint}>
+              {follows ? "Le persone seguono chi è a tavola: se qualcuno non c'è, scendono da sole." : "Le persone restano queste, anche se cambia chi è a tavola."}
+            </p>
+          ) : null}
           {needsShare && selectedHouse ? (
             <p className={f.hint}>
               È una tua ricetta privata: per metterla nel calendario di {houseLabel(selectedHouse.houseName)} la condividi con la casa. Chi è in casa potrà aprirla, non modificarla; la
               condivisione si toglie da «Gestisci».
             </p>
           ) : null}
-          <div className={`${styles.formActions} fill-rows`}>
-            <Button type="submit" variant="primary" disabled={!validDate || !selected || put.isPending}>
+          <WindowActions>
+            {/* Not `disabled` while it saves: the button would lose the focus, and Escape with it. */}
+            <Button type="submit" variant="primary" disabled={!validDate || !selected} aria-disabled={put.isPending || undefined}>
               {put.isPending
                 ? "Metto…"
                 : needsShare && selectedHouse
@@ -259,24 +248,30 @@ export function PutInCalendarPanel({
             <Button type="button" variant="secondary" onClick={onClose} disabled={put.isPending}>
               Annulla
             </Button>
-          </div>
+          </WindowActions>
         </form>
       )}
-    </section>
+    </Window>
   );
 }
 
-/** Confirmation banner shown after «Metti in calendario» succeeds on the recipe page. */
-export function PutInCalendarDone({ result }: { result: PutInCalendarResult }) {
+/** How it ended, in the same window: the page behind stays where it was. */
+function Done({ result, onClose }: { result: PutInCalendarResult; onClose: () => void }) {
+  // The button that was pressed is gone: the focus goes to what took its place, and is read.
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => text.current?.focus(), []);
   return (
-    <div className={`${styles.notice} ${styles.noticeWithAction}`} role="status">
-      <p>
-        Messa in calendario ({SLOT_IN_SENTENCE[result.slot]} di {dayLong(result.date)}
-        {result.houseName ? `, ${houseLabel(result.houseName)}` : ""}).
+    <>
+      <p ref={text} tabIndex={-1} className={styles.putDone}>
+        {SLOT_LABEL[result.slot]} di {dayLong(result.date)}
+        {result.houseName ? `, ${houseLabel(result.houseName)}` : ""}.
       </p>
-      <ButtonLink variant="secondary" to={result.href}>
-        Apri il calendario
-      </ButtonLink>
-    </div>
+      <WindowActions>
+        <ButtonLink to={result.href}>Apri il calendario</ButtonLink>
+        <Button variant="secondary" onClick={onClose}>
+          Resta qui
+        </Button>
+      </WindowActions>
+    </>
   );
 }

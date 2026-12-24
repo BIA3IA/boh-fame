@@ -1,7 +1,9 @@
-import type { CalendarDays, MealSlot } from "@boh/contracts";
-import type { MouseEvent } from "react";
+import type { CalendarDays, Meal, MealSlot } from "@boh/contracts";
+import { type MouseEvent, useState } from "react";
 import { dayShort, dayTitle, mealsIn, SLOT_LABEL } from "./data.ts";
-import { AddButton, MealTiles, type OnAdd, type TileProps } from "./MealTile.tsx";
+import { AddButton, type OnAdd, type TileProps } from "./MealTile.tsx";
+import { canMoveTo, type Place } from "./move.ts";
+import { WeekCell } from "./WeekCell.tsx";
 import styles from "./week.module.css";
 
 export type DayLink = { href: string; onClick: (e: MouseEvent<HTMLAnchorElement>) => void };
@@ -12,9 +14,22 @@ export const addableFromWeek = (data: CalendarDays, today: string) => (date: str
 
 /**
  * Desktop: seven columns, a row per place (docs/algoritmi/calendario.md §13.3). Only an empty place
- * has its «+»: a second meal in the same one is added from the panel of the first.
+ * has its «+»: a second meal in the same one is added from the panel of the first, or dragged there.
+ * `onMove`: missing while a move is being saved, and then nothing can be dragged.
  */
-export function WeekGrid({ data, slots, today, dayLink, onAdd, ...tiles }: WeekProps) {
+export function WeekGrid({ data, slots, today, dayLink, onAdd, onMove, ...tiles }: WeekProps & { onMove?: (meal: Meal, to: Place) => void }) {
+  const [dragged, setDragged] = useState<Meal | null>(null);
+  const window = { from: data.writableFrom, to: data.writableTo };
+  const mealsAt = (at: Place) => mealsIn(data.days.find((d) => d.date === at.date)?.meals ?? [], at.slot);
+  const canDrop = (meal: Meal, to: Place) => !!onMove && canMoveTo(meal, to, mealsAt(to), window);
+  const drag = {
+    meal: dragged,
+    onDrag: setDragged,
+    // A place with room somewhere, or others to change order with in its own.
+    canDrag: (meal: Meal) => !tiles.swapping && (canDrop(meal, meal) || data.days.some((d) => slots.some((slot) => canDrop(meal, { date: d.date, slot })))),
+    canDrop,
+    onMove: (meal: Meal, to: Place) => onMove?.(meal, to),
+  };
   const addable = addableFromWeek(data, today);
   return (
     <div className={styles.grid} role="table" aria-label="Pasti della settimana">
@@ -36,10 +51,9 @@ export function WeekGrid({ data, slots, today, dayLink, onAdd, ...tiles }: WeekP
           {data.days.map((d) => {
             const here = mealsIn(d.meals, slot);
             return (
-              <div key={d.date} role="cell" className={styles.cell} data-past={d.date < today || undefined}>
-                <MealTiles meals={here} {...tiles} />
+              <WeekCell key={d.date} date={d.date} slot={slot} past={d.date < today} meals={here} drag={drag} {...tiles}>
                 {here.length === 0 && addable(d.date) && !tiles.swapping ? <AddButton date={d.date} slot={slot} onAdd={onAdd} /> : null}
-              </div>
+              </WeekCell>
             );
           })}
         </div>

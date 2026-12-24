@@ -234,9 +234,9 @@ const recipeFields = {
 
 function checkRecipe(r: { yield: z.infer<typeof RecipeYield>; ingredients: { alternativeGroup?: string | null }[] }, ctx: z.RefinementCtx) {
   if (r.yield.kind === "unknown" && r.yield.value !== null)
-    ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "Una resa ignota non ha valore" });
+    ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "Se le dosi non sono indicate, il numero resta vuoto" });
   if (r.yield.kind !== "unknown" && r.yield.value !== null && Number(r.yield.value) <= 0)
-    ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "La resa deve essere positiva" });
+    ctx.addIssue({ code: "custom", path: ["yield", "value"], message: "Le dosi devono essere per un numero più grande di zero" });
   const groups = new Map<string, number>();
   for (const l of r.ingredients) if (l.alternativeGroup) groups.set(l.alternativeGroup, (groups.get(l.alternativeGroup) ?? 0) + 1);
   for (const [g, n] of groups)

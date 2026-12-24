@@ -20,7 +20,7 @@ import { calendarKeys, recipeSharesQuery } from "../calendar/data.ts";
 import { houseLabel, housesQuery } from "../houses/data.ts";
 import f from "../forms.module.css";
 import { tagsOf, withTags } from "./detailInput.ts";
-import { formatMinutes, totalTime, unitlessYield, yieldLabel } from "./format.ts";
+import { formatMinutes, totalTime, unitlessYield, yieldFact, yieldLabel } from "./format.ts";
 import { type IngredientChoices, IngredientList } from "./IngredientList.tsx";
 import { LineReviews } from "./LineReviews.tsx";
 import { RecipeActions } from "./RecipeActions.tsx";
@@ -99,8 +99,8 @@ export function Times({ r }: { r: RecipeDetail }) {
         <dd>{DIFFICULTY_LABELS[r.difficulty]}</dd>
       </div>
       <div>
-        <dt>Resa originale</dt>
-        <dd>{yieldLabel(r.yield)}</dd>
+        <dt>{yieldFact(r.yield).label}</dt>
+        <dd>{yieldFact(r.yield).text}</dd>
       </div>
     </dl>
   );
@@ -127,8 +127,7 @@ function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; set
   if (!r.capabilities.canScale) {
     return (
       <p className={f.hint}>
-        La resa di questa ricetta non è indicata in modo affidabile, quindi le dosi non si possono ridimensionare. Le quantità sono quelle
-        originali.
+        Questa ricetta non dice un numero preciso di persone, quindi le dosi non si possono cambiare: restano quelle scritte.
       </p>
     );
   }
@@ -179,7 +178,7 @@ function Scaler({ r, target, setTarget }: { r: RecipeDetail; target: string; set
         {kind === "servings" ? <span aria-hidden="true">{n === 1 ? words[0] : words[1]}</span> : kind === "weight" ? <span aria-hidden="true">g</span> : null}
       </div>
       {kind === "pieces" ? (
-        <p className={f.hint}>La resa è in pezzi: non la convertiamo in persone.</p>
+        <p className={f.hint}>Questa ricetta si conta in pezzi, non in persone.</p>
       ) : null}
     </div>
   );

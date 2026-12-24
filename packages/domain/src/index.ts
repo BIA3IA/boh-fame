@@ -10,7 +10,7 @@ export * from "./duration.ts";
 export * from "./recipe-title.ts";
 
 /** Bumped whenever the cost engine changes results for the same snapshot (spec §12.11). */
-export const ENGINE_VERSION = "3";
+export const ENGINE_VERSION = "4";
 export * from "./cost/engine.ts";
 export * from "./cost/rounding.ts";
 export * from "./cost/time.ts";

@@ -1,0 +1,56 @@
+/* The gear beside «Settimana | Giorno», as tall as it and with the same frame. */
+.gear {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--tap) + 8px);
+  height: calc(var(--tap) + 8px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.gear:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* How many rules are on: a number, not only a colour. */
+.count {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 18px;
+  padding-inline: 4px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.75rem;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* After the rules, a line apart. */
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.section > :not(a) {
+  width: 100%;
+}
+
+.section > h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}

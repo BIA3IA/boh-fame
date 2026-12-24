@@ -1,11 +1,11 @@
-import type { CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contracts";
+import type { CalendarDays, CalendarSummary, HouseSummary, Meal, MealSlot } from "@boh/contracts";
 import { CALENDAR_LIMITS } from "@boh/contracts";
 import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
@@ -18,15 +18,16 @@ import { houseKeys, houseLabel, housesQuery, useScope } from "../houses/data.ts"
 import { ScopePicker } from "../houses/ScopePicker.tsx";
 import { calendarKeys, calendarsQuery, dayLong, daysQuery, HOUSE_POLL_MS, newsLabel, PERSONAL_POLL_MS, visibleSlots, weekLabel } from "./data.ts";
 import { confirmLine, DEADLINE_LOST, deadlineLost, leftUndecidedLine, undecidedNews } from "./choice.ts";
-import { RulesRow } from "./CalendarRules.tsx";
-import { PantryNotice, PantryRow } from "./CalendarPantry.tsx";
-import { DaySection, mealCardId } from "./DaySection.tsx";
+import { PantryNotice } from "./CalendarPantry.tsx";
+import { CalendarSettings } from "./CalendarSettings.tsx";
+import { DaySection, MealImage, mealCardId } from "./DaySection.tsx";
 import { DraftsContext, DraftStore } from "./kept-drafts.ts";
 import { FillDays } from "./FillDialog.tsx";
 import { HiddenSlotsToggle } from "./HiddenSlots.tsx";
 import { AddPanel, MealPanel, Notice } from "./MealPanel.tsx";
 import { hasRoom, placesFor, tileId } from "./MealTile.tsx";
 import { leftoversLost } from "./leftovers-text.ts";
+import { movedNotice, moveMeal, type MoveScreen, type Place, placeMeal } from "./move.ts";
 import { noticeOf, type PanelNotice } from "./notice.ts";
 import { ShopForDays } from "./ShoppingDialog.tsx";
 import { addableFromWeek, type DayLink, WeekGrid } from "./WeekGrid.tsx";
@@ -205,14 +206,6 @@ function CalendarContent() {
       ) : (
         <ErrorState error={new ApiError(404, "NOT_FOUND", "Non troviamo il tuo calendario. Ricarica la pagina.")} />
       )}
-      {house && calendar ? (
-        // At the end, after the days: a command on the house is not what one comes here to do.
-        <div className={styles.manageFoot}>
-          <ButtonLink variant="secondary" to={`/casa/${house.id}`} className={`${styles.manageHouse} fill-narrow`}>
-            Gestisci la casa
-          </ButtonLink>
-        </div>
-      ) : null}
     </>
   );
 }
@@ -261,8 +254,10 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   const [selection, setSelection] = useState<Selection>(null);
   const [swapFrom, setSwapFrom] = useState<Meal | null>(null);
   // With the meal it is about: its answer may come when another one is open.
-  const [said, setSaid] = useState<{ of: string | null; notice: PanelNotice } | null>(null);
+  const [said, setSaid] = useState<{ of: string | null; notice: PanelNotice; dragged?: boolean } | null>(null);
   const setNotice = (notice: PanelNotice | null) => setSaid(notice && { of: null, notice });
+  // After a drag, said under the week and not above it: the days don't move under the mouse.
+  const sayDragged = (notice: PanelNotice | null) => setSaid(notice && { of: null, notice, dragged: true });
   const noticeFor = (mealId: string) => (said?.of === mealId ? said.notice : null);
   const setNoticeFor = (mealId: string, notice: PanelNotice | null) => setSaid((s) => (notice ? { of: mealId, notice } : s?.of === mealId ? null : s));
   // «Mostra colazione e merenda» is for the week or the day on screen only.
@@ -282,11 +277,16 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   ]), [qc]);
 
   const data = days.data;
+  // As the days have it, asked again more often; the one of the list until they are here.
+  const current = data?.calendar ?? calendar;
   const today = data?.today ?? todayInRome();
   const meals = data ? data.days.flatMap((d) => d.meals) : [];
   // While the wheel of the open meal turns, its tile behind the panel says what the panel says.
   const [held, setHeld] = useState<Meal | null>(null);
-  const shown = data && held ? { ...data, days: data.days.map((d) => ({ ...d, meals: d.meals.map((m) => (m.id === held.id ? held : m)) })) } : data;
+  const wheeled = data && held ? { ...data, days: data.days.map((d) => ({ ...d, meals: d.meals.map((m) => (m.id === held.id ? held : m)) })) } : data;
+  // A meal just dragged, or taken back with «Annulla», is where it goes while the server is asked; refused, it is back.
+  const [moving, setMoving] = useState<{ meal: Meal; to: Place } | null>(null);
+  const shown = wheeled && moving ? placeMeal(wheeled, moving.meal, moving.to) : wheeled;
   const selectedMeal = selection?.kind === "meal" ? (meals.find((m) => m.id === selection.id) ?? null) : null;
   const panelOpen = (!daily && selectedMeal !== null) || selection?.kind === "add";
   // For the answers that come late, to a panel closed or changed meanwhile.
@@ -369,6 +369,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const onDeleted = (meal: Meal) => {
     setUndo({ meal });
+    // Of two «Annulla», one would be for something done before.
+    setNotice(null);
     void refresh();
     const { selection: open, panelOpen: over } = now.current;
     const mine = open?.kind === "meal" && open.id === meal.id;
@@ -396,6 +398,40 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
       setNotice({ tone: "success", text: `Fatto: i due pasti si sono scambiati di posto.${lost ? ` ${DEADLINE_LOST}` : ""}${left ? " Degli avanzi ora vengono prima del loro pasto, o troppo dopo: la spesa non li conta più." : ""}` });
     },
     onError: (err) => setNotice(noticeOf(err)),
+  });
+
+  const moveScreen: MoveScreen = {
+    going: (meal, to) => setMoving({ meal, to }),
+    settled: (now) => {
+      // In the days already read too: they may take a while to be read again.
+      if (now) qc.setQueriesData<CalendarDays>({ queryKey: calendarKeys.daysOf(calendar.id) }, (d) => d && placeMeal(d, now, now));
+      setMoving(null);
+    },
+  };
+  // A tile that changes place is another element, and «Annulla» goes away once pressed: the focus stays with the meal.
+  const lastMoved = useRef<string | null>(null);
+  useEffect(() => {
+    if (moving) lastMoved.current = moving.meal.id;
+    const id = lastMoved.current;
+    if (!moving) lastMoved.current = null;
+    if (!id || now.current.panelOpen || document.activeElement !== document.body) return;
+    (document.getElementById(tileId(id)) ?? weekTitle.current)?.focus();
+  }, [moving]);
+  const drop = useMutation({
+    mutationFn: ({ meal, to }: { meal: Meal; to: Place }) => moveMeal(meal, to),
+    onMutate: ({ meal, to }) => {
+      setNotice(null);
+      moveScreen.going(meal, to);
+    },
+    onSuccess: (saved, { meal }) => {
+      moveScreen.settled(saved);
+      sayDragged(movedNotice(meal, saved, { onNotice: sayDragged, onChanged: refresh, screen: moveScreen }));
+    },
+    onError: (err) => {
+      moveScreen.settled(null);
+      sayDragged(noticeOf(err));
+    },
+    onSettled: () => void refresh(),
   });
 
   const restore = useMutation({
@@ -570,6 +606,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           <div className={styles.view}>
             <Segmented fill label="Vista del calendario" options={VIEWS} value={daily ? "day" : "week"} onChange={(v) => navigateView(v === "day" ? dayToOpen : date, v === "day")} />
           </div>
+          <CalendarSettings calendar={current} house={house} />
           {wide ? shop : null}
         </div>
       </div>
@@ -609,7 +646,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             </Button>
           </p>
         ) : null}
-        {data ? <PantryNotice calendar={data.calendar} onNotice={setNotice} /> : null}
+        <PantryNotice calendar={current} onNotice={setNotice} />
         {toConfirm ? (
           <div className={styles.commentsNews} role="group" aria-label="L'hai cucinato?">
             <span>{confirmLine(toConfirm)}</span>
@@ -640,7 +677,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </div>
         ) : null}
         {/* In the day a card says it itself, unless one is adding elsewhere: that choice stays. */}
-        {(daily ? !selectedMeal || said?.of !== selectedMeal.id : !panelOpen) ? <Notice notice={said?.notice ?? null} /> : null}
+        {(daily ? !selectedMeal || said?.of !== selectedMeal.id : !panelOpen) && !said?.dragged ? <Notice notice={said?.notice ?? null} /> : null}
 
         {days.isPending ? (
           <Loading />
@@ -686,6 +723,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 dayLink={dayLink}
                 onMeal={onMealPress}
                 onAdd={(date, slot, el) => open({ kind: "add", date, slot }, el)}
+                onMove={moving || stale ? undefined : (meal, to) => drop.mutate({ meal, to })}
               />
             ) : (
               <WeekList
@@ -700,6 +738,11 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 }}
               />
             )}
+            {said?.dragged ? (
+              <div className={styles.saidBelow}>
+                <Notice notice={said.notice} />
+              </div>
+            ) : null}
             {/* On phones the form of «Aggiungi» has all the places already. */}
             {!daily && wide && canAddHere ? (
               <HiddenSlotsToggle slots={visibleSlots(data.days, calendar.settings.pinnedSlots, false)} open={allSlots} onToggle={(all) => setAllSlotsWeek(all ? monday : null)} />
@@ -711,8 +754,6 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
           </div>
         ) : null}
         {!wide ? shop : null}
-        {data ? <RulesRow key={data.calendar.id} calendar={data.calendar} onNotice={setNotice} /> : null}
-        {data ? <PantryRow calendar={data.calendar} onNotice={setNotice} /> : null}
       </div>
 
       {!daily && selection?.kind === "meal" && selectedMeal && data ? (
@@ -737,6 +778,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
                 }
               : undefined
           }
+          photo={(shown) => <MealImage meal={shown} panel />}
           showComments={selection.comments}
           showCook={selection.cook}
           onHold={setHeld}

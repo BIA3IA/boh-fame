@@ -1,6 +1,6 @@
 import type { ItemAuthor, ItemProduct, ItemProducts, ProposedItem } from "@boh/contracts";
 import { holdEffectiveIngredients, ingredientOrMergedInto, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { dimensionOf, productsFor, sharesPackage, shoppingTime, type ProductsFor } from "@boh/domain";
+import { dimensionOf, packagesIn, productsFor, sharesPackage, shoppingTime, type ProductsFor } from "@boh/domain";
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { Config } from "../config.ts";
 import { houseAccess } from "../houses/access.ts";
@@ -68,10 +68,10 @@ async function shelfOf(db: Db, config: Config, me: string, list: ListRow, ctx: C
     market,
     accepted,
     choice,
-    of: ({ product, missing, required }) => {
+    of: ({ product, missing, required, unmeasured }) => {
       // Nobody knows what is left over of «una confezione basta»: there the need is a package, whatever its size.
       const amount = product.leftover === null ? null : missing;
-      return productsFor(input, { ingredientId, acceptedIngredientIds: accepted, dimension: dimensionOf((amount ?? required ?? product.purchased).unit), amount });
+      return productsFor(input, { ingredientId, acceptedIngredientIds: accepted, dimension: dimensionOf((amount ?? required ?? product.purchased).unit), amount, packages: required ? null : packagesIn(unmeasured) });
     },
   };
 }

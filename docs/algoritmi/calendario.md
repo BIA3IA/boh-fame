@@ -152,8 +152,8 @@ condivisa» (`condivisione.md` §4), e la voce esce dalla spesa con quella riga 
 - Nel **personale** di default sono le persone che usi di solito (quelle del contesto della
   ricerca, spec §4.2), e si cambiano a mano. La pagina le manda; se una richiesta arriva senza, il
   server usa la resa della ricetta quando è in persone, altrimenti 2.
-- Una ricetta con la resa non in persone (pezzi, teglie) resta con l'avviso «La resa non è in
-  persone: dosi originali», come oggi (consigli §4).
+- Una ricetta con la resa non in persone (pezzi, teglie) resta con l'avviso «Non dice un numero
+  preciso di persone: dosi della ricetta», come oggi (consigli §4).
 
 **La nota.** Ogni voce, anche nel personale, può avere una nota di 200 caratteri: «scongela il
 pesce la sera prima», «con l'insalata». Fa parte del pasto: chi può cambiare il pasto la cambia, e
@@ -269,9 +269,11 @@ ricorda le proposte che non hai preso (consigli, decisione 12).
 lascia il posto vuoto e lo dice: «Nessuna ricetta per venerdì a colazione con queste regole».
 Propone di allargare la regola o il tempo, mai allergie o «non rifarei» (consigli §4, decisione 11).
 
-**Regole dei pasti.** Nella pagina del calendario una riga chiusa, «Regole dei pasti», dice per un
-pasto, ogni giorno o in un giorno della settimana, che cosa proporre: «Venerdì a cena: pesce». La regola di un giorno prende il posto di quella di ogni giorno. Valgono per le proposte e
-per «Riempi»; a mano si mette quello che si vuole, e i pasti già messi non cambiano.
+**Regole dei pasti.** «Regole dei pasti», nelle impostazioni del calendario (l'ingranaggio accanto a
+Settimana | Giorno, dal 24/12/2026; prima una riga chiusa sotto i giorni), dice per un pasto, ogni
+giorno o in un giorno della settimana, che cosa proporre: «Venerdì a cena: pesce». La regola di un
+giorno prende il posto di quella di ogni giorno. Valgono per le proposte e per «Riempi»; a mano si
+mette quello che si vuole, e i pasti già messi non cambiano.
 
 **Esempio.** Lunedì 21, in Casa Milano, Bianca preme «Riempi i giorni vuoti» per martedì–domenica,
 pranzo e cena. Ci sono già amatriciana, frittata e le due voci libere: restano 8 posti.
@@ -643,6 +645,7 @@ verrebbe rifiutato (spec §21.5).
   uscita».
 - **Calendario di casa**: una dispensa della casa (di default l'unica). Mai la dispensa personale di
   qualcuno.
+- Le impostazioni del calendario sono la finestra dell'ingranaggio (§13.3); la dispensa c'è solo se ce n'è più di una.
 - Si cambia nel riepilogo di «Ho cucinato», per quella volta, o «Non scalare niente».
 
 ### 9.3 I pasti passati non segnati
@@ -783,9 +786,13 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
 - **Selezionando una voce** si apre un cassetto a destra (400 px, modale, con un velo leggero), con lo
   stesso contenuto del foglio del telefono e i commenti. Sta sopra la griglia, che non cambia; Esc,
   «Chiudi» o un clic fuori lo chiudono, e un commento o una nota a metà restano per quando si riapre. (Fino al 22/12/2026 non era modale e stringeva la griglia.)
-- **Trascinare** una voce in un'altra cella la sposta; su una voce la scambia (con la conferma
-  «Scambiare carbonara e gricia?»). «Sposta» resta nel pannello per tastiera e lettori di schermo.
+- **Trascinare** una voce in un'altra cella la sposta, con le regole di «Sposta» (§4.4); se la cella è
+  piena si aggiunge, prima o dopo le altre dove dice una riga, e nella sua cella cambia l'ordine. Non
+  scambia mai: per quello c'è «Scambia». Un avviso con «Annulla» rimette tutto com'era. «Sposta» resta
+  nel pannello per tastiera e lettori di schermo. (Fino al 24/12/2026 qui c'era scritto che su una voce la scambiava, con una conferma.)
 - **In alto a destra**, sulla riga di Settimana | Giorno, «Fai la spesa» (zucca) e «Riempi i giorni vuoti» (contorno).
+- **L'ingranaggio**, accanto a Settimana | Giorno anche sul telefono, apre le impostazioni del calendario:
+  «Regole dei pasti» (§4.3), la dispensa (§9.2) e, per una casa, «Gestisci la casa».
 
 ### 13.4 I commenti
 

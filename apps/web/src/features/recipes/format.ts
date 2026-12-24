@@ -35,13 +35,35 @@ export function totalTime(times: RecipeTimes): { text: string; restSaid: boolean
 /** «32», when the source never says of what and it can't be people: never shown as a number alone. */
 export const unitlessYield = (y: RecipeYield): string | null => (y.kind === "unknown" ? (bareYield(y.raw)?.text ?? null) : null);
 
+/** «Dosi per 4 persone», «per 4»: said by the label already. Only before a number: «per il ripieno» stays. */
+const YIELD_LEAD = /^(?:dosi\s+)?(?:per(?:\s*:\s*|\s+)|dosi\s*:?\s*)?(?=(?:circa\s+)?\d)/i;
+/** «6», «2,5», «4-6», «4 o 6»: the source forgot to say of what. */
+const BARE = /^\d+(?:[.,]\d+)?(?:\s*(?:-|–|a|o)\s*\d+(?:[.,]\d+)?)?$/;
+
+/**
+ * What the recipe is written for, in the source's own words when they say it: «6 persone»,
+ * «12 biscotti», «500 g». A bare number («6», «4-6») gets its unit.
+ */
 export function yieldLabel(y: RecipeYield): string {
   const unitless = unitlessYield(y);
   if (unitless) return `${unitless}, senza unità`;
-  if (y.raw) return y.raw;
-  if (y.value === null) return "Resa non indicata";
-  const n = formatNumberIt(y.value, null).text;
-  if (y.kind === "servings") return `${n} ${y.value === "1" ? "persona" : "persone"}`;
+  const said = y.raw?.trim().replace(YIELD_LEAD, "");
+  if (said && !BARE.test(said)) return said;
+  const n = said || (y.value === null ? null : formatNumberIt(y.value, null).text);
+  if (!n) return "Non indicate";
+  if (y.kind === "servings") return `${n} ${n === "1" ? "persona" : "persone"}`;
   if (y.kind === "weight") return `${n} g`;
-  return `${n} pezzi`;
+  if (y.kind === "pieces") return `${n} ${n === "1" ? "pezzo" : "pezzi"}`;
+  return n;
+}
+
+/** The same with its label: «Ricetta per: 6 persone», but «Dosi: non indicate» or «Dosi: per una teglia». */
+export function yieldFact(y: RecipeYield): { label: "Ricetta per" | "Dosi"; text: string } {
+  const text = yieldLabel(y);
+  return { label: /\d/.test(text) && !unitlessYield(y) ? "Ricetta per" : "Dosi", text };
+}
+
+/** The same where there is no label: «6 persone», «dosi non indicate». */
+export function yieldPhrase(y: RecipeYield): string {
+  return y.raw?.trim() || y.value !== null ? yieldLabel(y) : "dosi non indicate";
 }

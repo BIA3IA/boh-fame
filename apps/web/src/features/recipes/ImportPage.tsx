@@ -14,7 +14,7 @@ import { AccountOnly, GATES } from "../account/AccountGate.tsx";
 import f from "../forms.module.css";
 import { aiKeyWorks, needsAiKey } from "../settings/aiKey.tsx";
 import { type DiscardedState, DiscardNotice } from "./Discard.tsx";
-import { totalTimeLabel, yieldLabel } from "./format.ts";
+import { totalTimeLabel, yieldPhrase } from "./format.ts";
 import { ImportForm, ImportSources } from "./ImportForm.tsx";
 import styles from "./import.module.css";
 import { ImportReport, settledRows, settledText } from "./ImportReport.tsx";
@@ -55,7 +55,7 @@ function RecentImports() {
             <p className={f.hint}>
               {totalTimeLabel(r.times)}
               {DOT}
-              {yieldLabel(r.yield)}
+              {yieldPhrase(r.yield)}
             </p>
           </li>
         ))}
