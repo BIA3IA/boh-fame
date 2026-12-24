@@ -7503,7 +7503,7 @@ La proprietaria: «riempi giorni e fai la spesa possono essere icone, inoltre fa
 - **«Riempi i giorni vuoti» diventa un'icona su desktop** (il calendario con il più), accanto all'ingranaggio, con la stessa
   cornice e la stessa altezza. Il nome accessibile resta «Riempi i giorni vuoti», e lo stesso nome compare in un
   suggerimento al passaggio del mouse e al fuoco della tastiera (React Aria `Tooltip`, si chiude con Esc).
-- **Sul telefono resta scritto.** Senza passaggio del mouse un calendario con il più non si capisce, e si confonderebbe con
+- **Sul telefono, e dove non c'è il mouse (un tablet), resta scritto.** Senza passaggio del mouse un calendario con il più non si capisce, e si confonderebbe con
   «Aggiungi» dei giorni; in fondo alla pagina lo spazio per le parole c'è.
 - **«Fai la spesa» diventa «Crea la lista della spesa»**, con il carrello: dice quello che esce, una lista, non un'uscita
   al supermercato. Solo icona sarebbe ancora meno chiaro, ed è l'azione principale della pagina. La parola è la stessa

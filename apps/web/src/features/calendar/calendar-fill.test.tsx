@@ -154,7 +154,7 @@ describe("«Riempi i giorni vuoti»", { timeout: 20_000 }, () => {
   it("on wide screens is an icon beside the gear, named, with a tooltip on focus", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     const user = userEvent.setup();
-    render(WEEK);
+    render(WEEK, {});
     const button = await screen.findByRole("button", { name: "Riempi i giorni vuoti" }, LAZY);
     expect(button).toHaveTextContent("");
     expect(screen.getByRole("button", { name: "Crea la lista della spesa" })).toBeInTheDocument();

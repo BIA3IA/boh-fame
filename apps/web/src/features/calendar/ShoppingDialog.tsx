@@ -145,7 +145,7 @@ function ShoppingForm({ calendar, days, today, onClose }: { calendar: CalendarSu
         </Button>
       </div>
       {/* What happens, said at once: which days, how many meals, which list. */}
-      <p className={styles.lead}>{shoppingLead({ from, to, count: p ? count : null, list: target?.name ?? null })}</p>
+      <p className={styles.lead}>{shoppingLead({ from, to, count: p && !preview.isPlaceholderData ? count : null, list: target?.name ?? null })}</p>
       {!houseId && houses.length > 0 ? (
         <p className={f.hint}>{houses.length === 1 ? `I pasti di ${houses[0]!.name} vanno nella spesa di casa.` : "I pasti delle tue case vanno nella spesa di ciascuna casa."}</p>
       ) : null}
