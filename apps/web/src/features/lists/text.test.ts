@@ -272,6 +272,7 @@ describe("departmentCost", () => {
     expect(plain(departmentCost([priced(119), priced(null, 80)]))).toBe("circa 1,99 €");
     const none = item({ ...spaghetti, content: { ...spaghetti.content!, product: null, uncertainty: "missing_price" } });
     expect(plain(departmentCost([priced(119), none]))).toBe("almeno 1,19 €");
+    expect(plain(departmentCost([priced(119), priced(null, 80), none]))).toBe("almeno circa 1,99 €");
     expect(plain(departmentCost([priced(119), { ...none, paidCents: 81 }]))).toBe("2,00 €");
     // Added by hand: there was never a price to look for.
     expect(plain(departmentCost([priced(119), item({})]))).toBe("1,19 €");

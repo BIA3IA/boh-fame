@@ -36,7 +36,7 @@ export function ListSummary({
           </span>
         ) : null}
         <span className={styles.totalCount}>
-          {done} di {count} nel carrello
+          {done} di {count} presi
         </span>
       </p>
       <span className={styles.progress} role="progressbar" aria-valuemin={0} aria-valuemax={count} aria-valuenow={done} aria-label="Righe prese">

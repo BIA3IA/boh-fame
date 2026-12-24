@@ -28,7 +28,7 @@ import { ListTitle } from "./ListTitle.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { AutoChanged, DosesChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { asksPantry, DEPARTMENT_OPTIONS, departmentCost, groupByDepartment, listAsText, listTotal, recipesLabel, reservedText, withTicks } from "./text.ts";
+import { asksPantry, DEPARTMENT_OPTIONS, departmentCost, groupByDepartment, listAsText, listTotal, recipesLabel, reservedText, spanLabel, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
 import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
@@ -301,7 +301,8 @@ function ListDetailPageContent() {
         list={l}
         lead={[
           l.recipeTitles.length > 0 ? recipesLabel(l.recipeTitles.length) : null,
-          l.context.storeName ? `prezzi di ${l.context.storeName}${l.context.shoppingDate ? ` per ${dayLong(l.context.shoppingDate)}` : ""}` : "nessun negozio",
+          l.days ? spanLabel(l.days) : null,
+          l.context.storeName ? (l.context.shoppingDate ? `prezzi di ${l.context.storeName} per ${dayLong(l.context.shoppingDate)}` : l.context.storeName) : "nessun negozio",
           house ? `lista di ${houseLabel(house.houseName)}` : null,
         ]
           .filter((x) => x !== null)
@@ -332,9 +333,12 @@ function ListDetailPageContent() {
           count={needed.length}
           onlyUnpriced={only !== null}
           onUnpriced={() => setOnly(only ? null : new Set(total.unpriced))}
-        />
-      ) : null}
-      <AutoChanged list={l} />
+        >
+          <AutoChanged list={l} />
+        </ListSummary>
+      ) : (
+        <AutoChanged list={l} />
+      )}
 
       {/* One main action at a time: until something is in the cart it is ticking the food under here. */}
       <div className={styles.toolbar}>

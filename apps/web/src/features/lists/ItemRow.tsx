@@ -1,5 +1,5 @@
 import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -221,7 +221,7 @@ export function ItemRow({
           {unpriced && item.paidCents !== null ? <span className={styles.itemCost}>{euro(item.paidCents)}</span> : null}
           {unpriced && item.paidCents === null && !locked && !question ? (
             <Button
-              variant="quiet"
+              variant="secondary"
               className={styles.writePrice}
               aria-label={`Scrivi il prezzo di ${item.name}`}
               onClick={() => {
@@ -231,7 +231,10 @@ export function ItemRow({
                 setEditing(true);
               }}
             >
-              Scrivi il prezzo
+              {/* On a phone the pencil says «scrivi»: the words are the food's. */}
+              <Icon as={Pencil} size={16} />
+              <span className={styles.writePriceLong}>Scrivi il prezzo</span>
+              <span className={styles.writePriceShort}>Prezzo</span>
             </Button>
           ) : null}
           <button

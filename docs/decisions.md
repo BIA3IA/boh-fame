@@ -7874,7 +7874,7 @@ il titolo».
 Il resto è **deciso su delega della proprietaria, 24/12/2026, si può cambiare**.
 
 - **Il cibo è la pagina.** Sopra i reparti ci sono solo il titolo, una riga («15 ricette · 29 dic – 1 gen · Esselunga»),
-  una barra sottile con «12 di 80 nel carrello» e il totale.
+  una barra sottile con «12 di 80 presi» e il totale.
 - **I reparti sono tutti aperti.** Uno finito si chiude da solo dopo un attimo, anche mentre si fa la spesa, e si riapre se
   qualcosa torna da prendere. Non si chiude se dentro si sta scrivendo o se sta sopra quello che si guarda: la pagina non
   salta. Aperto o chiuso non si ricorda più: dei reparti chiusi giorni prima erano una lista senza cibo.
@@ -7887,9 +7887,11 @@ Il resto è **deciso su delega della proprietaria, 24/12/2026, si può cambiare*
   Il totale è «circa 156 €» e sotto c'è «23 prodotti senza prezzo», un pulsante che mostra solo quelli. Un totale incompleto
   ha sempre accanto quanti ne mancano; con prezzi tutti certi dice «almeno». Se non c'è nessun prezzo non c'è una cifra.
 - **I centesimi solo sotto i 10 €** quando la somma è indicativa: «circa 156 €». Una somma tutta certa li tiene.
-- **I reparti dicono quante righe e quanto costano**, se un prezzo c'è. Quanti prezzi mancano lo dice il totale, non ogni reparto.
+- **I reparti dicono quante righe e quanto costano**, se un prezzo c'è; «almeno» quando a qualche riga manca. Quante sono lo dice il
+  totale, non ogni reparto.
 - **Una riga senza prezzo dice perché**, con le parole di quello che i dati sanno davvero (`rowReason` in `lists/text.ts`), e
-  offre «Scrivi il prezzo». Il prezzo scritto entra nel totale della pagina. Il confronto fra negozi non lo conta: vale per
+  offre «Scrivi il prezzo» (sul telefono una matita e «Prezzo»: lo spazio è del cibo). Il negozio non è ripetuto in ogni riga:
+  sta sotto il titolo. Il prezzo scritto entra nel totale della pagina. Il confronto fra negozi non lo conta: vale per
   quello che si è comprato, non per un altro negozio.
 - **«Aggiornata da sola alle 18:40» è una riga**, senza riquadro e senza «Ok». Premuta, dice cosa è cambiato con i nomi
   (`autoChange.names`, solo per i ricalcoli da qui in poi: prima restano i numeri).

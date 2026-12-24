@@ -11,9 +11,9 @@ const UNCERTAINTY: Record<ItemUncertainty, string | null> = {
   pantry_quantity_unknown: "non sappiamo se quello in dispensa basta",
   unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
   ingredient_unresolved: "non riconosciamo questo ingrediente",
-  no_product: "non è nel listino di questo negozio",
+  no_product: "non è nel listino",
   missing_price: "il negozio non dice il prezzo",
-  unavailable: "esaurito in questo negozio",
+  unavailable: "esaurito",
   variable_weight: "peso variabile: prezzo indicativo",
   indicative_source: "prezzo indicativo: nel tuo negozio può essere diverso",
   package_assumed: "contiamo le confezioni come la ricetta: controlla il formato",
@@ -195,7 +195,7 @@ const writtenCents = (items: ShoppingItem[]): number =>
 
 /**
  * A sum for a glance. «circa 156 €» when indicative prices are in it: it can be too high as well, so never
- * «almeno». «almeno 15,20 €» when all its prices are certain but some rows have none.
+ * just «almeno». «almeno 15,20 €» when all its prices are certain but some rows have none.
  */
 const sumText = (cents: number, approx: boolean, missing: boolean): string => (approx ? `circa ${aboutEuro(cents)}` : missing ? `almeno ${euro(cents)}` : euro(cents));
 
@@ -205,7 +205,10 @@ export function departmentCost(items: ShoppingItem[]): string | null {
   const written = writtenCents(items);
   if (products.length === 0 && written === 0) return null;
   const cents = products.reduce((sum, p) => sum + (p.costCents ?? p.estimatedCostCents), written);
-  return sumText(cents, products.some((p) => p.costCents === null), items.some(lacksPrice));
+  const missing = items.some(lacksPrice);
+  // The page says beside its total how many prices it lacks; an aisle has only its own words for it.
+  const about = products.some((p) => p.costCents === null);
+  return `${about && missing ? "almeno " : ""}${sumText(cents, about, missing)}`;
 }
 
 /** A row that waits for «C'è» or «Da comprare». One in the cart, or bought before, was decided already. */

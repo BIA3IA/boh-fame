@@ -120,10 +120,10 @@ describe("rows without a price", { timeout: 20_000 }, () => {
     open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(list()) });
     const summary = await screen.findByRole("region", { name: "Riepilogo" }, LAZY);
     expect(summary).toHaveTextContent(/Almeno 2,50\s€ da spendere/);
-    expect(summary).toHaveTextContent("0 di 3 nel carrello");
+    expect(summary).toHaveTextContent("0 di 3 presi");
     expect(document.querySelector("article")!.textContent).not.toMatch(/\+ \?/);
     // One place says there is nothing to fear: why, in each row.
-    expect(screen.getAllByText("non è nel listino di questo negozio")).toHaveLength(2);
+    expect(screen.getAllByText("non è nel listino")).toHaveLength(2);
 
     await user.click(within(summary).getByRole("button", { name: "2 prodotti senza prezzo" }));
     expect(screen.getAllByRole("checkbox").map((c) => (c as HTMLInputElement).labels![0]!.textContent)).toEqual([expect.stringMatching(/^Burro/), expect.stringMatching(/^Farina/)]);
@@ -168,7 +168,7 @@ describe("rows without a price", { timeout: 20_000 }, () => {
     const flour = screen.getByText("Farina").closest("li")!;
     await waitFor(() => expect(flour).toHaveTextContent(/1,80\s€/));
     expect(sent).toEqual([{ paidCents: 180, expectedVersion: 0 }]);
-    expect(within(flour).queryByText("non è nel listino di questo negozio")).toBeNull();
+    expect(within(flour).queryByText("non è nel listino")).toBeNull();
     expect(screen.queryByRole("button", { name: "Scrivi il prezzo di farina" })).toBeNull();
     const summary = screen.getByRole("region", { name: "Riepilogo" });
     expect(summary).toHaveTextContent(/Almeno 4,30\s€/);

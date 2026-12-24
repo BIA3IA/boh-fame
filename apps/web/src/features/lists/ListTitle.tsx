@@ -71,7 +71,7 @@ export function ListTitle({ list, lead, children }: { list: ShoppingList; lead: 
   }
   const name = edit.name.trim();
   return (
-    <header className={styles.titleEdit}>
+    <header>
       <h1 className="visually-hidden">{list.name}</h1>
       <form
         className={styles.titleForm}

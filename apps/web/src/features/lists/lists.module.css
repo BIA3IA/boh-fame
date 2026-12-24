@@ -122,6 +122,10 @@
   container-type: inline-size;
 }
 
+.detail > header {
+  margin-bottom: var(--space-4);
+}
+
 .headBadges {
   display: flex;
   gap: var(--space-2);
@@ -160,8 +164,8 @@
 .totalNotes {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
+  align-items: baseline;
+  gap: 0 var(--space-3);
 }
 
 .totalNote {
@@ -213,10 +217,6 @@
 .pencil:hover {
   background: var(--surface-raised);
   color: var(--text);
-}
-
-.titleEdit {
-  margin-bottom: var(--space-5);
 }
 
 .titleForm {
@@ -373,8 +373,8 @@
   }
 }
 
-/* The rows fill the card; the card's own edge closes the last one. */
-.aisle .item:last-child {
+/* The rows fill the card; the card's own edge closes the last one on the page («senza prezzo» hides some). */
+.aisle .item:not(:has(~ .item:not([hidden]))) {
   border-bottom: 0;
 }
 
@@ -527,14 +527,28 @@
 .itemDetail {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-2);
   font-size: 0.9375rem;
 }
 
-/* The dot closes a piece instead of opening the next: a wrapped line never starts with it. */
-.itemDetail > span:not(:last-child)::after {
+/* The dot between two pieces sits in the margin on the left of the second. Where a line wraps, that margin is
+   outside the box and clipped: a line neither starts nor ends with a dot. */
+.itemDetail {
+  --dot: 1.125rem;
+  margin-left: calc(var(--dot) * -1);
+  clip-path: inset(-6px -6px -6px var(--dot));
+}
+
+.itemDetail > span {
+  position: relative;
+  padding-left: var(--dot);
+}
+
+.itemDetail > span + span::before {
   content: "·";
-  margin-left: var(--space-2);
+  position: absolute;
+  left: 0;
+  width: var(--dot);
+  text-align: center;
   color: var(--text-muted);
 }
 
@@ -592,17 +606,31 @@
 
 /* In the place of the price. */
 :root .writePrice {
+  gap: var(--space-1);
   padding-inline: var(--space-3);
   font-size: var(--text-s);
   white-space: nowrap;
 }
 
+.writePriceShort {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .writePriceLong {
+    display: none;
+  }
+
+  .writePriceShort {
+    display: inline;
+  }
+}
+
 .itemSide {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-2);
   max-width: 45%;
 }
 
@@ -613,6 +641,8 @@
 
 .itemCost {
   font-weight: 650;
+  /* On the line of the name. */
+  line-height: 1.625rem;
   white-space: nowrap;
 }
 
@@ -625,12 +655,16 @@
   place-items: center;
   width: var(--tap);
   height: var(--tap);
-  margin: -6px -6px 0 0;
+  margin: -9px -6px 0 0;
   border-radius: 50%;
   border: 1px solid transparent;
   background: none;
   cursor: pointer;
   color: var(--text-muted);
+}
+
+.writePrice ~ .more {
+  margin-top: 0;
 }
 
 .more:hover,
@@ -655,7 +689,7 @@
 }
 
 .itemFacts {
-  margin: 0;
+  margin: 0 0 0 calc(var(--dot) * -1);
   color: var(--text-muted);
 }
 
@@ -986,11 +1020,6 @@ a.selectionTitle {
 
   .itemDetail {
     flex-direction: column;
-  }
-
-  /* One piece a line: no dot to part them. */
-  .itemDetail > span:not(:last-child)::after {
-    content: none;
   }
 }
 
