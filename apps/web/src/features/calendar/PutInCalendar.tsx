@@ -236,7 +236,8 @@ export function PutInCalendar({ recipe, target, onClose }: { recipe: RecipeDetai
             </p>
           ) : null}
           <WindowActions>
-            <Button type="submit" variant="primary" disabled={!validDate || !selected || put.isPending}>
+            {/* Not `disabled` while it saves: the button would lose the focus, and Escape with it. */}
+            <Button type="submit" variant="primary" disabled={!validDate || !selected} aria-disabled={put.isPending || undefined}>
               {put.isPending
                 ? "Metto…"
                 : needsShare && selectedHouse

@@ -128,6 +128,12 @@ export function PutInList({ open, onClose, recipe, target, choices }: { open: bo
     void navigate(`/liste/${addTo.id}`, { state: { add } });
   };
 
+  // An old error isn't there again on opening; the answers are.
+  const close = () => {
+    answered();
+    onClose();
+  };
+
   if (!open) return null;
   if (!ready || housesFailed) {
     return (
@@ -144,7 +150,7 @@ export function PutInList({ open, onClose, recipe, target, choices }: { open: bo
   }
 
   return (
-    <Window title="Metti in lista" busy={create.isPending} onClose={onClose}>
+    <Window title="Metti in lista" busy={create.isPending} onClose={close}>
       {houses.length > 0 ? (
         <Choice
           label="Per chi"
@@ -199,7 +205,7 @@ export function PutInList({ open, onClose, recipe, target, choices }: { open: bo
         <Button className={styles.putSubmit} onClick={submit} aria-disabled={waiting || undefined}>
           {create.isPending ? "Creo la lista…" : addTo ? `Aggiungi a «${addTo.name}»` : "Crea la lista"}
         </Button>
-        <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+        <Button variant="secondary" onClick={close} disabled={create.isPending}>
           Annulla
         </Button>
       </WindowActions>

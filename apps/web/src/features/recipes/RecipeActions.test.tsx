@@ -167,6 +167,34 @@ describe("le azioni della ricetta", () => {
     expect(await panel.findByRole("alert")).toHaveTextContent("Riprova tra poco.");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await openList(user)).queryByRole("alert")).toBeNull();
+  });
+
+  it("mentre mette in calendario la finestra non si chiude; se non riesce lo dice, poi si chiude con Esc", async () => {
+    const user = userEvent.setup();
+    const answer = deferred<Response>();
+    let tries = 0;
+    show({
+      handlers: {
+        [`POST /calendars/${VERSION}/meals`]: () => (tries++ === 0 ? answer.promise : json({}, 201)),
+      },
+    });
+    const opener = await screen.findByRole("button", { name: "In calendario" });
+    await user.click(opener);
+    const put = await screen.findByRole("button", { name: "Metti in calendario" });
+    await user.click(put);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Annulla" })).toBeDisabled();
+    expect(put).toHaveFocus();
+    answer.resolve(apiError(503, "UNAVAILABLE", "Riprova tra poco."));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.click(put);
+    const done = await screen.findByRole("dialog", { name: "Messa in calendario" });
+    expect(document.activeElement).toHaveTextContent(/ di /);
+    expect(within(done).queryByRole("alert")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("chi non è entrato vede l'invito, non i pulsanti", async () => {

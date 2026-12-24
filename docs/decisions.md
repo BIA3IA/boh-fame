@@ -5541,7 +5541,7 @@ cambiare. Le regole che valgono anche altrove sono in `docs/design.md`, «Impagi
   la lista sarebbe tua invece che della casa scelta l'ultima volta. Se le liste non si leggono lo dice,
   con «Riprova», e se ne può fare comunque una nuova; se non si leggono le case, no.
 - L'errore di una richiesta sparisce quando si cambia una risposta: parlava di quella di prima.
-- Sul telefono le domande e i pulsanti di «In lista» e «In calendario» sono larghi quanto il riquadro.
+- Sul telefono le domande e i pulsanti di «In lista» e «In calendario» sono larghi quanto la finestra.
 - Su desktop le azioni stanno nella colonna di sempre, larghe al massimo 36rem.
 
 **Storico.** Prima: una scheda per volta, con la data ripetuta e sei pulsanti.
