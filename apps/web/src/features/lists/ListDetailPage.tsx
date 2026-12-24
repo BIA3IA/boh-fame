@@ -24,7 +24,7 @@ import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
-import { DosesChanged, ListChanged } from "./PantryChanged.tsx";
+import { AutoChanged, DosesChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
 import { asksPantry, DEPARTMENT_OPTIONS, departmentCost, groupByDepartment, listAsText, listTotal, listTotalNote, reservedText, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
@@ -282,7 +282,7 @@ function ListDetailPageContent() {
       ) : null}
       <DosesChanged list={l} saving={pendingCount > 0} />
       <CalendarChanged list={l} />
-      <ListChanged key={l.id} list={l} isChecked={isChecked} saving={pendingCount > 0} />
+      <AutoChanged key={l.id} list={l} />
 
       <section className={styles.totals} aria-label="Riepilogo">
         <div>

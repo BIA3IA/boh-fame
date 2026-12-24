@@ -340,6 +340,18 @@ export const ShoppingListSummary = z.object({
 });
 export type ShoppingListSummary = z.infer<typeof ShoppingListSummary>;
 
+/** What changed when the list computed itself again (docs/decisions.md, «La lista si ricalcola da sola»): counts of rows. */
+export const AutoChange = z.object({
+  added: z.int().nonnegative(),
+  changed: z.int().nonnegative(),
+  removed: z.int().nonnegative(),
+  /** Ticked rows that now need more: they stay ticked and say how much is missing («da integrare»). */
+  more: z.int().nonnegative(),
+  /** The recipes or meals changed too (the calendar, a new version of a recipe). */
+  recipes: z.boolean(),
+});
+export type AutoChange = z.infer<typeof AutoChange>;
+
 export const ShoppingList = ShoppingListSummary.extend({
   selections: z.array(ListSelection),
   items: z.array(ShoppingItem),
@@ -371,6 +383,8 @@ export const ShoppingList = ShoppingListSummary.extend({
   /** Requirements fully covered by the pantry, for the "già in casa" note. */
   coveredByPantry: z.array(z.string()),
   totals: ListTotals,
+  /** The last time the list changed by itself, and what changed; null if it never did. Optional for pages of before. */
+  autoChange: z.object({ at: Timestamp, change: AutoChange }).nullable().optional(),
   /** The calendar the list comes from, with what changed there since (calendario.md §8.3). */
   calendar: ListCalendar.nullable().optional(),
   /** «Non nella spesa: sabato, pizza fuori» (spesa.md §3.1). */

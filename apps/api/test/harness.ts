@@ -26,6 +26,8 @@ export async function createTestContext(
     env?: Record<string, string>;
     oidc?: Deps["oidc"];
     now?: () => Date;
+    /** Lists recompute themselves on read, as in the app. Off by default: the tests of before ask for every recalculation. */
+    autoRecalc?: boolean;
     places?: Deps["places"];
     openFoodFacts?: Deps["openFoodFacts"];
     transcriber?: Deps["transcriber"];
@@ -69,7 +71,7 @@ export async function createTestContext(
     AI_TEST_UPSTREAM: "http://127.0.0.1:1",
     ...options.env,
   });
-  const app = createApp({ config, db, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}), ...(options.openFoodFacts ? { openFoodFacts: options.openFoodFacts } : {}), ...(options.transcriber !== undefined ? { transcriber: options.transcriber } : {}), ...(options.aiProvider ? { aiProvider: options.aiProvider } : {}) });
+  const app = createApp({ config, db, autoRecalc: options.autoRecalc ?? false, ...(options.oidc !== undefined ? { oidc: options.oidc } : {}), ...(options.now ? { now: options.now } : {}), ...(options.places ? { places: options.places } : {}), ...(options.openFoodFacts ? { openFoodFacts: options.openFoodFacts } : {}), ...(options.transcriber !== undefined ? { transcriber: options.transcriber } : {}), ...(options.aiProvider ? { aiProvider: options.aiProvider } : {}) });
 
   return {
     app,

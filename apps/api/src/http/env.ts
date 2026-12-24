@@ -18,6 +18,8 @@ export interface Deps {
   config: Config;
   db: Database;
   now?: () => Date;
+  /** Open lists recompute themselves when read (docs/decisions.md, «La lista si ricalcola da sola»). Default on; the tests of before turn it off. */
+  autoRecalc?: boolean;
   /** Tests: a client bound to a fake OIDC provider (null: sign-in off). Default: built from config. */
   oidc?: OidcClient | null;
   /** Abuse-limit counters; one per app by default (tests can share or inspect one). */

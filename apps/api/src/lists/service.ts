@@ -1,4 +1,4 @@
-import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { AutoChange, Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
 import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
@@ -494,11 +494,18 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     },
     notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" || list.notice === "doses_changed" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
+    autoChange: autoChangeOf(list),
     totals: listTotals(shopping, ctx !== null),
     calendar: await listCalendar(db, list, calendar, stored, { principalId: reader?.principalId ?? null, items }, now),
     // Of an open list, as the calendar says now: they change with nothing to buy more or less.
     freeEntries: calendar && list.status === "active" ? await freeEntriesNow(db, calendar, list.planDays, stored.rows) : readFreeEntries(list.freeEntries),
   };
+}
+
+/** Only the rows that changed by themselves are said: a quiet computation says nothing. */
+function autoChangeOf(list: ListRow): ShoppingList["autoChange"] {
+  const state = list.autoRecalc as { at?: string; change?: AutoChange } | null;
+  return state?.at && state.change ? { at: state.at, change: state.change } : null;
 }
 
 function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], items: Array<{ checked: boolean; state: string }>, reader: Reader | null): ShoppingListSummary {
@@ -777,7 +784,7 @@ const backInPantry = {
 
 /** Nothing to check, and nothing said about it. */
 export const LOOKED_AT = { toCheck: false, checkedFor: null };
-const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.packages ? { packages: check.packages } : {}), ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
+export const checkValues = (check: Check | null) => (check ? { toCheck: check.open, checkedFor: { required: check.required, gaps: check.gaps, hasUnknownPart: check.hasUnknownPart, ...(check.packages ? { packages: check.packages } : {}), ...(check.of ? { of: check.of } : {}) } } : LOOKED_AT);
 
 /** Of a bought row only the note of what other meals keep moves: it is why there may be more to buy. */
 const reservedNow = (reserved: ProposedItem["reserved"]) =>
@@ -796,7 +803,8 @@ export async function applyPlan(tx: Tx, listId: string, ops: RecalculationOp[]) 
           itemKey: sql`case when exists (select 1 from shopping_items o where o.list_id = ${listId}::uuid and o.item_key = ${op.item.key} and o.id <> ${op.itemId}::uuid) then ${`${op.item.key}#${op.itemId}`} else ${op.item.key} end`,
           content: op.item,
           name: op.item.name.slice(0, 300),
-          department: op.item.department,
+          // A department somebody chose by hand (it differs from the computed one) stays theirs.
+          department: sql`case when ${s.shoppingItems.department}::text is distinct from (${s.shoppingItems.content}->>'department') then ${s.shoppingItems.department} else ${op.item.department}::department end`,
           state: stateOfItem(op.item),
           topUp: null,
           ...LOOKED_AT,

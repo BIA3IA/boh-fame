@@ -6,9 +6,10 @@ import {
   type ProposedItem,
   type Recalculation,
 } from "@boh/contracts";
-import { schema as s, type Database, type Tx } from "@boh/db";
+import { recipeReadableBy, schema as s, type Database, type Tx } from "@boh/db";
 import { calendarChanges, chooseMeals, daysFrom, eatenBy, freeEntriesOf, fromMeal, isPast, mealRef, mergeDays, missedMeals, type MealTag, type Need, type NextRecipe, type ShoppingChoice, updatedFromCalendar, weekdayIndex, zonedDate } from "@boh/domain";
-import { and, asc, between, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, between, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
 import { AppError } from "../http/errors.ts";
@@ -352,3 +353,75 @@ export async function storeRecalculation(db: Database, list: ListRow, proposal: 
   };
 }
 
+
+/**
+ * What the list would be now, computed with nothing asked (`autoRecalc`, owner's decision of
+ * 24/12/2026): the recipes it has, each at its current version when it still reads the same way,
+ * and the meals of its calendar as they are now. Meals the list can't tell are its own are not
+ * guessed: the calendar part waits for the answer (`CalendarChanged`), the rest is computed.
+ */
+export async function proposeAuto(db: Database, config: Config, principalId: string, row: ListRow, now: Date): Promise<Proposal> {
+  const { list, calendar } = await withCalendar(db, row);
+  const stored = await storedRecipes(db, list, calendar);
+  const { rows } = stored;
+  let recipes = rows.map(asStored);
+  let plan: Proposal["plan"];
+  if (calendar && stored.unclear.size === 0) {
+    const days = { days: list.planDays, excludedMealIds: list.excludedMealIds };
+    const state = await calendarNow(db, calendar, list, rows.flatMap((r) => (r.meal?.id ? [r.meal.id] : [])), zonedDate(now));
+    if (calendarChanges(rows, days, state).length > 0) {
+      const known = rows.map((r) => (r.alone ? { ...r, lost: false } : r));
+      recipes = updatedFromCalendar(known, days, state).map(asPlanned);
+      plan = { freeEntries: freeEntriesOf(state.meals.filter((m) => list.planDays.includes(m.date))) };
+    }
+  }
+  recipes = await atCurrentVersions(db, principalId, recipes);
+  const proposal = await proposeRecipes(db, config, principalId, recipes, rows, await contextOf(db, config, principalId, list), { list, calendar, unclear: stored.unclear }, now);
+  return { ...proposal, confirmedMealIds: [], ...(plan ? { plan } : {}) };
+}
+
+/**
+ * A recipe edited after the list was made is computed at its new version, if the one computing can
+ * read it and its yield is of the same kind (or unknown): people stay, and the choices of lines
+ * (alternatives, optionals, roundings) follow the lines found again at the same place with the same
+ * name; the others go, as when the recipe is replaced.
+ */
+async function atCurrentVersions(db: Database, principalId: string, recipes: PlannedRecipe[]): Promise<PlannedRecipe[]> {
+  const ids = [...new Set(recipes.flatMap((r) => (r.gone ? [] : [r.input.recipeVersionId])))];
+  if (ids.length === 0) return recipes;
+  const old = alias(s.recipeVersions, "old_version");
+  const found = await db
+    .select({ from: old.id, fromKind: old.yieldKind, to: s.recipeVersions.id, toKind: s.recipeVersions.yieldKind })
+    .from(old)
+    .innerJoin(s.recipes, eq(s.recipes.id, old.recipeId))
+    .innerJoin(s.recipeVersions, eq(s.recipeVersions.id, s.recipes.currentVersionId))
+    .where(and(inArray(old.id, ids), ne(s.recipes.currentVersionId, old.id), recipeReadableBy(principalId)));
+  const moves = new Map(found.filter((f) => f.toKind === f.fromKind || f.toKind === "unknown").map((f) => [f.from, f.to]));
+  if (moves.size === 0) return recipes;
+  const lines = await db
+    .select({ id: s.recipeIngredients.id, version: s.recipeIngredients.recipeVersionId, position: s.recipeIngredients.position, name: s.recipeIngredients.name })
+    .from(s.recipeIngredients)
+    .where(inArray(s.recipeIngredients.recipeVersionId, [...moves.keys(), ...moves.values()]));
+  const at = new Map(lines.map((l) => [`${l.version}|${l.position}|${l.name}`, l.id]));
+  const lineMap = new Map(lines.flatMap((l) => {
+    const to = moves.get(l.version);
+    const again = to ? at.get(`${to}|${l.position}|${l.name}`) : undefined;
+    return again ? [[l.id, again] as const] : [];
+  }));
+  const keep = (ids: readonly string[]) => ids.flatMap((id) => (lineMap.has(id) ? [lineMap.get(id)!] : []));
+  return recipes.map((r) => {
+    const to = r.gone ? undefined : moves.get(r.input.recipeVersionId);
+    if (!to) return r;
+    const { input } = r;
+    return {
+      ...r,
+      input: {
+        ...input,
+        recipeVersionId: to,
+        selectedAlternativeIds: keep(input.selectedAlternativeIds),
+        selectedOptionalIngredientIds: keep(input.selectedOptionalIngredientIds),
+        quantityOverrides: input.quantityOverrides.flatMap((o) => (lineMap.has(o.lineId) ? [{ ...o, lineId: lineMap.get(o.lineId)! }] : [])),
+      },
+    };
+  });
+}

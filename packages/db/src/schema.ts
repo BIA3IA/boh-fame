@@ -1176,6 +1176,12 @@ export const shoppingLists = pgTable(
     releasedMealIds: uuid("released_meal_ids").array().notNull().default(sql`'{}'::uuid[]`),
     /** «Non nella spesa» (spesa.md A.2): FreeEntry[] as they were at the last computation. */
     freeEntries: jsonb("free_entries").notNull().default(sql`'[]'::jsonb`),
+    /**
+     * The list recomputing itself (docs/decisions.md, «La lista si ricalcola da sola»): `stamp` of
+     * what it was last computed from, `at` and `change` of the last time it changed by itself.
+     * Null: never done, so the first read computes it.
+     */
+    autoRecalc: jsonb("auto_recalc"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

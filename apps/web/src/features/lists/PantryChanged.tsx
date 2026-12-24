@@ -1,6 +1,6 @@
-import type { ListPantryChange, Recalculation, ShoppingItem, ShoppingList } from "@boh/contracts";
+import type { AutoChange, Recalculation, ShoppingList } from "@boh/contracts";
 import { zonedDate } from "@boh/domain";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { api } from "../../lib/api.ts";
@@ -9,63 +9,58 @@ import { queryKeys } from "../../lib/queries.ts";
 import { useResolvedPlaces } from "../decide/resolved.ts";
 import f from "../forms.module.css";
 import styles from "./lists.module.css";
-import { PricesChanged } from "./PricesChanged.tsx";
 import { fromList, Preview, recalculationOf, useApplyRecalculation } from "./RecipesEditor.tsx";
 
-interface Props {
-  list: ShoppingList;
-  isChecked: (i: ShoppingItem) => boolean;
-  saving: boolean;
+const TIME = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" });
+/** After this the notice is old news: the list is simply the list. */
+const FRESH_MS = 12 * 60 * 60 * 1000;
+
+const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+/** «Lista aggiornata da sola alle 18:40: …» (docs/decisions.md, «La lista si ricalcola da sola»). */
+export function autoChangeText(change: AutoChange, at: string): string {
+  const parts = [
+    change.added ? count(change.added, "riga nuova", "righe nuove") : null,
+    change.changed ? count(change.changed, "cambiata", "cambiate") : null,
+    change.removed ? count(change.removed, "tolta", "tolte") : null,
+    change.more ? `${change.more} già ${change.more === 1 ? "presa va integrata" : "prese vanno integrate"}` : null,
+  ].filter(Boolean);
+  const what = parts.length ? parts.join(", ") : change.recipes ? "ricette alla versione di adesso" : "nessuna riga cambiata";
+  return `Lista aggiornata da sola alle ${TIME.format(new Date(at))}: ${what}.`;
 }
 
-/** Rows of the list that ask for something else with the pantry of now; 0 while it is not known. */
-function useRowsMoved({ list, isChecked }: Props): number {
-  const toBuy = list.items.filter((i) => i.origin === "recipe" && i.state === "needed");
-  // Everything taken: the shopping is done, and what is eaten since is not for this list.
-  const shopped = toBuy.length > 0 && toBuy.every(isChecked);
-  // One thing to press at a time: the calendar's notice counts the pantry of now too.
-  const asks = list.status === "active" && !!list.context.pantryId && (!list.context.salesContextId || list.context.storeUsable) && !shopped && !list.calendar?.changes.length;
-  // An answer about the pantry changes what is to buy, but not the version of the list.
-  const answers = list.items.flatMap((i) => (i.content?.pantryCheck?.answer ? [`${i.id} ${i.content.pantryCheck.answer}`] : [])).join();
-  const change = useQuery({
-    queryKey: [...queryKeys.list(list.id), "pantry-change", list.version, answers],
-    queryFn: ({ signal }) => api<ListPantryChange>(`/shopping-lists/${list.id}/pantry-change`, { signal }),
-    enabled: asks,
-    // The pantry has just been touched, a tap away: an answer of half a minute ago is the wrong one.
-    staleTime: 0,
-    // The whole list is computed again: when it opens, not each time the window is looked at.
-    refetchOnWindowFocus: false,
-    placeholderData: (before) => before,
-    // Nobody asked for it: when it fails the list is still good.
-    retry: false,
-  });
-  return asks && change.data?.version === list.version ? change.data.rows : 0;
-}
-
-/** What moved around a list since it was computed: the pantry first, because its preview brings the new prices too. */
-export function ListChanged(props: Props) {
-  const rows = useRowsMoved(props);
+/** What the list did by itself: a line to read, never a button to press. Rows don't move; new ones go at the bottom. */
+export function AutoChanged({ list, now = Date.now() }: { list: ShoppingList; now?: number }) {
+  const auto = list.autoChange;
+  const key = `boh:auto-change-seen:${list.id}`;
+  const [closed, setClosed] = useState<string | null>(() => readSeen(key));
+  if (!auto || list.status !== "active" || closed === auto.at || now - Date.parse(auto.at) > FRESH_MS) return null;
+  const { added, changed, removed, more, recipes } = auto.change;
+  if (!added && !changed && !removed && !more && !recipes) return null;
+  const close = () => {
+    setClosed(auto.at);
+    try {
+      window.localStorage.setItem(key, auto.at);
+    } catch {
+      // A browser that keeps nothing: it is closed on this page only.
+    }
+  };
   return (
-    <>
-      <PantryChanged list={props.list} rows={rows} saving={props.saving} />
-      {rows === 0 ? <PricesChanged {...props} /> : null}
-    </>
+    <div className={`${styles.listNotice} ${styles.noPrint} ${styles.pantryNotice}`} role="status">
+      <p className={f.hint}>{autoChangeText(auto.change, auto.at)}</p>
+      <Button variant="quiet" onClick={close}>
+        Ok
+      </Button>
+    </div>
   );
 }
 
-/** «La dispensa è cambiata» (docs/algoritmi/spesa.md §8): the same preview and apply of a change by hand. The list never changes by itself. */
-function PantryChanged({ list, rows, saving }: { list: ShoppingList; rows: number; saving: boolean }) {
-  return (
-    <RecalcNotice
-      list={list}
-      saving={saving}
-      show={rows > 0}
-      id="pantry-changed"
-      title="La dispensa è cambiata"
-      hint={rows === 1 ? "Una riga della lista non torna più." : `${rows} righe della lista non tornano più.`}
-      done="Fatto: la lista conta la dispensa di adesso."
-    />
-  );
+function readSeen(key: string): string | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 /**

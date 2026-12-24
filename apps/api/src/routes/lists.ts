@@ -49,6 +49,7 @@ import {
   type Proposal,
 } from "../lists/service.ts";
 import { houseAccess, listVisible } from "../houses/access.ts";
+import { autoRecalc } from "../lists/auto-recalc.ts";
 import { listPantryChange } from "../lists/pantry-changed.ts";
 import { listPrices, updateListPrices } from "../lists/prices.ts";
 import { compareListStores } from "../lists/stores.ts";
@@ -161,7 +162,10 @@ export const listRoutes = new Hono<AppEnv>()
   .get("/shopping-lists/:id", async (c) => {
     const session = requireAccount(c);
     const id = uuidParam(c, "id");
-    const { db, config } = c.get("deps");
+    const { db, config, autoRecalc: auto = true } = c.get("deps");
+    // Brought up to date first, if something it is made from changed (owner's decision of 24/12/2026).
+    const row = await requireList(db, session.principalId, id);
+    if (auto) await autoRecalc(db, config, row, session.principalId, nowOf(c));
     const list = await loadList(db, config, session.principalId, id, nowOf(c));
     if (!list) throw notFound();
     const body = JSON.stringify(list);
