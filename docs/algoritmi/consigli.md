@@ -158,8 +158,8 @@ Nell'ordine:
 | 8 | **Già presente** | Le ricette già sulla ruota, già nello stesso giorno del calendario | Per non proporre due volte la stessa cosa nello stesso posto. |
 
 **Persone.** Il numero di persone non toglie ricette: fissa le dosi e il costo. Una ricetta con la
-resa in persone si scala; una con la resa in pezzi o teglie resta, con l'avviso «Non dice un numero
-preciso di persone: dosi della ricetta», come oggi. Toglierle farebbe sparire buona parte degli import.
+resa in persone si scala; una con la resa in pezzi o teglie resta, con l'avviso «La ricetta non dice
+un numero preciso di persone: dosi come scritte», come oggi. Toglierle farebbe sparire buona parte degli import.
 
 ### Le ricette «da controllare»
 
