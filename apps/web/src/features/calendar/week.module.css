@@ -144,6 +144,24 @@
   transform: rotate(-90deg);
 }
 
+/* A wide screen for the finger, a tablet: 32 px high, 44 with the air around it, off the cards. */
+@media (hover: none) and (min-width: 768px) {
+  .slotToggle {
+    min-height: 32px;
+    margin-bottom: var(--space-1);
+  }
+
+  .slotToggle::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0 -4px;
+  }
+
+  .day:not([data-empty]) > .dayTitle {
+    margin-top: 46px;
+  }
+}
+
 @media (hover: hover) and (min-width: 768px) {
   .slotToggle[aria-expanded="true"]:not(:hover, :focus-visible) > .chevron {
     opacity: 0;

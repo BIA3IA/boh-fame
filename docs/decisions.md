@@ -8024,7 +8024,7 @@ Il resto, e tutto il **pannello**, è **deciso su delega della proprietaria, 24/
 - **Niente paragrafi di aiuto**: l'avviso sulle allergie nei commenti sta dietro una «i».
 - **I commenti restano una conversazione**, gli altri a sinistra e i miei a destra, come aveva chiesto il 23/12/2026: nella bozza
   del pannello erano una lista semplice. Sono più vicini tra loro.
-- **«Da decidere» ha il disegno**, non le foto dei piatti proposti come nella bozza: l'API non le dà, e per una foto non si
+- **«Da decidere» nella settimana ha il disegno** (nel pannello né foto né disegno: lì ci sono le proposte), non le foto dei piatti proposti come nella bozza: l'API non le dà, e per una foto non si
   cambia un contratto.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.

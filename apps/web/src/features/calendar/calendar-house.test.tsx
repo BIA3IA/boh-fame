@@ -529,6 +529,16 @@ describe("«A tavola», presence and the guests (calendario.md §6)", { timeout:
     expect(await screen.findByText(/Il pasto esce dal tuo calendario: se cambi idea, lo trovi nel calendario di casa/)).toBeInTheDocument();
   });
 
+  it("in «Mie», a house meal still lets one add another to its place", async () => {
+    const user = userEvent.setup();
+    renderHouse({ mine: [meal(MEAL, { date: today, readOnly: true, table: tableOf() })] });
+    await user.click(await screen.findByRole("button", { name: /^Carbonara, pasto di Casa Milano/ }, LAZY));
+    const panel = await screen.findByRole("dialog", { name: /^Cena,/ });
+    expect(within(panel).queryByRole("button", { name: "Altro" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Aggiungi un altro pasto a cena" }));
+    expect(await screen.findByRole("dialog", { name: /^Aggiungi a cena,/ })).toBeInTheDocument();
+  });
+
   it("after a move to another day, says everyone is back at the table and asks about the guests (§4.4)", async () => {
     const patches: Array<{ date: string }> = [];
     const deletes: string[] = [];

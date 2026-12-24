@@ -206,7 +206,7 @@ export function MealComments({
             </Button>
           </div>
         ) : shown.length === 0 && !list.data.open ? null : shown.length === 0 ? (
-          <p className={f.hint}>{meal.houseId ? "Ancora nessun commento." : "Ancora nessun commento: quelli che scrivi li leggi solo tu."}</p>
+          <p className={f.hint}>{meal.houseId ? "Ancora nessun commento: li leggono solo le persone in casa." : "Ancora nessun commento: quelli che scrivi li leggi solo tu."}</p>
         ) : (
           <>
             {from > 0 ? (

@@ -608,9 +608,10 @@ export function MealPanel({
   const eatable = cookRow || eatenRow;
   const tableWord = open.has("table") ? "Fatto," : guestDraft ? "Da salvare," : "Modifica";
   const canEditTable = writable || (meal.readOnly && inWindow);
+  const anotherLabel = `Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`;
   const more: MenuAction[] = [
     ...(alternative && !proposing ? [{ id: "propose", label: alternative, icon: Vote, onAction: () => setProposing(true) }] : []),
-    ...(onAddAnother ? [{ id: "another", label: `Aggiungi un altro pasto ${SLOT_IN_SENTENCE[meal.slot]}`, icon: Plus, onAction: onAddAnother }] : []),
+    ...(onAddAnother ? [{ id: "another", label: anotherLabel, icon: Plus, onAction: onAddAnother }] : []),
   ];
   return (
     <Panel
@@ -673,6 +674,12 @@ export function MealPanel({
           more={more}
           moreRef={moreButton}
         />
+      ) : onAddAnother ? (
+        // A meal of a house seen from «Mie» has no «Altro»: the place it is in still takes one's own.
+        <Button variant="secondary" className={`${styles.addAnother} fill-narrow`} onClick={onAddAnother}>
+          <Icon as={Plus} size={18} />
+          {anotherLabel}
+        </Button>
       ) : null}
       {table ? (
         <section className={own.section} aria-labelledby={tableId}>

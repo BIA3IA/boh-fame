@@ -120,7 +120,7 @@ function DayRow({
         ))}
       </div>
       {onAdd ? (
-        // The words are on wide screens; on a phone, where the row has no room, the plus and its name.
+        // The words are on wide screens; on a phone, where the row has no room, only the plus.
         <button type="button" className={styles.plus} aria-label={`Aggiungi a ${title.toLowerCase()}`} title="Aggiungi un pasto" onClick={(e) => onAdd(e.currentTarget)}>
           <Icon as={Plus} size={18} />
           <span className={styles.plusText}>Aggiungi</span>
