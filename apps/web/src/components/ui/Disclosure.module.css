@@ -113,8 +113,12 @@
   border-radius: var(--radius-m);
 }
 
+/* On the narrowest phones the aside takes a second line, never the title's room. */
+.heading > .summary > .text {
+  min-width: min-content;
+}
+
 .aside {
-  flex: none;
   color: var(--text-muted);
   font-size: var(--text-s);
   font-weight: 400;

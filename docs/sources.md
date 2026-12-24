@@ -766,8 +766,8 @@ ricettario privato; poche richieste a mano)`, almeno 2,5 s tra l'una e l'altra. 
 | Campione di ≥ 20 prodotti | 20 guardati, 19 approvati: controllo di prodotto e confezione, non del prezzo |
 | Confronto a mano nello stesso contesto | **Non fatto.** La proprietaria ci ha rinunciato il 23/12/2026 |
 
-**Totali con prezzi indicativi**: un conto incompleto mostra «circa X € + ?» e non più «0,00 € + ?»
-(`docs/decisions.md`, «I totali incompleti contano anche i prezzi indicativi»).
+**Totali con prezzi indicativi**: un conto incompleto mostra «circa X €» e quanti prezzi mancano, mai «0,00 €»
+(`docs/decisions.md`, «I totali incompleti contano anche i prezzi indicativi» e «La lista: prima il cibo»).
 
 **Per accenderla** servono tre interruttori. I primi due arrivano con il rilascio, il terzo è sul server:
 1. nel codice, `policy.refresh.enabled: true` per `esselunga` in `packages/db/src/seed/registry.ts`;

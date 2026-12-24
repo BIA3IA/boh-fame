@@ -467,6 +467,7 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
       [`POST /shopping-lists/${LIST}/recalculate`]: () => json(preview, 201),
     });
     expect(await screen.findByText("Giovedì 24, a cena", undefined, LAZY)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Opzioni" }));
     await user.click(screen.getByRole("button", { name: /^Ricette, negozio e dispensa/ }));
     // The last meal can go too: a calendar list may be left with rows by hand only.
     expect(screen.getByRole("button", { name: /Togli\s*Carbonara/ })).toBeEnabled();

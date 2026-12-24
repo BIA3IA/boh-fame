@@ -10,6 +10,5 @@ export function priceLabel(e: CandidateEstimate | null): string | null {
   const gaps = e.gaps ? gapsText(e.gaps) : "";
   const partial = partialCost(e);
   if (!partial) return gaps || "prezzi non noti";
-  // An indicative price can be too high: «almeno» is only for the certain ones.
-  return `${partial.approx ? `${partial.amount} + ?` : `almeno ${partial.amount}`} (${gaps || "il conto non è completo"})`;
+  return `${partial} (${gaps || "il conto non è completo"})`;
 }

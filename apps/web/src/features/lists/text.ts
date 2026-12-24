@@ -3,28 +3,40 @@ import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, to
 import { cap, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
 import { euro, ONE_PACKAGE_ESTIMATE, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
+import { aboutEuro } from "../pricing/partial.ts";
 
-export const UNCERTAINTY: Record<ItemUncertainty, string> = {
-  quantity_unknown: "quantità da completare",
+/** What a row has to say about its price or its amount, in plain words. Null: said once for the whole list, not in every row. */
+const UNCERTAINTY: Record<ItemUncertainty, string | null> = {
+  quantity_unknown: "la ricetta non dice quanto ne serve",
   pantry_quantity_unknown: "non sappiamo se quello in dispensa basta",
   unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
-  ingredient_unresolved: "ingrediente da riconoscere",
-  no_product: "nessun prodotto in questo negozio",
-  missing_price: "prezzo mancante",
-  unavailable: "esaurito in questo negozio",
+  ingredient_unresolved: "non riconosciamo questo ingrediente",
+  no_product: "non è nel listino",
+  missing_price: "il negozio non dice il prezzo",
+  unavailable: "esaurito",
   variable_weight: "peso variabile: prezzo indicativo",
   indicative_source: "prezzo indicativo: nel tuo negozio può essere diverso",
   package_assumed: "contiamo le confezioni come la ricetta: controlla il formato",
-  no_store: "nessun negozio scelto",
+  no_store: null,
   in_other_package: "già nella confezione di un'altra riga",
 };
 
-/** The warning of a row. A q.b. with a product has the price of one package, an estimate (docs/decisions.md, «La spesa q.b.»). */
-export function uncertaintyText(item: ShoppingItem): string | null {
+export interface RowReason {
+  text: string;
+  /** `check`: something to look at before buying. `plain`: how things are, nothing to worry about. `price`: the «circa» of the price already says it. */
+  kind: "check" | "plain" | "price";
+}
+
+/** Why a row has no price, or what to know about it. A q.b. with a product has the price of one package, an estimate (docs/decisions.md, «La spesa q.b.»). */
+export function rowReason(item: ShoppingItem): RowReason | null {
   const u = item.content?.uncertainty;
   if (!u) return null;
-  if (u === "quantity_unknown" && item.content?.product) return `quantità da completare: ${ONE_PACKAGE_ESTIMATE}`;
-  return UNCERTAINTY[u];
+  if (u === "quantity_unknown" && item.content?.product) return { text: ONE_PACKAGE_ESTIMATE, kind: "price" };
+  // The price somebody wrote is there: why the store has none no longer matters.
+  if (item.paidCents !== null && !item.content?.product && ["no_product", "missing_price", "unavailable"].includes(u)) return null;
+  const text = UNCERTAINTY[u];
+  if (text === null) return null;
+  return { text, kind: u === "package_assumed" || u === "pantry_quantity_unknown" ? "check" : u === "variable_weight" || u === "indicative_source" ? "price" : "plain" };
 }
 
 const RESTOCK_REASON: Record<RestockReason, string> = {
@@ -171,17 +183,32 @@ export function groupByDepartment(items: ShoppingItem[]) {
 }
 
 /**
- * The price of an aisle, in its header: the sum of the prices its rows show, with «circa» when one is
- * indicative and « + ?» when a row has none. Null when none has a price: never a zero.
+ * A row the total can't count: to buy, with no price from the store and none written by hand. What
+ * comes from another row's package costs nothing of its own; a row added by hand never had a price to look for.
  */
+const lacksPrice = (i: ShoppingItem): boolean =>
+  i.state === "needed" && i.content !== null && !i.content.product && i.content.uncertainty !== "in_other_package" && i.paidCents === null;
+
+/** What somebody wrote for the rows the store has no price for. */
+const writtenCents = (items: ShoppingItem[]): number =>
+  items.reduce((sum, i) => sum + (i.state === "needed" && i.content && !i.content.product ? (i.paidCents ?? 0) : 0), 0);
+
+/**
+ * A sum for a glance. «circa 156 €» when indicative prices are in it: it can be too high as well, so never
+ * just «almeno». «almeno 15,20 €» when all its prices are certain but some rows have none.
+ */
+const sumText = (cents: number, approx: boolean, missing: boolean): string => (approx ? `circa ${aboutEuro(cents)}` : missing ? `almeno ${euro(cents)}` : euro(cents));
+
+/** The price of an aisle, in its header. Null when none of its rows has one: never a zero. */
 export function departmentCost(items: ShoppingItem[]): string | null {
   const products = items.flatMap((i) => (i.content?.product ? [i.content.product] : []));
-  if (products.length === 0) return null;
-  // A row bought in another row's package costs nothing of its own.
-  const unpriced = items.some((i) => !i.content?.product && i.content?.uncertainty !== "in_other_package");
-  const estimated = products.some((p) => p.costCents === null);
-  const cents = products.reduce((sum, p) => sum + (p.costCents ?? p.estimatedCostCents), 0);
-  return `${estimated ? "circa " : ""}${euro(cents)}${unpriced ? " + ?" : ""}`;
+  const written = writtenCents(items);
+  if (products.length === 0 && written === 0) return null;
+  const cents = products.reduce((sum, p) => sum + (p.costCents ?? p.estimatedCostCents), written);
+  const missing = items.some(lacksPrice);
+  // The page says beside its total how many prices it lacks; an aisle has only its own words for it.
+  const about = products.some((p) => p.costCents === null);
+  return `${about && missing ? "almeno " : ""}${sumText(cents, about, missing)}`;
 }
 
 /** A row that waits for «C'è» or «Da comprare». One in the cart, or bought before, was decided already. */
@@ -192,34 +219,39 @@ export const asksPantry = (item: ShoppingItem, checked: boolean): boolean =>
 export const withTicks = (items: ShoppingItem[], isChecked: (i: ShoppingItem) => boolean): ShoppingItem[] =>
   items.map((i) => (isAtHome(i) && isChecked(i) ? { ...i, state: "needed" } : i));
 
-/**
- * «Da spendere»: the certain prices, with «circa» when indicative ones are in it too. `open` when some
- * rows have no price at all; without any price there is no amount, never a zero.
- */
-export function listTotal(t: ShoppingList["totals"]): { amount: string | null; open: boolean } {
-  if (t.knownCents === null) return { amount: null, open: false };
-  if (t.complete) return { amount: euro(t.knownCents), open: false };
-  const cents = t.estimatedCents ?? t.knownCents;
-  const unpriced = t.unpricedRows ?? t.undeterminedRows;
-  if (unpriced > 0 && cents === 0) return { amount: null, open: true };
-  return { amount: `${unpriced < t.undeterminedRows ? "circa " : ""}${euro(cents)}`, open: unpriced > 0 };
+export interface ListTotal {
+  /** «circa 156 €», «almeno 15,20 €», «15,20 €». Null without a store or without any price: never a zero. */
+  amount: string | null;
+  /** The rows with no price, said beside the amount: it never passes for the whole. */
+  unpriced: string[];
+  /** Rows still to look for in the pantry: they may not be bought at all. */
+  toCheck: number;
 }
 
-/** The line under it. */
-export function listTotalNote(list: ShoppingList): string {
-  if (list.totals.knownCents === null) return "Scegli un negozio per vedere i prezzi.";
-  if (list.totals.complete) return "Confezioni intere, solo quello che manca.";
-  return listTotal(list.totals).open ? `${openRowsText(list)}: il totale non è completo.` : "Alcuni prezzi sono indicativi.";
+/** «Da spendere»: the server's sum, and the prices written by hand on the rows it has none for. */
+export function listTotal(list: Pick<ShoppingList, "items" | "totals">): ListTotal {
+  const t = list.totals;
+  if (t.knownCents === null) return { amount: null, unpriced: [], toCheck: 0 };
+  const open = list.items.filter(lacksPrice);
+  const unpriced = open.filter((i) => !asksPantry(i, i.checked)).map((i) => i.id);
+  const cents = (t.estimatedCents ?? t.knownCents) + writtenCents(list.items);
+  const approx = (t.unpricedRows ?? t.undeterminedRows) < t.undeterminedRows;
+  return { amount: open.length > 0 && cents === 0 ? null : sumText(cents, approx, open.length > 0), unpriced, toCheck: open.length - unpriced.length };
 }
 
-/** What the total leaves out: «1 riga da controllare e 2 senza prezzo». */
-export function openRowsText(list: ShoppingList): string {
-  const rows = (n: number) => (n === 1 ? "1 riga" : `${n} righe`);
-  const open = list.totals.unpricedRows ?? list.totals.undeterminedRows;
-  const toCheck = Math.min(list.items.filter((i) => asksPantry(i, i.checked) && !i.content?.product).length, open);
-  const unpriced = open - toCheck;
-  if (toCheck === 0) return `${rows(unpriced)} senza prezzo`;
-  return `${rows(toCheck)} da controllare${unpriced > 0 ? ` e ${unpriced} senza prezzo` : ""}`;
+/** «23 prodotti senza prezzo» */
+export const unpricedText = (n: number) => (n === 1 ? "1 prodotto senza prezzo" : `${n} prodotti senza prezzo`);
+/** «2 prodotti da cercare in dispensa» */
+export const toCheckText = (n: number) => (n === 1 ? "1 prodotto da cercare in dispensa" : `${n} prodotti da cercare in dispensa`);
+
+export const recipesLabel = (n: number) => (n === 0 ? "nessuna ricetta" : n === 1 ? "1 ricetta" : `${n} ricette`);
+
+const DAY = new Intl.DateTimeFormat("it-IT", { timeZone: "UTC", day: "numeric", month: "short" });
+/** «29 dic – 1 gen», «3 – 6 gen», «29 dic». */
+export function spanLabel({ from, to }: { from: string; to: string }): string {
+  const day = (iso: string) => DAY.format(new Date(`${iso}T00:00:00Z`)).replace(" ", "\u00a0");
+  if (from === to) return day(from);
+  return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8, 10))} – ${day(to)}` : `${day(from)} – ${day(to)}`;
 }
 
 /** Plain text for "Copia testo" (spec §15.2): what to buy, by department. */
@@ -236,8 +268,9 @@ export function listAsText(list: ShoppingList): string {
     }
   }
   if (list.totals.knownCents !== null) {
-    const { amount, open } = listTotal(list.totals);
-    lines.push("", `Da spendere: ${[amount, open ? openRowsText(list) : null].filter(Boolean).join(" + ")}`);
+    const { amount, unpriced, toCheck } = listTotal(list);
+    const rest = [unpriced.length > 0 ? unpricedText(unpriced.length) : null, toCheck > 0 ? toCheckText(toCheck) : null].filter(Boolean).join(", ");
+    lines.push("", `Da spendere: ${amount && rest ? `${amount}, senza contare ${rest}` : (amount ?? rest)}`);
   }
   // Prices from a real provider keep their credit in the copied text too (ODbL).
   const credits = new Map(needed.flatMap((i) => (i.content?.product?.attribution ? [[i.content.product.attribution.providerKey, i.content.product.attribution] as const] : [])));

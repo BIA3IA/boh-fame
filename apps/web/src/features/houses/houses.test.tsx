@@ -191,7 +191,7 @@ describe("owner selector and house lists", () => {
   it("a house list says whose it is, who ticked and added, and why its pantry went", async () => {
     renderAt(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(houseList), [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }) });
     expect(await screen.findByRole("heading", { level: 1, name: "Spesa di sabato" }, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByText(/tutti in casa la vedono, la spuntano e la cambiano/)).toBeInTheDocument();
+    expect(screen.getByText(/Tutti in casa la vedono, la spuntano e la cambiano/)).toBeInTheDocument();
     expect(screen.getByText(/La dispensa con cui era calcolata non è di questa casa/)).toBeInTheDocument();
     expect(screen.getByText(/^spuntata da Giulia \(non è più in casa\) (alle|il)/)).toBeInTheDocument();
     // Who added it is in the row's details, in its aisle that starts closed (all in the cart).
@@ -199,7 +199,8 @@ describe("owner selector and house lists", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dettagli di latte" }));
     expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeVisible();
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
-    fireEvent.click(screen.getByRole("button", { name: "Gestisci lista" }));
+    fireEvent.click(screen.getByRole("button", { name: "Opzioni" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Gestisci lista/ }));
     expect(screen.getByRole("button", { name: "Archivia" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Elimina" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copia tra le mie" })).toBeInTheDocument();
@@ -211,7 +212,8 @@ describe("owner selector and house lists", () => {
       [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
       [`POST /shopping-lists/${LIST}/copy`]: () => json({ error: { code: "INTERNAL", message: "Copia non riuscita.", fieldErrors: {}, retryable: true, requestId: "r" } }, 500),
     });
-    const manage = await screen.findByRole("button", { name: "Gestisci lista" }, { timeout: 3000 });
+    fireEvent.click(await screen.findByRole("button", { name: "Opzioni" }, { timeout: 3000 }));
+    const manage = screen.getByRole("button", { name: /^Gestisci lista/ });
     const keys = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/copy")).map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
     fireEvent.click(manage);
     fireEvent.click(screen.getByRole("button", { name: "Copia tra le mie" }));

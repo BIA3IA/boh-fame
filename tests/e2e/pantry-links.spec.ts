@@ -43,7 +43,7 @@ test("quanto ce n'è in dispensa non si sa: lo dice un tocco, «C'è» o «Da co
   await page.goto(`/liste/${list.id}`);
   const question = page.getByRole("group", { name: "Da controllare: spaghetti" });
   await expect(question).toContainText("In dispensa c'è, ma non sappiamo se basta.");
-  await expect(page.getByText("1 riga da controllare")).toBeVisible();
+  await expect(page.getByText("1 prodotto da cercare in dispensa")).toBeVisible();
   const [have, buy] = [question.getByRole("button", { name: "C'è: spaghetti" }), question.getByRole("button", { name: "Da comprare: spaghetti" })];
   const [a, b] = [await have.boundingBox(), await buy.boundingBox()];
   for (const box of [a!, b!]) expect(box.height).toBeGreaterThanOrEqual(44);
@@ -53,7 +53,7 @@ test("quanto ce n'è in dispensa non si sa: lo dice un tocco, «C'è» o «Da co
   const home = page.getByRole("region", { name: "Ci sono già" });
   await expect(home.getByText("Spaghetti")).toBeVisible();
   await expect(question).toHaveCount(0);
-  await expect(page.getByText("1 riga da controllare")).toHaveCount(0);
+  await expect(page.getByText("1 prodotto da cercare in dispensa")).toHaveCount(0);
   await page.reload();
   await home.getByRole("button", { name: "Da comprare: spaghetti" }).click();
 

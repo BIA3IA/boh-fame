@@ -1,5 +1,6 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
+import { addByHand, expectTaken } from "./list.ts";
 
 /**
  * Shared houses (docs/algoritmi/condivisione.md): two accounts share a house.
@@ -111,9 +112,7 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(anna).toHaveURL(LIST_URL);
   const listUrl = anna.url();
   await expect(anna.getByText(`Lista di ${house}`, { exact: false })).toBeVisible();
-  await anna.locator("summary", { hasText: "Aggiungi a mano" }).click();
-  await anna.getByLabel("Aggiungi a mano").fill("Tovaglioli");
-  await anna.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await addByHand(anna, "Tovaglioli");
   await expect(anna.getByRole("checkbox", { name: /^Tovaglioli/ })).toBeVisible();
 
   // Bruno finds it under «Casa …» in his lists, with who added the row.
@@ -121,12 +120,14 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await bruno.getByRole("group", { name: "Di chi sono le liste" }).getByRole("button", { name: house }).click();
   await bruno.getByRole("link", { name: "Spaghetti alla carbonara" }).click();
   await expect(bruno).toHaveURL(listUrl);
+  await bruno.getByRole("button", { name: "Dettagli di Tovaglioli" }).click();
   await expect(bruno.getByText("aggiunta a mano da Anna")).toBeVisible();
+  await bruno.getByRole("button", { name: "Dettagli di Tovaglioli" }).click();
 
   // Bruno ticks it; Anna sees the tick and its author without reloading (4 s poll).
   await bruno.getByRole("checkbox", { name: /^Tovaglioli/ }).check();
   await expect(bruno.getByText(/^spuntata da Bruno alle \d\d:\d\d$/)).toBeVisible();
-  await expect(anna.getByRole("checkbox", { name: /^Tovaglioli/ })).toBeChecked({ timeout: 15_000 });
+  await expectTaken(anna, /^Tovaglioli/);
   await expect(anna.getByText(/^spuntata da Bruno alle \d\d:\d\d$/)).toBeVisible();
 
   // Offline, Bruno ticks the spaghetti; meanwhile Anna ticks and unticks them. Back online,
@@ -145,8 +146,8 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(bruno.getByRole("checkbox", { name: /^Spaghetti/ })).not.toBeChecked();
   // He can still put his tick back: online, the last tick wins.
   await conflict.getByRole("button", { name: "Spunta di nuovo" }).click();
-  await expect(bruno.getByRole("checkbox", { name: /^Spaghetti/ })).toBeChecked();
-  await expect(anna.getByRole("checkbox", { name: /^Spaghetti/ })).toBeChecked({ timeout: 15_000 });
+  await expectTaken(bruno, /^Spaghetti/);
+  await expectTaken(anna, /^Spaghetti/);
 
   // Someone outside the house gets the same answer as for a list that does not exist.
   const carla = await person(browser, baseURL);

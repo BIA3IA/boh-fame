@@ -17,6 +17,11 @@
   gap: var(--space-3);
 }
 
+.beside {
+  justify-content: flex-start;
+  gap: var(--space-1);
+}
+
 .titleRow > .title {
   min-width: 0;
 }

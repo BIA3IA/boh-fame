@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openOptions } from "./list.ts";
 
 /** The public demo store (`DEMO_IDS.contextAlfa` in packages/db): there eggs and yolks are one box of eggs. */
 const DEMO_STORE = "00000000-0000-4000-8000-0000000000c1";
@@ -41,6 +42,8 @@ test("una confezione per due ingredienti: si sceglie come va in dispensa", async
   const list = await post("/shopping-lists", { recipes: [{ recipeVersionId: recipe.shownVersion.id }], salesContextId: DEMO_STORE });
 
   await page.goto(`/liste/${list.id}`);
+  // Nothing is ticked yet, so it is not the main action: it waits in «Opzioni».
+  await openOptions(page);
   await page.getByRole("button", { name: "Aggiungi gli acquisti alla dispensa" }).click();
   const width = await watchPageWidth(page);
   const panel = page.getByRole("region", { name: "Cosa hai comprato" });

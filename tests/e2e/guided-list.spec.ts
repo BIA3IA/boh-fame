@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
+import { openOptions } from "./list.ts";
 
 /**
  * «Fai una lista» (docs/algoritmi/spesa.md §3.6): from «Boh, lista» one button, one page with only
@@ -54,8 +55,8 @@ test("senza calendario né dispensa: due righe scritte e la lista c'è", async (
   await expect(page.getByRole("checkbox", { name: /^Latte/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Carta forno/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Latte/ })).toHaveCount(1);
-  // The rest in closed rows: the recipes are one of them, empty.
-  await page.locator("summary", { hasText: "Ricette, negozio e dispensa" }).click();
+  // The rest behind «Opzioni»: the recipes are there, empty.
+  await openOptions(page, "Ricette, negozio e dispensa");
   await expect(page.getByText("Nessuna ricetta.", { exact: false })).toBeVisible();
   expect((await width.widest()).scrollWidth).toBeLessThanOrEqual((await width.widest()).screenWidth);
 
@@ -120,7 +121,7 @@ test("«Cambia prodotto»: la scelta resta dopo una ricarica e nella lista dopo,
     await page.goto(`/liste/${list.id}`);
   };
   const row = page.getByRole("listitem").filter({ has: page.getByRole("checkbox", { name: /^Guanciale/ }) });
-  const edit = row.getByRole("button", { name: /^Modifica guanciale$/i });
+  const edit = row.getByRole("button", { name: /^Dettagli di guanciale$/i });
   const change = row.getByRole("button", { name: "Cambia prodotto" });
   const cubes = row.getByRole("button", { name: /^Guanciale a cubetti/ });
   const piece = row.getByRole("button", { name: /^Guanciale stagionato, trancio/ });

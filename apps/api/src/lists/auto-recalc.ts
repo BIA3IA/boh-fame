@@ -308,16 +308,18 @@ async function selectionsOf(tx: Tx, listId: string) {
   return rows.map((r) => selectionKey({ recipeVersionId: r.recipeVersionId, input: r.input, meal: { id: r.mealId } }));
 }
 
-/** «Cosa è cambiato», in counts, of the rows that really change: added, changed, gone; ticked rows that now need more. */
-function changeOf(plan: { ops: readonly Op[]; changes: ReadonlyArray<{ kind: string; itemId: string | null }> }, sameRecipes: boolean): AutoChange {
+/** «Cosa è cambiato», in counts and names, of the rows that really change: added, changed, gone; ticked rows that now need more. */
+function changeOf(plan: { ops: readonly Op[]; changes: ReadonlyArray<{ kind: string; itemId: string | null; name: string }> }, sameRecipes: boolean): AutoChange {
   const touched = new Set(plan.ops.flatMap((o) => ("itemId" in o ? [o.itemId] : [])));
   const real = plan.changes.filter((c) => c.itemId === null || touched.has(c.itemId));
-  const count = (...kinds: string[]) => real.filter((c) => kinds.includes(c.kind)).length;
+  const of = (...kinds: string[]) => real.filter((c) => kinds.includes(c.kind)).map((c) => c.name);
+  const names = { added: of("add"), changed: of("update", "to_check", "not_needed", "top_up_done"), removed: of("remove"), more: of("top_up") };
   return {
-    added: count("add"),
-    changed: count("update", "to_check", "not_needed", "top_up_done"),
-    removed: count("remove"),
-    more: count("top_up"),
+    added: names.added.length,
+    changed: names.changed.length,
+    removed: names.removed.length,
+    more: names.more.length,
     recipes: !sameRecipes,
+    names,
   };
 }
