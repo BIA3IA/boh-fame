@@ -3,8 +3,8 @@ import { signIn } from "./account.ts";
 import { watchPageWidth } from "./layout.ts";
 
 /**
- * «Regole dei pasti», step 10 of docs/algoritmi/calendario.md §14: a rule is written on the calendar
- * and read as a sentence; too strict, «Riempi i giorni vuoti» leaves the place empty and says so; the
+ * «Regole dei pasti», step 10 of docs/algoritmi/calendario.md §14: a rule is written behind the gear of
+ * the calendar and read as a sentence; too strict, «Riempi i giorni vuoti» leaves the place empty and says so; the
  * rule is changed from there and the place gets its recipe, without closing anything.
  */
 
@@ -17,13 +17,22 @@ test("una regola: si scrive, svuota un posto, si cambia da lì e il posto si rie
   const width = await watchPageWidth(page);
 
   // None of the sample recipes is a fish dish.
-  await page.getByText("Regole dei pasti", { exact: true }).click();
-  await page.getByRole("button", { name: "Aggiungi una regola" }).click();
-  await page.getByRole("radiogroup", { name: "Pasto" }).getByRole("radio", { name: "Colazione" }).check();
-  await page.getByRole("checkbox", { name: "Pesce" }).check();
-  await page.getByRole("button", { name: "Salva la regola" }).click();
-  const list = page.getByRole("list", { name: "Regole dei pasti" });
+  const gear = page.getByRole("button", { name: /^Impostazioni del calendario/ });
+  await expect(gear).toHaveAccessibleName("Impostazioni del calendario");
+  const box = (await gear.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await gear.click();
+  const settings = page.getByRole("dialog", { name: "Impostazioni del calendario" });
+  await settings.getByRole("button", { name: "Aggiungi una regola" }).click();
+  await settings.getByRole("radiogroup", { name: "Pasto" }).getByRole("radio", { name: "Colazione" }).check();
+  await settings.getByRole("checkbox", { name: "Pesce" }).check();
+  await settings.getByRole("button", { name: "Salva la regola" }).click();
+  const list = settings.getByRole("list", { name: "Regole dei pasti" });
   await expect(list.getByText("Ogni giorno a colazione: pesce")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await expect(gear).toBeFocused();
+  await expect(gear).toHaveAccessibleName("Impostazioni del calendario, 1 regola attiva");
 
   await page.getByRole("button", { name: "Riempi i giorni vuoti" }).click();
   const dialog = page.getByRole("dialog", { name: "Boh, riempi i giorni vuoti" });
@@ -42,6 +51,7 @@ test("una regola: si scrive, svuota un posto, si cambia da lì e il posto si rie
   await expect(dialog).toHaveCount(0);
 
   // It is the same rule, changed; and it can be taken away.
+  await gear.click();
   await expect(list.getByText("Ogni giorno a colazione: primi o pesce")).toBeVisible();
   await list.getByRole("button", { name: "Cambia la regola: ogni giorno a colazione" }).click();
   const edit = list.getByRole("group", { name: "Ogni giorno a colazione" });

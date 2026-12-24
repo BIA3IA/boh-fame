@@ -192,6 +192,12 @@ describe("the recipe page", { timeout: 20_000 }, () => {
     expect(screen.getByText(/^Importata da GialloZafferano, di Autrice Finta\. /)).toBeInTheDocument();
   });
 
+  it("says who the recipe is written for, in words, even when the source gives a bare number", async () => {
+    await open(recipe({ yield: { raw: "6", kind: "servings", value: "6" } }));
+    expect(screen.getByText("Ricetta per").nextElementSibling).toHaveTextContent(/^6 persone$/);
+    expect(screen.queryByText("Resa originale")).toBeNull();
+  });
+
   it("the total says the rest the source left out, once", async () => {
     await open(recipe());
     expect(screen.getByText("35 min, più 30 min di riposo")).toBeInTheDocument();

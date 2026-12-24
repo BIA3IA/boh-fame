@@ -7,9 +7,18 @@
   gap: var(--space-3);
 }
 
+.body {
+  outline: none;
+}
+
 .body > p,
+.heading,
 .title {
   margin: 0;
+}
+
+.heading {
+  font-size: 1.0625rem;
 }
 
 .form {
@@ -52,8 +61,20 @@
   font-size: 0.9375rem;
 }
 
+/* As wide as the meals above it. */
+.when.when {
+  width: 100%;
+  max-width: none;
+}
+
+/* The same buttons in the box of a new rule and in the row of one that changes. */
+.buttons {
+  --side-by-side: 25rem;
+}
+
+/* Two columns at most: «Colazioni e merende» stays on one line. */
 .foodList {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(140px, 34%), 1fr));
   column-gap: var(--space-3);
 }

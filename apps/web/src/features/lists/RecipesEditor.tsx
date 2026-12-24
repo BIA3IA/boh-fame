@@ -296,7 +296,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
                   unit={(n) => (s.yieldKind === "servings" ? (n === 1 ? "persona" : "persone") : "pezzi")}
                 />
               ) : (
-                <p className={f.hint}>{s.yieldKind === "weight" ? "Resa in grammi: dosi originali." : "Resa non indicata: dosi originali."}</p>
+                <p className={f.hint}>{s.yieldKind === "weight" ? "Questa ricetta va a peso: le dosi restano quelle scritte." : "La ricetta non dice un numero preciso di persone: le dosi restano quelle scritte."}</p>
               )}
             </li>
           );
