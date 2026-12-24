@@ -20,7 +20,7 @@ import { calendarKeys, commentsLabel, dayLong, houseCalendarHref, lastCommentLab
 import { canProposeAlternative } from "./choice.ts";
 import { CookSection } from "./CookSection.tsx";
 import { useIdempotencyKey } from "./idempotency.ts";
-import { type EditAction, MealActions } from "./MealActions.tsx";
+import { type EditAction, MealActions, RemoveMeal } from "./MealActions.tsx";
 import { MealChoice } from "./MealChoice.tsx";
 import { AddLeftovers, CookForAnother, EatenSection, LeftoversLine } from "./Leftovers.tsx";
 import { cookForText, leftoversSummary } from "./leftovers-text.ts";
@@ -578,6 +578,7 @@ export function MealPanel({
               onDeleted={onDeleted}
               onSwap={onSwap}
               onDraft={setMoveDraft}
+              withDelete={inline}
             />
           </MealRow>
         ) : null}
@@ -588,6 +589,8 @@ export function MealPanel({
           Aggiungi un altro pasto {SLOT_IN_SENTENCE[meal.slot]}
         </Button>
       ) : null}
+      {/* The last thing in the panel, in sight without opening «Modifica»; a card of the day keeps it there. */}
+      {writable && !inline ? <RemoveMeal key={meal.id} meal={meal} onNotice={onNotice} onChanged={onChanged} onDeleted={onDeleted} /> : null}
     </>
   );
   if (inline) return body;

@@ -725,7 +725,7 @@ Su telefono è il foglio dal basso (`--radius-l`), su desktop il pannello a dest
    Quando l'azione principale è «Scegli …», «Gira la ruota» c'è lo stesso, a contorno, accanto.
 6. **«Opzioni scartate (3)»**, la tendina chiusa (§12.5), solo se ce ne sono.
 7. Le azioni del pasto di sempre: persone (con «Segui chi è a tavola»), ospiti, nota, «Sposta», «Scambia
-   con…», «Copia in…», «Elimina». Non ci sono «Ho cucinato», «Cucina anche per un altro pasto» e
+   con…», «Copia in…», «Elimina il pasto». Non ci sono «Ho cucinato», «Cucina anche per un altro pasto» e
    «Proponi un'alternativa».
 8. **I commenti** (`calendario.md` §13.4), con le righe del sistema del §9.5. È lì che si scrive «bon, mi
    piace».
