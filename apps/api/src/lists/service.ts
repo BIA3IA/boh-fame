@@ -1,4 +1,4 @@
-import type { Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { AutoChange, Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
 import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsBoughtFor, foodsOfRequirement, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
@@ -489,11 +489,18 @@ async function loadListWhere(db: Db, config: Config, where: SQL | undefined, rea
     },
     notice: list.notice === "pantry_left_house" || list.notice === "pantry_not_in_house" || list.notice === "doses_changed" ? list.notice : null,
     coveredByPantry: list.coveredByPantry as string[],
+    autoChange: autoChangeOf(list),
     totals: listTotals(shopping, ctx !== null),
     calendar: await listCalendar(db, list, calendar, stored, { principalId: reader?.principalId ?? null, items }, now),
     // Of an open list, as the calendar says now: they change with nothing to buy more or less.
     freeEntries: calendar && list.status === "active" ? await freeEntriesNow(db, calendar, list.planDays, stored.rows) : readFreeEntries(list.freeEntries),
   };
+}
+
+/** Only the rows that changed by themselves are said: a quiet computation says nothing. */
+function autoChangeOf(list: ListRow): ShoppingList["autoChange"] {
+  const state = list.autoRecalc as { at?: string; change?: AutoChange } | null;
+  return state?.at && state.change ? { at: state.at, change: state.change } : null;
 }
 
 function summaryOf(list: ListRow, titles: string[], recipes: ListRecipeRef[], items: Array<{ checked: boolean; state: string }>, reader: Reader | null): ShoppingListSummary {
