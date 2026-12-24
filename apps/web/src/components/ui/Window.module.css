@@ -47,21 +47,31 @@
   font-size: 1.25rem;
 }
 
-/* The cross ends where the fields do, its round ground only shows under the pointer. */
+/* Its round ground ends where the fields do. */
 .close {
   flex: none;
   width: var(--tap);
   padding: 0;
   border-radius: 50%;
-  margin-inline-end: calc(-1 * var(--space-3));
 }
 
+/* One under the other on a phone; with room, two halves that line up with the fields above. A
+   button whose words don't fit in its half takes the whole row, and so does the one after it. */
 .actions {
-  --side-by-side: 20rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .actions > * {
-  flex: 1 1 auto;
+  flex: 1 1 100%;
+}
+
+@media (min-width: 481px) {
+  .actions > * {
+    flex-basis: calc((100% - var(--space-3)) / 2);
+    min-width: fit-content;
+  }
 }
 
 .overlay[data-entering] {

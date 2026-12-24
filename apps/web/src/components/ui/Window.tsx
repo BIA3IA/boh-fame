@@ -41,7 +41,7 @@ export function Window({ title, busy = false, onClose, children }: { title: stri
   );
 }
 
-/** The buttons that end a window: side by side and as wide as it, stacked where the words don't fit. */
+/** The buttons that end a window: as wide as it, two halves side by side or, on a phone, stacked. */
 export function WindowActions({ children }: { children: ReactNode }) {
-  return <div className={`${styles.actions} fill-rows`}>{children}</div>;
+  return <div className={styles.actions}>{children}</div>;
 }

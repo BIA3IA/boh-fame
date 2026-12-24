@@ -214,6 +214,7 @@ export function PutInCalendar({ recipe, target, onClose }: { recipe: RecipeDetai
             </DateField>
             <Select label="Pasto" value={slot} onChange={(v) => setSlot(v as MealSlot)} options={SLOT_OPTIONS} />
             <Stepper
+              field
               label="Persone"
               value={displayedServings}
               min={CALENDAR_LIMITS.servingsMin}

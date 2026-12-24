@@ -881,6 +881,11 @@ a.selectionTitle {
   flex: none;
 }
 
+/* Two answers are two halves: the questions, one over the other, split at the same point. */
+.putField [data-fill="words"]:has(> :nth-child(2):last-child) > * {
+  flex-basis: 0;
+}
+
 .putUnread {
   display: grid;
   justify-items: start;
