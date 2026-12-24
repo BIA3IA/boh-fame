@@ -99,6 +99,13 @@
   font-size: 1.25rem;
 }
 
+/* What happens, right under the title. */
+.lead {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: var(--weight-strong);
+}
+
 .close {
   width: var(--tap);
   padding: 0;

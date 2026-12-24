@@ -550,11 +550,12 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
 
   const slots = data ? visibleSlots(data.days, calendar.settings.pinnedSlots, allSlots) : [];
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
-  // «Fai la spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
-  // Beside it, in outline, «Riempi i giorni vuoti».
+  // «Crea la lista della spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
+  // Before it «Riempi i giorni vuoti»: an icon like the gear on wide screens, words on phones, which have no hover.
   const shop = (
     <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen}>
       <FillDays
+        compact={wide}
         calendar={calendar}
         house={house}
         monday={shownMonday}

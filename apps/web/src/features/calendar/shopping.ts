@@ -3,7 +3,11 @@ import { addDays, mondayOf } from "@boh/domain";
 import { cap } from "../../lib/text.ts";
 import { dayTitle, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from "./data.ts";
 
-/** What «Fai la spesa» and «Il calendario è cambiato» say (docs/algoritmi/calendario.md §8). */
+/** What «Crea la lista della spesa» and «Il calendario è cambiato» say (docs/algoritmi/calendario.md §8). */
+
+/** The page's button and its dialog: one word, «lista della spesa», everywhere. */
+export const SHOP_BUTTON = "Crea la lista della spesa";
+export const SHOP_TITLE = "Lista della spesa dai pasti";
 
 /** The days it starts from (§8.1): the week on screen from today on; for a week already past, this one. */
 export function defaultDays(monday: string, today: string): { from: string; to: string } {
@@ -38,6 +42,19 @@ export function shoppingSummary(p: CalendarShoppingPreview, included: number): s
   if (out > 0) parts.push(`${mealsLabel(out)} già in un'altra lista`);
   if (p.inThisList > 0) parts.push(`${mealsLabel(p.inThisList)} già in questa lista`);
   return parts.join(", ");
+}
+
+/**
+ * The first line of the dialog: «Gli ingredienti di 8 pasti, da lunedì 21 a domenica 27, vanno in una
+ * nuova lista.» `count` null while it is still counting; `list`: the name of an open list chosen.
+ */
+export function shoppingLead({ from, to, count, list }: { from: string; to: string; count: number | null; list: string | null }): string {
+  const where = list ? `nella lista «${list}»` : "in una nuova lista";
+  if (!from || !to || to < from) return `Gli ingredienti dei pasti dei giorni scelti vanno ${where}.`;
+  const days = from === to ? `di ${dayTitle(from).toLowerCase()}` : `da ${dayTitle(from).toLowerCase()} a ${dayTitle(to).toLowerCase()}`;
+  // While counting, and with none to put in: the summary below says how many.
+  if (!count) return `Gli ingredienti dei pasti ${days} vanno ${where}.`;
+  return `Gli ingredienti ${count === 1 ? "di 1 pasto" : `di ${count} pasti`}, ${days}, vanno ${where}.`;
 }
 
 /** «In lista: Spesa di sabato» on a meal (§8.3). */

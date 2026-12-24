@@ -244,7 +244,7 @@ Cosa funziona oggi (M0–M6):
 - **Calendario** (`/calendario`): i pasti della settimana o di un giorno, per te («Il mio») o per una
   casa: ricette o voci libere, chi è a tavola, ospiti, commenti, «Proposte per questo posto». Un pasto
   può restare «Da decidere»: opzioni, «Mi va» con una scadenza, oppure «Gira la ruota». «Riempi i giorni
-  vuoti» propone una ricetta per ogni posto vuoto e salva solo quando confermi. «Fai la spesa»
+  vuoti» propone una ricetta per ogni posto vuoto e salva solo quando confermi. «Crea la lista della spesa»
   porta i pasti scelti in una lista e avvisa se poi il calendario cambia. Un pasto si sposta con «Sposta»
   o, su schermo largo, trascinandolo, e «Annulla» lo rimette dov'era. «Ho cucinato» segna il pasto
   e scala la dispensa del calendario una volta sola, anche se lo premete in due.
