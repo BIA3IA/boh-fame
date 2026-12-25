@@ -9,6 +9,8 @@ export interface RowOutcome {
   id: number;
   index: number;
   text: string;
+  /** What one can do about it, beside «Chiudi». */
+  action?: ReactNode;
 }
 
 /** The button of the row nearest to an outcome: the ones after it first, then the ones before. */
@@ -27,7 +29,7 @@ function buttonNear(outcome: HTMLElement | null): HTMLElement | null {
 export type OnCloseOutcome = (near: HTMLElement | null) => void;
 
 /** The outcome takes the focus, which also scrolls it into view: the button pressed is gone by then. */
-export function Outcome({ text, onClose }: { text: string; onClose: OnCloseOutcome }) {
+export function Outcome({ text, action, onClose }: { text: string; action?: ReactNode; onClose: OnCloseOutcome }) {
   const qc = useQueryClient();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
@@ -37,7 +39,8 @@ export function Outcome({ text, onClose }: { text: string; onClose: OnCloseOutco
     <div ref={ref} tabIndex={-1} className={`${styles.notice} ${styles.outcome}`} role="status">
       <p className={styles.noticeText}>{text}</p>
       <div className={f.actions}>
-        <Button variant="secondary" onClick={close}>
+        {action}
+        <Button variant={action ? "quiet" : "secondary"} onClick={close}>
           Chiudi
         </Button>
       </div>
@@ -63,7 +66,7 @@ export function OutcomeRows<T>({ items, outcome, onClose, empty, children }: {
       Math.min(outcome.index, rows.length),
       0,
       <li key={`outcome:${outcome.id}`} className={styles.outcomeRow}>
-        <Outcome text={outcome.text} onClose={onClose} />
+        <Outcome text={outcome.text} action={outcome.action} onClose={onClose} />
       </li>,
     );
   }

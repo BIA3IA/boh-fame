@@ -1,6 +1,6 @@
 import type { HouseSummary, Ownership, PantryDetail, PantrySummary } from "@boh/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, House, Pencil, Plus, Trash2 } from "lucide-react";
+import { Carrot, Copy, House, Pencil, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
@@ -23,11 +23,13 @@ type View = "rename" | "new" | "move" | "copy" | "delete";
 /**
  * Everything about the pantry and not about the food: behind one «⋯» beside its name, each in a
  * window of its own (docs/design.md, «La dispensa»). Without `pantry` (it could not be read) one
- * can still make another.
+ * can still make another. «I tuoi alimenti» is the only one that goes to a page: the foods one added
+ * are of no pantry in particular, but here is where one meets them twice.
  */
 export function PantryMenu({ pantry, houses }: { pantry: PantryDetail | undefined; houses: readonly HouseSummary[] }) {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
   const close = () => setView(null);
   const ofHouse = pantry?.owner.kind === "house";
   const open = (id: View, label: string, icon: MenuAction["icon"]): MenuAction => ({ id, label, icon, onAction: () => setView(id) });
@@ -36,6 +38,7 @@ export function PantryMenu({ pantry, houses }: { pantry: PantryDetail | undefine
     open("new", "Nuova dispensa", Plus),
     ...(pantry && !ofHouse && houses.length > 0 ? [open("move", "Porta in casa", House)] : []),
     ...(ofHouse ? [open("copy", "Copia tra le mie", Copy)] : []),
+    { id: "foods", label: "I tuoi alimenti", icon: Carrot, onAction: () => void navigate("/alimenti") },
     ...(pantry ? [open("delete", "Elimina dispensa", Trash2)] : []),
   ];
   return (

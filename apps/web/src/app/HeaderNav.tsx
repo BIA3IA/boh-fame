@@ -6,7 +6,7 @@ import { BrandText } from "../components/ui/Logo.tsx";
 import { AccountMenuBlock } from "../features/account/AccountUI.tsx";
 import styles from "./Shell.module.css";
 
-/** `also`: other paths that belong to this page (a recipe being cooked, an import draft). */
+/** `also`: other paths that belong to this page (a recipe being cooked, an import draft, one's own foods). */
 type NavItem = { to: string; label: string; hint: string; also?: readonly string[] };
 type Section = { id: string; label: string; icon: LucideIcon; items: readonly NavItem[] };
 
@@ -51,7 +51,7 @@ export const SECTIONS: readonly Section[] = [
     label: "Spesa",
     icon: ShoppingBasket,
     items: [
-      { to: "/dispense", label: "Boh, dispensa", hint: "Cosa hai già in casa" },
+      { to: "/dispense", label: "Boh, dispensa", hint: "Cosa hai già in casa", also: ["/alimenti"] },
       { to: "/liste", label: "Boh, lista della spesa", hint: "Cosa ti manca da comprare" },
       { to: "/negozi", label: "Boh, negozio e prezzi", hint: "Dove fai la spesa, quanto costa" },
     ],

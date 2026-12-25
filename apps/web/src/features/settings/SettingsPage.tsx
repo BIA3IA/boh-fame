@@ -74,6 +74,17 @@ export function SettingsPage() {
         </div>
         <div className={styles.column}>
           <DietarySection />
+          {access === "account" ? (
+            <section className={styles.panel} aria-labelledby="foods-title">
+              <h2 id="foods-title">I tuoi alimenti</h2>
+              <p>Se ne hai aggiunto uno due volte, puoi unirli.</p>
+              <div className="fill-rows">
+                <ButtonLink variant="secondary" to="/alimenti">
+                  Apri i tuoi alimenti
+                </ButtonLink>
+              </div>
+            </section>
+          ) : null}
           {/* One line each for a guest: together they stand level with the sign-in beside them. */}
           {account ? null : <AiKeySection />}
         </div>
