@@ -290,3 +290,33 @@ fuori, e basta quella.
 I dieci falsi vengono da cinque frasi, tutte sotto rumore (6 a 15 dB, 4 a 5 dB, nessuno sull'audio pulito): «Dispensa davanti e
 giardino dietro», «Lascia un po' di spazio indietro», «Dopo la dispensa andiamo avanti con il dolce», «La dispensa si ripete uguale
 ogni anno», «La dispensa va avanti ancora per due pagine». Le ultime tre e la prima contengono la parola di richiamo apposta.
+
+### La seconda prova finale, scritta prima di eseguirla
+
+Il criterio permette un altro tentativo solo con materiale nuovo. **È l'ultimo**: se non passa, la via 2 è bocciata. Il criterio non
+cambia, e il risultato negativo di prima resta scritto qui sopra.
+
+**Perché sbagliava.** Con il rumore il riconoscitore salta le parole che non capisce («la», «andiamo», «con il dolce»): per lui la coppia
+sta da sola anche in mezzo a una frase. **Che cosa cambia:**
+
+- il silenzio intorno alla coppia si controlla anche sul suono: nei 0,35 secondi prima e dopo, il livello tra 100 e 900 Hz deve stare
+  almeno 10 dB sotto quello della coppia. Si tengono solo i livelli (un numero ogni 20 ms), mai il suono;
+- tra richiamo e comando al massimo 0,6 s (era 1,5);
+- «davanti», «dietro», «ripete» e simili non valgono più come comandi: non avevano mai aiutato a riconoscerne uno vero.
+
+La soglia è scelta sul materiale della prima prova, ormai consumato, più 1.020 frasi difficili (12 frasi per 17 voci in cinque condizioni):
+tra 8 e 12 dB il risultato quasi non cambia. Su quel materiale restano 4 falsi, quasi tutti su «La dispensa si ripete uguale ogni anno». Il
+prezzo: con un rumore molto forte (5 dB) smette quasi del tutto di rispondere, invece di sbagliare.
+
+**Materiale**, stessa composizione della prima prova, una sola esecuzione dentro Chromium:
+
+1. 120 comandi (72 e 48), puliti, a 15, 10 e 5 dB, e a 15 dB con eco. Verdetto sui primi due. Le otto voci con accento straniero sono nuove,
+   estratte a sorte; le tre voci italiane sono le stesse di prima, perché altre con licenza aperta non ne abbiamo, con velocità nuove.
+2. 253 parole e frasi nuove, scritte prima di questa messa a punto e più difficili (25 frasi con «dispensa» o «dispense» invece di 17 testi),
+   pulite, a 15 e a 5 dB, in due giri. Verdetto sui due giri insieme: almeno 37 minuti, al massimo un falso.
+3. Parlato vero: registrazioni di FLEURS `train` mai usate. Verdetto sui primi 42 minuti, il resto a parte.
+4. 16 testi di passo nuovi letti dal sito, come nella prima prova. Verdetto: 0 falsi con la pausa.
+5. Peso durante il parlato vero e risposta in tempo reale sui comandi puliti.
+
+Impronte SHA-256 (prime 16 cifre): worker `346efe4bfb28a962`, testi `6802b0a1565332db`, generatore `0f6fb48800c687ca`;
+grammatica, `vosk.wasm` e grafo sono quelli di prima.
