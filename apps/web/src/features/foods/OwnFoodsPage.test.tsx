@@ -80,6 +80,21 @@ describe("OwnFoodsPage", () => {
     expect(await screen.findByRole("button", { name: UNISCI })).toBeInTheDocument();
   });
 
+  it("keeps the notice and its «Annulla» when the refresh after a merge fails", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    serve({ "GET /ingredients/own": () => (reads++ === 0 ? json(page()) : apiError(503, "UNAVAILABLE")) });
+    await user.click(await screen.findByRole("button", { name: UNISCI }));
+    const win = screen.getByRole("dialog");
+    await within(win).findByText(/vale come/);
+    await user.click(within(win).getByRole("button", { name: "Unisci" }));
+    const notice = await screen.findByText("«Miglio arso» ora è «Miglio bruciato».");
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(notice).toBeInTheDocument();
+    expect(within(notice.closest("li")!).getByRole("button", { name: "Annulla" })).toBeInTheDocument();
+  });
+
   it("keeps the other name when that one is chosen, with its own fingerprint", async () => {
     const user = userEvent.setup();
     const server = serve();

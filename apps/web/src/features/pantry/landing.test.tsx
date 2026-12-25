@@ -189,7 +189,7 @@ describe("the choice among the pantries", { timeout: 20_000 }, () => {
     // With nothing to choose from, the row says what it is called, and its menu is beside it.
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: MENU }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rinomina", "Nuova dispensa", "I tuoi alimenti", "Elimina dispensa"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rinomina", "Nuova dispensa", "Elimina dispensa"]);
     own.unmount();
     window.localStorage.clear();
     renderAt("/dispense", [SHARED], [MILANO]);
@@ -373,7 +373,7 @@ describe("making and deleting", { timeout: 20_000 }, () => {
     });
     await opened(SHARED);
     await user.click(screen.getByRole("button", { name: MENU }));
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rinomina", "Nuova dispensa", "Copia tra le mie", "I tuoi alimenti", "Elimina dispensa"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rinomina", "Nuova dispensa", "Copia tra le mie", "Elimina dispensa"]);
     await user.click(screen.getByRole("menuitem", { name: "Elimina dispensa" }));
     const dialog = screen.getByRole("dialog", { name: "Elimina dispensa" });
     expect(within(dialog).getByText(/la elimina chi gestisce la casa o chi l'ha creata/)).toBeInTheDocument();

@@ -50,7 +50,8 @@ export function OwnFoodsPage() {
 function Content() {
   const own = useQuery(ownFoodsQuery);
   if (own.isPending) return <Loading />;
-  if (own.isError) return <ErrorState error={own.error} onRetry={() => void own.refetch()} />;
+  // Only with nothing to show: a refresh that fails right after a merge must not take «Annulla» away.
+  if (!own.data) return <ErrorState error={own.error} onRetry={() => void own.refetch()} />;
   return <Foods data={own.data} />;
 }
 

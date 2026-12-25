@@ -4649,7 +4649,7 @@ oppure con nomi quasi uguali secondo la stessa misura dell'abbinatore. Prima i n
 compaiono: due alimenti del seed (li distingue il file, che qualcuno ha riletto), due proposte (se ne
 approva una, poi si unisce l'altra), padre e figlio di una famiglia con nomi soltanto simili, e le
 coppie segnate **«Non sono doppioni»**. Quella scelta sta in `ingredients.attributes.distinctFrom`,
-non nel registro, si annulla dalla stessa pagina e si legge attraverso le unioni.
+non nel registro, e si annulla dalla stessa pagina. Vale per quei due alimenti: dopo un'unione non passa a chi è rimasto.
 
 **Che cosa si può unire.** Resta sempre un alimento pubblico approvato. Se ne va un alimento pubblico,
 una proposta in coda o un alimento privato dell'operatrice; quelli che gli altri tengono privati
@@ -8072,11 +8072,16 @@ di una casa per ritrovare una cosa già comprata.
 - **Dopo, un avviso al posto della riga**, con «Annulla». Annulla subito se torna tutto com'era; se qualcosa non torna, prima lo
   dice.
 - **Chiuse sotto**: «Scegli tu due alimenti» (con la ricerca se sono più di cinque), «Unioni fatte», «Segnati come diversi».
-- **Ci si arriva** dal «⋯» della dispensa e dalle impostazioni. Non sta nella barra né nel menu della persona: si usa di rado.
-  Nella barra resta accesa «Spesa».
+- **Ci si arriva** dalle impostazioni, e il riquadro c'è **solo per chi ha almeno un alimento suo**: agli altri porterebbe a
+  una pagina vuota. Non sta nella barra né nei menu: si usa di rado. Nella barra resta accesa «Spesa».
+- **Se un aggiornamento non riesce** la pagina resta com'è, con l'avviso e il suo «Annulla».
 
 **Limite noto.** Oggi nessuna pagina fa **aggiungere** un alimento proprio: l'API c'è dal passo 9a
-(`POST /ingredients/proposals`), il pulsante no. Finché manca, quasi tutti trovano la pagina vuota.
+(`POST /ingredients/proposals`), il pulsante no. Finché manca, quasi nessuno vede il riquadro nelle impostazioni.
+
+**Altri due limiti, accettati.** «Sono diversi» vale per i due alimenti di quel momento: se poi uno si unisce a un terzo, la
+coppia nuova può essere proposta. Un'unione annullata, di chiunque, mentre gira la rilettura delle ricette fa saltare i
+collegamenti di quel giro, per tutti: li fa il giro dopo.
 
 **Ritorno alla versione precedente.** I dati reggono: quella versione legge già stato e rimando. La pagina dell'operatrice di
 allora, però, elenca tra le sue anche le unioni di due proposte fatte da una persona, e le può annullare.

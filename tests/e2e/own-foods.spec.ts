@@ -25,6 +25,8 @@ for (const { name, viewport } of SIZES) {
         const made = await page.request.post("/api/v1/ingredients/proposals", { headers, data: { name: food, baseDimension: "mass" } });
         expect(made.status()).toBe(201);
       }
+      // The settings show the way only to whoever has some.
+      await page.reload();
       await page.getByRole("link", { name: "Apri i tuoi alimenti" }).click();
       await expect(page).toHaveURL(/\/alimenti$/);
       const row = page.getByRole("listitem").filter({ hasText: "Miglio soffiati" });
