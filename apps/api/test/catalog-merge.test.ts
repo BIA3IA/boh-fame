@@ -1052,7 +1052,7 @@ describe("recipe lines written or linked during the merge", () => {
       job = relinkRecipeLines(ctx.db, { apply: true });
       await new Promise((r) => setTimeout(r, 1500));
       const { undoMerge } = await import("../src/catalog/merge.ts");
-      await undoMerge(tx, opId, mergeId, null);
+      await undoMerge(tx, { id: opId, scope: "catalogue" }, mergeId, null);
     });
     await job;
     expect((await read(c, made.id)).foods).toEqual([null]);

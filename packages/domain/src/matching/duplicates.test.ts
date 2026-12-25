@@ -9,7 +9,7 @@ const food = (id: string, name: string, extra: Partial<DuplicateFood> = {}): Dup
   plural: null,
   aliases: [],
   fromSeed: false,
-  isPublic: true,
+  canStay: true,
   parentId: null,
   distinctFrom: [],
   ...extra,
@@ -36,13 +36,13 @@ describe("findDuplicatePairs", () => {
   });
 
   it("keeps the public one over a proposal, and the seed's over an approved one", () => {
-    expect(pairs(food("p", "tofu", { isPublic: false }), food("a", "tofu"))).toEqual([["p", "a", "same_name"]]);
+    expect(pairs(food("p", "tofu", { canStay: false }), food("a", "tofu"))).toEqual([["p", "a", "same_name"]]);
     expect(pairs(food("n", "tofu"), food("s", "tofu", { fromSeed: true }))).toEqual([["n", "s", "same_name"]]);
   });
 
   it("leaves out two foods of the file, two proposals, and the pairs told apart either way", () => {
     expect(pairs(food("a", "panna", { fromSeed: true }), food("b", "panna", { fromSeed: true }))).toEqual([]);
-    expect(pairs(food("a", "tofu", { isPublic: false }), food("b", "tofu", { isPublic: false }))).toEqual([]);
+    expect(pairs(food("a", "tofu", { canStay: false }), food("b", "tofu", { canStay: false }))).toEqual([]);
     expect(pairs(food("a", "tofu", { distinctFrom: ["b"] }), food("b", "tofu"))).toEqual([]);
     expect(pairs(food("a", "tofu"), food("b", "tofu", { distinctFrom: ["a"] }))).toEqual([]);
   });
@@ -120,7 +120,7 @@ const conversion = (ingredientId: string | null, fromUnit: "piece" | "ml", toUni
 const none = new Map<string, string | null>();
 
 describe("mergeRefusal", () => {
-  const side = (id: string, baseDimension: "mass" | "volume" | "count" | null = "mass", isPublic = true) => ({ id, baseDimension, isPublic });
+  const side = (id: string, baseDimension: "mass" | "volume" | "count" | null = "mass", canStay = true) => ({ id, baseDimension, canStay });
   const ask = (source: ReturnType<typeof side>, target: ReturnType<typeof side>, conversions: EngineConversion[] = [], parentOf: ReadonlyMap<string, string | null> = none) =>
     mergeRefusal({ source, target, parentOf, conversions });
 
