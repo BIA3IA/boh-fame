@@ -248,3 +248,26 @@ I limiti di peso sono una stima ragionata, non una misura su un telefono:
 L'audio e gli script della prova del 23/12/2026 non sono stati conservati: il materiale di oggi è rifatto con la stessa
 composizione (parole isolate e frasi di cucina, pulite e con rumore a 15 e a 5 dB) e comprende le frasi che allora avevano
 sbagliato. I numeri delle due prove quindi si somigliano, ma non sono confrontabili uno a uno.
+
+### La configurazione congelata e la prova finale, scritte prima di eseguirla
+
+Provata e regolata solo sul materiale di messa a punto (due voci italiane, sedici con accento straniero, 76 parole e frasi, la
+parte `dev` di FLEURS). Da qui non si tocca più:
+
+- Vosk nel browser, in un worker, con il modello italiano piccolo ridotto alle parole che servono; parola di richiamo
+  **«dispensa»** più «avanti», «indietro» o «ripeti»; circa mille parole comuni come esche; la coppia deve stare da sola,
+  con un silenzio prima (0,2 s) e uno dopo (0,3 s).
+- Impronte SHA-256 (prime 16 cifre): worker `a533b72a63e46e21`, grammatica `dd283cbe42d3aaa7`, `vosk.wasm` `b1e47a9d967e843e`, grafo `58f18eb0fcd80f51`, testi `ad209365d73f5a5a`, generatore `11e18629910dbb61`.
+
+La prova finale usa voci, frasi e registrazioni mai sentite prima dal sistema, una volta sola, dentro Chromium:
+
+1. **Comandi**: 120 (72 da tre voci italiane, 48 da otto voci con accento straniero), puliti e con rumore a 15 dB. Il verdetto è sul
+   totale; i due gruppi si riportano anche separati. In più, solo per informazione: 5 dB, e 15 dB con l'eco di una stanza.
+2. **Parole e frasi che non sono comandi**: 250 testi, puliti, a 15 e a 5 dB, più di 37 minuti. Il verdetto è su questo primo giro; un secondo
+   giro con le voci scambiate si riporta a parte.
+3. **Parlato vero**: la parte `test` di FLEURS in ordine di nome di file. Il verdetto è sui primi 42 minuti; il resto (altre due ore e
+   mezza circa) si riporta a parte.
+4. **Il sito che legge**: 16 testi di passo, quasi tutti con comandi interi dentro, letti da tre voci, forti e piano, con l'eco della
+   stanza e un ritardo casuale fino a 0,35 s; senza protezione e con l'ascolto in pausa (la pausa parte fino a 0,25 s dopo
+   il suono e dura 1 s oltre la fine). Dopo ogni lettura una persona dà un comando, che deve essere sentito.
+5. **Peso**: memoria e processore durante il parlato vero; risposta in tempo reale sui comandi.
