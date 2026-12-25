@@ -207,8 +207,7 @@ Un telefono vero, Safari, una cucina vera, voci vere, l'altoparlante che legge m
 
 ### Se si riprova
 
-Un comando di due parole, per esempio una parola di richiamo prima di «avanti», dovrebbe ridurre i falsi: è un'ipotesi, non
-misurata. Prima dell'interfaccia va comunque provata la memoria su un telefono medio.
+Riprovato il 25/12/2026 con una parola di richiamo prima del comando: vedi «Comandi a voce: seconda prova», qui sotto.
 
 ## Comandi a voce: seconda prova (25/12/2026)
 
@@ -320,3 +319,117 @@ prezzo: con un rumore molto forte (5 dB) smette quasi del tutto di rispondere, i
 
 Impronte SHA-256 (prime 16 cifre): worker `346efe4bfb28a962`, testi `6802b0a1565332db`, generatore `0f6fb48800c687ca`;
 grammatica, `vosk.wasm` e grafo sono quelli di prima.
+
+### Seconda prova finale: i risultati
+
+Eseguita una volta, il 25/12/2026, con le impronte qui sopra controllate prima di partire. **Undici righe su dodici passano. La via 2 non
+passa lo stesso: non sappiamo con quali registrazioni è stato addestrato il modello**, e il criterio dice che «non chiaro» non passa.
+
+| Che cosa | Limite | Misurato | |
+| --- | --- | --- | --- |
+| L'audio | mai salvato, mai inviato | nessuna richiesta fuori dal sito; il codice tiene solo livelli e parole, non scrive nulla sul dispositivo | sì |
+| Dove funziona | su un telefono, in italiano | usa solo WebAssembly SIMD, worker e AudioWorklet, che i browser dei telefoni hanno; **su un telefono non è stato provato** | sulla carta |
+| Comandi, audio pulito | 90% | **116/120, 96,7%** (voci italiane 72/72, con accento straniero 44/48) | sì |
+| Comandi, rumore a 15 dB | 90% | **115/120, 95,8%** (72/72 e 43/48) | sì |
+| Falsi comandi, parole e frasi che non sono comandi | 1 in almeno 37 minuti | **0 in 74,5 minuti** | sì |
+| Falsi comandi, parlato vero (FLEURS `train`) | 1 in almeno 37 minuti | **0 in 42 minuti**; 0 anche in tutti i 187 minuti | sì |
+| Falsi comandi mentre il sito legge, con la pausa | 0 | **0 su 96 letture** (senza la pausa: 30) | sì |
+| Da scaricare | 60 MB | 25,7 MB compressi, 29,9 MB senza compressione | sì |
+| Memoria in più, nel momento peggiore | 300 MB | 278 MB nella misura prevista dal piano, 188 MB in tempo reale dal microfono; più di 300 solo a velocità forzata, vedi sotto | sì |
+| Processore | 15% di un core | 2,7-3,5%; 5,4% passando dal microfono | sì |
+| Risposta dopo la fine del comando | 1,5 s | 0,64 s mediana, 0,80 s nel 95% dei casi | sì |
+| Licenze di codice, pesi e dati | permettono il nostro uso | codice e pesi sì; **dati di addestramento non dichiarati** | **no** |
+
+Solo per informazione, fuori dal verdetto:
+
+- **Rumore più forte**: 111/120 a 10 dB, **2/120 a 5 dB**. Con la cappa al massimo e il telefono lontano smette di rispondere, invece di
+  sbagliare: i pulsanti restano indispensabili.
+- **Eco di una stanza con rumore a 15 dB**: 100/120 (67/72 e 33/48). È la condizione più vicina a un telefono appoggiato sul piano, ed è
+  sotto il 90%.
+- Quasi tutti i comandi persi sono «ripeti» detto con accento straniero. Nessun comando è stato scambiato con un altro.
+- **Dopo una lettura** del sito il comando di una persona è stato sentito 96 volte su 96.
+- **Dal microfono**: gli stessi 120 comandi, passati da un microfono finto di Chromium a 48 kHz fino al worker, danno gli stessi 116.
+- La frase «La dispensa si ripete uguale ogni anno» resta il caso più difficile sul materiale di messa a punto.
+
+**La memoria, tutti i numeri.** La misura prevista dal piano dà l'audio al motore circa 38 volte più in fretta del vero: 278 MB nei 42 minuti del
+verdetto. Le altre parti dello stesso parlato, sempre a velocità forzata, danno 301, 287, 286 e 241 MB; dando l'audio a pezzi piccoli si
+arriva a 330 e 332. **Quei tre numeri superano i 300 MB.** Pensiamo che sia memoria da liberare che si accumula a quella velocità, ma non lo abbiamo dimostrato.
+Per questo, dopo la prova finale e senza cambiare nulla, abbiamo misurato l'uso vero: 42 minuti in tempo reale dal microfono finto, con un minuto di parlato
+ripetuto. Il massimo è **188 MB**, e dopo il primo quarto d'ora non cresce più (tra 169 e 187). La riga passa per la misura prevista e per quella in tempo reale.
+
+**Quanto materiale.** 11 voci sintetiche (3 italiane, 8 con accento straniero), 120 comandi in cinque condizioni, 253 parole e frasi in sei
+passate (74,5 minuti), 96 letture del sito, 187 minuti di parlato vero letto da persone, con licenza aperta. **Le voci sintetiche non sono voci
+vere**: parlano pulito, non esitano, non hanno la bocca piena. FLEURS è fatto di frasi lette, senza la parola di richiamo: dice che il parlato qualunque
+non fa scattare niente, non che una cucina con persone sia uguale.
+
+### Le tre vie, il verdetto
+
+**1. Il riconoscimento del browser sul dispositivo: non passa.** Sui telefoni non c'è. Letto nella documentazione il 25/12/2026, nessun browser provato:
+
+- i dati di compatibilità di MDN (`browser-compat-data` 8.1.14, 17/12/2026) danno `processLocally` a Chrome 139, Edge 139 e Firefox 160 da computer, e «no» a
+  Chrome e Firefox per Android, Safari, Safari per iPhone e Samsung Internet
+  (<https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally>);
+- Chrome, 6/5/2026: «Android & ChromeOS currently do not support on-device Web Speech»
+  (<https://groups.google.com/a/chromium.org/g/blink-dev/c/P8P-x7AnC6I>);
+- Edge, pagina del 23/11/2026: l'italiano sul dispositivo solo nelle versioni di prova da computer, dietro un'opzione
+  (<https://learn.microsoft.com/en-us/microsoft-edge/web-ai/speech-recognition-api>).
+
+**2. Parola di richiamo più comando, con un modello piccolo servito dal sito: funziona, ma non passa per la licenza dei dati.** Provato solo Vosk:
+
+| Candidato | Perché sì o no |
+| --- | --- |
+| **Vosk**, `vosk-model-small-it-0.22` ridotto | Provato: undici righe su dodici |
+| sherpa-onnx, parole chiave | Nessun modello italiano trovato |
+| openWakeWord | Codice Apache 2.0, ma modelli già pronti CC BY-NC-SA 4.0 e solo inglesi; la licenza del modello di base è una domanda aperta (<https://github.com/dscripka/openWakeWord/issues/348>). Non passa |
+| microWakeWord | Apache 2.0, per microcontrollori; nessun modello italiano, andrebbe addestrato (<https://github.com/kahrendt/microWakeWord>) |
+| Kroko-ASR italiano | Circa 155 MB, licenza non chiara (<https://huggingface.co/Banafo/Kroko-ASR>). Non passa |
+| MOTH-50 | 49 MB, Apache 2.0, dati italiani dichiarati, ma parte da Whisper di OpenAI, i cui dati non sono dichiarati: stesso dubbio di Vosk (<https://huggingface.co/semantique-team/moth-50>). Non provato |
+| **Citrinet 512 italiano** | **Non provato, il candidato migliore se la licenza di Vosk resta non chiara.** 36 milioni di parametri, 143 MB interi, che a 8 bit sarebbero circa 40 (stima). Addestrato su Common Voice 12, da una base inglese di NVIDIA con i dati elencati. Da chiarire: la scheda italiana dice BSD-3 e base CC BY 4.0, la pagina della base rimanda ai termini di NVIDIA (<https://huggingface.co/neongeckocom/stt_it_citrinet_512_gamma_0_25>, <https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/stt_en_citrinet_512_gamma_0_25>) |
+
+Citrinet è stato trovato dopo la seconda prova finale. Non è stato provato perché avevamo scritto che quella era l'ultima: un terzo tentativo è una scelta della proprietaria,
+con materiale nuovo e lo stesso criterio.
+
+**3. Il sito che si sente da solo: passa la pausa.** L'ascolto si ferma mentre il sito legge e per 1 secondo dopo; quando riprende, il riconoscitore riparte da zero.
+0 comandi falsi su 96 letture piene di comandi interi, contro 30 senza pausa. La voce con cui il sito legge non conta, perché in quel momento
+non si ascolta. Il prezzo: durante la lettura non si può dire «avanti», per interrompere serve il pulsante. La cancellazione dell'eco del
+browser **non è stata misurata**: dipende da altoparlante e microfono veri, e con la pausa non serve.
+
+### Licenze
+
+Controllate il 25/12/2026.
+
+| Che cosa | Licenza | Dove |
+| --- | --- | --- |
+| Vosk, `vosk-browser`, Kaldi, OpenFst 1.8.0 | Apache 2.0 | <https://github.com/alphacep/vosk-api>, <https://github.com/ccoreilly/vosk-browser>, testi nell'immagine di compilazione |
+| CLAPACK 3.2.1, BLAS e CBLAS di riferimento | BSD (Università del Tennessee); uso libero citando gli autori | testi nell'immagine di compilazione |
+| Pesi di `vosk-model-small-it-0.22` | Apache 2.0, dichiarata da chi li pubblica | <https://alphacephei.com/vosk/models> |
+| **Dati con cui sono stati addestrati** | **non dichiarati** | né la pagina, né il README nel pacchetto, né le segnalazioni pubbliche del progetto che abbiamo cercato |
+
+Il README e la pagina nominano solo gli insiemi di verifica: Common Voice, MLS e **mTEDx**, che è **CC BY-NC-ND 4.0**, non commerciale
+(<https://www.openslr.org/100/>). Che mTEDx sia stato usato anche per addestrare **non è scritto da nessuna parte**: è un dubbio, non un fatto. Lo scioglie una risposta
+scritta di Alpha Cephei, che pubblica il modello, alla domanda «con quali dati è stato addestrato `vosk-model-small-it-0.22`, e la licenza Apache 2.0 vale per ogni uso?».
+
+Voci e registrazioni della prova: paola (CC0), serena (CC BY 4.0, <https://huggingface.co/datasets/committa/serena-synthetic-it-27h>), nicola (Kokoro, Apache 2.0), voci con
+accento (LibriTTS-R, CC BY 4.0, <http://www.openslr.org/141/>), FLEURS (CC BY 4.0, <https://huggingface.co/datasets/google/fleurs>). Nessuna registrazione di persone nostre,
+nessun dato di produzione.
+
+### Come rifarla
+
+Gli script sono in `docs/algoritmi/prove/comandi-voce/`; modelli e audio non sono in git e sono stati cancellati.
+
+1. `vosk.js` e `vosk.wasm`: `vosk-browser` al commit `41f63bb`, con `vosk-browser.patch` e `simdblas.c` in `src/`, compilato nell'immagine
+   `ghcr.io/ccoreilly/vosk-wasm-builder:0.0.6`.
+2. Il modello ridotto: `modello.py`, con `prune.cc` compilato contro OpenFst 1.8.0. Da 48 MB compressi a circa 24.
+3. L'audio: `materiale.py` (testi in `testi.py`, voci e rumori in `sintesi.py`).
+4. La misura: `misura.cjs` apre `pagina.html` con `worker.js` e `grammar.json`; `punteggio.py` conta.
+
+Gli script sono stati riordinati dopo la prova; quelli che fanno audio e modello, rieseguiti, danno gli stessi file byte per byte. `worker.js` e `grammar.json` sono quelli provati.
+
+### Non provato
+
+- **Un telefono vero**: memoria, processore, batteria, calore. I numeri vengono da Chromium su un computer.
+- **Safari**, su iPhone e su Mac: né il motore né il microfono con lo schermo che si spegne.
+- **Una cucina vera**: cappa, acqua e padelle qui sono rumore sintetico; la distanza dal telefono è simulata.
+- **Voci vere** che dicono il comando, bambini, anziani, dialetti, due persone che parlano insieme.
+- **Il percorso vero** dall'altoparlante al microfono, e la cancellazione dell'eco.
+- **Una voce personale** che legge: la pausa non dipende dalla voce, ma non è stata provata.
