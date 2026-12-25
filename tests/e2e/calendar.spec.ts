@@ -112,3 +112,67 @@ test("una settimana a mano: aggiungi, sposta, elimina e annulla, ricarica", asyn
   const { scrollWidth, screenWidth } = await width.widest();
   expect(scrollWidth).toBeLessThanOrEqual(screenWidth);
 });
+
+/**
+ * The panel of a meal with its photo: «Chiudi» has its own place in the header that stays on top, and
+ * never lies over a control, however far the panel is scrolled.
+ */
+for (const [width, height] of [
+  [320, 568],
+  [390, 500],
+  [1440, 420],
+] as const) {
+  test(`«Chiudi» del pannello non copre mai un comando (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await signIn(page, "/calendario");
+    await page.getByRole("button", { name: "Settimana dopo" }).click();
+    await expect(page).toHaveURL(/settimana=\d{4}-\d{2}-\d{2}/);
+    const monday = new URL(page.url()).searchParams.get("settimana")!;
+    const status = await page.evaluate(async (date) => {
+      const { items } = (await (await fetch("/api/v1/calendars")).json()) as { items: { id: string }[] };
+      const recipes = (await (await fetch("/api/v1/recipes?q=carbonara")).json()) as { items: { id: string; title: string }[] };
+      return (await fetch(`/api/v1/calendars/${items[0]!.id}/meals`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ date, slot: "dinner", kind: "recipe", recipeId: recipes.items.find((r) => r.title === "Spaghetti alla carbonara")!.id, servings: 2 }) })).status;
+    }, monday);
+    expect(status).toBe(201);
+    await page.reload();
+    await placeOf(page, "Cena").getByRole("button", { name: /^Spaghetti alla carbonara/ }).click();
+    const panel = page.getByRole("dialog", { name: /^Cena, lunedì/ });
+    const close = panel.getByRole("button", { name: "Chiudi", exact: true });
+    const plus = panel.getByRole("button", { name: "Porzioni: più" });
+    await expect(plus).toBeVisible();
+
+    /** What of the panel, below its header, is under «Chiudi», and whether «Chiudi» is what one touches there. */
+    const covered = () =>
+      close.evaluate((x) => {
+        const panel = x.closest('[role="dialog"]')!;
+        const box = x.getBoundingClientRect();
+        const under = x.closest("header")?.getBoundingClientRect().bottom ?? panel.getBoundingClientRect().top;
+        const controls = [...panel.querySelectorAll("a[href], button, input, textarea, select")]
+          .filter((el) => el !== x && el.checkVisibility())
+          .filter((el) => {
+            const b = el.getBoundingClientRect();
+            return b.left < box.right && box.left < b.right && Math.max(b.top, under) < box.bottom && box.top < b.bottom;
+          })
+          .map((el) => el.getAttribute("aria-label") ?? el.textContent);
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { controls, onTop: x.contains(hit) };
+      });
+    const max = await panel.evaluate((p) => p.scrollHeight - p.clientHeight);
+    expect(max).toBeGreaterThan(0);
+    for (let top = 0; top < max + 24; top += 24) {
+      await panel.evaluate((p, y) => p.scrollTo(0, y), top);
+      expect(await covered(), `scroll ${top}`).toEqual({ controls: [], onTop: true });
+    }
+
+    // The «+» of the portions, just under the header, takes the click.
+    await panel.evaluate((p) => p.scrollTo(0, 0));
+    await panel.evaluate((p) => {
+      const plus = p.querySelector('[aria-label="Porzioni: più"]')!;
+      const under = p.querySelector("header")?.getBoundingClientRect().bottom ?? p.getBoundingClientRect().top;
+      p.scrollTop += plus.getBoundingClientRect().top - under - 4;
+    });
+    const at = (await plus.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(panel.getByRole("textbox", { name: "Porzioni" })).toHaveValue("3");
+  });
+}

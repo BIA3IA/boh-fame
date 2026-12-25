@@ -10,8 +10,8 @@ import own from "./MealPanel.module.css";
  * drawer on the right on desktop, where the week stays as it was behind it (§13.2, §13.3). Escape,
  * «Chiudi» and a press outside close it and give focus back to what opened it. `full`: a sheet as
  * tall as the phone, possibly over a panel already open, for the wheel (calendario-proposte.md §12.6).
- * `hero`: the photo of the dish, from edge to edge on top; the title goes small under it and
- * «Chiudi» over it, where it stays while the panel scrolls.
+ * `hero`: the photo of the dish, from edge to edge under the header. The header, with the title and
+ * «Chiudi», stays on top while the panel scrolls, so «Chiudi» lies over no control.
  */
 export function Panel({ title, wide, full = false, hero, onClose, children }: { title: string; wide: boolean; full?: boolean; hero?: ReactNode; onClose: () => void; children: ReactNode }) {
   const headingId = useId();
@@ -42,7 +42,7 @@ export function Panel({ title, wide, full = false, hero, onClose, children }: { 
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (!first || !last) return;
-    if (e.shiftKey && (document.activeElement === first || (!hero && document.activeElement === ref.current))) {
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
@@ -50,31 +50,19 @@ export function Panel({ title, wide, full = false, hero, onClose, children }: { 
       first.focus();
     }
   };
-  const close = (
-    <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Chiudi" title="Chiudi">
-      <Icon as={X} size={20} />
-    </button>
-  );
   return (
     <>
       <div className={styles.backdrop} data-light={wide || undefined} data-full={full || undefined} onClick={onClose} aria-hidden="true" />
       <aside className={wide ? styles.drawer : styles.sheet} data-full={full || undefined} aria-labelledby={headingId} role="dialog" aria-modal onKeyDown={onKeyDown}>
-        {hero ? (
-          <>
-            <div className={own.close}>{close}</div>
-            <div className={own.hero}>{hero}</div>
-            <h2 id={headingId} ref={ref} tabIndex={-1} className={own.when}>
-              {title}
-            </h2>
-          </>
-        ) : (
-          <header className={styles.panelHeader}>
-            <h2 id={headingId} ref={ref} tabIndex={-1} className={styles.panelTitle}>
-              {title}
-            </h2>
-            {close}
-          </header>
-        )}
+        <header className={styles.panelHeader}>
+          <h2 id={headingId} ref={ref} tabIndex={-1} className={styles.panelTitle}>
+            {title}
+          </h2>
+          <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Chiudi" title="Chiudi">
+            <Icon as={X} size={20} />
+          </button>
+        </header>
+        {hero ? <div className={own.hero}>{hero}</div> : null}
         <div className={hero ? own.body : styles.panelBody}>{children}</div>
       </aside>
     </>
