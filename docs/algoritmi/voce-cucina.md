@@ -265,6 +265,8 @@ La prova finale usa voci, frasi e registrazioni mai sentite prima dal sistema, u
    totale; i due gruppi si riportano anche separati. In più, solo per informazione: 5 dB, e 15 dB con l'eco di una stanza.
 2. **Parole e frasi che non sono comandi**: 250 testi, puliti, a 15 e a 5 dB, più di 37 minuti. Il verdetto è su questo primo giro; un secondo
    giro con le voci scambiate si riporta a parte.
+   *Corretto dopo aver generato l'audio e prima di eseguire la prova:* il primo giro dura 36,8 minuti, meno dei 37 promessi. Il
+   verdetto passa quindi sui due giri insieme (73,5 minuti), sempre con al massimo un comando falso in tutto: è più severo.
 3. **Parlato vero**: la parte `test` di FLEURS in ordine di nome di file. Il verdetto è sui primi 42 minuti; il resto (altre due ore e
    mezza circa) si riporta a parte.
 4. **Il sito che legge**: 16 testi di passo, quasi tutti con comandi interi dentro, letti da tre voci, forti e piano, con l'eco della
