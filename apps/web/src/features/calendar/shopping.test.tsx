@@ -195,7 +195,10 @@ beforeEach(() => {
   window.localStorage.clear();
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("«Crea la lista della spesa»", { timeout: 20_000 }, () => {
   const PREVIEW = `GET /calendars/${CAL}/shopping-list/preview`;
@@ -461,6 +464,8 @@ describe("a list from the calendar", { timeout: 20_000 }, () => {
   });
 
   it("says which meal each recipe is for, and sends it back when the people change", async () => {
+    // Before the meal: from the day after, its line says «Già passato» too.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOW) });
     const user = userEvent.setup();
     const { bodies } = render(`/liste/${LIST}`, {
       [`GET /shopping-lists/${LIST}`]: () => json(list()),
