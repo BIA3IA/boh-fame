@@ -1,5 +1,6 @@
-import type { Database, Tx } from "@boh/db";
+import { UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
 import { type SQL, sql } from "drizzle-orm";
+import { MERGE_ACTION } from "./catalog/merge.ts";
 import { holdInOrder, inTransaction } from "./transaction.ts";
 
 /**
@@ -23,6 +24,12 @@ export async function erasePrincipals(tx: Tx, ids: readonly string[]): Promise<n
   await tx.execute(sql`delete from pantry_lots where ingredient_id in ${theirs}`);
   await tx.execute(sql`delete from pantry_staples where ingredient_id in ${theirs}`);
   await tx.execute(sql`delete from room_shared_items where ingredient_id in ${theirs}`);
+  // What they merged of their own foods: the names go; the two ids stay, for the lists of a house that
+  // still name the food that went (`redirectsOfGone`). So do the allergens an undo left waiting, which
+  // another undo reads if the food that stayed is everyone's by now (`undoMerge`).
+  await tx.execute(sql`
+    update audit_events set diff = jsonb_strip_nulls(jsonb_build_object('scope', diff->'scope', 'into', diff->'into', 'mergeId', diff->'mergeId', 'pending', diff->'pending'))
+    where actor_principal_id in ${gone} and resource_type = 'ingredients' and action in (${MERGE_ACTION}, ${UNMERGE_ACTION}) and diff->>'scope' = 'own'`);
   const rows = await tx.execute(sql`delete from principals where id in ${gone} returning 1`);
   // Now, not at the commit: a failure belongs to this function.
   await tx.execute(sql`set constraints all immediate`);

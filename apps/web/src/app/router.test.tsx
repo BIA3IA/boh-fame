@@ -153,6 +153,7 @@ describe("routing (AC-02)", () => {
     ["/calendario?casa=una-casa", "Calendario"],
     ["/storico", "Calendario"],
     ["/dispense/una-dispensa", "Spesa"],
+    ["/alimenti", "Spesa"],
     ["/liste/nuova", "Spesa"],
     ["/negozi/un-negozio", "Spesa"],
     ["/casa/invito", "Casa"],

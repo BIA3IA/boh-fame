@@ -21,6 +21,7 @@ import { Segmented } from "../../components/ui/Segmented.tsx";
 import { Empty, ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
 import { queryKeys } from "../../lib/queries.ts";
+import { fold } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import { observedLabel } from "./format.ts";
 import { CHANNEL, coverageLabel, contextName, distanceLabel, FULFILLMENT, SHOP_KIND } from "./labels.ts";
@@ -59,8 +60,6 @@ function currentPosition(): Promise<Coordinates> {
     );
   });
 }
-
-const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 /** The stores with every word typed somewhere in their name or place. */
 export function matchingStores(stores: readonly SalesContext[], text: string): SalesContext[] {

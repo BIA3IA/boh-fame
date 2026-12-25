@@ -39,6 +39,7 @@ const HouseJoinPage = page(() => import("../features/houses/HouseJoinPage.tsx"),
 const CalendarPage = page(() => import("../features/calendar/CalendarPage.tsx"), "CalendarPage");
 const JoinPage = page(() => import("../features/rooms/JoinPage.tsx"), "JoinPage");
 const OperatorCatalogPage = page(() => import("../features/operator/OperatorCatalogPage.tsx"), "OperatorCatalogPage");
+const OwnFoodsPage = page(() => import("../features/foods/OwnFoodsPage.tsx"), "OwnFoodsPage");
 
 const lazyPage = (element: ReactNode) => <Suspense fallback={<Loading />}>{element}</Suspense>;
 
@@ -64,6 +65,7 @@ export const routes = [
           { path: "ruota", element: lazyPage(<PersonalWheelPage />) },
           { path: "dispense", element: lazyPage(<PantriesPage />) },
           { path: "dispense/:pantryId", element: lazyPage(<PantryDetailPage />) },
+          { path: "alimenti", element: lazyPage(<OwnFoodsPage />) },
           { path: "negozi", element: lazyPage(<StoresPage />) },
           { path: "negozi/:contextId", element: lazyPage(<StoreDetailPage />) },
           { path: "importa", element: lazyPage(<ImportPage />) },

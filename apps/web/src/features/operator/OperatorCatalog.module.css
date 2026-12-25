@@ -67,6 +67,17 @@
   overflow-wrap: anywhere;
 }
 
+/* Two buttons are two halves on a phone. */
+@media (max-width: 767px) {
+  .outcome > :last-child {
+    flex: 1 1 100%;
+  }
+
+  .outcome > :last-child > :not(:only-child) {
+    flex: 1 1 0;
+  }
+}
+
 .outcomeRow {
   padding: var(--space-3) 0;
 }

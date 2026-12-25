@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/ui/Page.tsx";
 import { Segmented } from "../../components/ui/Segmented.tsx";
 import { ErrorState } from "../../components/ui/Status.tsx";
 import { api } from "../../lib/api.ts";
-import { meQuery, queryKeys } from "../../lib/queries.ts";
+import { meQuery, ownFoodsQuery, queryKeys } from "../../lib/queries.ts";
 import { applyTheme, readTheme } from "../../lib/theme.ts";
 import f from "../forms.module.css";
 import { useAccess, useProviderName } from "../account/account.ts";
@@ -33,6 +33,7 @@ export function SettingsPage() {
   const qc = useQueryClient();
   const me = useQuery(meQuery);
   const access = useAccess();
+  const ownFoods = useQuery({ ...ownFoodsQuery, enabled: access === "account" });
   const providerName = useProviderName();
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -74,6 +75,18 @@ export function SettingsPage() {
         </div>
         <div className={styles.column}>
           <DietarySection />
+          {/* Only for whoever has some: the page would be empty for everyone else. */}
+          {access === "account" && ownFoods.data?.foods.length ? (
+            <section className={styles.panel} aria-labelledby="foods-title">
+              <h2 id="foods-title">I tuoi alimenti</h2>
+              <p>Se ne hai aggiunto uno due volte, puoi unirli.</p>
+              <div className="fill-rows">
+                <ButtonLink variant="secondary" to="/alimenti">
+                  Apri i tuoi alimenti
+                </ButtonLink>
+              </div>
+            </section>
+          ) : null}
           {/* One line each for a guest: together they stand level with the sign-in beside them. */}
           {account ? null : <AiKeySection />}
         </div>

@@ -21,6 +21,10 @@ import type {
   OperatorUnmergePreview,
   MergePreview,
   OperatorQueueSection,
+  OwnFoods,
+  OwnMergePreview,
+  OwnMerges,
+  OwnUnmergePreview,
   PantryDetail,
   PantryOutlook,
   PantrySummary,
@@ -55,6 +59,8 @@ export const queryKeys = {
   productsAll: ["products"] as const,
   quotes: ["quotes"] as const,
   basics: ["ingredients", "basics"] as const,
+  /** One's own private foods, their duplicates and the merges made. */
+  ownFoods: ["ingredients", "own"] as const,
   suggest: (q: string) => ["ingredients", "suggest", q] as const,
   recipes: ["recipes"] as const,
   recipeList: (search: string) => ["recipes", "list", search] as const,
@@ -400,6 +406,32 @@ export const unmergePreviewQuery = (mergeId: string) =>
   queryOptions({
     queryKey: [...queryKeys.operatorCatalog, "unmerge-preview", mergeId] as const,
     queryFn: ({ signal }) => api<OperatorUnmergePreview>(`/operator/catalog/merges/${mergeId}/undo`, { signal }),
+    retry: false,
+    gcTime: 0,
+  });
+
+export const ownFoodsQuery = queryOptions({
+  queryKey: [...queryKeys.ownFoods, "foods"] as const,
+  queryFn: ({ signal }) => api<OwnFoods>("/ingredients/own", { signal }),
+});
+
+export const ownMergesQuery = queryOptions({
+  queryKey: [...queryKeys.ownFoods, "merges"] as const,
+  queryFn: ({ signal }) => api<OwnMerges>("/ingredients/own/merges", { signal }),
+});
+
+export const ownMergePreviewQuery = (sourceId: string, targetId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.ownFoods, "merge-preview", sourceId, targetId] as const,
+    queryFn: ({ signal }) => api<OwnMergePreview>(`/ingredients/own/merges/preview?sourceId=${sourceId}&targetId=${targetId}`, { signal }),
+    retry: false,
+    gcTime: 0,
+  });
+
+export const ownUnmergePreviewQuery = (mergeId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.ownFoods, "unmerge-preview", mergeId] as const,
+    queryFn: ({ signal }) => api<OwnUnmergePreview>(`/ingredients/own/merges/${mergeId}/undo`, { signal }),
     retry: false,
     gcTime: 0,
   });

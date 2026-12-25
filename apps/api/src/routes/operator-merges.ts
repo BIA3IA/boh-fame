@@ -56,7 +56,7 @@ export const operatorMergeRoutes = new Hono<AppEnv>()
     c.header("Cache-Control", "private, no-store");
     let out: MergePreview;
     try {
-      const { created, outcome } = await runMerge(c.get("deps").db, true, (tx) => mergeFoods(tx, session.principalId, query.data.sourceId, query.data.targetId, null));
+      const { created, outcome } = await runMerge(c.get("deps").db, true, (tx) => mergeFoods(tx, { id: session.principalId, scope: "catalogue" }, query.data.sourceId, query.data.targetId, null));
       if (!created) throw new AppError(409, "VERSION_CONFLICT", `«${outcome.source.name}» è già unito a «${outcome.target.name}». Ricarica la pagina.`, { retryable: true });
       out = { allowed: true, outcome, fingerprint: fingerprintOf(outcome) };
     } catch (error) {
@@ -69,19 +69,20 @@ export const operatorMergeRoutes = new Hono<AppEnv>()
   .post("/operator/catalog/merges", async (c) => {
     const session = requireOperator(c);
     const body = await jsonBody(c, OperatorMergeRequest);
-    const { mergeId, created, outcome } = await runMerge(c.get("deps").db, false, (tx) => mergeFoods(tx, session.principalId, body.sourceId, body.targetId, body.fingerprint));
+    const { mergeId, created, outcome } = await runMerge(c.get("deps").db, false, (tx) => mergeFoods(tx, { id: session.principalId, scope: "catalogue" }, body.sourceId, body.targetId, body.fingerprint));
     return c.json({ mergeId, outcome } satisfies OperatorMergeResponse, created ? 201 : 200);
   })
   .get("/operator/catalog/merges/:id/undo", async (c) => {
     const session = requireOperator(c);
     const mergeId = uuidParam(c, "id");
     c.header("Cache-Control", "private, no-store");
-    const outcome = await runMerge(c.get("deps").db, true, (tx) => undoMerge(tx, session.principalId, mergeId, null));
+    const { outcome } = await runMerge(c.get("deps").db, true, (tx) => undoMerge(tx, { id: session.principalId, scope: "catalogue" }, mergeId, null));
     return c.json({ mergeId, outcome, fingerprint: fingerprintOf(outcome) } satisfies OperatorUnmergePreview);
   })
   .post("/operator/catalog/merges/:id/undo", async (c) => {
     const session = requireOperator(c);
     const mergeId = uuidParam(c, "id");
     const { fingerprint } = await jsonBody(c, OperatorUnmergeRequest);
-    return c.json({ mergeId, outcome: await runMerge(c.get("deps").db, false, (tx) => undoMerge(tx, session.principalId, mergeId, fingerprint)) } satisfies OperatorUnmergeResponse);
+    const { outcome } = await runMerge(c.get("deps").db, false, (tx) => undoMerge(tx, { id: session.principalId, scope: "catalogue" }, mergeId, fingerprint));
+    return c.json({ mergeId, outcome } satisfies OperatorUnmergeResponse);
   });

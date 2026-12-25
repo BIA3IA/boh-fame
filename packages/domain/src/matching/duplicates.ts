@@ -5,20 +5,21 @@ import { FUZZY_THRESHOLD, compactKey, comparableName, matchKey, nameSimilarity, 
 
 /**
  * Duplicates of the catalogue (docs/algoritmi/alimenti.md §3.6): which pairs look like one food,
- * and when two foods may be merged. Pure: rows come in as plain data, only names the operator may
- * see (public ones, and the names of the proposals in her queue), never someone's private synonyms.
+ * and when two foods may be merged. Pure: rows come in as plain data, only names who asks may see: for
+ * the operator the public ones and the proposals of her queue, never someone's private synonyms; for a
+ * person their own private foods.
  */
 
 export interface DuplicateFood {
   id: string;
   name: string;
   plural: string | null;
-  /** Public synonyms. */
+  /** Synonyms who asks may see. */
   aliases: readonly string[];
   /** From the seed's file, reviewed by hand: two of them are never a suspicious pair. */
   fromSeed: boolean;
-  /** Public and approved: the only kind that can stay after a merge. */
-  isPublic: boolean;
+  /** It can stay after a merge: in the catalogue only a public, approved one; among one's own foods, any. */
+  canStay: boolean;
   parentId: string | null;
   /** «Non sono doppioni»: the ids of the foods the operator told apart from this one. */
   distinctFrom: readonly string[];
@@ -27,7 +28,7 @@ export interface DuplicateFood {
 export interface DuplicatePairFound {
   /** The one that would go. */
   sourceId: string;
-  /** The one that would stay: always public. */
+  /** The one that would stay. */
   targetId: string;
   reason: DuplicateReason;
   /** The names that look alike: the source's, then the target's. */
@@ -43,7 +44,7 @@ export const toldApart = (a: Pick<DuplicateFood, "id" | "distinctFrom">, b: Pick
  * other back at every start), else the first given (the caller lists the oldest first).
  */
 function direction(a: DuplicateFood, b: DuplicateFood): { source: DuplicateFood; target: DuplicateFood } {
-  if (a.isPublic !== b.isPublic) return a.isPublic ? { source: b, target: a } : { source: a, target: b };
+  if (a.canStay !== b.canStay) return a.canStay ? { source: b, target: a } : { source: a, target: b };
   if (a.fromSeed !== b.fromSeed) return a.fromSeed ? { source: b, target: a } : { source: a, target: b };
   return { source: b, target: a };
 }
@@ -169,7 +170,7 @@ function closeTexts(texts: readonly string[], typosOf: (longest: number) => numb
 /** The pairs of foods worth comparing: a name in common, close whole names, or words that meet. */
 function candidatePairs(names: readonly Written[], foods: readonly DuplicateFood[]): Set<number> {
   const out = new Set<number>();
-  const possible = (a: number, b: number) => a !== b && !(foods[a]!.fromSeed && foods[b]!.fromSeed) && (foods[a]!.isPublic || foods[b]!.isPublic);
+  const possible = (a: number, b: number) => a !== b && !(foods[a]!.fromSeed && foods[b]!.fromSeed) && (foods[a]!.canStay || foods[b]!.canStay);
   const add = (a: number, b: number) => {
     if (possible(a, b)) out.add(Math.min(a, b) * foods.length + Math.max(a, b));
   };
@@ -280,8 +281,8 @@ export function uniteAllergens(into: Reviewed, merged: readonly Reviewed[]): { a
 export interface MergeSide {
   id: string;
   baseDimension: Dimension | null;
-  /** Public, approved and not merged itself. */
-  isPublic: boolean;
+  /** It can stay (`DuplicateFood.canStay`), and is not merged itself. */
+  canStay: boolean;
 }
 
 /** Going up from `fromId`, is `id` met? A cycle already there stops the walk, and counts as met. */
@@ -297,7 +298,8 @@ export function isAncestor(id: string, fromId: string, parentOf: ReadonlyMap<str
 /**
  * Why `source` can't go into `target`, or null (§3.6 points 2 and 6).
  *
- * - The target is public and approved, never merged itself: so no chain, and no cycle.
+ * - The target can stay (public and approved, or both are one's own), and is never merged itself: so no
+ *   chain, and no cycle.
  * - A food can't go into one of its own family below it: its children, which move to the target,
  *   would come to have themselves above. The opposite direction works.
  * - Two different base dimensions need a conversion between them, of either food or a general one.
@@ -312,7 +314,7 @@ export function mergeRefusal(input: {
 }): MergeRefusal | null {
   const { source, target } = input;
   if (source.id === target.id) return "same_food";
-  if (!target.isPublic) return "target_not_public";
+  if (!target.canStay) return "target_not_public";
   if (isAncestor(source.id, target.id, input.parentOf)) return "family";
   const from = source.baseDimension;
   const to = target.baseDimension;

@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
-import type { Allergen, ConversionConflict, MergeCounts, MergeFood, MergeOutcome, MergeRefusal, MergeWarning, UnmergeOutcome } from "@boh/contracts";
+import type { Allergen, ConversionConflict, MergeCounts, MergeFood, MergeOutcome, MergeRefusal, MergeWarning, OwnMergeOutcome, OwnUnmergeOutcome, UnmergeOutcome } from "@boh/contracts";
 import { acceptedByParent, fileAllergensOf, lockVocabulary, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
 import { canLearnPrivateAlias, isAncestor, mergeRefusal, normalizeIngredientName, uniteAllergens, type EngineConversion } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { AppError, notFound } from "../http/errors.ts";
+import { pantryVisible } from "../houses/access.ts";
 import { dec } from "../pricing/visibility.ts";
+import { foodUsage, noUsage } from "./own-usage.ts";
 import { linesBeforeMerge, takeLinesApart, type LinesApart, type LinesBefore } from "./unmerge-lines.ts";
 
 /**
@@ -21,9 +23,22 @@ import { linesBeforeMerge, takeLinesApart, type LinesApart, type LinesBefore } f
  * (the one that goes FOR UPDATE, so nobody can write a new row on it); then the rows. Pantry writes
  * take the pantry, then the food (`holdEffectiveIngredients`), then the rows; whoever links a recipe
  * line shares the vocabulary (`holdVocabulary`), then takes the line.
+ *
+ * Two people use it (`MergeActor`): the operator on the catalogue, and anyone on their own private
+ * foods. The work is the same; what changes is which foods and merges exist for them, which food can
+ * stay, and what they are told.
  */
 
 type Food = typeof s.ingredients.$inferSelect;
+
+/**
+ * Who merges, and as what. `own`: only their private foods, both of them, and only the merges they made
+ * that way: neither the operator's of the same foods, nor theirs for the operator.
+ */
+export interface MergeActor {
+  id: string;
+  scope: "catalogue" | "own";
+}
 
 export const MERGE_ACTION = "catalog.ingredient.merge";
 /** A package opened out of a lot while its food has others merged into it: `diff.from` is that lot. */
@@ -53,6 +68,8 @@ interface MovedRow {
 
 /** What the audit row of a merge keeps in `diff`. Every moved row was on the food that went (`resource_id`). */
 interface MergeRecord {
+  /** Made by a person among their own private foods. Without it, by the operator. */
+  scope?: "own";
   before: { status: Food["status"]; ownerPrincipalId: string | null; canonicalName: string };
   after: { status: "merged"; mergedIntoId: string; canonicalName: string };
   into: string;
@@ -69,9 +86,12 @@ interface MergeRecord {
   /** The recipe lines there were: any other on the food that stayed is from during the merge. */
   lines: LinesBefore;
   outcome: MergeOutcome;
+  /** With `scope`: what the person was told. */
+  own?: OwnMergeOutcome;
 }
 
 interface UnmergeRecord {
+  scope?: "own";
   mergeId: string;
   into: string;
   before: { status: "merged"; mergedIntoId: string };
@@ -86,6 +106,7 @@ interface UnmergeRecord {
   unaccepted: string[];
   lines: LinesApart;
   outcome: UnmergeOutcome;
+  own?: OwnUnmergeOutcome;
 }
 
 const noCounts = (): MergeCounts => ({ aliases: 0, conversions: 0, products: 0, lots: 0, staples: 0, roomItems: 0, children: 0, redirects: 0 });
@@ -119,10 +140,11 @@ async function dropUncovered(tx: Tx, which: SQL): Promise<string[]> {
 }
 
 /** The digest of an outcome: a confirmation is good only for what its preview showed. */
-export const fingerprintOf = (outcome: MergeOutcome | UnmergeOutcome) => createHash("sha256").update(JSON.stringify(outcome)).digest("hex");
+type AnyOutcome = MergeOutcome | UnmergeOutcome | OwnMergeOutcome | OwnUnmergeOutcome;
+export const fingerprintOf = (outcome: AnyOutcome) => createHash("sha256").update(JSON.stringify(outcome)).digest("hex");
 
 /** Throwing rolls the whole operation back. A preview expects nothing. */
-function checkSeen(outcome: MergeOutcome | UnmergeOutcome, seen: string | null) {
+function checkSeen(outcome: AnyOutcome, seen: string | null) {
   if (seen !== null && seen !== fingerprintOf(outcome)) {
     throw new AppError(409, "VERSION_CONFLICT", "Nel frattempo è cambiato che cosa si sposta. Ricarica e controlla di nuovo prima di confermare.", { retryable: true });
   }
@@ -132,6 +154,9 @@ function checkSeen(outcome: MergeOutcome | UnmergeOutcome, seen: string | null) 
 export function operatorSees(food: Pick<Food, "status" | "ownerPrincipalId">, operatorId: string): boolean {
   return food.ownerPrincipalId === null || food.status === "pending" || food.ownerPrincipalId === operatorId;
 }
+
+/** Made as the one who asks now: the merges of a person don't exist for the operator, and the other way round. */
+const madeAs = (record: Pick<MergeRecord, "scope">, actor: MergeActor) => (record.scope === "own") === (actor.scope === "own");
 
 export const toMergeFood = (f: Pick<Food, "id" | "canonicalName" | "status" | "ownerPrincipalId" | "baseDimension">): MergeFood => ({
   id: f.id,
@@ -146,6 +171,9 @@ const REFUSED: Record<MergeRefusal, (source: string, target: string) => string> 
   family: (src, t) => `«${t}» fa parte della famiglia di «${src}»: si può unire solo «${t}» a «${src}», non il contrario.`,
   dimensions: (src, t) => `«${src}» e «${t}» si misurano in modo diverso e nessuna conversione collega le due misure.`,
 };
+
+/** For who has never seen a conversion. */
+const measuredApart = (source: string, target: string) => `«${source}» e «${target}» si misurano in modo diverso, uno per esempio a peso e l'altro a pezzi: non si possono unire.`;
 
 /** The set of pantries changed while we were taking the locks: start again. */
 class Again extends Error {}
@@ -299,13 +327,23 @@ export interface MergeResult {
   /** False when the two were already merged this way: nothing was written. */
   created: boolean;
   outcome: MergeOutcome;
+  /** Only for the `own` scope: what the person sees, and what the fingerprint is of. */
+  own?: OwnMergeOutcome;
+}
+
+/** Before any lock: whoever asks about foods that are not theirs makes nobody wait. */
+async function assertOwn(tx: Tx, principalId: string, ids: readonly string[]) {
+  const rows = await tx.select({ id: s.ingredients.id }).from(s.ingredients).where(and(inArray(s.ingredients.id, [...ids]), eq(s.ingredients.ownerPrincipalId, principalId)));
+  if (rows.length < new Set(ids).size) throw notFound();
 }
 
 /** Merge `sourceId` into `targetId` (§3.6). Call it inside `runMerge`. `seen`: the preview's fingerprint. */
-export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, stayingId: string, seen: string | null): Promise<MergeResult> {
+export async function mergeFoods(tx: Tx, actor: MergeActor, goingId: string, stayingId: string, seen: string | null): Promise<MergeResult> {
   // As Postgres writes them, to compare them with the ones of the rows.
   const sourceId = goingId.toLowerCase();
   const targetId = stayingId.toLowerCase();
+  const asOwner = actor.scope === "own";
+  if (asOwner) await assertOwn(tx, actor.id, [sourceId, targetId]);
   await lockVocabulary(tx);
   const { going: source, staying: target } = await lockFoods(tx, sourceId, targetId, async () =>
     idsOf(
@@ -315,28 +353,39 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
     ),
   );
   if (!source || !target) throw notFound();
+  // Approved while we waited: it is everyone's now.
+  if (asOwner && (source.ownerPrincipalId !== actor.id || target.ownerPrincipalId !== actor.id)) throw notFound();
   if (source.status === "merged") {
     const last = await latestMerge(tx, sourceId);
-    if (!last || !operatorSees(last.record.before, operatorId)) throw notFound();
-    if (source.mergedIntoId === targetId && last.record.into === targetId) return { mergeId: last.id, created: false, outcome: last.record.outcome };
+    if (!last || !madeAs(last.record, actor) || (!asOwner && !operatorSees(last.record.before, actor.id))) throw notFound();
+    if (source.mergedIntoId === targetId && last.record.into === targetId) return { mergeId: last.id, created: false, outcome: last.record.outcome, ...(last.record.own ? { own: last.record.own } : {}) };
     throw new AppError(409, "VERSION_CONFLICT", `«${source.canonicalName}» è già unito a un altro alimento. Ricarica la pagina.`, { retryable: true });
   }
-  if (!operatorSees(source, operatorId)) throw notFound();
-  if (target.status === "merged" ? target.ownerPrincipalId !== null : !operatorSees(target, operatorId)) throw notFound();
+  if (asOwner) {
+    if (target.status === "merged") {
+      const last = await latestMerge(tx, targetId);
+      if (!last || !madeAs(last.record, actor)) throw notFound();
+    }
+  } else {
+    if (!operatorSees(source, actor.id)) throw notFound();
+    if (target.status === "merged" ? target.ownerPrincipalId !== null : !operatorSees(target, actor.id)) throw notFound();
+  }
   if (target.status === "merged") {
     throw new AppError(409, "VERSION_CONFLICT", `«${target.canonicalName}» è già unito a un altro alimento: scegli quello. Ricarica la pagina.`, { retryable: true });
   }
 
   const parentOf = await loadParents(tx);
-  const isPublic = (f: Food) => f.status === "approved" && f.ownerPrincipalId === null;
+  const canStay = (f: Food) => asOwner || (f.status === "approved" && f.ownerPrincipalId === null);
   const reason = mergeRefusal({
-    source: { id: source.id, baseDimension: source.baseDimension, isPublic: isPublic(source) },
-    target: { id: target.id, baseDimension: target.baseDimension, isPublic: isPublic(target) },
+    source: { id: source.id, baseDimension: source.baseDimension, canStay: canStay(source) },
+    target: { id: target.id, baseDimension: target.baseDimension, canStay: canStay(target) },
     parentOf,
     conversions: await conversionsOf(tx, [source.id, target.id]),
   });
-  if (reason) throw new AppError(422, "MERGE_REFUSED", REFUSED[reason](source.canonicalName, target.canonicalName), { details: { reason } });
+  if (reason) throw new AppError(422, "MERGE_REFUSED", (asOwner && reason === "dimensions" ? measuredApart : REFUSED[reason])(source.canonicalName, target.canonicalName), { details: { reason } });
 
+  // As it is before anything moves.
+  const usage = asOwner ? ((await foodUsage(tx, actor.id)).get(source.id) ?? noUsage()) : null;
   const lines = await linesBeforeMerge(tx, source.id, target.id);
   const moved = {} as Record<MoveKind, MovedRow[]>;
   const movedCounts = noCounts();
@@ -422,8 +471,24 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
     targetMayContain: target.mayContain,
     warnings,
   };
-  checkSeen(outcome, seen);
+  const own: OwnMergeOutcome | null = usage && {
+    source: { id: source.id, name: source.canonicalName },
+    target: { id: target.id, name: target.canonicalName },
+    usage,
+    avoided: avoidedBoth.includes(actor.id)
+      ? "both"
+      : avoided.some((a) => a.principalId === actor.id)
+        ? "source"
+        : (await tx.$count(s.avoidedIngredients, and(eq(s.avoidedIngredients.ingredientId, target.id), eq(s.avoidedIngredients.principalId, actor.id))))
+          ? "target"
+          : "none",
+    sameStaples: leftStaples.length ? await tx.$count(s.pantries, and(inArray(s.pantries.id, leftStaples.map((r) => r.pantryId)), pantryVisible(actor.id))) : 0,
+    addedAllergens: union(added.addedAllergens, added.addedMayContain),
+    dimensionUnknown: !source.baseDimension || !target.baseDimension,
+  };
+  checkSeen(own ?? outcome, seen);
   const record: MergeRecord = {
+    ...(own ? { scope: "own" } : {}),
     before: { status: source.status, ownerPrincipalId: source.ownerPrincipalId, canonicalName: source.canonicalName },
     after: { status: "merged", mergedIntoId: target.id, canonicalName: target.canonicalName },
     into: target.id,
@@ -437,15 +502,16 @@ export async function mergeFoods(tx: Tx, operatorId: string, goingId: string, st
     target: added,
     lines,
     outcome,
+    ...(own ? { own } : {}),
   };
-  return { mergeId: await writeAudit(tx, operatorId, MERGE_ACTION, source.id, record), created: true, outcome };
+  return { mergeId: await writeAudit(tx, actor.id, MERGE_ACTION, source.id, record), created: true, outcome, ...(own ? { own } : {}) };
 }
 
 /** The clock and not the start of the transaction, which may have waited for the locks: the order of the events is the real one. */
-async function writeAudit(tx: Tx, operatorId: string, action: string, resourceId: string, diff: MergeRecord | UnmergeRecord): Promise<string> {
+async function writeAudit(tx: Tx, actorId: string, action: string, resourceId: string, diff: MergeRecord | UnmergeRecord): Promise<string> {
   const [row] = await tx
     .insert(s.auditEvents)
-    .values({ actorPrincipalId: operatorId, action, resourceType: "ingredients", resourceId, diff, createdAt: sql`clock_timestamp()` })
+    .values({ actorPrincipalId: actorId, action, resourceType: "ingredients", resourceId, diff, createdAt: sql`clock_timestamp()` })
     .returning({ id: s.auditEvents.id });
   return row!.id;
 }
@@ -458,19 +524,24 @@ async function writeAudit(tx: Tx, operatorId: string, action: string, resourceId
  * by someone, or a lot that a later purchase was added to. It stays, and the answer and the audit
  * say so. The recipe lines written meanwhile go to the food they name, or to none if that is unclear. Undoing twice gives the first answer. `seen`: the preview's fingerprint.
  */
-export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, seen: string | null): Promise<UnmergeOutcome> {
-  await lockVocabulary(tx);
+export async function undoMerge(tx: Tx, actor: MergeActor, mergeId: string, seen: string | null): Promise<{ outcome: UnmergeOutcome; own?: OwnUnmergeOutcome }> {
+  const asOwner = actor.scope === "own";
   const [event] = await tx.select().from(s.auditEvents).where(and(eq(s.auditEvents.id, mergeId), eq(s.auditEvents.action, MERGE_ACTION)));
   if (!event) throw notFound();
   const record = event.diff as MergeRecord;
-  if (!operatorSees(record.before, operatorId)) throw notFound();
+  if (!madeAs(record, actor)) throw notFound();
+  if (asOwner ? event.actorPrincipalId !== actor.id || record.before.ownerPrincipalId !== actor.id : !operatorSees(record.before, actor.id)) throw notFound();
+  await lockVocabulary(tx);
   const sourceId = event.resourceId!;
   const targetId = record.into;
   const undone = await tx
     .select({ diff: s.auditEvents.diff })
     .from(s.auditEvents)
     .where(and(eq(s.auditEvents.resourceType, "ingredients"), eq(s.auditEvents.resourceId, sourceId), eq(s.auditEvents.action, UNMERGE_ACTION), sql`${s.auditEvents.diff}->>'mergeId' = ${event.id}`));
-  if (undone[0]) return (undone[0].diff as UnmergeRecord).outcome;
+  if (undone[0]) {
+    const { outcome, own } = undone[0].diff as UnmergeRecord;
+    return { outcome, ...(own ? { own } : {}) };
+  }
 
   // When it was, to the microsecond: a Date would cut it, and what came just before would seem later.
   const mergedAt = sql`(select m.created_at from audit_events m where m.id = ${event.id}::uuid)`;
@@ -497,6 +568,13 @@ export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, see
     ),
   );
   if (!source) throw new AppError(410, "GONE", `«${record.before.canonicalName}» non c'è più: chi l'aveva proposto ha cancellato l'account. L'unione resta com'è.`);
+  if (asOwner) {
+    // Approved meanwhile, or merged into a public one: the other half of the pair is not theirs to split.
+    const [now] = await tx.select({ owner: s.ingredients.ownerPrincipalId }).from(s.ingredients).where(eq(s.ingredients.id, source.mergedIntoId ?? targetId));
+    if (now?.owner !== actor.id) {
+      throw new AppError(409, "VERSION_CONFLICT", `«${record.after.canonicalName}» ora è nel catalogo di tutti: questa unione non si può più annullare.`);
+    }
+  }
   if (source.mergedIntoId !== targetId || !target) {
     throw new AppError(409, "VERSION_CONFLICT", `«${record.after.canonicalName}» è stato a sua volta unito a un altro alimento: annulla prima quell'unione.`, { retryable: true });
   }
@@ -667,8 +745,19 @@ export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, see
     removedAllergens: certain.remove,
     removedMayContain: maybe.remove,
   };
-  checkSeen(outcome, seen);
-  await writeAudit(tx, operatorId, UNMERGE_ACTION, sourceId, {
+  const own: OwnUnmergeOutcome | null = asOwner
+    ? {
+        source: outcome.source,
+        target: outcome.target,
+        usage: (await foodUsage(tx, actor.id)).get(sourceId) ?? noUsage(),
+        staysOnTarget: await stillOn(tx, targetId, actor.id, { lots: left.lots, staples: left.staples }),
+        unclearLines: lines.unclear.length,
+        avoided: avoiding.has(actor.id),
+      }
+    : null;
+  checkSeen(own ?? outcome, seen);
+  await writeAudit(tx, actor.id, UNMERGE_ACTION, sourceId, {
+    ...(own ? { scope: "own" as const } : {}),
     mergeId: event.id,
     into: targetId,
     before: { status: "merged", mergedIntoId: targetId },
@@ -679,6 +768,17 @@ export async function undoMerge(tx: Tx, operatorId: string, mergeId: string, see
     unaccepted,
     lines,
     outcome,
+    ...(own ? { own } : {}),
   } satisfies UnmergeRecord);
-  return outcome;
+  return { outcome, ...(own ? { own } : {}) };
+}
+
+/** Of the rows an undo did not bring back, the ones the person can still find on the other food. */
+async function stillOn(tx: Tx, foodId: string, principalId: string, rows: { lots: string[]; staples: string[] }): Promise<number> {
+  const [{ n } = { n: 0 }] = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from (
+      select pantry_id from pantry_lots where ingredient_id = ${foodId}::uuid and id = any(${uuids(rows.lots)})
+      union all select pantry_id from pantry_staples where ingredient_id = ${foodId}::uuid and id = any(${uuids(rows.staples)})
+    ) x join ${s.pantries} on ${s.pantries.id} = x.pantry_id where ${pantryVisible(principalId)}`);
+  return n;
 }

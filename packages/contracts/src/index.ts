@@ -25,3 +25,4 @@ export * from "./recommendations.ts";
 export * from "./calendar.ts";
 export * from "./week-shopping.ts";
 export * from "./operator-catalog.ts";
+export * from "./own-foods.ts";

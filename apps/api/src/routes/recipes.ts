@@ -28,7 +28,8 @@ import {
 } from "@boh/contracts";
 import { aliasNameOf, canLearnPrivateAlias, normalizeIngredientName, recipeTitleKey } from "@boh/domain";
 import { effectiveIngredients, holdVocabulary, loadEffectiveIngredients, publicRecipeSql, recipeReadableBy, recipeVisibleTo, resolveIngredientNames, saveRecipeVersion, schema as s, slugify, suggestIngredients, type Database, type Tx } from "@boh/db";
-import { and, asc, desc, eq, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { type Context, Hono } from "hono";
 import { dietaryChecks, dietaryConstraintsOf } from "../dietary/service.ts";
 import { AppError, notFound, versionConflict } from "../http/errors.ts";
@@ -855,11 +856,15 @@ export const recipeRoutes = new Hono<AppEnv>()
     const { db } = c.get("deps");
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ingredients:${session.principalId}`}))`);
-      const existing = await tx
-        .select({ id: s.ingredients.id, canonicalName: s.ingredients.canonicalName })
+      // One merged into another of theirs still takes its place: undoing the merge brings it back.
+      const into = alias(s.ingredients, "into");
+      const all = await tx
+        .select({ canonicalName: s.ingredients.canonicalName, status: s.ingredients.status })
         .from(s.ingredients)
-        .where(and(eq(s.ingredients.ownerPrincipalId, session.principalId), ne(s.ingredients.status, "merged")));
-      if (existing.length >= CatalogLimits.privateIngredientsPerPrincipal) {
+        .leftJoin(into, eq(into.id, s.ingredients.mergedIntoId))
+        .where(and(eq(s.ingredients.ownerPrincipalId, session.principalId), or(ne(s.ingredients.status, "merged"), eq(into.ownerPrincipalId, session.principalId))));
+      const existing = all.filter((e) => e.status !== "merged");
+      if (all.length >= CatalogLimits.privateIngredientsPerPrincipal) {
         throw new AppError(
           409,
           "LIMIT_REACHED",

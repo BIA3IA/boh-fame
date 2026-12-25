@@ -1,0 +1,190 @@
+/* «Boh, i tuoi alimenti»: rows between thin lines, what they are on the left and the buttons on the right. */
+.section {
+  margin-bottom: var(--space-6);
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  font-size: 1.375rem;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.row,
+.tick,
+.outcome {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.row {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.row p {
+  margin: 0;
+}
+
+.outcome {
+  padding: var(--space-3) 0;
+}
+
+.pair {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.food {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.foodText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  font-weight: var(--weight-strong);
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* On a phone two halves, or a whole row for one alone. */
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.buttons > * {
+  flex: 1 1 8rem;
+}
+
+@media (min-width: 768px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-5);
+  }
+
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+  }
+
+  .buttons > * {
+    flex: none;
+  }
+}
+
+/* The disclosures share the lines between them. */
+.folded {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.manual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.search {
+  max-width: 32rem;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  cursor: pointer;
+}
+
+.option:has(input:disabled) {
+  cursor: default;
+}
+
+.chosen {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .chosen {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.choice legend {
+  padding: 0;
+}
+
+.choice .option {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.changes {
+  outline-offset: var(--space-1);
+}
+
+/* The other choice has other facts: the buttons below don't move for a line more or less. */
+.choice + .changes {
+  min-height: 12rem;
+}
+
+.changesTitle {
+  margin: 0 0 var(--space-3);
+  font-size: 1.0625rem;
+}
+
+.facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.facts dt {
+  font-weight: var(--weight-strong);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
