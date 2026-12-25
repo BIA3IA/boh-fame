@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { z } from "zod";
-import { AppError, zodFieldErrors } from "./errors.ts";
+import { AppError, notFound, zodFieldErrors } from "./errors.ts";
 
 const MAX_JSON_BYTES = 256 * 1024;
 
@@ -28,10 +28,10 @@ export async function jsonBody<S extends z.ZodType>(c: Context, schema: S): Prom
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Malformed ids are answered like missing ones, so they reveal nothing. */
-export function uuidParam(c: Context, name: string): string {
-  const value = c.req.param(name);
-  if (!value || !UUID_RE.test(value)) {
-    throw new AppError(404, "NOT_FOUND", "Non abbiamo trovato quello che cercavi, oppure non è tuo.");
-  }
+export const uuidParam = (c: Context, name: string): string => uuidOrMissing(c.req.param(name));
+
+/** The same for an id in the query or in the body, where who asks must not tell a foreign one from a made-up one. */
+export function uuidOrMissing(value: string | undefined): string {
+  if (!value || !UUID_RE.test(value)) throw notFound();
   return value.toLowerCase();
 }

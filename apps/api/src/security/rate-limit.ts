@@ -42,6 +42,8 @@ export const LIMITS = {
   /** Previews of «Riempi i giorni vuoti», «Rigenera» included, per person: 30 every 10 minutes (calendario.md §11). */
   planFill: { name: "plan-fill", limit: 30, windowMs: 10 * 60_000 },
   planFillSave: { name: "plan-fill-save", limit: 30, windowMs: 10 * 60_000 },
+  /** Merges of one's own foods, previews and undos included, per person: 120 every 10 minutes (alimenti.md §3.6). */
+  ownMerges: { name: "own-merges", limit: 120, windowMs: 10 * 60_000 },
   /** Personal AI keys tried, wrong ones too (docs/algoritmi/chiavi-ai.md §3): 10 an hour. */
   aiKeySaves: { name: "ai-key-saves", limit: 10, windowMs: 60 * 60_000 },
   /** Barcodes looked up, per person: 30 a minute (docs/algoritmi/codice-a-barre.md §9). */

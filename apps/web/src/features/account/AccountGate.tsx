@@ -110,6 +110,11 @@ export const GATES = {
     text: "Con un account tieni nota di quello che hai in casa: proposte, costi e liste della spesa ne tengono conto, su ogni tuo dispositivo.",
     art: "pantry",
   },
+  foods: {
+    title: "I tuoi alimenti sono per chi ha un account",
+    text: "Con un account ritrovi gli alimenti che hai aggiunto tu e unisci quelli che hai messo due volte.",
+    art: "pantry",
+  },
   lists: {
     title: "Le liste della spesa sono per chi ha un account",
     text: "Con un account crei le liste dalle ricette, le spunti mentre fai la spesa e le ritrovi su ogni dispositivo. Nei gruppi la lista condivisa funziona anche senza.",
