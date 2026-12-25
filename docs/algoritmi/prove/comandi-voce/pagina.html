@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><p>comandi a voce<script>
+let w,offs=[],f00=0,fed=0,got=null;window.out=[];
+const FILES=["am/final.mdl","conf/mfcc.conf","conf/model.conf","graph/HCLr.fst","graph/Gr.fst","graph/disambig_tid.int","graph/phones/word_boundary.int","ivector/final.dubm","ivector/final.ie","ivector/final.mat","ivector/global_cmvn.stats","ivector/online_cmvn.conf","ivector/splice.conf"];
+window.load=async(base,gram)=>{const t=performance.now();w=new Worker("worker.js");
+ await new Promise((ok,no)=>{w.onmessage=({data:d})=>{if(d.ready)ok();else if(d.error)no(new Error(d.error));else if(d.fed)fed+=d.fed;else if(d.done)got?.();else{const z=[...offs].reverse().find(o=>o<=fed-f00)??0;out.push([d.command,d.end+z/16000,d.at+z/16000,performance.now()])}};w.postMessage({load:base,files:FILES,grammar:gram})});return performance.now()-t};
+// marks: [[sample, paused]] sorted; pace 0 = flat out, 1 = real time
+window.feed=async(url,pace,marks=[])=>{const b=new Int16Array(await(await fetch(url)).arrayBuffer());const n=3200;const t0=performance.now();const f0=fed;f00=f0;offs=marks.filter(m=>m[1]===false).map(m=>Math.ceil(m[0]/3200)*3200);let k=0;
+ for(let i=0;i<b.length;i+=n){while(k<marks.length&&marks[k][0]<=i)w.postMessage({pause:marks[k++][1]});
+  const f=new Float32Array(Math.min(n,b.length-i));for(let j=0;j<f.length;j++)f[j]=b[i+j];w.postMessage({audio:f},[f.buffer]);
+  if(pace){const x=t0+(i+n)/16/pace-performance.now();if(x>0)await new Promise(q=>setTimeout(q,x))}else while(i-(fed-f0)>n*50)await new Promise(q=>setTimeout(q,1))}
+ while(fed-f0<b.length)await new Promise(q=>setTimeout(q,5));const el=performance.now()-t0;await new Promise(q=>{got=q;w.postMessage({end:1})});return{ms:el,out,t0,pace}};
+
+// real microphone path: getUserMedia -> 16 kHz AudioContext -> worklet -> worker
+window.mic=async(sec,aec)=>{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:aec,noiseSuppression:aec,autoGainControl:aec,channelCount:1}});
+ const c=new AudioContext({sampleRate:16000});const src=`registerProcessor("tap",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(3200);this.n=0}process(i){const x=i[0][0];if(x)for(const v of x){this.b[this.n++]=v*32768;if(this.n===3200){this.port.postMessage(this.b,[this.b.buffer]);this.b=new Float32Array(3200);this.n=0}}return true}})`;
+ await c.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));const nd=new AudioWorkletNode(c,"tap");let t0=0;nd.port.onmessage=e=>{t0||=performance.now()-200;w.postMessage({audio:e.data},[e.data.buffer])};c.createMediaStreamSource(st).connect(nd).connect(c.destination);
+ await new Promise(q=>setTimeout(q,sec*1000));st.getTracks().forEach(t=>t.stop());await c.close();return{ms:sec*1000,out,t0,pace:1,rate:c.sampleRate,label:st.getAudioTracks()[0].label}};
+</script>

@@ -1,0 +1,30 @@
+diff --git a/src/Makefile b/src/Makefile
+index 7952ae2..17eacfc 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -36,7 +36,7 @@ LINK_FLAGS += -O0 -gsource-map -s DEMANGLE_SUPPORT=1
+ else
+ DESTDIR ?= ${DST_ROOT}/build/release
+ COMPILE_FLAGS += -O3
+-LINK_FLAGS += -O3 -s SINGLE_FILE=1 # --closure 1 leads to "Failed to sync file system: Error: Unsupported data type"
++LINK_FLAGS += -O3 -s INITIAL_MEMORY=67108864
+ endif
+ 
+ LIBS = \
+@@ -89,10 +89,14 @@ $(DESTDIR)/vosk.bc: $(SRC)
+ 	mkdir -p $(dir $@)
+ 	$(CXX) -o $@ $(COMPILE_FLAGS) $(SRC)
+ 
+-$(DESTDIR)/vosk.js: $(DESTDIR)/vosk.bc vosk.pre.js vosk.post.js
++$(DESTDIR)/simdblas.o: simdblas.c
++	mkdir -p $(dir $@)
++	emcc -O3 -msimd128 -c -o $@ $<
++
++$(DESTDIR)/vosk.js: $(DESTDIR)/simdblas.o $(DESTDIR)/vosk.bc vosk.pre.js vosk.post.js
+ 	mkdir -p $(dir $@)
+ 	cd $(dir $@); \
+-	$(CXX) -o $(notdir $@) $(DESTDIR)/vosk.bc $(LINK_FLAGS) $(LIBS)
++	$(CXX) -o $(notdir $@) $(DESTDIR)/vosk.bc $(DESTDIR)/simdblas.o $(LINK_FLAGS) $(LIBS)
+ 
+ clean:
+ 	rm -rf ./build

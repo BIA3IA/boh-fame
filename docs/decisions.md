@@ -6950,8 +6950,8 @@ Le scelte qui sotto sono **decise su delega della proprietaria, 23/12/2026, si p
   diventano «tre quarti» e «mezzo». «3-4» si legge «3 o 4»; un intervallo più largo resta un intervallo («per 20, fino a 40
   minuti»).
 - **Una frase per volta**: alcune versioni di Chrome si fermano dopo circa 15 secondi di testo.
-- **Il riconoscimento vocale** (dire «avanti») non c'è. Provato il 23/12/2026: troppi falsi «avanti»
-  (`docs/algoritmi/voce-cucina.md`, «Comandi a voce»).
+- **Il riconoscimento vocale** (dire «avanti») non c'è. Provato il 23/12/2026: troppi falsi «avanti». Riprovato il 25/12/2026 con una
+  parola di richiamo: vedi «Comandi a voce in cucina: la prova sul dispositivo», in fondo.
 
 ## La pagina di un negozio (23/12/2026)
 
@@ -8085,3 +8085,26 @@ collegamenti di quel giro, per tutti: li fa il giro dopo.
 
 **Ritorno alla versione precedente.** I dati reggono: quella versione legge già stato e rimando. La pagina dell'operatrice di
 allora, però, elenca tra le sue anche le unioni di due proposte fatte da una persona, e le può annullare.
+
+## Comandi a voce in cucina: la prova sul dispositivo (25/12/2026)
+
+La proprietaria ha chiesto i comandi a voce in modalità cucina: «avanti», «indietro», «ripeti» e poco altro. **Vincoli della richiesta**: l'audio
+non si salva e non si manda a nessuno, nemmeno al nostro server; il riconoscimento sta sul dispositivo; il sito non deve reagire
+alla propria voce che legge; licenza e peso del modello vanno controllati. Che anche i dati di addestramento debbano essere
+dichiarati lo abbiamo aggiunto noi nel criterio, su delega.
+
+Il resto è **deciso su delega della proprietaria, 25/12/2026, si può cambiare**. Numeri, criterio e fonti sono in
+`docs/algoritmi/voce-cucina.md`, «Comandi a voce: seconda prova».
+
+- **Per ora i comandi a voce non si fanno.** Nessuna via rispetta tutto il criterio, scritto prima di misurare.
+- **Browser sul dispositivo: no.** Sui telefoni non esiste.
+- **Vosk con la parola di richiamo «dispensa»: funziona, ma si ferma sulla licenza.** Riconosce il 96,7% dei comandi puliti e il 95,8% con
+  rumore a 15 dB, senza comandi falsi in 74,5 minuti di parole e frasi e in 187 di parlato vero. Codice e pesi sono Apache 2.0, ma chi pubblica il
+  modello non dichiara con quali registrazioni è stato addestrato. «Non chiaro» non passa, e il criterio non si abbassa.
+- **Il sito che legge: basta la pausa.** L'ascolto si ferma durante la lettura e per 1 secondo dopo: 0 comandi falsi su 96 letture.
+- **La prima prova finale era andata male** (10 falsi in 73,5 minuti). La seconda, con una regola in più e materiale nuovo, era dichiarata
+  l'ultima: per questo un altro modello non è stato provato.
+
+**Che cosa può sbloccarla**, a scelta della proprietaria: una risposta scritta di Alpha Cephei sui dati del modello; una prova nuova con
+Citrinet italiano, che i dati li elenca; oppure la sua decisione di farsi bastare la licenza Apache 2.0 dichiarata da chi pubblica Vosk (una
+rinuncia a quella riga del criterio, da scrivere qui come tale). Prima dell'interfaccia serve comunque un telefono vero.
