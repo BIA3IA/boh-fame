@@ -273,3 +273,20 @@ La prova finale usa voci, frasi e registrazioni mai sentite prima dal sistema, u
    stanza e un ritardo casuale fino a 0,35 s; senza protezione e con l'ascolto in pausa (la pausa parte fino a 0,25 s dopo
    il suono e dura 1 s oltre la fine). Dopo ogni lettura una persona dà un comando, che deve essere sentito.
 5. **Peso**: memoria e processore durante il parlato vero; risposta in tempo reale sui comandi.
+
+### Prima prova finale: non passa
+
+Eseguita una volta, il 25/12/2026, con la configurazione congelata qui sopra. **Il verdetto è negativo**: una riga su dodici è
+fuori, e basta quella.
+
+| Che cosa | Limite | Misurato | |
+| --- | --- | --- | --- |
+| Comandi, audio pulito | 90% | 115/120, 95,8% (voci italiane 72/72, con accento straniero 43/48) | sì |
+| Comandi, rumore a 15 dB | 90% | 113/120, 94,2% (72/72 e 41/48) | sì |
+| Falsi comandi, parole e frasi che non sono comandi | 1 in almeno 37 minuti | **10 in 73,5 minuti** (4 nel primo giro, 6 nel secondo) | **no** |
+| Falsi comandi, parlato vero (FLEURS `test`) | 1 in almeno 37 minuti | 0 in 42 minuti; 0 anche in tutti i 218 minuti | sì |
+| Falsi comandi mentre il sito legge, con la pausa | 0 | 0 su 96 letture (senza la pausa: 39) | sì |
+
+I dieci falsi vengono da cinque frasi, tutte sotto rumore (6 a 15 dB, 4 a 5 dB, nessuno sull'audio pulito): «Dispensa davanti e
+giardino dietro», «Lascia un po' di spazio indietro», «Dopo la dispensa andiamo avanti con il dolce», «La dispensa si ripete uguale
+ogni anno», «La dispensa va avanti ancora per due pagine». Le ultime tre e la prima contengono la parola di richiamo apposta.
