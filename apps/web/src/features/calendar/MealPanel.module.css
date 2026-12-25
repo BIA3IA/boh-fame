@@ -26,49 +26,11 @@
   height: 112px;
 }
 
-/* No room of its own: over the photo, and over what scrolls under it. */
-.close {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  justify-content: flex-end;
-  height: 0;
-  margin-inline: calc(-1 * var(--pad, 0px));
-}
-
-.close > button {
-  margin: var(--space-3) var(--space-3) 0 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--surface);
-}
-
-.close > button:hover {
-  background: var(--surface-raised);
-}
-
-.when {
-  margin: var(--space-4) 0 0;
-  color: var(--text-muted);
-  font-family: var(--font);
-  font-size: var(--text-s);
-  font-weight: 400;
-}
-
-.when:focus {
-  outline: none;
-}
-
-.when:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  padding-top: var(--space-4);
 }
 
 .body > :empty {

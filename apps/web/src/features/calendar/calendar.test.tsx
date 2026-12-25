@@ -319,9 +319,7 @@ describe("«Boh, calendario»", { timeout: 20_000 }, () => {
     for (const name of ["Sposta in un altro giorno", "Cambia ricetta", "Elimina il pasto", "Altro"]) expect(within(panel).getByRole("button", { name })).toBeVisible();
     const note = within(panel).getByRole("button", { name: "Nota, nessuna" });
     expect(note).toHaveAttribute("aria-expanded", "false");
-    // Tab stays in it, both ways: before the title there is «Chiudi», and before that the last row.
-    await user.tab({ shift: true });
-    expect(within(panel).getByRole("button", { name: "Chiudi" })).toHaveFocus();
+    // Tab stays in it, both ways: back from the title to the last row, and on from it to «Chiudi».
     await user.tab({ shift: true });
     expect(note).toHaveFocus();
     await user.tab();
@@ -685,7 +683,6 @@ describe("the panel over the week", { timeout: 20_000 }, () => {
     const panel = await openTile(u, /^Gricia/);
     const last = within(panel).getByRole("button", { name: "Testo e nota, nessuna" });
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveFocus();
-    await u.tab({ shift: true });
     await u.tab({ shift: true });
     expect(last).toHaveFocus();
     await u.tab();

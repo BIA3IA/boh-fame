@@ -370,6 +370,8 @@
 
 .panelTitle {
   margin: 0;
+  /* Two lines, a long day at 320 px, are still no taller than «Chiudi»: `--panel-header` holds. */
+  line-height: 1.2;
   font-size: 1.125rem;
   font-family: var(--font-display);
 }
