@@ -395,6 +395,7 @@ tabella): solo la suite e2e lo alza, perché ogni test parte come un ospite nuov
 | `/auth/oidc/start` e callback (erano `/auth/google/…`) | 20 ogni 10 minuti | |
 | Link da importare | **100/ora** per principal | spec: 40/ora |
 | Preventivi | 60/minuto per principal | come la spec |
+| Unire i propri alimenti: anteprime, unioni, annullamenti | 120 ogni 10 minuti per persona | un'anteprima fa tutto il lavoro dell'unione (25/12/2026) |
 
 - **Scostamento import**: la selezione consigliata di GialloZafferano è di 41 link e un
   utente deve poterla importare tutta in una volta; 100/ora ne lascia spazio per un secondo
@@ -4657,9 +4658,8 @@ alimento, un alimento che resta e non è pubblico, l'unione verso un alimento ch
 famiglia (nel verso opposto si può), dimensioni diverse senza una conversione tra le due. Dimensione
 sconosciuta: un avviso, non un rifiuto, perché sconosciuto non vuol dire diverso.
 
-**I propri alimenti privati.** §3.6 lascia a ognuno l'unione dei suoi. Oggi l'app non ha una pagina
-che li elenchi né una da cui proporli, quindi non c'è dove mettere il pulsante: la regola resta, il
-pezzo utente si fa con quella pagina.
+**I propri alimenti privati.** §3.6 lascia a ognuno l'unione dei suoi. Quel giorno l'app non aveva una
+pagina che li elencasse; c'è dal 25/12/2026: «I propri alimenti doppi», in fondo a questo documento.
 
 **Che cosa si sposta**: sinonimi, conversioni, abbinamenti ai prodotti e alle ricerche dei negozi, lotti,
 cose da tenere sempre, cose condivise nelle stanze, cibi evitati, figli della famiglia, alimenti già
@@ -8028,3 +8028,55 @@ Il resto, e tutto il **pannello**, è **deciso su delega della proprietaria, 24/
   cambia un contratto.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## I propri alimenti doppi (25/12/2026, issue #38)
+
+Che ognuno abbia una pagina per unire i **propri** alimenti privati è una **richiesta della proprietaria** (25/12/2026): era il
+pezzo che mancava alla decisione 2 di `docs/algoritmi/alimenti.md`. Le regole sono quelle del passo 9b, con lo stesso codice
+(`apps/api/src/catalog/merge.ts`); qui c'è solo quello che cambia. API: `apps/api/src/routes/own-foods.ts`. Pagina:
+`apps/web/src/features/foods/`. **Nessuna migrazione**: il registro delle unioni ha già tutto.
+
+Il resto è **deciso su delega della proprietaria, 25/12/2026, si può cambiare**.
+
+**Che cosa si può unire.** Due alimenti privati della stessa persona, in attesa o tenuti privati. Un alimento pubblico, di un
+altro, inesistente o un id scritto male: sempre lo stesso 404, così la risposta non dice se esiste. Serve un account.
+**Un privato in uno pubblico no**: §3.6 non ne parla. Lo fa l'operatrice dalla coda.
+
+**Le unioni di ognuno e quelle dell'operatrice non si mescolano.** La riga di registro dice chi l'ha fatta e come
+(`scope: "own"`): lei non vede le unioni di una persona e non può annullarle, e viceversa. Anche «Sono diversi» e «Non sono
+doppioni» sono due risposte separate: `distinctForOwner` e `distinctFrom`, in `ingredients.attributes`.
+
+**Che cosa conta l'anteprima.** Solo quello che la persona vede oggi: le sue ricette, le dispense e le liste sue o di una casa in
+cui sta, i gruppi in cui è. Se è uscita da una casa, quello che ha lasciato lì segue l'unione ma non viene contato.
+
+**Gli altri di una casa o di un gruppo** non imparano niente. In dispensa e nei gruppi vedono le stesse cose di prima. In una
+lista di casa chi la aggiorna legge il nome rimasto, e l'anteprima lo dice.
+
+**Annullare** si può finché chi è rimasto è ancora un alimento privato della persona. Se nel frattempo l'operatrice l'ha
+approvato per tutti, o l'ha unito a uno del catalogo, la riga in «Unioni fatte» dice che non si annulla più. Se la persona l'ha unito a un
+altro dei suoi, dice quale unione annullare prima.
+
+**Il limite di 100 alimenti privati** conta anche quelli uniti ad altri propri: annullando tornano, e non devono superarlo.
+
+**Account cancellato.** Dalle righe di registro di queste unioni spariscono i nomi e restano i due id, che servono alle liste
+di una casa per ritrovare una cosa già comprata.
+
+**La pagina**, «Boh, i tuoi alimenti»:
+
+- **Prima le coppie che si somigliano**, cinque, poi «Mostra altri». Ogni alimento ha il disegno del reparto (le foto non ci
+  sono; una proposta non ha ancora un reparto, e prende le posate), il nome e dove si usa.
+- **«Unisci» e «Sono diversi» stanno sulla riga**, non in un «⋯»: rispondere è la sola cosa che si fa qui, come nei doppioni
+  dell'operatrice.
+- **Una finestra sola**: quale nome resta, che cosa cambia, «Unisci». Dice solo i posti toccati. Le due anteprime
+  si chiedono insieme, così cambiare idea non fa aspettare.
+- **Dopo, un avviso al posto della riga**, con «Annulla». Annulla subito se torna tutto com'era; se qualcosa non torna, prima lo
+  dice.
+- **Chiuse sotto**: «Scegli tu due alimenti» (con la ricerca se sono più di cinque), «Unioni fatte», «Segnati come diversi».
+- **Ci si arriva** dal «⋯» della dispensa e dalle impostazioni. Non sta nella barra né nel menu della persona: si usa di rado.
+  Nella barra resta accesa «Spesa».
+
+**Limite noto.** Oggi nessuna pagina fa **aggiungere** un alimento proprio: l'API c'è dal passo 9a
+(`POST /ingredients/proposals`), il pulsante no. Finché manca, quasi tutti trovano la pagina vuota.
+
+**Ritorno alla versione precedente.** I dati reggono: quella versione legge già stato e rimando. La pagina dell'operatrice di
+allora, però, elenca tra le sue anche le unioni di due proposte fatte da una persona, e le può annullare.
