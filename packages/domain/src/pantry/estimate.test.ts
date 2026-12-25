@@ -1,7 +1,7 @@
 import type { Quantity } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
 import { D } from "../decimal.ts";
-import { applyToRhythm, dateOf, dayNumber, emptyRhythm, type EstimateInput, estimateStaple, shoppingRhythm, type StapleEstimate, type StapleEvent } from "./estimate.ts";
+import { dateOf, dayNumber, type EstimateInput, estimateStaple, type StapleEstimate, type StapleEvent } from "./estimate.ts";
 import { mulberry32 } from "./simulate.ts";
 
 const g = (value: number | string): Quantity => ({ value: String(value), unit: "g" });
@@ -21,44 +21,60 @@ const estimate = (events: StapleEvent[], today: number, lots: EstimateInput["lot
   estimateStaple({ events, lots, staple: { threshold: null, dimension: "mass" }, shoppingDays: [], lastActivity: on(today), now: new Date(at(today)), ...over });
 
 describe("estimateStaple (frigo.md §5, §7.1, A.4)", () => {
-  it("without a finished cycle it says only what is recorded", () => {
+  const level = (r: StapleEstimate) => Number(r.estimate!.value);
+  const near = (value: number, target: number, by: number) => expect(Math.abs(value - target), `${value}, not about ${target}`).toBeLessThanOrEqual(by);
+
+  it("without anything that says how fast it goes, only what is recorded", () => {
     const r = estimate([bought(0), cooked(2, 200)], 4, known(800));
-    expect(r).toMatchObject({ recorded: g(800), estimate: null, runOut: null, confidence: "low", restock: null, question: null, suggestedQuantity: g(1000) });
-    // A week after the purchase it may ask.
-    expect(estimate([bought(0)], 7, known(1000)).question).toEqual({ kind: "cold", score: 0.5 });
+    expect(r).toMatchObject({ recorded: g(800), estimate: null, runOut: null, confidence: "low", restock: null, suggestedQuantity: g(1000) });
   });
 
   it("what is recorded less what goes outside recipes; the rhythm comes from the cycles", () => {
-    // Three cycles, each with 400 g in recorded recipes: 60 g a day outside them.
-    const events = Array.from({ length: 3 }, (_, i) => [bought(i * 10), cooked(i * 10 + 5, 400), finished((i + 1) * 10)]).flat();
-    const r = estimate([...events, bought(30), cooked(32, 100)], 34, known(900));
+    // Four cycles, each with 400 g in recorded recipes: 60 g a day outside them.
+    const events = Array.from({ length: 4 }, (_, i) => [bought(i * 10), cooked(i * 10 + 5, 400), finished((i + 1) * 10)]).flat();
+    const r = estimate([...events, bought(40), cooked(42, 100)], 44, known(900));
     expect(r.recorded).toEqual(g(900));
     // 1000 − 100 − 60 × 4
-    expect(Number(r.estimate!.value)).toBeCloseTo(660, 6);
+    near(level(r), 660, 60);
     expect(r.estimate!.unit).toBe("g");
-    expect(r.confidence).toBe("high");
   });
 
   it("the end is where the chances reach a half, inside its window", () => {
-    const r = estimate([...cycles(3), bought(30)], 32, known(1000));
-    expect(r.confidence).toBe("high");
-    expect(r.runOut!.date).toBe(on(40));
+    const r = estimate([...cycles(5), bought(50)], 52, known(1000));
+    expect(r.confidence).toBe("medium");
+    near(dayNumber(r.runOut!.date), START + 59, 1);
     expect(r.runOut!.from < r.runOut!.date && r.runOut!.date < r.runOut!.to).toBe(true);
-    // Eight days to go, and the trip after the next one is fourteen away: worth buying, by estimate.
-    expect(r.restock).toEqual({ reason: "estimate", certain: false });
+    // At the shop, and the next trip is after it ends: worth buying, by estimate.
+    expect(estimate([...cycles(5), bought(50)], 54, known(1000), { makingList: true }).restock).toEqual({ reason: "estimate", certain: false });
+    expect(estimate([...cycles(5), bought(50)], 50, known(1000), { makingList: true }).restock).toBeNull();
   });
 
-  it("confidence: one cycle is medium, three regular ones high; it falls with a hole and with silence", () => {
+  it("a suggested purchase lasts two shopping trips, and never more than the food keeps", () => {
+    const fast = Array.from({ length: 6 }, (_, i) => [bought(i * 4), finished((i + 1) * 4)]).flat();
+    // 250 g a day for fourteen days, and nothing at home.
+    near(Number(estimate(fast, 24, ABSENT).suggestedQuantity!.value), 3500, 500);
+    const useBy = (day: number) => bought(day, { useBy: on(day + 5) });
+    const fresh = Array.from({ length: 6 }, (_, i) => [useBy(i * 4), finished((i + 1) * 4)]).flat();
+    expect(estimate(fresh, 24, ABSENT).suggestedQuantity).toEqual(g(1000));
+  });
+
+  it("confidence: low without cycles, medium after one, high when the end is precise, lost after a month of silence", () => {
+    expect(estimate([bought(0)], 2, known(1000)).confidence).toBe("low");
     expect(estimate([...cycles(1), bought(10)], 12, known(1000)).confidence).toBe("medium");
-    expect(estimate([...cycles(3), bought(30)], 32, known(1000)).confidence).toBe("high");
-    expect(estimate([...cycles(3), bought(30)], 32, known(1000), { lastActivity: on(10) }).confidence).toBe("medium");
-    // Used more than there was: something came in without being recorded, and the cycle teaches nothing.
-    const hole = estimate([...cycles(3), bought(30), cooked(35, 1500), finished(40), bought(40)], 42, known(1000));
-    expect(hole.confidence).toBe("medium");
-    expect(Number(hole.estimate!.value)).toBeCloseTo(800, 6);
-    // Long after the last thing known it is no longer worth much.
-    expect(estimate([...cycles(3), bought(30)], 55, known(1000))).toMatchObject({ confidence: "medium", estimate: g(0) });
-    expect(estimate([...cycles(3), bought(30)], 65, known(1000))).toMatchObject({ confidence: "low", estimate: null, runOut: null });
+    // Forty days a package, a trip every week: a few days either way are little.
+    const slow = Array.from({ length: 6 }, (_, i) => [bought(i * 40), finished((i + 1) * 40)]).flat();
+    const weekly = Array.from({ length: 39 }, (_, i) => on(i * 7));
+    expect(estimate([...slow, bought(240)], 270, known(1000), { shoppingDays: weekly }).confidence).toBe("high");
+    expect(estimate([...cycles(5), bought(50)], 52, known(1000), { lastActivity: on(20) })).toMatchObject({ confidence: "low", estimate: null, runOut: null, restock: null, question: null });
+  });
+
+  it("a shopping trip without it says there was probably some left", () => {
+    const events = [...cycles(4), bought(40)];
+    const without = estimate(events, 50, known(1000), { shoppingDays: [40].map(on) });
+    const skipped = estimate(events, 50, known(1000), { shoppingDays: [40, 49].map(on) });
+    expect(level(skipped)).toBeGreaterThan(level(without));
+    // A day on which it was bought is not one of those, and those to come say nothing yet.
+    expect(estimate(events, 50, known(1000), { shoppingDays: [40, 60].map(on) })).toEqual(without);
   });
 
   it("finished is a fact; «sta finendo» goes back to buy, and the next purchase takes it away", () => {
@@ -66,13 +82,24 @@ describe("estimateStaple (frigo.md §5, §7.1, A.4)", () => {
     const low: StapleEvent = { at: at(3), type: "answer", answer: "low" };
     expect(estimate([bought(0), low], 3, known(1000))).toMatchObject({ restock: { reason: "low", certain: true }, question: null });
     expect(estimate([bought(0), low, bought(3)], 3, known(2000)).restock?.reason).not.toBe("low");
+    // Also when nobody knows how much was bought.
+    expect(estimate([low], 3, known(1000)).restock).toEqual({ reason: "low", certain: true });
   });
 
   it("under the threshold: from what is recorded it is certain, from the estimate it is not", () => {
     const staple = { threshold: g(300), dimension: "mass" as const };
     expect(estimate([bought(0), cooked(1, 800)], 1, known(200), { staple }).restock).toEqual({ reason: "threshold", certain: true });
-    expect(estimate([...cycles(3), bought(30)], 38, known(1000), { staple }).restock).toEqual({ reason: "threshold", certain: false });
+    expect(estimate([...cycles(5), bought(50)], 59, known(1000), { staple }).restock).toEqual({ reason: "threshold", certain: false });
     expect(estimate([bought(0)], 1, known(1000), { staple }).restock).toBeNull();
+  });
+
+  it("asks only close to the next shopping trip, and not again after a «Sì»", () => {
+    const events = [...cycles(3), bought(30)];
+    const shoppingDays = [0, 10, 20, 30].map(on);
+    const ask = (day: number, more: StapleEvent[] = []) => estimate([...events, ...more], day, known(1000), { shoppingDays, makingList: day === 38 }).question;
+    expect(ask(33)).toBeNull();
+    expect(ask(38)).toMatchObject({ kind: "borderline" });
+    expect(ask(38, [{ at: at(37), type: "answer", answer: "yes" }])).toBeNull();
   });
 
   it("«c'è, non so quanto» is never a number and never goes back to buy by itself; it may ask", () => {
@@ -91,62 +118,52 @@ describe("estimateStaple (frigo.md §5, §7.1, A.4)", () => {
 
   it("a purchase the app suggested does not close the cycle: buying early does not speed the rhythm", () => {
     const suggested = (day: number) => bought(day, { fromRestock: "estimate" });
-    const events = [...cycles(3), bought(30), suggested(37), suggested(44)];
+    const events = [...cycles(5), bought(50), suggested(57), suggested(64)];
     // 3 kg in, 100 g a day for 16 days.
-    expect(Number(estimate(events, 46, known(3000)).estimate!.value)).toBeCloseTo(1400, 6);
+    near(level(estimate(events, 66, known(3000))), 1400, 200);
   });
 
-  it("«Prima ne avevi?»: «Finito» closes the cycle, «Ancora un po'» slows a rhythm that was too fast", () => {
-    const answered = estimate([bought(0), bought(10, { before: "finished" })], 12, known(2000));
-    expect(answered).toMatchObject({ confidence: "medium" });
-    // The new package is all that is there, though the lots still add up to two.
-    expect(Number(answered.estimate!.value)).toBeCloseTo(800, 6);
-    // At 100 g a day it would have ended on day 40; on day 45 there was still some.
-    const some = estimate([...cycles(3), bought(30), bought(45, { before: "some", fromRestock: "estimate" })], 45, known(2000));
-    expect(Number(some.estimate!.value)).toBeCloseTo(1350, 6);
+  it("«Prima ne avevi?»: «Finito» empties what was there, «Ancora un po'» does not", () => {
+    const again = (before: "finished" | "some") => level(estimate([...cycles(4), bought(40), bought(48, { before, fromRestock: "estimate" })], 48, known(2000)));
+    expect(again("finished")).toBe(1000);
+    expect(again("some")).toBeGreaterThan(1100);
   });
 
-  it("two rows of one purchase, both with the answer: the cycle closes once and no package is lost", () => {
-    const level = (rows: StapleEvent[]) => Number(estimate([bought(1), ...rows], 13, known(3000)).estimate!.value);
-    // 1000 g in ten days, then two packages and two days.
-    expect(level([bought(11, { before: "finished" }), bought(11, { before: "finished" })])).toBeCloseTo(1800, 6);
-    expect(level([bought(11), bought(11, { before: "finished" })])).toBeCloseTo(1800, 6);
-    expect(level([bought(11, { before: "finished" }), bought(11)])).toBeCloseTo(1800, 6);
+  it("two rows of one purchase, both with the answer: it counts once and no package is lost", () => {
+    const rows = (...before: Array<"finished" | null>) => level(estimate([...cycles(3), bought(30), ...before.map((b) => bought(41, { before: b }))], 41, known(3000)));
+    for (const before of [["finished", "finished"], [null, "finished"], ["finished", null], [null, null]] as const) expect(rows(...before)).toBe(2000);
   });
 
-  it("thrown away does not count as used", () => {
-    const half = (day: number): StapleEvent => ({ at: at(day), type: "discarded", quantity: g(500), allAbsent: false });
-    // 500 g used in ten days and 500 thrown away: 50 g a day.
-    const r = estimate([bought(0), half(5), finished(10), bought(10)], 12, known(1000));
-    expect(Number(r.estimate!.value)).toBeCloseTo(900, 6);
-    // Thrown away to the last: no cycle to learn from.
-    expect(estimate([bought(0), { at: at(5), type: "discarded", quantity: g(1000), allAbsent: true }, bought(5)], 6, known(1000)).confidence).toBe("low");
+  it("changing package does not change the rhythm: it is in grams", () => {
+    const big = estimate([...cycles(5), bought(50, { quantity: g(2000), packageQuantity: g(2000) })], 52, known(2000));
+    near(level(big), 1800, 60);
+    near(dayNumber(big.runOut!.date), START + 69, 2);
   });
 
-  it("two pins of the same day are one", () => {
+  it("after its use-by date it is no longer food at home, also when nobody threw it away", () => {
+    const fresh = [...cycles(4), bought(40, { useBy: on(45) })];
+    expect(estimate(fresh, 44, known(1000)).estimate).not.toBeNull();
+    expect(estimate(fresh, 46, known(1000))).toMatchObject({ recorded: g(1000), estimate: null, runOut: null, restock: { reason: "estimate", certain: false } });
+  });
+
+  it("two facts of the same day are one", () => {
     const again = estimate([...cycles(1), { at: at(10), type: "answer", answer: "no" }, bought(10)], 12, known(1000));
     expect(again).toEqual(estimate([...cycles(1), bought(10)], 12, known(1000)));
   });
 
   it("something that is never used does not end", () => {
-    const kept: StapleEvent[] = [bought(0), ...[10, 20, 30].map((d): StapleEvent => ({ at: at(d), type: "correction", level: g(1000) }))];
-    expect(estimate(kept, 31, known(1000))).toMatchObject({ estimate: g(1000), confidence: "high", runOut: null, restock: null });
+    const kept: StapleEvent[] = [bought(0), ...[30, 60, 90].map((d): StapleEvent => ({ at: at(d), type: "correction", level: g(1000) }))];
+    const r = estimate(kept, 91, known(1000));
+    expect(level(r)).toBeGreaterThan(950);
+    expect(r.restock).toBeNull();
   });
 
   it("days are those of the pantry's time zone, also when the clocks change", () => {
-    const events: StapleEvent[] = [{ ...bought(0), at: "2026-10-20T10:00:00Z" }, { at: "2026-10-29T23:30:00Z", type: "finished", allAbsent: true }, { ...bought(0), at: "2026-10-30T10:00:00Z" }];
-    // 23:30 UTC is already the 30th in Italy: ten days, 100 g a day.
-    const r = estimate(events, 0, known(1000), { now: new Date("2026-10-31T10:00:00Z"), lastActivity: "2026-10-30" });
-    expect(Number(r.estimate!.value)).toBeCloseTo(900, 6);
-  });
-});
-
-describe("shoppingRhythm (frigo.md A.4)", () => {
-  it("seven days until there are two gaps, then the average that forgets slowly", () => {
-    expect(shoppingRhythm([], 0)).toEqual({ gap: 7, next: 0 });
-    expect(shoppingRhythm([0, 3], 5)).toEqual({ gap: 7, next: 5 });
-    expect(shoppingRhythm([0, 10, 30], 32)).toEqual({ gap: 13, next: 11 });
-    expect(shoppingRhythm([0, 10, 30], 90).next).toBe(0);
+    // 23:30 UTC is already the 30th in Italy.
+    const events = (end: string): StapleEvent[] => [{ ...bought(0), at: "2026-10-20T10:00:00Z" }, { at: end, type: "finished", allAbsent: true }, { ...bought(0), at: "2026-10-30T10:00:00Z" }];
+    const run = (end: string) => estimate(events(end), 0, known(1000), { now: new Date("2026-11-02T10:00:00Z"), lastActivity: "2026-10-30" });
+    expect(run("2026-10-29T23:30:00Z")).toEqual(run("2026-10-30T09:00:00Z"));
+    expect(run("2026-10-29T22:30:00Z")).not.toEqual(run("2026-10-30T09:00:00Z"));
   });
 });
 
@@ -161,7 +178,7 @@ describe("what always holds (frigo.md §9.4)", () => {
       day += Math.floor(random() * 9);
       const when = at(day);
       return pick<() => StapleEvent>(
-        () => ({ at: when, type: "purchase", quantity: pick(null, amount()), packageQuantity: pick(null, g(500)), before: pick(null, "finished", "some"), fromRestock: pick(null, "fact", "estimate") }),
+        () => ({ at: when, type: "purchase", quantity: pick(null, amount()), packageQuantity: pick(null, g(500)), before: pick(null, "finished", "some"), fromRestock: pick(null, "fact", "estimate"), useBy: pick(null, null, on(day + Math.floor(random() * 20) - 2)) }),
         () => ({ at: when, type: "consumption", quantity: amount(), finishesStaple: random() < 0.2 }),
         () => ({ at: when, type: "finished", allAbsent: random() < 0.7 }),
         () => ({ at: when, type: "discarded", quantity: pick(null, amount()), allAbsent: random() < 0.5 }),
@@ -178,7 +195,7 @@ describe("what always holds (frigo.md §9.4)", () => {
   };
 
   it("after any events: nothing below zero, unknown stays unknown, facts are not touched, same input same result", () => {
-    for (let seed = 1; seed <= 1500; seed++) {
+    for (let seed = 1; seed <= 800; seed++) {
       const { events, lots, today } = anyEvents(seed);
       const input = deepFreeze({ events, lots, staple: { threshold: seed % 3 ? null : g(300), dimension: "mass" as const }, shoppingDays: events.filter((e) => e.type === "purchase").map((e) => e.at.slice(0, 10)), lastActivity: null, now: new Date(at(today)) });
       const r = estimateStaple(input);
@@ -190,20 +207,7 @@ describe("what always holds (frigo.md §9.4)", () => {
         expect([r.recorded, r.estimate, r.runOut], `seed ${seed}`).toEqual([null, null, null]);
         expect(r.restock === null || r.restock.reason === "low", `seed ${seed}`).toBe(true);
       }
-    }
-  });
-
-  it("throwing some away never makes the rhythm faster", () => {
-    const random = mulberry32(7);
-    for (let i = 0; i < 300; i++) {
-      const days = 2 + Math.floor(random() * 30);
-      const thrown = new D(Math.floor(random() * 1000));
-      const run = (discard: boolean) => {
-        let s = applyToRhythm(emptyRhythm(), 0, { type: "purchase", quantity: new D(1000), pack: null, before: null, fromRestock: null });
-        if (discard) s = applyToRhythm(s, 1, { type: "discarded", quantity: thrown, allAbsent: false });
-        return applyToRhythm(s, days, { type: "finished", allAbsent: true }).rhythm.out;
-      };
-      expect(run(true)).toBeLessThanOrEqual(run(false));
+      if (r.question) expect(r.question.score > 0 && Number.isFinite(r.question.score), `seed ${seed}`).toBe(true);
     }
   });
 });

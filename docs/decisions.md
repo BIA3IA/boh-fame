@@ -6648,6 +6648,8 @@ toglie i sinonimi nuovi: la sua rilettura segna «da rivedere» le righe che li 
 
 ## Frigo, passo 5: il ritmo e la simulazione (22/12/2026, issue #41)
 
+*Il metodo è stato rifatto il 25/12/2026: «Frigo, passo 5 bis», in fondo. I numeri qui sotto sono del primo.*
+
 Il quinto passo del §10 di `docs/algoritmi/frigo.md` (§5, §7.1, §9, A.4, A.8). **La simulazione non raggiunge gli
 obiettivi del §9.2, quindi le stime restano spente**, come dice quel paragrafo: niente «Sta finendo» per stima, niente
 data di fine, niente quantità stimata. **Nell'app non cambia niente**: né nelle pagine né nell'API. Le scelte aperte
@@ -8028,3 +8030,143 @@ Il resto, e tutto il **pannello**, è **deciso su delega della proprietaria, 24/
   cambia un contratto.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## Frigo, passo 5 bis: la stima rifatta, e un obiettivo che resta fuori (25/12/2026, issue #41)
+
+Rifà il passo 5 di `docs/algoritmi/frigo.md` (§5.3, §5.5, §7, A.4, A.5) con un altro metodo. **Il verdetto è ancora no: un
+obiettivo su tutti, la crescita della scorta quando cambiano le confezioni, resta fuori** (131% contro 110%), quindi le
+stime **restano spente** e **nell'app non cambia niente**. Prima gli obiettivi mancati erano una quarantina. Obiettivi,
+scenari e persone finte sono gli stessi del 22/12/2026. Le scelte qui sotto sono **decise su delega della proprietaria,
+25/12/2026, si può cambiare**.
+
+**Come si è misurato.** Il metodo è nato su semi di prova (2001–2030, e 2001–2040 o 2001–2100 per qualche confronto). Poi è
+stato fermato e lanciato **una volta sola** sui 50 semi della verifica (1–50) e una volta su 50 mai usati (5001–5050). Dopo, il
+metodo non è più stato toccato.
+
+| Obiettivi mancati, somma dei 10 scenari | Semi di prova | Verifica | Terzo gruppo |
+|---|---|---|---|
+| Metodo del 22/12/2026 | 41 | 42 | 40 |
+| **Metodo nuovo** | **1** | **1** | **1** |
+| Metodo nuovo, comprando per sei settimane | 0 | 1 | 1 |
+
+**I numeri sulla verifica** (prima → adesso; in grassetto fuori obiettivo; le colonne sono quelle del passo 5):
+
+| Scenario | Senza avviso (≤ 30%) | Falsi allarmi, ricette 90% (≤ 30%) | Falsi allarmi, altri (≤ 50%) | Crescita (≤ 110%) | Errore data (≤ 25%) | Finestra alta (≥ 80%) | Finestra media (≥ 60%) | Domande (≤ 3) | Utili (≥ 20%) | Cicli (≤ 2) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Casa regolare | 29,8 → 22,7 | **30,4** → 19,1 | 46,3 → 29,1 | 105 → 99 | 17,4 → 11,4 | 91 → 97 | 83 → 80 | **5,6** → 1,5 | **6** → 41 | 1,5 → 1,3 |
+| Casa irregolare | **31,7** → 26,8 | **37,8** → 21,9 | **59,4** → 40,8 | **110,02** → 94 | **30,3** → 16,8 | **78** → 84 | 69 → 66 | **5,7** → 1,5 | **6** → 36 | 1,5 → 1,3 |
+| Vacanza | 29,5 → 23,1 | 29,1 → 14,3 | **52,2** → 31,0 | **110,1** → 98 | 19,1 → 13,3 | 89 → 91 | 80 → 76 | **5,3** → 1,4 | **6** → 41 | 1,5 → 1,3 |
+| Ospiti | **31,6** → 22,6 | 28,8 → 18,1 | 49,2 → 33,0 | 107 → 99 | 18,9 → 11,7 | 90 → 97 | 82 → 77 | **5,7** → 1,4 | **6** → 40 | 1,5 → 1,3 |
+| Una cosa nuova | **30,1** → 22,1 | 29,7 → 21,3 | 46,5 → 30,1 | 107 → 97 | 17,5 → 11,3 | 91 → 98 | 83 → 80 | **5,5** → 1,4 | **7** → 40 | 1,4 → 1,3 |
+| Confezioni che cambiano | 25,5 → 21,8 | **30,7** → 19,5 | **50,2** → 32,1 | **162** → **131** | 15,7 → 11,1 | 93 → 96 | 85 → 80 | **5,3** → 1,6 | **8** → 42 | 1,4 → 1,3 |
+| Nessuna ricetta segnata | 28,0 → 26,2 | — | **51,4** → 31,0 | 107 → 101 | 20,9 → 13,0 | 93 → 96 | 90 → 84 | **5,9** → 1,4 | **6** → 41 | 1,6 → 1,6 |
+| Ricette segnate (90%) | **32,7** → 16,8 | **33,5** → 18,5 | — | **111,5** → 97 | 13,4 → 9,6 | 92 → 99 | 74 → 78 | **5,0** → 1,6 | **6** → 42 | 1,4 → 1,1 |
+| Casa di tre persone | 24,8 → 21,9 | **40,3** → 18,6 | **52,5** → 31,0 | **111,8** → 100 | 17,4 → 11,8 | 92 → 96 | 81 → 80 | **3,5** → 0,6 | **5** → 39 | 1,3 → 1,3 |
+| Cibi freschi con scadenza | **56,8** → 10,1 | 18,2 → 10,7 | 25,8 → 13,5 | 100 → 99 | 16,6 → 11,5 | 92 → 97 | 83 → 80 | **5,8** → 0,9 | **9** → 39 | 1,7 → 1,7 |
+
+L'undicesimo obiettivo vale solo per i freschi: «da usare presto» ne fa usare in tempo 2,3 punti in più (errore standard
+0,7). Adesso è dimostrato, anche sul terzo gruppo (2,9 ± 0,7).
+
+**Il terzo gruppo**, mai usato prima, dice le stesse cose (stesso ordine di colonne, solo il metodo nuovo):
+
+| Scenario | Senza avviso | FA ricette | FA altri | Crescita | Data | Alta | Media | Domande | Utili | Cicli |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Casa regolare | 21,6 | 19,3 | 29,8 | 99 | 10,8 | 98 | 80 | 1,5 | 40 | 1,3 |
+| Casa irregolare | 27,3 | 21,2 | 41,3 | 95 | 18,0 | 83 | 66 | 1,5 | 36 | 1,3 |
+| Vacanza | 22,8 | 16,2 | 31,6 | 99 | 13,3 | 92 | 76 | 1,4 | 41 | 1,3 |
+| Ospiti | 22,2 | 19,9 | 31,8 | 95 | 11,6 | 96 | 78 | 1,4 | 41 | 1,3 |
+| Una cosa nuova | 22,3 | 18,2 | 30,3 | 97 | 11,3 | 97 | 80 | 1,4 | 40 | 1,3 |
+| Confezioni che cambiano | 22,3 | 19,1 | 30,0 | **132** | 10,6 | 97 | 80 | 1,5 | 43 | 1,3 |
+| Nessuna ricetta segnata | 25,6 | — | 30,7 | 101 | 14,2 | 96 | 82 | 1,3 | 40 | 1,7 |
+| Ricette segnate (90%) | 16,6 | 17,8 | — | 97 | 10,1 | 99 | 78 | 1,7 | 44 | 1,1 |
+| Casa di tre persone | 21,5 | 17,6 | 27,8 | 99 | 11,3 | 98 | 80 | 0,7 | 39 | 1,3 |
+| Cibi freschi con scadenza | 10,4 | 11,0 | 13,2 | 99 | 10,9 | 98 | 79 | 0,9 | 38 | 1,7 |
+
+**Cosa è cambiato nel metodo.**
+
+- **Tanti ritmi seguiti insieme** (`level.ts`), al posto di una media dei cicli. Ogni fatto rende più o meno credibile ogni
+  ritmo, anche dentro un ciclo: «c'è ancora» fa rallentare e non si richiede subito la stessa cosa; una ricetta segnata dice
+  che ce n'era; una spesa in cui non l'hai comprato dice che probabilmente ne avevi.
+- **Il ritmo è in grammi**, non in confezioni, quindi vale anche quando il formato cambia.
+- **Si chiede solo da due giorni prima della spesa prevista o mentre si crea la lista**, e solo se la risposta può cambiare
+  cosa comprare.
+- **La quantità proposta copre due settimane e mai più di quanto si mangia prima della scadenza.** Era il difetto dei freschi.
+- **La soglia dipende da quanto si sa**: più prudente se quasi tutto il consumo è nelle ricette segnate.
+- **Il giorno della prossima spesa** è una media più lunga, senza i periodi in cui si era via.
+
+**Perché quell'obiettivo resta fuori: è in conflitto con una spesa ragionevole.** Se le confezioni diventano più grandi, la
+scorta media cresce anche per chi non sbaglia niente. Lo mostra un «oracolo», cioè una stima che vede i dati veri della
+simulazione (sui semi di prova):
+
+| Chi compra, con le confezioni che cambiano | Crescita della scorta |
+|---|---|
+| L'oracolo che sa anche il futuro, una confezione alla volta | 151% |
+| … e compra per due settimane | 128,5% |
+| … per quattro settimane | 114% |
+| … per cinque settimane | 109,6% |
+| … per sei settimane | 104% |
+| L'oracolo che sa livello e ritmo veri ma non il futuro, due settimane | 127–129% |
+| Il metodo nuovo, due settimane | 133% |
+
+L'oracolo che non sa il futuro raggiunge tutti gli altri obiettivi in tutti gli scenari: **solo questo è irraggiungibile**
+comprando per due settimane. Con almeno cinque settimane di cibo ogni volta si raggiunge, ma in casa ce n'è circa il doppio.
+
+**La variante da sei settimane non basta e non si sceglie.** Sui semi di prova raggiungeva tutto. Sulla verifica la crescita
+scende al 109%, ma la finestra «alta» della casa irregolare è giusta il 79,4% delle volte invece dell'80%; sul terzo gruppo il
+76,8%. Non è stata ritoccata: sarebbe stato adattarla ai semi della verifica. E terrebbe in casa 1,7–1,9 confezioni invece
+di 0,9, per far tornare un numero.
+
+**La misura, a parte.** Con le confezioni che cambiano la scorta cresce del 67% anche con «solo Finito», che non accumula
+niente. Misurata rispetto a quella:
+
+| Verifica, confezioni che cambiano | Definizione del §9.2 | Rispetto a «solo Finito» |
+|---|---|---|
+| Solo «Finito» | 167% | 100% |
+| Metodo del 22/12/2026 | 162% | 97% |
+| Metodo nuovo | **131%** | 79% |
+| Intervalli tra acquisti (quello che scappa) | 2099% | circa 1260% |
+
+La seconda colonna riconosce ancora chi accumula senza fermarsi. **Il verdetto usa la prima**: cambiare un obiettivo spetta
+alla proprietaria, non a chi lo manca.
+
+**Quello che i numeri non dicono da soli.**
+
+- **I freschi si buttano ancora più che con «solo Finito»**: se ne usa prima della data il 48% (era il 32%), contro il 78% di
+  chi ricompra solo a cose finite. Il §9.2 non ha un obiettivo su questo. Prima di accendere le stime sui freschi va guardato.
+- **«Media» adesso si può avere senza un ciclo chiuso**, dopo una settimana di uso, se i ritmi credibili si somigliano: è una
+  definizione cambiata nell'algoritmo (§7.1), non nell'obiettivo. Le finestre «media» sono giuste il 66–84% delle volte.
+- **Due numeri del metodo somigliano a quelli delle persone finte** (quante volte si segna «Finito», quante volte si salta
+  un acquisto). Per vedere quanto conta, si sono cambiate le persone, su 20 semi di prova e 4 scenari (regolare, irregolare,
+  nessuna ricetta, freschi):
+
+  | Persone diverse | Mancati, prima | Mancati, adesso |
+  |---|---|---|
+  | Segnano «Finito» il 30% delle volte | 16 | 0 |
+  | Lo segnano il 90% | 19 | 0 |
+  | Rispondono al 30% delle domande | 16 | 4 (domande utili 14–19%) |
+  | Non rispondono mai a «Prima ne avevi?» | 18 | 0 |
+  | Dimenticano un acquisto su cinque | 16 | 0 |
+  | Quasi tutto insieme | 18 | 3 (senza avviso 31–34%) |
+
+- **Le domande servono poco**: senza, gli obiettivi mancati sono gli stessi e i finiti senza avviso salgono di 2–4 punti.
+- **La regola dei 28 giorni senza niente** nella dispensa non scatta mai nella simulazione: non è provata.
+- Restano persone finte: nessuna simulazione dice come va in una casa vera.
+
+**Raccomandazione: un'alternativa che non indovina**, da fare adesso al posto delle stime. Oggi «Avvisami sotto…» di «Da
+tenere sempre» confronta la quantità **registrata**, quindi non scatta se non si segnano le ricette, e la riga «da controllare»
+guarda solo quello che serve alle ricette della lista. Manca un modo per ricordarsi delle altre cose da tenere sempre. Quando
+si crea la lista: **«Dai un'occhiata prima di uscire»**, le cose da tenere sempre che non risultano finite, dalla comprata da
+più tempo, ognuna con il fatto («comprato 3 settimane fa») e un tocco per aggiungerla. Niente stime, niente notifiche.
+Usa date di acquisto già registrate, la pagina della lista e «Da ricomprare»; serve una lettura nuova nell'API, nessuna
+migrazione. Non è stata simulata e non è costruita.
+
+**Per accendere le stime (fase 2) servono**: la decisione della proprietaria sulla misura della crescita; la lettura degli eventi della
+dispensa verso `StapleEvent`, con le spese in cui la cosa non è stata comprata e la data «da consumarsi entro» (non
+«preferibilmente entro»); «Prima ne avevi?» agli acquisti; `fromRestock: "estimate"` quando un acquisto viene da un
+suggerimento; le parti di pagina del §7. Rileggere un anno di storia costa circa 20 ms per alimento: con tante cose da tenere
+sempre va limitata la storia o salvato un riassunto. Le domande possono aspettare.
+
+**I test.** `simulate.test.ts` fissa la casella mancata e fallisce se cambia qualcosa. Il metodo nuovo fa più conti: i test di
+`packages/domain` passano da mezzo minuto a circa tre minuti. `packages/domain` continua a non esportare la stima.
+
+**Ritorno alla versione precedente.** Basta annullare il commit: nessuna migrazione, e l'app non usa questo codice.

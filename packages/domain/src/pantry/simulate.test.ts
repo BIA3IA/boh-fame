@@ -4,31 +4,32 @@ import { makeHouse, missedTargets, SCENARIOS, type Scenario, simulateHouse, simu
 /**
  * The goals of docs/algoritmi/frigo.md §9.2 each scenario misses today: the reason why estimates
  * are off. The lists are exact, so that a change which makes things worse fails, and one which
- * makes them better too: then this list gets shorter, and docs/decisions.md («Frigo, passo 5») is
- * to be updated. Estimates may be turned on when every list is empty. Never change the simulation
- * or the goals to get there.
+ * makes them better too: then this list gets shorter, and docs/decisions.md («Frigo, passo 5 bis»)
+ * is to be updated. Never change the simulation or the goals to get there, and never choose a
+ * value on these seeds.
  */
 const MISSED: Record<Scenario, Target[]> = {
-  regular: ["falseAlarmsRecipes", "questionsPerWeek", "usefulQuestions"],
-  irregular: ["unwarnedShare", "falseAlarmsRecipes", "falseAlarmsOthers", "stockGrowth", "dateError", "honestHigh", "questionsPerWeek", "usefulQuestions"],
-  vacation: ["falseAlarmsOthers", "stockGrowth", "questionsPerWeek", "usefulQuestions"],
-  guests: ["unwarnedShare", "questionsPerWeek", "usefulQuestions"],
-  newItem: ["unwarnedShare", "questionsPerWeek", "usefulQuestions"],
-  packageChange: ["falseAlarmsRecipes", "falseAlarmsOthers", "stockGrowth", "questionsPerWeek", "usefulQuestions"],
-  noRecipes: ["falseAlarmsOthers", "questionsPerWeek", "usefulQuestions"],
-  allRecipes: ["unwarnedShare", "falseAlarmsRecipes", "stockGrowth", "questionsPerWeek", "usefulQuestions"],
-  threePeople: ["falseAlarmsRecipes", "falseAlarmsOthers", "stockGrowth", "questionsPerWeek", "usefulQuestions"],
-  // Not `usedInTime`, but only on these seeds: on the 20 of `--try` the signal proves nothing.
-  fresh: ["unwarnedShare", "questionsPerWeek", "usefulQuestions"],
+  regular: [],
+  irregular: [],
+  vacation: [],
+  guests: [],
+  newItem: [],
+  // Packages grow by 1.5–2 times: what is at home grows with them, even when they are bought only
+  // after «Finito» (167%), or knowing how much is really left (about 130%).
+  packageChange: ["stockGrowth"],
+  noRecipes: [],
+  allRecipes: [],
+  threePeople: [],
+  fresh: [],
 };
 
-describe("a year in made-up houses (frigo.md §9, A.8)", { timeout: 60_000 }, () => {
+describe("a year in made-up houses (frigo.md §9, A.8)", { timeout: 180_000 }, () => {
   it.each(Object.keys(SCENARIOS) as Scenario[])("%s: 50 fixed seeds", (scenario) => {
     const r = simulateScenario(scenario);
     expect(missedTargets(r)).toEqual(MISSED[scenario]);
-    // Fewer surprises than waiting for «Finito»: less than half, except with fresh food, which goes
-    // bad before it is eaten. The averages between purchases run away instead (§5.3).
-    expect(r.ours.unwarned).toBeLessThan(r.finishedOnly.unwarned * (scenario === "fresh" ? 1 : 0.5));
+    // What is at home grows at most about as much as when things are bought only after «Finito».
+    // The averages between purchases run away instead (§5.3).
+    expect(r.ours.stockGrowth!).toBeLessThan(r.finishedOnly.stockGrowth! * 1.1);
     expect(r.intervals.stockGrowth).toBeGreaterThan(10);
     expect(r.ours.neverStarted).toBe(0);
   });

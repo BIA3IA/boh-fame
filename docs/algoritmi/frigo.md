@@ -209,52 +209,48 @@ tutti e due i casi; segnare le ricette lo rende più preciso (§9.3).
 
 ### 5.3 Come impara il ritmo
 
-Il ritmo impara dai **cicli**: i tratti di tempo tra due momenti in cui si sa quanto ne resta.
-Quei momenti sono:
+*Riscritto il 25/12/2026: `docs/decisions.md`, «Frigo, passo 5 bis». Prima il ritmo era una media dei
+cicli.*
 
-- «Finito», e la risposta «No, è finito»: ne resta zero;
-- «Sta finendo»: ne resta poco. Per il conto vale un ottavo di una confezione, ma questo numero
-  serve solo dentro la stima e non si mostra mai;
-- una correzione con la quantità: ne resta esattamente quello;
-- alla spesa, «Prima ne avevi? Finito»: ne restava zero prima di aggiungere.
+L'app non tiene un ritmo solo: ne segue **tanti insieme**, da «una confezione in tre giorni» a «una
+in un anno». Per ognuno sa quanto dovrebbe restarne oggi, e quanto quel ritmo è credibile. Ogni fatto
+sposta la credibilità:
 
-Alla fine di ogni ciclo l'app fa il conto: all'inizio ce n'era tanto, si è comprato tanto, le
-ricette ne hanno usato tanto, si è buttato tanto, alla fine ne resta tanto. Quello che manca è
-andato via fuori ricetta, in quei giorni.
+- **«Finito»**: sono più credibili i ritmi che finivano proprio adesso;
+- **«Sta finendo»**: quelli per cui ne resta poco;
+- **«Sì, c'è ancora»**: quelli lenti. Per questo non serve richiederlo subito;
+- **una correzione con la quantità**: quelli che arrivano a quel numero;
+- **alla spesa, «Prima ne avevi?»**: finito, oppure ce n'era ancora;
+- **una ricetta segnata**: quello che ha preso c'era, quindi non era già finito;
+- **una spesa in cui non l'hai comprato**: probabilmente ne avevi ancora;
+- **nessun «Finito» da un po'**: vuol dire poco, perché ci si dimentica di segnarlo.
 
-Il ritmo è **una media che dimentica piano**: l'ultimo ciclo conta per il 30%, il resto della
-storia per il 70%. Così il ciclo appena finito conta per il 30%, quello prima per il 21%, quello
-prima ancora per il 15%, e dopo una decina di cicli uno vecchio conta quasi niente. Se cambi
-abitudini, in tre o quattro cicli il ritmo ti ha seguita. Accanto al ritmo l'app ricorda **quanto è regolare**: quanto
-i cicli sono diversi l'uno dall'altro. Serve per la fiducia (§7).
+Il ritmo è in grammi, millilitri o pezzi al giorno, non in confezioni: se cambi formato resta giusto.
+Dopo ogni ciclo un po' di credibilità passa ai ritmi vicini, così se cambi abitudini l'app ti segue.
 
 **Perché non basta guardare quanto passa tra un acquisto e l'altro.** Sembra il modo più semplice,
 e prima che l'app ricordi qualcosa funziona: compri il latte quando è finito. Ma appena l'app dice
 «ricompra il latte», tu lo ricompri **prima** che finisca. Il tempo tra due acquisti si accorcia,
-l'app crede che tu beva più latte, te lo fa ricomprare ancora prima, e così via. Nella prova
-preliminare (§9.3) questo giro fa crescere la scorta senza fermarsi. Per questo:
+l'app crede che tu beva più latte, te lo fa ricomprare ancora prima, e così via. Nella simulazione
+questo giro fa crescere la scorta senza fermarsi. Per questo:
 
-- **un acquisto che l'app ti ha suggerito non chiude un ciclo**: non sappiamo quanto ne restava. Lo
-  chiude solo se rispondi «Era finito»;
-- **un acquisto che fai da sola**, di una cosa che l'app non aveva segnato e che secondo la stima
-  era quasi finita, conta come «probabilmente era finito», ma vale metà di un ciclo vero. Se la
-  stima diceva che ne avevi ancora parecchio (hai fatto scorta in offerta), non conta niente;
+- **un acquisto che l'app ti ha suggerito non dice niente** su quanto ne restava, a meno che tu
+  risponda «Era finito»;
+- **un acquisto che fai tu**, di una cosa che l'app non aveva segnato, conta come «probabilmente era
+  finito», e meno se secondo la stima ne avevi ancora parecchio;
 - **l'evento della spesa ricorda se l'acquisto veniva da «Da ricomprare»**, e perché: non lo
-  ricalcoliamo dopo, così cambiare un parametro non riscrive il passato;
-- **«Sì, c'è ancora» o «Ancora un po'»**, quando l'app pensava che stesse finendo, dicono che il
-  ritmo era troppo veloce: l'app lo rallenta.
+  ricalcoliamo dopo, così cambiare un parametro non riscrive il passato.
 
-**All'inizio non sa niente, e lo dice.** Finché non si è chiuso il primo ciclo non c'è un ritmo: non
-inventiamo un consumo medio per alimento. Valgono solo i fatti (quello che risulta e la soglia), e
-al massimo una domanda (§7.2).
+**All'inizio non sa niente, e lo dice.** Tutti i ritmi sono possibili; sono solo un po' meno credibili
+quelli strani (una confezione in due giorni o in sei mesi, o un cibo fresco che durerebbe il triplo
+della sua scadenza). Non inventiamo un consumo medio per alimento. Finché i ritmi credibili sono
+troppo diversi tra loro la fiducia è bassa e valgono solo i fatti.
 
-**Quando un conto non torna**, il ciclo si scarta invece di imparare una cosa sbagliata: per
-esempio se un evento ha un'unità che non si converte, o se alla fine ne risulta più di quanto è
-entrato (una spesa non segnata).
+**Quando un conto non torna** (una quantità sconosciuta, un'unità che non si converte), il livello
+resta sconosciuto fino al prossimo fatto che lo dice.
 
-**Quando sei via.** Se in una dispensa non succede niente per più del doppio del tempo tra due
-spese, l'app non sa se sei in vacanza o se hai smesso di segnare: la fiducia scende di un gradino, e
-invece di affermare «sta finendo» chiede.
+**Quando sei via.** Dopo nove giorni senza una spesa, una ricetta o una risposta, l'app conta metà del
+consumo: forse non c'è nessuno. Dopo quattro settimane senza niente in tutta la dispensa non stima più.
 
 ### 5.4 Quando finisce
 
@@ -277,17 +273,18 @@ invece che dalla media: la carbonara di giovedì usa le uova di giovedì.
 
 **Per una stima**, solo con fiducia almeno media:
 
-- è **probabile che finisca prima della spesa dopo la prossima**: se non la compri alla prossima,
-  resti senza. «Probabile» vuol dire almeno il 35%, poco più di una possibilità su tre: è il valore
-  da cui partire, e la simulazione lo regola (§9);
+- è **probabile che non basti fino alla spesa dopo la prossima**, con un margine del 30%: se non la
+  compri alla prossima, rischi di restare senza. «Probabile» vuol dire almeno il 60% se quasi tutto il
+  consumo è nelle ricette segnate, almeno il 45% altrimenti, perché se ne sa di meno;
+- oppure tutto quello che c'è scade prima di quella spesa;
 - oppure la stima è sotto la tua soglia.
 
 Le spese l'app le conosce dal loro ritmo in quella dispensa: quanti giorni passano di solito tra
 una spesa e l'altra (all'inizio, una settimana). Mentre crei una lista, la prossima spesa è quella.
 
 Ogni voce dice perché c'è e quanto è sicura: «Olio — l'hai segnato finito», «Latte — sta finendo
-(stima)». E propone **quanto comprare**: abbastanza da non doverlo ricomprare già alla spesa dopo,
-almeno una confezione. La lista (#40) la trasforma in confezioni vere.
+(stima)». E propone **quanto comprare**: circa due settimane, almeno una confezione e **mai più di
+quanto se ne mangia prima della scadenza**. La lista (#40) la trasforma in confezioni vere.
 
 Una voce esce da «Da ricomprare» quando compri l'alimento, o quando tocchi «Ce l'ho ancora» (che
 vale come la risposta «Sì»).
@@ -348,15 +345,15 @@ nella storia degli eventi.
 
 ### 7.1 La fiducia
 
-Ogni stima ha una fiducia. Si calcola da tre cose: **quanti cicli** l'app ha visto, **quanto sono
-regolari**, e **quanto è passato** dall'ultimo fatto.
+Ogni stima ha una fiducia. Dipende da **quanto si somigliano i ritmi ancora credibili** (§5.3) e da
+**quanto è precisa la data di fine** che danno. *(Dal 25/12/2026; prima contava i cicli.)*
 
 | Fiducia | Quando | Cosa si vede |
 |---|---|---|
 | **Fatto** | Oggi hai scritto la quantità a mano, o l'hai segnato finito | La quantità (o «finito»), senza la parola «stima» |
-| **Alta** | Almeno 3 cicli, regolari, e l'ultimo fatto non è troppo lontano | «Finisce verso giovedì (stima)» |
-| **Media** | Almeno 1 ciclo, abbastanza regolari | «Finisce tra mercoledì e sabato (stima)» |
-| **Bassa** | Nessun ciclo, cicli molto diversi tra loro, o l'ultimo fatto è lontano | Nessuna stima, né numero né data. Restano le quantità dei lotti come oggi («risulta»). Se serve, una domanda |
+| **Alta** | Almeno 3 cicli, e la data sbaglia in media al massimo di un quinto del ciclo | «Finisce verso giovedì (stima)» |
+| **Media** | I ritmi credibili si somigliano, e c'è almeno un ciclo chiuso o una settimana di uso | «Finisce tra mercoledì e sabato (stima)» |
+| **Bassa** | Tutto il resto, o quattro settimane senza niente nella dispensa | Nessuna stima, né numero né data. Restano le quantità dei lotti come oggi («risulta»). Se serve, una domanda |
 
 La fiducia riguarda la stima, non i lotti: «risulta 1 l» si vede sempre, perché è la somma di
 quello che hai segnato. Una risposta come «Sta finendo» o «Sì» non diventa mai una quantità
@@ -385,13 +382,10 @@ Le regole:
   notifica, una mail o un badge fuori dall'app (lo spec esclude le notifiche push, §3.2; il resto lo
   escludiamo noi).
 - **Su cosa si chiede**, in quest'ordine di utilità:
-  1. una cosa da tenere sempre per cui la stima è proprio in bilico: tra il 25% e il 75% di
-     possibilità che finisca prima della spesa dopo la prossima. Lì una risposta cambia cosa
-     comprare;
-  2. una cosa da tenere sempre senza ancora un ritmo, comprata almeno una settimana fa;
-  3. una cosa con quantità sconosciuta che ha superato la sua durata solita (§5.6).
-
-  A parità, prima quella che serve per la spesa più vicina.
+  1. una cosa da tenere sempre per cui **la risposta può cambiare cosa comprare**. Solo da due giorni
+     prima della spesa prevista, o mentre crei la lista, e solo se «Sta finendo» o «No» sono
+     probabili almeno al 30%: di una cosa che quasi di sicuro c'è non si chiede;
+  2. una cosa con quantità sconosciuta che ha superato la sua durata solita (§5.6).
 - **Non insiste.** La stessa cosa non si richiede per almeno 3 giorni, e dopo un «Sì» non prima di
   un quarto del suo ciclo solito. Una card ignorata conta come fatta. Se ignori la card tre giorni
   di fila, le domande si fermano per una settimana.
@@ -514,14 +508,14 @@ fatte solo di fatti (§10, passi 1–4) funzionano lo stesso, e il documento tor
 
 ### 9.3 Una prova preliminare
 
-*La simulazione vera è del 22/12/2026: i suoi numeri sono in `docs/decisions.md`, «Frigo, passo 5:
-il ritmo e la simulazione». Nemmeno lei arriva agli obiettivi del §9.2.
+*La simulazione vera è in `docs/decisions.md`: «Frigo, passo 5» (22/12/2026, il primo metodo) e
+«Frigo, passo 5 bis» (25/12/2026, il metodo di oggi, con gli obiettivi raggiunti e quelli no).
 La riga «Intervalli tra acquisti» qui sotto ha un errore di formula, spiegato lì.*
 
 Per scegliere il metodo è stata fatta una prova veloce: una casa con 8 cose da tenere sempre, un
 anno, ripetuto 200 volte, una persona finta come nel §9.1, ma con la spesa sempre ogni 7 giorni,
-cicli da 5 a 40 giorni e niente cibi freschi o scadenze. La soglia è quella di partenza, il 35%
-(§5.5). Lo script è [`prove/frigo_prova.py`](prove/frigo_prova.py): non fa parte dell'app, si lancia
+cicli da 5 a 40 giorni e niente cibi freschi o scadenze. La soglia era quella di allora: almeno il
+35% di possibilità di finire. Lo script è [`prove/frigo_prova.py`](prove/frigo_prova.py): non fa parte dell'app, si lancia
 con `python3 docs/algoritmi/prove/frigo_prova.py` e stampa questa tabella. Sono numeri **indicativi**: servono a vedere la direzione, non a
 promettere un risultato. La simulazione vera, nel codice, li rifà con tutti gli scenari.
 
@@ -584,6 +578,8 @@ Cosa ci dice:
    simulazione **non** raggiunge gli obiettivi: le stime restano spente e nell'app non cambia
    niente. Anche «Prima ne avevi?» (§4.1) aspetta: torna insieme alle stime, chiesta una volta per
    alimento.*
+   *Rifatto il 25/12/2026 con un altro metodo: `docs/decisions.md`, «Frigo, passo 5 bis». Manca un
+   obiettivo solo, la crescita della scorta quando cambiano le confezioni: le stime restano spente.*
 6. **Le domande.** *Non si costruisce, per ora: le stime sono spente (passo 5), e una risposta che
    serve a imparare il ritmo non cambierebbe niente di visibile. Il caso utile, una cosa con
    quantità sconosciuta o più vecchia del solito, si chiede nella lista quando serve davvero
@@ -625,6 +621,9 @@ codice.
    ingannano da soli appena l'app fa comprare prima (§5.3). Media che dimentica piano: l'ultimo
    ciclo pesa il 30%.
    *Deciso su delega della proprietaria, 18/12/2026, si può cambiare.*
+   Dal 25/12/2026 la media è sostituita da tanti ritmi seguiti insieme (§5.3), che imparano anche da
+   quello che succede dentro un ciclo. Gli intervalli tra acquisti da soli restano esclusi.
+   *Deciso su delega della proprietaria, 25/12/2026, si può cambiare.*
 5. **Le stime possono cambiare la dispensa?** No. Una stima propone e basta, e una scorta con
    quantità sconosciuta non entra mai da sola in «Da ricomprare»: al massimo diventa una domanda
    (§3, §5.6).
@@ -753,12 +752,14 @@ suggestExpiry({ shelfLife, action, storage, today, purchasedOn, currentExpiresOn
 
 ### A.4 La stima
 
-Funzione pura in `packages/domain/src/pantry/estimate.ts`, senza database né rete. Tutto in
-`decimal.js`, nella dimensione di base dell'alimento con `toBase` (`alimenti.md` §11). Lavora
-sull'**alimento intero** in una dispensa, sommando i suoi lotti.
+Funzioni pure in `packages/domain/src/pantry/`, senza database né rete: `estimate.ts` legge i fatti e
+prepara la risposta, `level.ts` (`StapleLevel`) è il filtro. Le quantità registrate sono in
+`decimal.js`, nella dimensione di base dell'alimento con `toBase` (`alimenti.md` §11); il filtro usa
+numeri normali, perché sono statistiche. Lavora sull'**alimento intero** in una dispensa, sommando i
+suoi lotti.
 
 ```ts
-estimateStaple({ events, lots, staple, shoppingDays, now, timeZone }): {
+estimateStaple({ events, lots, staple, shoppingDays, lastActivity, now, timeZone, makingList }): {
   recorded: Quantity | null;              // «risulta»: somma dei lotti noti; null se un lotto è present_unknown
   estimate: Quantity | null;              // stima del livello; null con fiducia bassa
   runOut: { date: string; from: string; to: string } | null;   // solo con fiducia media o alta
@@ -773,118 +774,73 @@ Se un lotto dell'alimento è `present_unknown`, `recorded` ed `estimate` sono `n
 `restock` per stima, e l'unica cosa possibile è la domanda `unknown_quantity` (§5.6).
 
 **Confezione di riferimento** `Q`: il `packageQuantity` dell'ultimo acquisto, o la sua quantità se
-manca.
+manca. Gli eventi `purchase` portano anche `useBy`, l'ultimo giorno in cui si può mangiare: una data
+«da consumarsi entro», non un «preferibilmente entro».
 
-**Punti fermi (pin).** Momenti con livello noto dell'**alimento intero**, in ordine di tempo:
+**Il filtro** (*dal 25/12/2026*). Una griglia di ipotesi: il consumo fuori ricetta `r`, da `Q/400` a
+`Q/2,5` al giorno con passo 1,4, per due irregolarità dei giorni `c² ∈ {0,6; 2,5}`. `Q` è la
+confezione del primo acquisto. All'inizio pesano 1, tranne una confezione che dura meno di 3 giorni
+(0,2), più di 60 (0,35) o più di 3 volte la scadenza (0,2). Per ogni ipotesi il filtro tiene la
+distribuzione di quanto è andato via senza essere segnato, in passi di `Q/14`, più la probabilità che
+sia finito.
 
-| Evento | Livello |
+Il consumo fuori ricetta di `g` giorni è una gamma di media `r·g` e scala `c²·(r + ricette)`, dove
+`ricette` è la media giornaliera delle ricette segnate. Dopo 9 giorni senza un segno di presenza (una
+spesa, una ricetta, una risposta) i giorni valgono metà. Quando un lotto passa la sua data, esce dal
+conto; si usa prima il lotto più vecchio.
+
+Ogni fatto moltiplica le ipotesi per quanto lo spiegano, e poi si normalizza:
+
+| Fatto | Verosimiglianza |
 |---|---|
-| `finished`, `answer: no`, consumo confermato con `finishesStaple`, quando dopo l'evento tutti i lotti sono assenti | 0 |
-| `purchase` con `before: "finished"` | 0, prima di sommare l'acquisto |
-| `answer: low` | `Q/8` (valore iniziale, lo regola la simulazione). Solo interno: non si mostra |
-| `correction` con quantità, quando dopo l'evento tutti i lotti dell'alimento sono noti | la somma dei lotti dopo l'evento |
+| è finito e nessuno lo segna | 0,45 (si segna circa il 55% delle volte) |
+| `finished` | probabilità che finisse quel giorno; 0,1 se era già finito prima |
+| `finishesStaple` in un consumo | 1 se restava al massimo un passo; 0,02 altrimenti |
+| `answer: yes` | 1 da `Q/4` in su; 0,15 sopra `Q/8`; 0,02 sotto |
+| `answer: low` | 1 tra 0 e `Q/4`; 0,02 altrimenti |
+| `answer: no`, `before: "finished"`, acquisto fatto da sola (`fromRestock = null`) | 1 a zero; 0,3 sotto `Q/20`; 0,01 sopra |
+| `before: "some"` | 1 sopra `Q/20`; 0,02 sotto |
+| acquisto suggerito (`fromRestock` pieno) senza `before` | niente: il livello sale e basta |
+| spesa in cui non è stato comprato | 1 se ce n'era; 0,05 se era finito |
+| `correction` con quantità | 1 entro un passo; 0,0001 altrimenti. Poi il livello è quello |
+| consumo o «buttato» più grande di quello che restava | 0,3 se il livello stimato non bastava; 0,05 se era già finito |
+| `discarded` | il conto scende; non dice altro sul ritmo |
 
-Un «Finito» o un «Buttato» su un lotto solo, con altri lotti noti rimasti, **non** è un pin: le
-quantità degli altri lotti sono un conto, non un fatto di oggi.
+Alla fine di un ciclo l'1% di ogni ipotesi passa a ciascuna delle due vicine. Una quantità
+sconosciuta, un'unità che non si converte o fatti incompatibili tra loro rendono il livello
+sconosciuto fino al prossimo fatto che lo dice. Il secondo acquisto dello stesso giorno non chiude un
+altro ciclo.
 
-**Un ciclo** va dal pin *a* al pin *b*, con Δt = tempo in giorni (almeno 1; due pin nello stesso
-giorno si uniscono):
+**Spese.** `gap` = media di 5 intervalli finti da 7 giorni e degli ultimi 12 veri, senza quelli da 14
+giorni in su (eravate via). `d_next = max(0, ultima_spesa + gap − oggi)`, 0 mentre si crea una lista.
+L'orizzonte di decisione è **`H = d_next + gap`**.
 
-```text
-P = acquisti tra a e b        R = consumi delle ricette tra a e b        W = buttato tra a e b
-rest = L_a + P − R − W − L_b
-fuori_obs = rest / Δt          ricette_obs = R / Δt
-```
-
-Il ciclo **si scarta** (nessuna osservazione, il pin *b* diventa il nuovo inizio) se un suo evento
-non si converte nella dimensione di base, o se `rest < 0` (è entrato qualcosa che non è stato
-segnato): niente `max(0, …)`, che insegnerebbe un ritmo zero falso.
-
-**Media che dimentica piano** (α = 0,3; peso w = 1 per un ciclo vero, 0,5 per l'acquisto fatto da
-sola descritto sotto):
-
-```text
-d = x − m
-m ← m + α·w·d
-v ← (1 − α·w)·(v + α·w·d²)
-n ← n + w                       (conteggio dei cicli, per la fiducia)
-```
-
-`m_fuori`, `v_fuori` per il ritmo fuori ricetta; `m_ric` per le ricette. Il primo ciclo
-inizializza `m = x` e `v = (x/2)²`.
-
-**Limiti dall'alto** (`answer: yes`, `purchase` con `before: "some"`, «Ce l'ho ancora»): il livello
-è almeno `L_min = Q/4`. Se `m_fuori` porterebbe sotto, il ritmo era troppo veloce:
-
-```text
-r_max = (L_pin + P − R − W − L_min) / Δt
-se 0 < r_max < m_fuori:  m_fuori ← (m_fuori + r_max) / 2
-```
-
-e, se la stima del livello era sotto `L_min`, si riparte da un pin morbido a `L_min + Q/10`, che
-non produce osservazioni.
-
-**Acquisti senza `before`.**
-
-- `fromRestock = "estimate"` (suggerito dall'app): non chiude il ciclo, `P` cresce e basta. È il
-  punto che nella prova del §9.3 separa il metodo stabile da quello che cresce senza fine.
-- `fromRestock = null` (fatto da sola): chiude il ciclo con livello 0 e peso 0,5 **solo se** non
-  c'è ancora un ritmo, oppure se la stima prima dell'acquisto era sotto `Q/4`. Altrimenti (scorta
-  in offerta) `P` cresce e basta.
-- `fromRestock = "fact"`: la cosa era già finita; il pin a 0 c'è già.
-
-**Livello stimato a un istante t**, dall'ultimo pin:
-
-```text
-L(t) = L_pin + P − R − W − m_fuori·(t − t_pin)        (mostrato come max(0, L), con «stima»)
-```
-
-`confidence = "fact"` solo se il pin è di oggi e viene da una correzione con quantità o da un
-livello 0. Senza ritmo (`n = 0`) `estimate` è `null`: si vede solo `recorded`.
-
-**Probabilità di finire entro h giorni:**
-
-```text
-m_tot = m_fuori + m_ric        (con il calendario, m_ric·h si sostituisce con i pasti previsti)
-span  = (t − t_pin) + h
-σ     = sqrt( v_fuori·span² + c²·m_tot²·max(span, 1) )      c = 0,7 (irregolarità dei giorni)
-p_fine(h) = Φ( (m_tot·h − L(t)) / σ )
-```
-
-Se `m_tot = 0` la cosa non finisce a quel ritmo: `p_fine = 0`, niente `runOut`, e la fiducia
-dipende solo da `n`.
-
-**Spese.** `gap` = media che dimentica piano (α = 0,3) dei giorni tra due giornate con un acquisto
-in quella dispensa, 7 finché non ci sono due intervalli. `d_next = max(0, ultima_spesa + gap − oggi)`
-(0 mentre si crea una lista). L'orizzonte di decisione è **`H = d_next + gap`**: se non la compri
-alla prossima spesa, deve bastare fino a quella dopo.
-
-**Fiducia.** Con `cv = sqrt(v_fuori) / m_tot` e `età = (t − t_pin) / ciclo_solito`
-(`ciclo_solito = Q / m_tot`):
+**Fiducia.**
 
 | Fiducia | Condizioni |
 |---|---|
-| `high` | `n ≥ 3`, `cv ≤ 0,35`, `età ≤ 2` |
-| `medium` | `n ≥ 1`, `cv ≤ 0,7`, `età ≤ 3` |
-| `low` | il resto, o nessun ciclo |
+| `medium` | deviazione standard del consumo giornaliero ≤ 0,75 volte la sua media, e almeno un ciclo chiuso o 7 giorni con qualcosa in casa |
+| `high` | in più, almeno 3 cicli ed errore atteso sulla data ≤ 0,2 cicli |
+| `low` | il resto, o nessun evento nella dispensa da più di 28 giorni |
 
-Un gradino in meno se nella dispensa non ci sono eventi da più di `2·gap` giorni, o se l'ultimo
-ciclo è stato scartato.
+`fact` solo se oggi c'è una correzione con quantità o un livello 0.
 
 **«Da ricomprare».**
 
-- `certain: true` se tutti i lotti dell'alimento sono assenti (per `finished`, `discarded`,
-  `answer: no` o un consumo), se l'ultima risposta è `low`, oppure se `recorded` è sotto la soglia.
-- `certain: false` se la fiducia è almeno `medium` e: `p_fine(H) ≥ p* = 0,35`, oppure `L(t)` è
-  sotto la soglia.
+- `certain: true` se tutti i lotti dell'alimento sono assenti, se l'ultima risposta è `low`, oppure
+  se `recorded` è sotto la soglia.
+- `certain: false` se la fiducia è almeno `medium` e: `P(livello ≥ 1,3 · consumo di H) ≤ p`, con
+  `p = 0,4` quando almeno il 70% del consumo è nelle ricette segnate e `p = 0,55` altrimenti; oppure
+  il livello atteso è sotto la soglia. Anche se tutto quello che c'è scade prima di `H`.
 - Mai per stima se un lotto è `present_unknown`.
 
-**Quantità proposta:** `max(Q, m_tot·(H + gap) − L(t))`, nella dimensione di base; la lista (#40)
-la trasforma in confezioni.
+**Quantità proposta:** `max(Q, m·min(14, k) − livello atteso)`, dove `m` è il consumo giornaliero e
+`k` i giorni in cui il cibo resta buono; per un cibo con scadenza al massimo `⌊m·k/Q⌋` confezioni, e
+almeno una. La lista (#40) la trasforma in confezioni.
 
-**Data e finestra di fine** (solo `medium` e `high`): `date` = il giorno in cui `p_fine` passa il
-50%. Finestra: dal 10% al 90% con `high`, dal 20% all'80% con `medium`. La pagina mostra `date` con
-`high` e la finestra con `medium`.
+**Data e finestra di fine** (solo `medium` e `high`): `date` = il giorno in cui la probabilità di
+averlo finito arriva al 50%. Finestra: dal 7% al 93% con `high` (un po' più larga dell'80% promesso),
+dal 20% all'80% con `medium`. La pagina mostra `date` con `high` e la finestra con `medium`.
 
 ### A.5 Le domande
 
@@ -896,9 +852,11 @@ la trasforma in confezioni.
   casa: prova il candidato successivo.
 - `POST /pantry-questions/:id/shown`: la pagina lo chiama quando la card è davvero sullo schermo, e
   imposta `shown_at`. Un `GET` di precaricamento non conta come domanda ignorata.
-- **Punteggio.** `borderline`: `1 − 2·|p_fine(H) − 0,5|`, solo se `p_fine(H)` è tra 0,25 e 0,75.
-  `cold` e `unknown_quantity`: 0,5. A parità, `d_next` più piccolo, poi `ingredient_id`. Mai su un
-  alimento con tutti i lotti assenti.
+- **Punteggio** (*dal 25/12/2026*). Solo se `d_next ≤ 2` o si sta creando la lista, e solo se
+  `P(low o no) ≥ 0,3`: `valore della risposta + (P(low o no) − 0,3)/2`. Il valore è quanto la
+  risposta migliora in media la scelta di comprare o no. `borderline` con fiducia almeno media,
+  `cold` senza. `unknown_quantity`: 0,5. A parità, `d_next` più piccolo, poi `ingredient_id`. Mai su
+  un alimento con tutti i lotti assenti, né nel giorno in cui è stato comprato.
 - **Esclusioni**: la stessa coppia dispensa e alimento chiesta negli ultimi 3 giorni (a chiunque
   della casa) o, dopo un `yes`, negli ultimi `max(3, ciclo_solito/4)` giorni; tre righe di fila con
   `shown_at` pieno e `answered_at` vuoto mettono in pausa le domande della persona per 7 giorni.
@@ -956,6 +914,7 @@ La PR della migrazione lo deve dire comunque, come chiede la regola del progetto
   (`docs/algoritmi/prove/frigo_prova.py`) è il punto di partenza, da riscrivere in TypeScript.
 - `packages/domain/src/pantry/simulate.test.ts`: per ogni scenario, 50 semi fissi; i test falliscono
   se una misura del §9.2 esce dall'obiettivo. Le proprietà del §9.4 con test a proprietà.
-- `pnpm --filter @boh/domain sim:frigo`: stampa la tabella delle misure, per regolare `α`, `p*`, `c`
-  e il livello di «Sta finendo». I valori scelti si scrivono in `docs/decisions.md`.
+- `pnpm --filter @boh/domain sim:frigo`: stampa la tabella delle misure. Per provare altri valori si
+  usano altri semi (`--seeds 2001-2030 --cover 42 --needless 0.35`), mai quelli della verifica
+  (1–50) né il terzo gruppo (5001–5050). I valori scelti si scrivono in `docs/decisions.md`.
 - Solo dati sintetici; niente database, rete o React.

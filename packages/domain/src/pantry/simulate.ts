@@ -1,22 +1,10 @@
-import { D } from "../decimal.ts";
-import {
-  applyToRhythm,
-  dateOf,
-  emptyRhythm,
-  observe,
-  readRhythm,
-  RHYTHM,
-  type RhythmEvent,
-  type RhythmNow,
-  type RhythmParameters,
-  type RhythmState,
-  shoppingRhythm,
-} from "./estimate.ts";
+import { dateOf } from "./estimate.ts";
 import { useSoonSignal } from "./expiry.ts";
+import { type LevelOptions, normalCdf, shoppingRhythm, StapleLevel } from "./level.ts";
 
 /**
  * Made-up houses that shop and cook for a year (docs/algoritmi/frigo.md §9, A.8), to see whether
- * the estimates of estimate.ts warn in time without too many false alarms. Synthetic data only;
+ * the estimates of level.ts warn in time without too many false alarms. Synthetic data only;
  * the same seed always gives the same house, and every strategy gets the same one.
  */
 
@@ -201,16 +189,37 @@ interface Lot {
   expires: number | null;
 }
 
+/** The usual «average between purchases» (§5.3): how much of what is bought goes every day. */
+interface Averages {
+  n: number;
+  rate: number;
+  variance: number;
+}
+const AVERAGES = { weight: 0.3, restockAt: 0.35, dayNoise: 0.7 };
+
+function average(a: Averages, rate: number): Averages {
+  if (a.n === 0) return { n: 1, rate, variance: (rate / 2) ** 2 };
+  const d = rate - a.rate;
+  const w = AVERAGES.weight;
+  return { n: a.n + 1, rate: a.rate + w * d, variance: (1 - w) * (a.variance + w * d * d) };
+}
+
+/** Chances that what was bought some days ago ends within `days`. */
+function averageEnds({ rate, variance }: Averages, grams: number, since: number, days: number): number {
+  const span = since + days;
+  return normalCdf((rate * span - grams) / Math.sqrt(variance * span * span + AVERAGES.dayNoise ** 2 * rate ** 2 * Math.max(span, 1)));
+}
+
 interface Kept {
   item: Item;
   lots: Lot[];
-  state: RhythmState;
+  level: StapleLevel;
+  averages: Averages;
   listed: boolean;
   purchases: number;
   started: boolean;
   middle: { day: number; cycle: number } | null;
   askedOn: number;
-  saidYesOn: number;
   lastBought: { day: number; grams: number } | null;
   /** The last of it was thrown away, and nobody has looked for it since. */
   wentBad: boolean;
@@ -231,34 +240,24 @@ function take(lots: Lot[], what: "real" | "recorded", grams: number): number {
 export interface SimulationOptions {
   /** «Da usare presto» in the suggestions of what to cook. */
   useSoon?: boolean;
-  parameters?: RhythmParameters;
-  /** Ask only this many days before the next shopping trip or less. Not in the design: only to try it. */
-  askWithin?: number;
+  /** Other values of what the estimates may choose. */
+  level?: Partial<LevelOptions>;
+  /** Also the same houses without any question, in `simulateScenario`: it takes twice as long. */
+  withoutQuestions?: boolean;
 }
 
 export function simulateHouse(house: House, seed: number, strategy: Strategy, options: SimulationOptions = {}): Totals {
-  const p = options.parameters ?? RHYTHM;
   const useSoon = options.useSoon ?? true;
-  const askWithin = options.askWithin ?? Infinity;
   const random = mulberry32(seed * 104729 + 3);
-  const cycles = strategy === "ours" || strategy === "oursNoQuestions";
+  const estimates = strategy === "ours" || strategy === "oursNoQuestions";
   const totals = emptyTotals();
   totals.itemYears = house.items.reduce((sum, i) => sum + (DAYS - i.start) / DAYS, 0);
   const kept = house.items.map(
-    (item): Kept => ({ item, lots: [], state: emptyRhythm(), listed: false, purchases: 0, started: false, middle: null, askedOn: -99, saidYesOn: -999, lastBought: null, wentBad: false }),
+    (item): Kept => ({ item, lots: [], level: new StapleLevel(options.level), averages: { n: 0, rate: 0, variance: 0 }, listed: false, purchases: 0, started: false, middle: null, askedOn: -99, lastBought: null, wentBad: false }),
   );
   const people = Array.from({ length: house.people }, () => ({ ignored: 0, pausedUntil: 0 }));
   const shopped: number[] = [];
-  let lastActivity = 0;
 
-  const tell = (k: Kept, day: number, event: RhythmEvent) => {
-    if (cycles) k.state = applyToRhythm(k.state, day, event, p);
-    lastActivity = day;
-  };
-  const markFinished = (k: Kept, day: number) => {
-    k.lots = [];
-    tell(k, day, { type: "finished", allAbsent: true });
-  };
   /** Days until `level` is used up, starting from the use of `day`. */
   const daysLeft = (item: Item, level: number, day: number) => {
     let left = level;
@@ -281,13 +280,6 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
   };
 
   for (let day = 0; day < DAYS; day++) {
-    const rhythm = () => shoppingRhythm(shopped, day, p.alpha);
-    const read = (k: Kept, next: number, gap: number) => {
-      const recorded = total(k.lots, "recorded");
-      const now: RhythmNow = { today: day, next, gap, quiet: day - lastActivity > 2 * gap, absent: recorded === 0, unknown: false, recorded: new D(recorded), threshold: null };
-      return readRhythm(k.state, now, p);
-    };
-
     // What went bad is thrown away, and not always marked.
     for (const k of kept) {
       for (const lot of k.lots) {
@@ -296,25 +288,24 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
         lot.real = 0;
         k.wentBad = total(k.lots, "real") === 0;
         if (random() < MARKS_FINISHED) {
-          const quantity = new D(lot.recorded);
+          const grams = lot.recorded;
           lot.recorded = 0;
-          tell(k, day, { type: "discarded", quantity, allAbsent: total(k.lots, "recorded") === 0 });
+          if (estimates) k.level.discarded(day, grams, total(k.lots, "recorded") === 0);
         }
       }
     }
 
     // The card of §7.2 is there before going to the shop: after, the next trip is already another one.
-    if (strategy === "ours" && !house.away.has(day) && rhythm().next <= askWithin) {
-      const { gap, next } = rhythm();
+    // On the day of the trip it is the question asked while making the list.
+    if (strategy === "ours" && !house.away.has(day)) {
       for (const person of people) {
         if (day < person.pausedUntil) continue;
         let best: { k: Kept; score: number } | null = null;
         for (const k of kept) {
           if (k.purchases === 0 || day - k.askedOn < 3) continue;
-          const daily = k.state.rhythm.out + k.state.rhythm.recipes;
-          if (day - k.saidYesOn < Math.max(3, daily > 0 ? k.item.pack(day) / daily / 4 : 0)) continue;
-          const { question } = read(k, next, gap);
-          if (question && question.score > (best?.score ?? 0)) best = { k, score: question.score };
+          if (total(k.lots, "recorded") === 0) continue;
+          const score = k.level.question(day, shopped, house.trips.has(day));
+          if (score > (best?.score ?? 0)) best = { k, score };
         }
         if (!best) continue;
         const { k } = best;
@@ -332,17 +323,16 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
         person.ignored = 0;
         const level = total(k.lots, "real");
         const answer = level === 0 ? "no" : level < k.item.pack(day) / 4 ? "low" : "yes";
-        if (answer === "yes") k.saidYesOn = day;
-        else totals.useful++;
+        if (answer !== "yes") totals.useful++;
         if (answer === "no") k.lots = [];
-        tell(k, day, { type: "answer", answer });
+        k.level.answered(day, answer);
       }
     }
 
     if (house.trips.has(day)) {
-      const { gap } = rhythm();
       const nextTrip = house.tripDays.find((d) => d > day) ?? day + 7;
       let bought = false;
+      const skipped: Kept[] = [];
       for (const k of kept) {
         const { item } = k;
         if (day < item.start) continue;
@@ -353,19 +343,22 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
         let reason: "fact" | "estimate" | null = null;
         if (k.purchases > 0) {
           if (absent) reason = "fact";
-          if (cycles) {
-            const r = read(k, 0, gap);
-            if (r.restock) reason = r.restock.certain ? "fact" : "estimate";
-            grams = r.restock ? (r.suggested ?? pack) : pack;
-          } else if (strategy === "intervals" && k.lastBought && k.state.rhythm.n > 0) {
-            const r = read(k, 0, gap);
-            const left = Math.max(0, k.lastBought.grams - k.state.rhythm.out * (day - k.lastBought.day));
-            if (!absent && r.probability >= p.restockAt) reason = "estimate";
-            if (reason) grams = Math.max(pack, k.state.rhythm.out * 2 * gap - left);
+          if (estimates) {
+            const r = k.level.restock(day, shopped);
+            if (!absent && r.buy) reason = r.certain ? "fact" : "estimate";
+            grams = r.grams || pack;
+          } else if (strategy === "intervals" && k.lastBought && k.averages.n > 0) {
+            const { gap } = shoppingRhythm(shopped, day);
+            const since = day - k.lastBought.day;
+            if (!absent && averageEnds(k.averages, k.lastBought.grams, since, gap) >= AVERAGES.restockAt) reason = "estimate";
+            if (reason) grams = Math.max(pack, k.averages.rate * 2 * gap - Math.max(0, k.lastBought.grams - k.averages.rate * since));
           }
         }
         k.listed = reason !== null;
-        if (reason === null && level > 0) continue;
+        if (reason === null && level > 0) {
+          skipped.push(k);
+          continue;
+        }
 
         grams = Math.ceil(Math.round(grams) / pack) * pack;
         if (reason && !absent) {
@@ -374,18 +367,11 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
           if (enoughUntil(k, day, nextTrip)) totals.falseAlarms[often]++;
         }
         const before = random() < SAYS_BEFORE ? (level < pack / 20 ? "finished" : "some") : null;
-        if (strategy === "intervals") {
-          const s = k.state;
-          const days = k.lastBought ? day - k.lastBought.day : 0;
-          k.state = {
-            ...s,
-            rhythm: k.lastBought && days > 0 ? observe(s.rhythm, k.lastBought.grams / days, 0, 1, p.alpha) : s.rhythm,
-            anchor: { day, level: new D(grams), exact: false },
-          };
-        }
-        tell(k, day, { type: "purchase", quantity: new D(grams), pack: new D(pack), before, fromRestock: reason });
+        const expires = item.shelfLife === null ? null : day + item.shelfLife;
+        if (estimates) k.level.bought(day, { grams, pack, before, suggested: reason !== null, expiresOn: expires });
+        else if (k.lastBought && day > k.lastBought.day) k.averages = average(k.averages, k.lastBought.grams / (day - k.lastBought.day));
         k.lots = k.lots.filter((l) => l.real > 0 || l.recorded > 0);
-        k.lots.push({ real: grams, recorded: grams, expires: item.shelfLife === null ? null : day + item.shelfLife });
+        k.lots.push({ real: grams, recorded: grams, expires });
         k.purchases++;
         k.wentBad = false;
         k.lastBought = { day, grams };
@@ -395,7 +381,11 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
           k.middle = cycle >= 2 ? { day: day + Math.floor(cycle / 2), cycle } : null;
         }
       }
-      if (bought) shopped.push(day);
+      if (bought) {
+        shopped.push(day);
+        // They shopped, and did not take these: a fact the pantry has. Without a purchase it knows of no trip.
+        if (estimates) for (const k of skipped) k.level.notBought(day);
+      }
     }
 
     /**
@@ -413,12 +403,15 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
       const eaten = take(k.lots, "real", grams);
       totals.usedInTime += had.filter((l) => l.real === 0).length;
       if (cooked && eaten > 0) {
-        const quantity = new D(take(k.lots, "recorded", eaten));
-        tell(k, day, { type: "consumption", quantity, finishes: total(k.lots, "recorded") === 0 });
+        const recorded = take(k.lots, "recorded", eaten);
+        if (estimates) k.level.cooked(day, recorded, total(k.lots, "recorded") === 0);
       }
       if (before === 0 || eaten < before) return;
       ranOut(k);
-      if (total(k.lots, "recorded") > 0 && random() < MARKS_FINISHED) markFinished(k, day);
+      if (total(k.lots, "recorded") > 0 && random() < MARKS_FINISHED) {
+        k.lots = [];
+        if (estimates) k.level.finished(day);
+      }
     };
     for (const k of kept) if (k.item.shelfLife === null) eat(k, k.item.demand[day]!, k.item.cooked[day]!);
     const fresh = kept.filter((k) => k.item.shelfLife !== null && k.purchases > 0);
@@ -448,7 +441,6 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
       if (chosen) eat(chosen, portion.grams, portion.cooked < chosen.item.recipeShare);
     }
 
-    const { gap, next } = rhythm();
     for (const k of kept) {
       const { item } = k;
       if (day < item.start || k.purchases === 0) continue;
@@ -459,10 +451,11 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
       totals.stockDays++;
       if (day >= 91 && day < 182) totals.secondQuarter += packs;
       if (day >= 274) totals.lastQuarter += packs;
-      if (!cycles) continue;
+      if (!estimates) continue;
       const middle = k.middle?.day === day ? k.middle : null;
       if (k.started && !middle) continue;
-      const r = read(k, next, gap);
+      // In the evening: tomorrow is the first day to come.
+      const r = k.level.read(day + 1);
       const trusted = r.confidence === "high" || r.confidence === "medium";
       if (!k.started && trusted) {
         k.started = true;
@@ -481,7 +474,7 @@ export function simulateHouse(house: House, seed: number, strategy: Strategy, op
       }
     }
   }
-  totals.neverStarted = cycles ? kept.filter((k) => !k.started).length : 0;
+  totals.neverStarted = estimates ? kept.filter((k) => !k.started).length : 0;
   totals.peopleWeeks = (house.people * DAYS) / 7;
   return totals;
 }
@@ -544,7 +537,8 @@ export interface ScenarioResult {
   finishedOnly: Measures;
   intervals: Measures;
   ours: Measures;
-  oursNoQuestions: Measures;
+  /** Only when asked with `withoutQuestions`. */
+  oursNoQuestions: Measures | null;
   /** Ours, without the «da usare presto» signal; only with fresh food. */
   withoutUseSoon: Measures | null;
   /** Share used in time with the signal less without it, house by house, with its standard error. */
@@ -571,7 +565,7 @@ export function simulateScenario(scenario: Scenario, seeds: readonly number[] = 
     finishedOnly: together(years("finishedOnly")),
     intervals: together(years("intervals")),
     ours: together(ours),
-    oursNoQuestions: together(years("oursNoQuestions")),
+    oursNoQuestions: options.withoutQuestions ? together(years("oursNoQuestions")) : null,
     withoutUseSoon: without && together(without),
     useSoonGain: gains ? { mean, error: Math.sqrt(gains.reduce((a, g) => a + (g - mean) ** 2, 0) / (gains.length - 1) / gains.length) } : null,
   };

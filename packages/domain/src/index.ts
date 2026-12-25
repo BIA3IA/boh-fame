@@ -49,7 +49,7 @@ export * from "./barcode/product.ts";
 export * from "./pantry/restock.ts";
 export * from "./pantry/expiry.ts";
 // Not exported on purpose: pantry/estimate.ts. Its simulation (`pnpm --filter @boh/domain sim:frigo`)
-// misses the goals of docs/algoritmi/frigo.md §9.2, so estimates stay off (docs/decisions.md, «Frigo, passo 5»).
+// misses one goal of docs/algoritmi/frigo.md §9.2, so estimates stay off (docs/decisions.md, «Frigo, passo 5 bis»).
 export * from "./calendar/calendar.ts";
 export * from "./calendar/leftovers.ts";
 export * from "./calendar/table.ts";
