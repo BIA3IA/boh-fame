@@ -209,3 +209,42 @@ Un telefono vero, Safari, una cucina vera, voci vere, l'altoparlante che legge m
 
 Un comando di due parole, per esempio una parola di richiamo prima di «avanti», dovrebbe ridurre i falsi: è un'ipotesi, non
 misurata. Prima dell'interfaccia va comunque provata la memoria su un telefono medio.
+
+## Comandi a voce: seconda prova (25/12/2026)
+
+La proprietaria ha chiesto di riprovare: «avanti», «indietro», «ripeti» e poco altro, senza che l'audio esca dal dispositivo.
+Questa parte è solo la prova: nessuna interfaccia.
+
+### Il criterio, scritto prima di misurare
+
+Deciso su delega della proprietaria, 25/12/2026. Non si abbassa dopo aver visto i numeri. Una via passa solo se rispetta **tutte**
+le righe, in una sola esecuzione finale su materiale mai usato per scegliere regole, parole o soglie. Se dopo quell'esecuzione
+si cambia qualcosa, serve materiale nuovo.
+
+| Che cosa | Limite |
+| --- | --- |
+| L'audio | Mai salvato e mai inviato, nemmeno al nostro server. Se il browser non lo garantisce, la via non passa |
+| Dove funziona | Su un telefono, con l'italiano: in cucina si usa quello |
+| Comandi riconosciuti, audio pulito | almeno il 90% |
+| Comandi riconosciuti, rumore finto da cucina 15 dB sotto la voce | almeno il 90% |
+| Falsi comandi in almeno 37 minuti di parole e frasi che non sono comandi | al massimo 1, di qualunque comando |
+| Falsi comandi in almeno 37 minuti di parlato vero con licenza aperta | al massimo 1 |
+| Falsi comandi mentre il sito legge i passi, anche quando il testo contiene i comandi per intero | 0 |
+| Da scaricare, la prima volta | al massimo 60 MB |
+| Memoria in più, nel momento peggiore, rispetto alla stessa pagina senza ascolto | al massimo 300 MB |
+| Processore, mentre qualcuno parla di continuo | al massimo il 15% di un core di questa macchina |
+| Risposta dopo la fine del comando | al massimo 1,5 secondi, valore mediano |
+| Licenze di codice, pesi e dati che vincolano i pesi | permettono il nostro uso e di servirli dal sito. «Non commerciale» o «non chiaro» non passa |
+
+I limiti di peso sono una stima ragionata, non una misura su un telefono:
+
+- **60 MB**: è quanto Chrome dichiara per un suo pacchetto di lingua. Si scarica una volta sola, dopo un tocco, in circa 25
+  secondi a 20 Mbit/s.
+- **300 MB**: un telefono medio ha 4-6 GB di memoria e ne lascia libera una parte piccola. Una pagina che cresce molto è la prima
+  che il sistema chiude, e in cucina vorrebbe dire perdere i timer a metà ricetta.
+- **15%**: supponiamo che un core di telefono medio sia circa tre volte più lento di questo. Diventa quasi metà di un core, per
+  tutta la ricetta e con lo schermo acceso: oltre, batteria e calore si sentono.
+
+L'audio e gli script della prova del 23/12/2026 non sono stati conservati: il materiale di oggi è rifatto con la stessa
+composizione (parole isolate e frasi di cucina, pulite e con rumore a 15 e a 5 dB) e comprende le frasi che allora avevano
+sbagliato. I numeri delle due prove quindi si somigliano, ma non sono confrontabili uno a uno.
