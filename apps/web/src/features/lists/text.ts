@@ -1,4 +1,4 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type LastLook, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, toBase, unitByKey, zonedDate } from "@boh/domain";
 import { cap, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
@@ -33,6 +33,8 @@ export function rowReason(item: ShoppingItem): RowReason | null {
   const u = item.content?.uncertainty;
   if (!u) return null;
   if (u === "quantity_unknown" && item.content?.product) return { text: ONE_PACKAGE_ESTIMATE, kind: "price" };
+  // To buy again, or added before going out: no recipe asked for it, so none is to blame.
+  if (u === "quantity_unknown" && item.origin === "restock") return null;
   // The price somebody wrote is there: why the store has none no longer matters.
   if (item.paidCents !== null && !item.content?.product && ["no_product", "not_in_store", "missing_price", "unavailable"].includes(u)) return null;
   const text = UNCERTAINTY[u];
@@ -49,13 +51,32 @@ const RESTOCK_REASON: Record<RestockReason, string> = {
 
 /**
  * Why a «Da ricomprare» row is in the list (docs/algoritmi/frigo.md §8.2), as it was when the list
- * was made: «da ricomprare · è finito», «da ricomprare · ne risultavano 300 ml, soglia 1 l».
+ * was made: «da ricomprare · è finito», «da ricomprare · ne risultavano 300 ml, soglia 1 l». One
+ * added from «Dai un'occhiata prima di uscire» was nobody's proposal, and says only that.
  */
 export function restockText(item: ShoppingItem): string | null {
   const r = item.restock;
   if (item.origin !== "restock" || !r) return null;
+  if (r.reason === "looked") return "aggiunto prima di uscire";
   const why = r.reason === "below_threshold" && r.recorded && r.threshold ? `ne risultavano ${qtyLabel(r.recorded)}, soglia ${qtyLabel(r.threshold)}` : RESTOCK_REASON[r.reason];
   return `da ricomprare · ${why}`;
+}
+
+/** How long ago a day was, in the words one would say: «ieri», «5 giorni fa», «3 settimane fa», «2 mesi fa». */
+export function agoText(day: string, now = new Date()): string {
+  const days = Math.round((Date.parse(zonedDate(now)) - Date.parse(day)) / 86_400_000);
+  if (days <= 0) return "oggi";
+  if (days === 1) return "ieri";
+  if (days < 14) return `${days} giorni fa`;
+  if (days < 60) return `${Math.floor(days / 7)} settimane fa`;
+  if (days < 365) return `${Math.floor(days / 30)} mesi fa`;
+  return "più di un anno fa";
+}
+
+/** «comprato 3 settimane fa»; put in the pantry by hand, only that is known. */
+export function lastArrivalText(last: LastLook["items"][number]["last"], now = new Date()): string {
+  if (!last) return "non sappiamo quando l'hai comprato";
+  return `${last.as === "bought" ? "comprato" : "messo in dispensa"} ${agoText(last.on, now)}`;
 }
 
 /**

@@ -23,6 +23,7 @@ import { observedLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
 import { ItemRow } from "./ItemRow.tsx";
+import { LastLook } from "./LastLook.tsx";
 import { ListSummary } from "./ListSummary.tsx";
 import { ListTitle } from "./ListTitle.tsx";
 import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
@@ -152,6 +153,8 @@ function ListDetailPageContent() {
   const [copied, setCopied] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [buying, setBuying] = useState(false);
+  /** «Dai un'occhiata prima di uscire» is for before the shop; once here it stays, or the first tick would move the rows. */
+  const [leaving, setLeaving] = useState<boolean | null>(null);
   const [bought, setBought] = useState<{ text: string; pantryId: string } | null>(null);
   const boughtRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -229,6 +232,7 @@ function ListDetailPageContent() {
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
   const l = { ...list.data, items: items! };
+  if (leaving === null) setLeaving(!l.items.some((i) => isChecked(i) || i.addedToPantry));
   const needed = l.items.filter((i) => i.state === "needed");
   const total = listTotal(l);
   // Its rows can go while it is on (recalculated, taken away in another phone): then the whole list is back.
@@ -497,6 +501,7 @@ function ListDetailPageContent() {
         </p>
       ) : null}
 
+      {leaving && l.status === "active" && l.context.pantryId ? <LastLook list={l} /> : null}
       {neverSeen.length > 0 ? <ul className={styles.items}>{neverSeen.map(goneRow)}</ul> : null}
       {needed.length === 0 ? <p className={styles.allSet}>Non manca niente: hai già tutto quello che serve.</p> : null}
       {/* One card per aisle: all open, closed by pressing its whole header or by finishing it. Printed open. */}

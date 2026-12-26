@@ -8086,6 +8086,26 @@ collegamenti di quel giro, per tutti: li fa il giro dopo.
 **Ritorno alla versione precedente.** I dati reggono: quella versione legge già stato e rimando. La pagina dell'operatrice di
 allora, però, elenca tra le sue anche le unioni di due proposte fatte da una persona, e le può annullare.
 
+## «Dai un'occhiata prima di uscire» (26/12/2026)
+
+**Deciso dalla proprietaria, 26/12/2026.** La stima «Sta finendo» **resta spenta**. Il metodo nuovo manca ancora un obiettivo: quando le
+confezioni cambiano, la scorta in casa arriva al 131% del dovuto e il limite è 110% (con quello di prima gli obiettivi mancati erano
+circa 40). Al suo posto, nella lista, un elenco da guardare prima di uscire: le cose «Da tenere sempre» che non risultano finite, dalla
+spesa più vecchia, con il fatto e basta («comprato 3 settimane fa») e un tocco per aggiungerle. Non stima, non indovina, non cambia
+quantità e non aggiunge righe da solo. La stima resta sul ramo `bia/pantry-estimate`, non pubblicata.
+
+I dettagli sono **decisi su delega della proprietaria, 26/12/2026, si può cambiare**:
+
+- **Dove.** Un riquadro chiuso nella pagina della lista, sopra i reparti. C'è se la lista è attiva, ha una dispensa e, quando si apre, niente è già spuntato: dopo è
+  tardi per guardare in casa. Una volta aperta la pagina non sparisce alla prima spunta, o le righe si sposterebbero sotto il dito.
+- **Che cosa non c'è.** Quello che «Da ricomprare» propone già (finito, buttato, mancante o sotto la soglia di «Avvisami sotto…»), quello
+  che è già in questa lista in qualunque riga, comprese quelle «da controllare» e quelle scritte a mano con lo stesso nome, e quello ancora da comprare in un'altra lista.
+- **La data.** «Comprato» solo se viene da una spesa. Per quello che è stato inserito a mano si sa solo quel giorno: «messo in
+  dispensa 3 settimane fa». Se non si sa niente, lo dice, ed è in fondo.
+- **«Aggiungi»** mette la riga dell'alimento, non un appunto: così dopo la spesa può entrare in dispensa. La quantità è una confezione come
+  l'ultima volta, o sconosciuta. Premuto due volte, o da due persone della casa, la riga è una.
+- **Per lo studio del ritmo** (frigo.md §5.3) non conta come «Da ricomprare»: nessun fatto diceva di comprarlo, ha deciso chi ha guardato.
+
 ## Comandi a voce in cucina: la prova sul dispositivo (25/12/2026)
 
 La proprietaria ha chiesto i comandi a voce in modalità cucina: «avanti», «indietro», «ripeti» e poco altro. **Vincoli della richiesta**: l'audio

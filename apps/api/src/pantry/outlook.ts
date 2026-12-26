@@ -1,7 +1,7 @@
-import type { ExpiringLot, PantryOutlook, PantryStaple, ProposedItem, Quantity, RestockItem } from "@boh/contracts";
+import type { ExpiringLot, ItemRestock, LastLook, PantryOutlook, PantryStaple, ProposedItem, Quantity, RestockItem } from "@boh/contracts";
 import { effectiveIngredients, loadEffectiveIngredients, schema as s, type Database, type Tx } from "@boh/db";
-import { classifyExpiry, departmentOf, fromBase, recordedOf, restockFromFacts, zonedDate } from "@boh/domain";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { classifyExpiry, departmentOf, fromBase, normalizeIngredientName, recordedOf, restockFromFacts, zonedDate } from "@boh/domain";
+import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { listVisible } from "../houses/access.ts";
 import { dec } from "../pricing/visibility.ts";
 import { loadPantryDetail } from "../routes/pantries.ts";
@@ -144,34 +144,106 @@ export async function loadOutlook(db: Db, principalId: string, pantryId: string,
   return { pantryId, staples: stapleViews, restock, expiring };
 }
 
+/** The day each ingredient last came into the pantry, and whether it was bought or put in by hand (`POST /pantries/:id/lots`). */
+async function lastArrivals(db: Db, principalId: string, pantryId: string): Promise<Map<string, { at: Date; as: "bought" | "added" }>> {
+  const e = s.inventoryEvents;
+  const rows = await db
+    .select({ ingredientId: sql<string>`line ->> 'ingredientId'`, byHand: sql<boolean>`${e.operationId} like 'lot:%:add'`, at: sql<string>`max(${e.createdAt})` })
+    .from(e)
+    .innerJoin(sql`lateral jsonb_array_elements(case when jsonb_typeof(${e.adjustments}) = 'array' then ${e.adjustments} else '[]'::jsonb end) as line`, sql`true`)
+    // Put in without an amount it is written as a correction (frigo.md A.2): it came in all the same.
+    .where(and(eq(e.pantryId, pantryId), or(eq(e.type, "purchase"), like(e.operationId, "lot:%:add")), sql`line ->> 'ingredientId' is not null`))
+    .groupBy(sql`1`, sql`2`);
+  const effective = await loadEffectiveIngredients(db, [...new Set(rows.map((r) => r.ingredientId))], principalId);
+  const out = new Map<string, { at: Date; as: "bought" | "added" }>();
+  for (const r of rows) {
+    const id = effective.get(r.ingredientId)?.id;
+    const at = new Date(r.at);
+    if (id && !(out.get(id) && out.get(id)!.at >= at)) out.set(id, { at, as: r.byHand ? "added" : "bought" });
+  }
+  return out;
+}
+
+/** What is in the list already, whatever row it is in: by ingredient, or by name when written by hand. */
+async function inThisList(db: Db, principalId: string, listId: string) {
+  const rows = await db.select({ origin: s.shoppingItems.origin, name: s.shoppingItems.name, content: s.shoppingItems.content }).from(s.shoppingItems).where(eq(s.shoppingItems.listId, listId));
+  const ids = rows.flatMap((r) => (r.content as ProposedItem | null)?.ingredientId ?? []);
+  const effective = await loadEffectiveIngredients(db, ids, principalId);
+  const foods = new Set(ids.map((id) => effective.get(id)?.id ?? id));
+  const written = new Set(rows.filter((r) => r.origin === "manual").map((r) => normalizeIngredientName(r.name)));
+  return (food: { id: string; name: string }) => foods.has(food.id) || written.has(normalizeIngredientName(food.name));
+}
+
+type ListPantry = { id: string; pantryId: string | null };
+
 /**
- * The rows «Da ricomprare» adds to a new list (frigo.md §8.2): what the outlook proposes and no
- * active list already has, as list rows. Same shape as a recipe row, without recipes or a
- * product: how much to buy is the suggestion, or unknown.
+ * GET /shopping-lists/:id/last-look: the staples that still result in the list's pantry, the ones
+ * that came in longest ago first and the unknown ones last. Not those «Da ricomprare», already
+ * proposed, nor those in this list or still to buy in another one.
  */
-export async function restockRows(db: Db, principalId: string, pantryId: string, now: Date): Promise<Array<{ content: ProposedItem; restock: Pick<RestockItem, "reason" | "recorded" | "threshold"> }>> {
-  const outlook = await loadOutlook(db, principalId, pantryId, now);
-  const items = (outlook?.restock ?? []).filter((r) => !r.inList);
-  if (items.length === 0) return [];
+export async function loadLastLook(db: Db, principalId: string, list: ListPantry, now: Date): Promise<LastLook> {
+  const outlook = list.pantryId ? await loadOutlook(db, principalId, list.pantryId, now) : null;
+  if (!outlook || outlook.staples.length === 0) return { items: [] };
+  const [arrivals, listed, here] = await Promise.all([
+    lastArrivals(db, principalId, outlook.pantryId),
+    inActiveLists(db, principalId, outlook.pantryId),
+    inThisList(db, principalId, list.id),
+  ]);
+  const proposed = new Set(outlook.restock.map((r) => r.ingredient.id));
+  return {
+    items: outlook.staples
+      .map(({ ingredient: { id, name } }) => ({ ingredient: { id, name }, last: arrivals.get(id) ?? null }))
+      .filter(({ ingredient }) => !proposed.has(ingredient.id) && !listed.has(ingredient.id) && !here(ingredient))
+      // The staples come by name: those of the same moment, and the unknown ones, stay so.
+      .sort((a, b) => (a.last?.at.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.last?.at.getTime() ?? Number.MAX_SAFE_INTEGER))
+      .map(({ ingredient, last }) => ({ ingredient, last: last && { on: zonedDate(last.at), as: last.as } })),
+  };
+}
+
+/**
+ * The row for a staple that whoever looked found to be running out: as much as the last package,
+ * or unknown. Null when it is in the list already; 404 (undefined) when it is not a staple there.
+ */
+export async function lookedRow(db: Db, principalId: string, list: ListPantry, ingredientId: string, now: Date): Promise<{ content: ProposedItem; restock: ItemRestock } | null | undefined> {
+  const outlook = list.pantryId ? await loadOutlook(db, principalId, list.pantryId, now) : null;
+  const staple = outlook?.staples.find((x) => x.ingredient.id === ingredientId);
+  if (!outlook || !staple) return undefined;
+  if ((await inThisList(db, principalId, list.id))(staple.ingredient)) return null;
+  const suggested = (await lastPackages(db, principalId, outlook.pantryId)).get(ingredientId) ?? null;
+  const [content] = await restockContents(db, [{ ingredient: staple.ingredient, suggested }]);
+  return { content: content!, restock: { reason: "looked", recorded: staple.recorded, threshold: staple.threshold } };
+}
+
+/** A staple to buy as a list row: same shape as a recipe row, without recipes or a product. */
+async function restockContents(db: Db, items: Array<Pick<RestockItem, "ingredient" | "suggested">>): Promise<ProposedItem[]> {
   const rows = await db
     .select({ id: s.ingredients.id, key: s.ingredients.key, department: s.ingredients.department })
     .from(s.ingredients)
     .where(inArray(s.ingredients.id, items.map((i) => i.ingredient.id)));
   const byId = new Map(rows.map((r) => [r.id, r]));
   return items.map((i) => ({
-    content: {
-      key: `restock:${i.ingredient.id}`,
-      requirementIds: [],
-      ingredientId: i.ingredient.id,
-      name: i.ingredient.name,
-      department: departmentOf(byId.get(i.ingredient.id) ?? null),
-      required: i.suggested,
-      missing: i.suggested,
-      hasUnknownPart: i.suggested === null,
-      product: null,
-      uncertainty: i.suggested === null ? "quantity_unknown" : null,
-      recipes: [],
-    },
-    restock: { reason: i.reason, recorded: i.recorded, threshold: i.threshold },
+    key: `restock:${i.ingredient.id}`,
+    requirementIds: [],
+    ingredientId: i.ingredient.id,
+    name: i.ingredient.name,
+    department: departmentOf(byId.get(i.ingredient.id) ?? null),
+    required: i.suggested,
+    missing: i.suggested,
+    hasUnknownPart: i.suggested === null,
+    product: null,
+    uncertainty: i.suggested === null ? "quantity_unknown" : null,
+    recipes: [],
   }));
+}
+
+/**
+ * The rows «Da ricomprare» adds to a new list (frigo.md §8.2): what the outlook proposes and no
+ * active list already has. How much to buy is the suggestion, or unknown.
+ */
+export async function restockRows(db: Db, principalId: string, pantryId: string, now: Date): Promise<Array<{ content: ProposedItem; restock: Pick<RestockItem, "reason" | "recorded" | "threshold"> }>> {
+  const outlook = await loadOutlook(db, principalId, pantryId, now);
+  const items = (outlook?.restock ?? []).filter((r) => !r.inList);
+  if (items.length === 0) return [];
+  const contents = await restockContents(db, items);
+  return items.map((i, n) => ({ content: contents[n]!, restock: { reason: i.reason, recorded: i.recorded, threshold: i.threshold } }));
 }
