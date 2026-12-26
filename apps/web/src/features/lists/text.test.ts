@@ -296,6 +296,8 @@ describe("rowReason", () => {
     const qb = item({ ...spaghetti, content: { ...content, required: null, missing: null, hasUnknownPart: true, uncertainty: "quantity_unknown" } });
     expect(rowReason(qb)).toEqual({ text: "prezzo stimato di una confezione", kind: "price" });
     expect(why("quantity_unknown")).toBe("la ricetta non dice quanto ne serve");
+    // Something to buy again was asked for by no recipe.
+    expect(why("quantity_unknown", { origin: "restock" })).toBeNull();
     expect(rowReason(spaghetti)).toBeNull();
   });
 

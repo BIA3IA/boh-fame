@@ -33,6 +33,8 @@ export function rowReason(item: ShoppingItem): RowReason | null {
   const u = item.content?.uncertainty;
   if (!u) return null;
   if (u === "quantity_unknown" && item.content?.product) return { text: ONE_PACKAGE_ESTIMATE, kind: "price" };
+  // To buy again, or added before going out: no recipe asked for it, so none is to blame.
+  if (u === "quantity_unknown" && item.origin === "restock") return null;
   // The price somebody wrote is there: why the store has none no longer matters.
   if (item.paidCents !== null && !item.content?.product && ["no_product", "not_in_store", "missing_price", "unavailable"].includes(u)) return null;
   const text = UNCERTAINTY[u];
