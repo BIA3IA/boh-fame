@@ -387,6 +387,11 @@
   margin: 0;
 }
 
+/* Empty it takes no room, but stays there for who listens to the page. */
+.lookSaid:empty {
+  position: absolute;
+}
+
 .lookRow button {
   flex: none;
 }

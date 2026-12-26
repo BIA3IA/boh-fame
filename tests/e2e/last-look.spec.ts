@@ -41,11 +41,15 @@ test("prima di uscire: si guarda quello che c'è, si aggiunge con un tocco, e do
   await expect(page.getByRole("button", { name: "Aggiungi riso alla lista" })).toHaveCount(0);
 
   const add = page.getByRole("button", { name: "Aggiungi latte intero alla lista" });
-  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await add.scrollIntoViewIfNeeded();
+  const before = (await add.boundingBox())!;
+  expect(before.height).toBeGreaterThanOrEqual(44);
   await add.click();
   await expect(page.getByRole("checkbox", { name: /^Latte intero/ })).toBeVisible();
   await expect(page.getByText("Latte intero: aggiunto alla lista.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Aggiungi burro alla lista" })).toBeFocused();
+  // It took the place of the other: nothing above it moved.
+  expect((await page.getByRole("button", { name: "Aggiungi burro alla lista" }).boundingBox())!.y).toBeCloseTo(before.y, 0);
   expect((await width.widest()).scrollWidth).toBeLessThanOrEqual(360);
 
   await page.getByRole("checkbox", { name: /^Latte intero/ }).check();

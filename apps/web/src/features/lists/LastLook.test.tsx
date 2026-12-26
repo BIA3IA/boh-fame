@@ -84,6 +84,9 @@ describe("the look before going out", { timeout: 20_000 }, () => {
     expect(within(look).queryAllByRole("listitem")).toEqual([]);
     expect(within(look).getByText("Riso, olio, miele e un'altra cosa")).toBeInTheDocument();
     await userEvent.click(within(look).getByText(TITLE));
+    // Open, a sentence that doesn't change with the rows takes the place of the names.
+    expect(within(look).queryByText("Riso, olio, miele e un'altra cosa")).not.toBeInTheDocument();
+    expect(within(look).getByText(/^Le cose da tenere sempre/)).toBeInTheDocument();
     const rows = within(look).getAllByRole("listitem").map((li) => li.textContent);
     expect(rows).toHaveLength(4);
     expect(rows[0]).toMatch(/^Risocomprato /);

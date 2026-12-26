@@ -39,6 +39,7 @@ export function LastLook({ list }: { list: ShoppingList }) {
   const said = useRef<HTMLParagraphElement>(null);
   /** The last one added, and where it was: the focus goes to the one that took its place. */
   const [added, setAdded] = useState<{ id: string; name: string; at: number } | null>(null);
+  const [open, setOpen] = useState(false);
   const add = useMutation({
     // One after the other, so a quick second tap waits instead of finding its button off.
     scope: { id: `last-look:${list.id}` },
@@ -59,12 +60,14 @@ export function LastLook({ list }: { list: ShoppingList }) {
     const buttons = rows.current?.querySelectorAll("button") ?? [];
     (buttons[Math.min(added.at, buttons.length - 1)] ?? said.current)?.focus({ preventScroll: true });
   }, [added, gone]);
+  // The names only while closed: they get longer or shorter with each one added, and would move the rows.
+  const what = open ? "Le cose da tenere sempre che dovresti avere ancora. Se una sta finendo, aggiungila." : hintOf(items);
+  const hint = items.length > 0 ? what : "Hai guardato tutto";
   // Not worth a word when it can't be read: the list works all the same.
   if (items.length === 0 && !added) return null;
   return (
     <div className={styles.lastLook}>
-      <Disclosure look="box" heading="h2" title="Dai un'occhiata prima di uscire" hint={items.length > 0 ? hintOf(items) : "Hai guardato tutto"}>
-        {items.length > 0 ? <p className={f.hint}>Le cose da tenere sempre che dovresti avere ancora. Se una sta finendo, aggiungila.</p> : null}
+      <Disclosure look="box" heading="h2" title="Dai un'occhiata prima di uscire" hint={hint} open={open} onOpenChange={setOpen}>
         {add.isError ? (
           <p className={f.error} role="alert">
             {add.error.message}
