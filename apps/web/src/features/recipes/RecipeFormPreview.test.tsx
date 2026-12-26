@@ -75,6 +75,8 @@ describe("recipe form: what was read, next to each line", { timeout: 15_000 }, (
     expect(within(win).getByLabelText("Nome")).toHaveValue("quinoa");
     await userEvent.click(within(win).getByRole("button", { name: "Aggiungi" }));
     await waitFor(() => expect(within(row("quinoa")).queryByText("non riconosciuto")).toBeNull());
+    // The button that opened the window is gone: the line's own choice has the focus.
+    await waitFor(() => expect(within(row("quinoa")).getByRole("button", { name: "quinoa, cambia" })).toHaveFocus());
     // The window's form is not the recipe's: nothing was saved yet.
     expect(saved).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));

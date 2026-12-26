@@ -23,3 +23,10 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Stacked over the window's own buttons, as wide as them. */
+@media (max-width: 480px) {
+  .foods {
+    display: grid;
+  }
+}

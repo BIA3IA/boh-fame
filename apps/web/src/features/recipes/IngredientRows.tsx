@@ -1,7 +1,7 @@
 import type { IngredientLineInput, IngredientRef, IngredientResolution, IngredientResolveResponse } from "@boh/contracts";
 import { parseIngredientsText } from "@boh/domain";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { NewFoodWindow } from "../../components/ingredients/NewFoodWindow.tsx";
 import { ChoiceMenu } from "../../components/ui/Menu.tsx";
 import { api } from "../../lib/api.ts";
@@ -50,7 +50,7 @@ export function IngredientRows({
   const [how, setHow] = useState(false);
   // Chosen on this page: shown even when it is the written food, to change one's mind.
   const [chosenHere, setChosenHere] = useState<ReadonlySet<string>>(new Set());
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = useState<{ name: string; row: number } | null>(null);
   // The names of the foods taken from the window, which the answers for the lines may not have.
   const [taken, setTaken] = useState<ReadonlyMap<string, string>>(new Map());
   const editor = useRowsEditor(rows, setRows, "ingredients");
@@ -85,9 +85,18 @@ export function IngredientRows({
   };
   const take = (food: IngredientRef) => {
     setTaken((t) => new Map(t).set(food.id, food.name));
-    pick(nameKey(adding!), food.id);
+    pick(nameKey(adding!.name), food.id);
+    setBackTo(adding!.row);
     setAdding(null);
   };
+  // The button that opened the window goes away with the answer: what took its place on the line has the focus.
+  const [backTo, setBackTo] = useState<number | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (backTo === null) return;
+    list.current?.querySelector<HTMLElement>(`[data-row="${backTo}"] [data-status] button`)?.focus();
+    setBackTo(null);
+  }, [backTo]);
 
   return (
     <>
@@ -99,7 +108,7 @@ export function IngredientRows({
         <p className="visually-hidden" role="status">
           {lines.length ? `${lines.length === 1 ? "1 riga letta" : `${lines.length} righe lette`}${settled && open.length > 0 ? `, ${open.length} da controllare` : ""}` : ""}
         </p>
-        <ul role="list" className={styles.rows}>
+        <ul ref={list} role="list" className={styles.rows}>
           {rows.map((row, i) => {
             const section = row.section || isSection(row, SECTION_MAX.ingredients);
             const line = lineOf.get(row.id);
@@ -113,7 +122,7 @@ export function IngredientRows({
                   chosenHere: chosenHere.has(key),
                   taken,
                   onPick: (id) => pick(key, id),
-                  onAdd: canAdd ? () => setAdding(line.name) : undefined,
+                  onAdd: canAdd ? () => setAdding({ name: line.name, row: row.id }) : undefined,
                 })
               : null;
             return (
@@ -127,7 +136,7 @@ export function IngredientRows({
                     invalid={!!error && lines.length === 0 && i === 0}
                     error={rowErrors.get(row.id)}
                   />
-                  {status ? <div className={styles.status}>{status.body}</div> : null}
+                  {status ? <div data-status className={styles.status}>{status.body}</div> : null}
                 </div>
                 <RowMenu editor={editor} index={i} name={`riga ${i + 1} degli ingredienti`} />
               </li>
@@ -161,7 +170,7 @@ export function IngredientRows({
         </p>
       ) : null}
       {settled && unknown ? <p className={f.hint}>«Non riconosciuto» va bene lo stesso: resta come l'hai scritto, solo che non entra nei costi e nella dispensa.</p> : null}
-      {adding !== null ? <NewFoodWindow name={adding} onAdded={take} onUse={take} onClose={() => setAdding(null)} /> : null}
+      {adding !== null ? <NewFoodWindow name={adding.name} onAdded={take} onUse={take} onClose={() => setAdding(null)} /> : null}
     </>
   );
 }
