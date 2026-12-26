@@ -54,6 +54,33 @@ describe("recipe form: what was read, next to each line", { timeout: 15_000 }, (
     expect(screen.queryByText(/^letto/)).toBeNull();
   });
 
+  it("adds a food it doesn't know to one's own, only in a private recipe", async () => {
+    const saved = vi.fn(async (_input: RecipeInput) => ({ id: "x", slug: "x" }));
+    const handlers = {
+      "POST /ingredients/resolve": () => json({ items: [RESOLVED.quinoa] }),
+      "POST /ingredients/proposals": () => json({ ...ref("9", "quinoa") }, 201),
+    };
+    const form = (value: "private" | "public") => (
+      <RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText("100 g di quinoa") }} submitLabel="Salva" onSave={saved} visibility={{ value, onChange: () => {} }} />
+    );
+    stubApi(handlers);
+    const { unmount } = renderUi(form("public"));
+    await within(row("quinoa")).findByText("non riconosciuto");
+    expect(screen.queryByRole("button", { name: /agli alimenti/ })).toBeNull();
+    unmount();
+
+    renderUi(form("private"));
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi «Quinoa» agli alimenti" }));
+    const win = screen.getByRole("dialog", { name: "Aggiungi un alimento" });
+    expect(within(win).getByLabelText("Nome")).toHaveValue("quinoa");
+    await userEvent.click(within(win).getByRole("button", { name: "Aggiungi" }));
+    await waitFor(() => expect(within(row("quinoa")).queryByText("non riconosciuto")).toBeNull());
+    // The window's form is not the recipe's: nothing was saved yet.
+    expect(saved).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(saved.mock.calls[0]?.[0].ingredients[0]?.ingredientId).toBe(ref("9", "").id));
+  });
+
   it("says which food it is when it is not plainly the written one", async () => {
     stubApi({ "POST /ingredients/resolve": () => json({ items: [{ name: "sale", status: "confirmed", ingredient: ref("5", "sale fino"), candidates: [ref("5", "sale fino")] }] }) });
     renderUi(<RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText("sale q.b.") }} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} />);

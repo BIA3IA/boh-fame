@@ -285,7 +285,7 @@ export function StaplesFold({ pantry, outlook, error, onRetry, children }: { pan
             mark.mutate(ingredient.id);
           }}
         >
-          <IngredientPicker key={pickerKey} label="Cosa non deve mancare?" value={ingredient} onChange={setIngredient} />
+          <IngredientPicker key={pickerKey} label="Cosa non deve mancare?" value={ingredient} onChange={setIngredient} canAdd />
           {ingredient ? (
             <Button type="submit" variant="secondary" disabled={mark.isPending || marked.has(ingredient.id)}>
               {marked.has(ingredient.id) ? `${cap(ingredient.name)} c'è già` : `Tieni sempre ${ingredient.name}`}

@@ -295,7 +295,7 @@ function AddLotForm({
           {notFood.isError ? <ErrorState error={notFood.error} /> : null}
         </ProductCard>
       ) : null}
-      <IngredientPicker key={pickerKey} label="Aggiungi un ingrediente" value={ingredient} onChange={pickIngredient} required trailing={trailing} />
+      <IngredientPicker key={pickerKey} label="Aggiungi un ingrediente" value={ingredient} onChange={pickIngredient} required canAdd trailing={trailing} />
       <p role="status" className={styles.said}>
         {added ? `${cap(added)}: aggiunto.` : null}
       </p>

@@ -1,10 +1,12 @@
-import type { IngredientLineInput, IngredientResolution, IngredientResolveResponse } from "@boh/contracts";
+import type { IngredientLineInput, IngredientRef, IngredientResolution, IngredientResolveResponse } from "@boh/contracts";
 import { parseIngredientsText } from "@boh/domain";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { NewFoodWindow } from "../../components/ingredients/NewFoodWindow.tsx";
 import { ChoiceMenu } from "../../components/ui/Menu.tsx";
 import { api } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
+import { quoted } from "../foods/copy.ts";
 import f from "../forms.module.css";
 import styles from "./form.module.css";
 import { nameKey } from "./formState.ts";
@@ -13,6 +15,8 @@ import { isBlank, isSection, lineRows, type Row, rowText, SECTION_MAX } from "./
 import { ROWS_HELP, RowField, RowMenu, RowsUndo, sheetRef, useRowsEditor } from "./RowsEditor.tsx";
 
 type Picks = Record<string, string>;
+/** Among the choices of a line, what is not a food: «» is none of them, this opens the window. */
+const NEW = "new";
 
 /** What the server said about single rows, by row id. */
 export type RowErrors = ReadonlyMap<number, string>;
@@ -30,6 +34,7 @@ export function IngredientRows({
   setPicks,
   error,
   rowErrors,
+  canAdd = false,
 }: {
   titleId: string;
   rows: Row[];
@@ -38,11 +43,16 @@ export function IngredientRows({
   setPicks: (p: Picks) => void;
   error?: string;
   rowErrors: RowErrors;
+  /** A food we don't know can be added: only in a private recipe, a public one never uses private foods (alimenti.md §3.4). */
+  canAdd?: boolean;
 }) {
   const ids = { help: useId(), error: useId(), how: useId() };
   const [how, setHow] = useState(false);
   // Chosen on this page: shown even when it is the written food, to change one's mind.
   const [chosenHere, setChosenHere] = useState<ReadonlySet<string>>(new Set());
+  const [adding, setAdding] = useState<string | null>(null);
+  // The names of the foods taken from the window, which the answers for the lines may not have.
+  const [taken, setTaken] = useState<ReadonlyMap<string, string>>(new Map());
   const editor = useRowsEditor(rows, setRows, "ingredients");
   const lines = useMemo(() => parseIngredientsText(rows.filter((r) => !isBlank(r)).map(rowText)), [rows]);
   // The n-th line read is the n-th row that is neither empty nor a section.
@@ -69,6 +79,16 @@ export function IngredientRows({
   });
   const unknown = open.some((l) => byName.get(nameKey(l.name))!.candidates.length <= 1);
 
+  const pick = (key: string, id: string) => {
+    setChosenHere((c) => new Set(c).add(key));
+    setPicks({ ...picks, [key]: id });
+  };
+  const take = (food: IngredientRef) => {
+    setTaken((t) => new Map(t).set(food.id, food.name));
+    pick(nameKey(adding!), food.id);
+    setAdding(null);
+  };
+
   return (
     <>
       <div ref={sheetRef(editor)} role="group" aria-labelledby={titleId} aria-describedby={error ? `${ids.help} ${ids.error}` : ids.help} className={styles.sheet}>
@@ -91,10 +111,9 @@ export function IngredientRows({
                   answer: byName.get(key),
                   pick: picks[key],
                   chosenHere: chosenHere.has(key),
-                  onPick: (v) => {
-                    setChosenHere((c) => new Set(c).add(key));
-                    setPicks({ ...picks, [key]: v });
-                  },
+                  taken,
+                  onPick: (id) => pick(key, id),
+                  onAdd: canAdd ? () => setAdding(line.name) : undefined,
                 })
               : null;
             return (
@@ -142,6 +161,7 @@ export function IngredientRows({
         </p>
       ) : null}
       {settled && unknown ? <p className={f.hint}>«Non riconosciuto» va bene lo stesso: resta come l'hai scritto, solo che non entra nei costi e nella dispensa.</p> : null}
+      {adding !== null ? <NewFoodWindow name={adding} onAdded={take} onUse={take} onClose={() => setAdding(null)} /> : null}
     </>
   );
 }
@@ -153,14 +173,18 @@ function lineStatus({
   answer,
   pick,
   chosenHere,
+  taken,
   onPick,
+  onAdd,
 }: {
   line: IngredientLineInput;
   text: string;
   answer: IngredientResolution | undefined;
   pick: string | undefined;
   chosenHere: boolean;
+  taken: ReadonlyMap<string, string>;
   onPick: (id: string) => void;
+  onAdd: (() => void) | undefined;
 }): { body: ReactNode; check: boolean } | null {
   const read = readingToNotice(line);
   const amount = read ? <span className={styles.amount}>{read}</span> : null;
@@ -169,16 +193,16 @@ function lineStatus({
 
   // More than one food fits, or one was chosen: it can be changed.
   if (answer.candidates.length > 1 || pick !== undefined) {
-    const chosen = pick ? (answer.candidates.find((c) => c.id === pick) ?? (answer.ingredient?.id === pick ? answer.ingredient : { name: "scelto da te" })) : null;
+    const chosen = pick ? (answer.candidates.find((c) => c.id === pick) ?? (answer.ingredient?.id === pick ? answer.ingredient : { name: taken.get(pick) ?? "scelto da te" })) : null;
     if (chosen && !chosenHere && saysTheSame(text, chosen.name)) return onlyAmount;
     const question = `Quale ${line.name}?`;
     const choice = (className: string | undefined, children: ReactNode) => (
       <ChoiceMenu
         label={question}
         value={pick}
-        onChange={onPick}
+        onChange={(v) => (v === NEW ? onAdd?.() : onPick(v))}
         className={className}
-        options={[...answer.candidates.map((c) => ({ value: c.id, label: c.name })), { value: "", label: "Nessuno di questi" }]}
+        options={[...answer.candidates.map((c) => ({ value: c.id, label: c.name })), { value: "", label: "Nessuno di questi" }, ...(onAdd ? [{ value: NEW, label: "Aggiungi un alimento" }] : [])]}
       >
         {children}
       </ChoiceMenu>
@@ -197,7 +221,22 @@ function lineStatus({
       ),
     };
   }
-  if (!answer.ingredient) return { check: true, body: <>{amount}<span>non riconosciuto</span></> };
+  if (!answer.ingredient) {
+    return {
+      check: true,
+      body: (
+        <>
+          {amount}
+          <span>non riconosciuto</span>
+          {onAdd ? (
+            <button type="button" className={styles.textButton} aria-label={`Aggiungi ${quoted(line)} agli alimenti`} onClick={onAdd}>
+              Aggiungi
+            </button>
+          ) : null}
+        </>
+      ),
+    };
+  }
   if (saysTheSame(text, answer.ingredient.name)) return onlyAmount;
   return { check: !!read, body: <>{amount}<span>letto come {answer.ingredient.name}</span></> };
 }

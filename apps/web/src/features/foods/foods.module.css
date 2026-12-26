@@ -188,3 +188,18 @@
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+
+.add {
+  display: grid;
+  margin-bottom: var(--space-5);
+}
+
+.added {
+  margin-bottom: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .add {
+    justify-items: start;
+  }
+}
