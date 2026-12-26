@@ -1,4 +1,5 @@
 import type { IngredientResolution } from "@boh/contracts";
+import { useState } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred, formRowMenu, formRows, formRowTexts, json, renderRoutes, renderUi, stubApi } from "../../test-utils.tsx";
@@ -81,6 +82,30 @@ describe("recipe form: what was read, next to each line", { timeout: 15_000 }, (
     expect(saved).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Salva" }));
     await waitFor(() => expect(saved.mock.calls[0]?.[0].ingredients[0]?.ingredientId).toBe(ref("9", "").id));
+  });
+
+  it("made public, the recipe no longer shows as chosen a food just added", async () => {
+    stubApi({
+      "POST /ingredients/resolve": () => json({ items: [RESOLVED.quinoa] }),
+      "POST /ingredients/proposals": () => json({ ...ref("9", "quinoa") }, 201),
+    });
+    function Page() {
+      const [value, onChange] = useState<"private" | "public">("private");
+      return (
+        <>
+          <button onClick={() => onChange(value === "private" ? "public" : "private")}>cambia visibilità</button>
+          <RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText("100 g di quinoa") }} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} visibility={{ value, onChange }} />
+        </>
+      );
+    }
+    renderUi(<Page />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi «Quinoa» agli alimenti" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Aggiungi" }));
+    await within(row("quinoa")).findByRole("button", { name: "quinoa, cambia" });
+    await userEvent.click(screen.getByRole("button", { name: "cambia visibilità" }));
+    expect(within(row("quinoa")).getByText("non riconosciuto")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "cambia visibilità" }));
+    expect(within(row("quinoa")).getByRole("button", { name: "quinoa, cambia" })).toBeInTheDocument();
   });
 
   it("says which food it is when it is not plainly the written one", async () => {

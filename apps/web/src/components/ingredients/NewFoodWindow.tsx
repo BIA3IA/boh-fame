@@ -113,7 +113,7 @@ export function NewFoodWindow({ name: opening = "", onAdded, onUse, onClose }: {
             </p>
           ) : null}
           <p id={ids.hint} className={f.hint}>
-            Lo usi subito. Se serve a tutti, lo mettiamo nel catalogo. Gli allergeni non li sappiamo: guarda l&apos;etichetta.
+            Lo usi subito, ma lo vedi solo tu. Se serve a tutti, lo mettiamo nel catalogo. Gli allergeni non li sappiamo: guarda l&apos;etichetta.
           </p>
         </div>
         {shown.length > 0 ? (

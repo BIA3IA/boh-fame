@@ -53,6 +53,9 @@ export function IngredientRows({
   const [adding, setAdding] = useState<{ name: string; row: number } | null>(null);
   // The names of the foods taken from the window, which the answers for the lines may not have.
   const [taken, setTaken] = useState<ReadonlyMap<string, string>>(new Map());
+  // Those just created are private: a recipe made public meanwhile doesn't keep them, and must not look as if it did.
+  const [created, setCreated] = useState<ReadonlySet<string>>(new Set());
+  const pickOf = (key: string) => (!canAdd && created.has(picks[key] ?? "") ? undefined : picks[key]);
   const editor = useRowsEditor(rows, setRows, "ingredients");
   const lines = useMemo(() => parseIngredientsText(rows.filter((r) => !isBlank(r)).map(rowText)), [rows]);
   // The n-th line read is the n-th row that is neither empty nor a section.
@@ -75,7 +78,7 @@ export function IngredientRows({
   const settled = resolved.isSuccess && !resolved.isPlaceholderData && !resolved.isFetching && lines.every((l) => byName.has(nameKey(l.name)));
   const open = lines.filter((l) => {
     const r = byName.get(nameKey(l.name));
-    return r !== undefined && picks[nameKey(l.name)] === undefined && (r.candidates.length > 1 || !r.ingredient);
+    return r !== undefined && pickOf(nameKey(l.name)) === undefined && (r.candidates.length > 1 || !r.ingredient);
   });
   const unknown = open.some((l) => byName.get(nameKey(l.name))!.candidates.length <= 1);
 
@@ -118,7 +121,7 @@ export function IngredientRows({
                   line,
                   text: row.text,
                   answer: byName.get(key),
-                  pick: picks[key],
+                  pick: pickOf(key),
                   chosenHere: chosenHere.has(key),
                   taken,
                   onPick: (id) => pick(key, id),
@@ -170,7 +173,17 @@ export function IngredientRows({
         </p>
       ) : null}
       {settled && unknown ? <p className={f.hint}>«Non riconosciuto» va bene lo stesso: resta come l'hai scritto, solo che non entra nei costi e nella dispensa.</p> : null}
-      {adding !== null ? <NewFoodWindow name={adding.name} onAdded={take} onUse={take} onClose={() => setAdding(null)} /> : null}
+      {adding !== null ? (
+        <NewFoodWindow
+          name={adding.name}
+          onAdded={(food) => {
+            setCreated((ids) => new Set(ids).add(food.id));
+            take(food);
+          }}
+          onUse={take}
+          onClose={() => setAdding(null)}
+        />
+      ) : null}
     </>
   );
 }

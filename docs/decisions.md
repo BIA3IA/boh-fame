@@ -8127,5 +8127,9 @@ proprietaria, 26/12/2026, si può cambiare**.
   quello; «Aggiungi lo stesso» è una scelta. Con lo stesso identico nome si può solo usare quello che c'è.
 - **In «Boh, i tuoi alimenti»** ora c'è anche l'elenco di tutti, chiuso: chi ne aggiunge uno deve poterlo vedere.
 
-**Limite noto.** Un alimento proprio non si può rinominare né eliminare: con un nome sbagliato se ne aggiunge uno giusto e si
-uniscono i due.
+**Limiti noti.**
+
+- Un alimento proprio non si può rinominare né eliminare: con un nome sbagliato se ne aggiunge uno giusto e si uniscono i due.
+- Lo vede solo chi l'ha aggiunto, anche nella dispensa di casa (alimenti.md §3.4): la finestra lo dice.
+- Se la ricetta diventa pubblica, l'alimento proprio non conta più per quella riga. Per uno appena aggiunto il modulo lo mostra subito
+  («non riconosciuto»); per uno salvato prima, no.
