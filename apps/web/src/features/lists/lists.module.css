@@ -387,8 +387,8 @@
   margin: 0;
 }
 
-.lookSaid:empty {
-  display: none;
+.lookRow button {
+  flex: none;
 }
 
 .lookRows {

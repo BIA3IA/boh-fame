@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -89,6 +89,19 @@ describe("the look before going out", { timeout: 20_000 }, () => {
     expect(rows[0]).toMatch(/^Risocomprato /);
     expect(rows[1]).toMatch(/^Oliomesso in dispensa /);
     expect(rows[2]).toMatch(/^Mielenon sappiamo quando l'hai comprato/);
+  });
+
+  it("the second tap of a double one doesn't add the row that took its place, and the words stay under the rows", async () => {
+    const seen = open(list());
+    const look = await box();
+    await userEvent.click(within(look).getByText(TITLE));
+    fireEvent.click(within(look).getByRole("button", { name: "Aggiungi riso alla lista" }), { detail: 1 });
+    const said = await within(look).findByText("Riso: aggiunto alla lista.");
+    fireEvent.click(within(look).getByRole("button", { name: "Aggiungi olio alla lista" }), { detail: 2 });
+    fireEvent.click(within(look).getByRole("button", { name: "Aggiungi miele alla lista" }), { detail: 1 });
+    await within(look).findByText("Miele: aggiunto alla lista.");
+    expect(seen.puts).toEqual(["riso", "miele"]);
+    expect(within(look).getByRole("list").compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("a tap puts one in the list and the next has the focus; after the last one, what was said", async () => {

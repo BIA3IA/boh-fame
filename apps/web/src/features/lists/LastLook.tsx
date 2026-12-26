@@ -65,9 +65,6 @@ export function LastLook({ list }: { list: ShoppingList }) {
     <div className={styles.lastLook}>
       <Disclosure look="box" heading="h2" title="Dai un'occhiata prima di uscire" hint={items.length > 0 ? hintOf(items) : "Hai guardato tutto"}>
         {items.length > 0 ? <p className={f.hint}>Le cose da tenere sempre che dovresti avere ancora. Se una sta finendo, aggiungila.</p> : null}
-        <p ref={said} tabIndex={-1} role="status" className={styles.lookSaid}>
-          {added ? `${cap(added.name)}: aggiunto alla lista.` : null}
-        </p>
         {add.isError ? (
           <p className={f.error} role="alert">
             {add.error.message}
@@ -80,12 +77,22 @@ export function LastLook({ list }: { list: ShoppingList }) {
                 <span className={styles.lookName}>{cap(item.ingredient.name)}</span>
                 <span className={styles.lookWhen}>{lastArrivalText(item.last)}</span>
               </span>
-              <Button variant="secondary" disabled={!online} onClick={() => add.mutate({ item, at })} aria-label={`Aggiungi ${item.ingredient.name} alla lista`}>
+              <Button
+                variant="secondary"
+                disabled={!online}
+                // The second tap of a double one lands on the row that came up in its place.
+                onClick={(e) => e.detail < 2 && add.mutate({ item, at })}
+                aria-label={`Aggiungi ${item.ingredient.name} alla lista`}
+              >
                 Aggiungi
               </Button>
             </li>
           ))}
         </ul>
+        {/* Under the rows, so that it doesn't push them down under the finger. */}
+        <p ref={said} tabIndex={-1} role="status" className={styles.lookSaid}>
+          {added ? `${cap(added.name)}: aggiunto alla lista.` : null}
+        </p>
       </Disclosure>
     </div>
   );
