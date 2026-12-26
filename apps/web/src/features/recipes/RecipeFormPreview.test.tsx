@@ -1,4 +1,5 @@
 import type { IngredientResolution } from "@boh/contracts";
+import { useState } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred, formRowMenu, formRows, formRowTexts, json, renderRoutes, renderUi, stubApi } from "../../test-utils.tsx";
@@ -52,6 +53,59 @@ describe("recipe form: what was read, next to each line", { timeout: 15_000 }, (
     expect(screen.getByText(/«Non riconosciuto» va bene lo stesso/)).toBeInTheDocument();
     // Read as written: nothing to say about the amounts.
     expect(screen.queryByText(/^letto/)).toBeNull();
+  });
+
+  it("adds a food it doesn't know to one's own, only in a private recipe", async () => {
+    const saved = vi.fn(async (_input: RecipeInput) => ({ id: "x", slug: "x" }));
+    const handlers = {
+      "POST /ingredients/resolve": () => json({ items: [RESOLVED.quinoa] }),
+      "POST /ingredients/proposals": () => json({ ...ref("9", "quinoa") }, 201),
+    };
+    const form = (value: "private" | "public") => (
+      <RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText("100 g di quinoa") }} submitLabel="Salva" onSave={saved} visibility={{ value, onChange: () => {} }} />
+    );
+    stubApi(handlers);
+    const { unmount } = renderUi(form("public"));
+    await within(row("quinoa")).findByText("non riconosciuto");
+    expect(screen.queryByRole("button", { name: /agli alimenti/ })).toBeNull();
+    unmount();
+
+    renderUi(form("private"));
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi «Quinoa» agli alimenti" }));
+    const win = screen.getByRole("dialog", { name: "Aggiungi un alimento" });
+    expect(within(win).getByLabelText("Nome")).toHaveValue("quinoa");
+    await userEvent.click(within(win).getByRole("button", { name: "Aggiungi" }));
+    await waitFor(() => expect(within(row("quinoa")).queryByText("non riconosciuto")).toBeNull());
+    // The button that opened the window is gone: the line's own choice has the focus.
+    await waitFor(() => expect(within(row("quinoa")).getByRole("button", { name: "quinoa, cambia" })).toHaveFocus());
+    // The window's form is not the recipe's: nothing was saved yet.
+    expect(saved).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(saved.mock.calls[0]?.[0].ingredients[0]?.ingredientId).toBe(ref("9", "").id));
+  });
+
+  it("made public, the recipe no longer shows as chosen a food just added", async () => {
+    stubApi({
+      "POST /ingredients/resolve": () => json({ items: [RESOLVED.quinoa] }),
+      "POST /ingredients/proposals": () => json({ ...ref("9", "quinoa") }, 201),
+    });
+    function Page() {
+      const [value, onChange] = useState<"private" | "public">("private");
+      return (
+        <>
+          <button onClick={() => onChange(value === "private" ? "public" : "private")}>cambia visibilità</button>
+          <RecipeForm initial={{ ...EMPTY, title: "Prova", ingredients: rowsFromText("100 g di quinoa") }} submitLabel="Salva" onSave={async () => ({ id: "x", slug: "x" })} visibility={{ value, onChange }} />
+        </>
+      );
+    }
+    renderUi(<Page />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aggiungi «Quinoa» agli alimenti" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Aggiungi" }));
+    await within(row("quinoa")).findByRole("button", { name: "quinoa, cambia" });
+    await userEvent.click(screen.getByRole("button", { name: "cambia visibilità" }));
+    expect(within(row("quinoa")).getByText("non riconosciuto")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "cambia visibilità" }));
+    expect(within(row("quinoa")).getByRole("button", { name: "quinoa, cambia" })).toBeInTheDocument();
   });
 
   it("says which food it is when it is not plainly the written one", async () => {

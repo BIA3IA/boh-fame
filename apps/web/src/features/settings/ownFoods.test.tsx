@@ -1,9 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, renderUi, stubApi } from "../../test-utils.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 
-/** «I tuoi alimenti» in the settings: only for whoever has some, or it would lead to an empty page. */
+/** «I tuoi alimenti» in the settings: for every account, since the first food can be added there too. */
 
 const me = {
   principalId: "99999999-9999-4999-8999-999999999999",
@@ -12,26 +12,19 @@ const me = {
   account: { provider: "pocketid", email: null },
   preferences: { locale: "it-IT", theme: "system", version: 0 },
 };
-const food = { id: "00000000-0000-4000-8000-000000000001", name: "miglio arso" };
-
-function render(foods: unknown[]) {
-  const read = vi.fn(() => json({ foods, pairs: { total: 0, items: [] }, distinct: [] }));
-  stubApi({ "GET /me": () => json(me), "GET /ingredients/own": read });
-  renderUi(<SettingsPage />);
-  return read;
-}
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("«I tuoi alimenti» in the settings", () => {
-  it("shows the way to whoever has added a food", async () => {
-    render([food]);
+  it("shows the way to an account, also before the first food", async () => {
+    stubApi({ "GET /me": () => json(me) });
+    renderUi(<SettingsPage />);
     expect(await screen.findByRole("link", { name: "Apri i tuoi alimenti" })).toHaveAttribute("href", "/alimenti");
   });
 
-  it("says nothing to whoever has none", async () => {
-    const read = render([]);
-    await waitFor(() => expect(read).toHaveBeenCalled());
+  it("says nothing to a guest", async () => {
+    stubApi({ "GET /me": () => json({ ...me, kind: "guest", account: null }) });
+    renderUi(<SettingsPage />);
     await screen.findByRole("heading", { level: 1 });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText("I tuoi alimenti")).toBeNull();

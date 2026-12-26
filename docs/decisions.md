@@ -8072,12 +8072,11 @@ di una casa per ritrovare una cosa già comprata.
 - **Dopo, un avviso al posto della riga**, con «Annulla». Annulla subito se torna tutto com'era; se qualcosa non torna, prima lo
   dice.
 - **Chiuse sotto**: «Scegli tu due alimenti» (con la ricerca se sono più di cinque), «Unioni fatte», «Segnati come diversi».
-- **Ci si arriva** dalle impostazioni, e il riquadro c'è **solo per chi ha almeno un alimento suo**: agli altri porterebbe a
-  una pagina vuota. Non sta nella barra né nei menu: si usa di rado. Nella barra resta accesa «Spesa».
+- **Ci si arriva** dalle impostazioni, dove il riquadro c'è per chiunque abbia un account (dal 26/12/2026: prima solo per chi
+  aveva già un alimento suo, perché la pagina non serviva ad altro). Non sta nella barra né nei menu: si usa di rado. Nella barra resta accesa «Spesa».
 - **Se un aggiornamento non riesce** la pagina resta com'è, con l'avviso e il suo «Annulla».
 
-**Limite noto.** Oggi nessuna pagina fa **aggiungere** un alimento proprio: l'API c'è dal passo 9a
-(`POST /ingredients/proposals`), il pulsante no. Finché manca, quasi nessuno vede il riquadro nelle impostazioni.
+Per aggiungerne uno: «Aggiungere un alimento proprio», in fondo.
 
 **Altri due limiti, accettati.** «Sono diversi» vale per i due alimenti di quel momento: se poi uno si unisce a un terzo, la
 coppia nuova può essere proposta. Un'unione annullata, di chiunque, mentre gira la rilettura delle ricette fa saltare i
@@ -8108,3 +8107,29 @@ Il resto è **deciso su delega della proprietaria, 25/12/2026, si può cambiare*
 **Che cosa può sbloccarla**, a scelta della proprietaria: una risposta scritta di Alpha Cephei sui dati del modello; una prova nuova con
 Citrinet italiano, che i dati li elenca; oppure la sua decisione di farsi bastare la licenza Apache 2.0 dichiarata da chi pubblica Vosk (una
 rinuncia a quella riga del criterio, da scrivere qui come tale). Prima dell'interfaccia serve comunque un telefono vero.
+
+## Aggiungere un alimento proprio (26/12/2026)
+
+Il pulsante che mancava: **approvato dalla proprietaria** (26/12/2026). L'API c'era dal passo 9a (`POST /ingredients/proposals`)
+e non cambia. Codice: `apps/web/src/components/ingredients/NewFoodWindow.tsx`. Come funziona è **deciso su delega della
+proprietaria, 26/12/2026, si può cambiare**.
+
+- **Dove.** Dove si cerca un alimento per sé e non si trova: in dispensa («Aggiungi un ingrediente»), tra quelli da tenere
+  sempre e accanto a «non riconosciuto» quando si scrive una ricetta. Poi in «Boh, i tuoi alimenti». Una volta aggiunto è già
+  scelto: si continua da dove si era.
+- **Non** nelle pagine dell'operatrice, nei prezzi e tra i cibi da evitare: lì un nome nuovo, solo proprio, non
+  corrisponderebbe a niente.
+- **Nella ricetta solo se è privata.** Una ricetta pubblica, e quindi ogni import, usa solo alimenti pubblici (alimenti.md §3.4):
+  il pulsante prometterebbe una cosa che il salvataggio non fa.
+- **Si chiede solo il nome.** Reparto e «a peso o a pezzi» restano sconosciuti; li mette l'operatrice se lo approva. La finestra
+  dice che gli allergeni non li sappiamo.
+- **Prima si guarda se c'è già**, con lo stesso riconoscimento delle ricette. Se qualcosa somiglia, lo mostra e si può usare
+  quello; «Aggiungi lo stesso» è una scelta. Con lo stesso identico nome si può solo usare quello che c'è.
+- **In «Boh, i tuoi alimenti»** ora c'è anche l'elenco di tutti, chiuso: chi ne aggiunge uno deve poterlo vedere.
+
+**Limiti noti.**
+
+- Un alimento proprio non si può rinominare né eliminare: con un nome sbagliato se ne aggiunge uno giusto e si uniscono i due.
+- Lo vede solo chi l'ha aggiunto, anche nella dispensa di casa (alimenti.md §3.4): la finestra lo dice.
+- Se la ricetta diventa pubblica, l'alimento proprio non conta più per quella riga. Per uno appena aggiunto il modulo lo mostra subito
+  («non riconosciuto»); per uno salvato prima, no.
