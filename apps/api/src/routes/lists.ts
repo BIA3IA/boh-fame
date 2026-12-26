@@ -58,7 +58,7 @@ import { isPersonal, scanMatches, scannedCode, stillPersonal, takenBy } from "..
 import { addPurchases } from "../lists/purchases.ts";
 import { freeEntriesNow, NO_CALENDAR, storedRecipes, withCalendar } from "../lists/week-meals.ts";
 import { assertNotTakenMeanwhile, matchRecipes, proposeRecipes, storeRecalculation } from "../lists/week.ts";
-import { restockRows } from "../pantry/outlook.ts";
+import { loadLastLook, lookedRow, restockRows } from "../pantry/outlook.ts";
 import { PANTRY_NOT_IN_HOUSE } from "../houses/service.ts";
 import type { SessionPrincipal } from "../http/env.ts";
 import { withIdempotency } from "../security/idempotency.ts";
@@ -324,6 +324,31 @@ export const listRoutes = new Hono<AppEnv>()
       return { status: 201, body: (await loadList(db, config, session.principalId, id, nowOf(c)))! };
     });
     return c.json(result.body, result.status);
+  })
+  /** «Dai un'occhiata prima di uscire» (docs/decisions.md): the staples to look at. It changes nothing. */
+  .get("/shopping-lists/:id/last-look", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const { db } = c.get("deps");
+    const list = await requireList(db, session.principalId, id);
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await loadLastLook(db, session.principalId, list, nowOf(c)));
+  })
+  /** One of them put in the list, once: a retry, or two people of a house, find it there. */
+  .put("/shopping-lists/:id/last-look/:ingredientId", async (c) => {
+    const session = requireAccount(c);
+    const id = uuidParam(c, "id");
+    const ingredientId = uuidParam(c, "ingredientId");
+    const { db, config } = c.get("deps");
+    await inTransaction(db, async (tx) => {
+      const list = await requireList(tx, session.principalId, id, true);
+      const row = await lookedRow(tx, session.principalId, list, ingredientId, nowOf(c));
+      if (row === undefined) throw notFound();
+      if (row === null) return;
+      await tx.insert(s.shoppingItems).values(restockItemValues(id, session.principalId, row));
+      await bumpList(tx, id);
+    });
+    return c.json((await loadList(db, config, session.principalId, id, nowOf(c)))!);
   })
   .patch("/shopping-lists/:id/items/:itemId", async (c) => {
     const session = requireAccount(c);

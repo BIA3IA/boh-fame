@@ -142,6 +142,8 @@ describe("«Da ricomprare» rows (frigo.md §8.2)", () => {
     const unknown = item({ origin: "restock", name: "olio", content: { ...content, required: null, missing: null, hasUnknownPart: true }, restock: { reason: "missing", recorded: null, threshold: null } });
     expect(restockText(unknown)).toBe("da ricomprare · non era in dispensa");
     expect(needText(unknown)).toBeNull();
+    const looked = item({ origin: "restock", name: "riso", content: { ...content, required: null, missing: null }, restock: { reason: "looked", recorded: null, threshold: null } });
+    expect(restockText(looked)).toBe("aggiunto prima di uscire");
     expect(restockText(item({ origin: "recipe", name: "olio" }))).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ListPurchasesCreate, ListPurchasesResult, ProposedItem, PurchaseAdjustment } from "@boh/contracts";
+import type { ItemRestock, ListPurchasesCreate, ListPurchasesResult, ProposedItem, PurchaseAdjustment } from "@boh/contracts";
 import { loadEffectiveIngredients, schema as s, type Tx } from "@boh/db";
 import { purchasePackaging } from "@boh/domain";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -100,7 +100,8 @@ export async function addPurchases(tx: Tx, principalId: string, listId: string, 
       ...(packageQuantity !== null ? { packageQuantity } : {}),
       ...(line.expiresOn !== null ? { expiresOn: line.expiresOn } : {}),
       // Bought because «Da ricomprare» said so, from a fact (frigo.md §5.3, A.2): written now, never recomputed.
-      ...(row.origin === "restock" ? { fromRestock: "fact" as const } : {}),
+      // «Dai un'occhiata prima di uscire» is no such fact: whoever looked decided, as for anything bought on one's own.
+      ...(row.origin === "restock" && (row.restock as ItemRestock | null)?.reason !== "looked" ? { fromRestock: "fact" as const } : {}),
     });
     added.push(row.id);
   }

@@ -267,6 +267,19 @@ const CASES: Case[] = [
   { method: "PUT", route: "/shopping-lists/:id/items/:itemId/check", path: (w) => `${L(w)}/items/${w.itemId}/check`, body: () => ({ checked: true }), admin: 200, member: 200 },
   { method: "POST", route: "/shopping-lists/:id/scan-matches", path: (w) => `${L(w)}/scan-matches`, body: () => ({ gtin: testGtin(50_000) }), admin: 200, member: 200 },
   // Read only: whoever sees the list compares it.
+  { method: "GET", route: "/shopping-lists/:id/last-look", path: (w) => `${L(w)}/last-look`, admin: 200, member: 200 },
+  {
+    method: "PUT",
+    route: "/shopping-lists/:id/last-look/:ingredientId",
+    // Only what the list's pantry keeps always can be put in.
+    path: async (w) => {
+      await w.c.admin.req("PUT", `${P(w)}/staples/${spaghettiId}`, {});
+      const list = (await w.c.admin.req("POST", `${H(w)}/shopping-lists`, { recipes: [{ recipeVersionId: versionId }], pantryId: w.pantry.id })).json as ShoppingList;
+      return `/shopping-lists/${list.id}/last-look/${spaghettiId}`;
+    },
+    admin: 200,
+    member: 200,
+  },
   { method: "GET", route: "/shopping-lists/:id/stores", path: (w) => `${L(w)}/stores`, admin: 200, member: 200 },
   { method: "GET", route: "/shopping-lists/:id/pantry-change", path: (w) => `${L(w)}/pantry-change`, admin: 200, member: 200 },
   { method: "GET", route: "/shopping-lists/:id/prices", path: (w) => `${L(w)}/prices`, admin: 200, member: 200 },
