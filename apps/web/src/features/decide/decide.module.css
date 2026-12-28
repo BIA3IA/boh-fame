@@ -9,19 +9,12 @@
   gap: var(--space-3);
 }
 
-/* One tile per filter: what it is, its value, a chevron. Two per row on phones, three on
-   tablets, all six in a row on wide screens. The open filter's panel takes the whole row
+/* One tile per filter: what it is, its value, a chevron. Three per row on phones and tablets, all six in a row on wide screens. The open filter's panel takes the whole row
    under the tiles (order 1), so it pushes the page down instead of covering it. */
 .filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
-}
-
-@media (min-width: 641px) {
-  .filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (min-width: 1100px) {
@@ -99,13 +92,25 @@
   transform: rotate(180deg);
 }
 
-/* On a phone the tile is narrow: the value gets the chevron's room. */
+/* On a phone the tile is narrow: words alone, and a long store name stops at the second line. */
 @media (max-width: 640px) {
   .filterButton {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding-inline: var(--space-3) var(--space-2);
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-height: 52px;
+    padding-inline: 10px var(--space-2);
   }
 
+  .filterValue {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.875rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .filterIcon,
   .filterChevron {
     display: none;
   }
@@ -477,13 +482,79 @@
     font-size: 2rem;
   }
 
-  /* On a phone the three buttons share the row under the title. */
+  /* No photo: a small tile beside the title, so more of the next proposal shows. */
+  .card {
+    position: relative;
+  }
+
+  .cardMedia:has(.cardArt) {
+    position: absolute;
+    top: var(--space-4);
+    left: var(--space-4);
+    width: 56px;
+    height: 56px;
+    aspect-ratio: auto;
+    border-radius: var(--radius-control);
+  }
+
+  .cardMedia > .cardArt {
+    border-radius: inherit;
+    overflow: hidden;
+  }
+
+  .cardMedia:has(.cardArt) > .cardIndex {
+    top: -8px;
+    left: -8px;
+    width: 24px;
+    height: 24px;
+    font-size: 0.875rem;
+  }
+
+  .cardMedia:has(.cardArt) + .cardBody > :is(.cardMeta, .cardTitle) {
+    margin-left: calc(56px + var(--space-3));
+  }
+
+  .cardMedia:has(.cardArt) + .cardBody > .cardTitle {
+    min-height: 32px;
+  }
+
+  .cardTitle {
+    font-size: 1.125rem;
+  }
+
+  /* The time is already in the line over the title. */
+  .reasons li[data-kind="time"] {
+    display: none;
+  }
+
+  .cardFoot {
+    padding-top: 0;
+  }
+
+  .costLabel {
+    width: auto;
+  }
+
+  .costValue {
+    font-size: 1.25rem;
+  }
+
+  .skeleton {
+    height: 240px;
+  }
+
+  /* On a phone the two buttons share one row, words alone. */
   .toolbar {
     width: 100%;
+    flex-wrap: nowrap;
   }
 
   .toolbar > button {
     flex: 1 1 auto;
     padding-inline: var(--space-2);
+  }
+
+  .toolbar > button > svg {
+    display: none;
   }
 }

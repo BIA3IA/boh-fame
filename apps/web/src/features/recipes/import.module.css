@@ -297,6 +297,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  /* A small line, but a finger's room above and below it. */
+  padding-block: 10px;
+  margin-block: -10px;
   color: inherit;
 }
 

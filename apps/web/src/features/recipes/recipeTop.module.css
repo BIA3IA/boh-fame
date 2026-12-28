@@ -54,6 +54,27 @@
   margin: 0;
 }
 
+/* One column: the heart and «Gestisci» lie over the picture, so a long title has the whole line. */
+@media (max-width: 699.98px) {
+  .top {
+    --title-size: clamp(1.625rem, 7.4vw, 2.25rem);
+    position: relative;
+  }
+
+  .top [data-title-actions] {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 2;
+    margin-top: 0;
+  }
+
+  /* A band as low as the buttons need. */
+  .top[data-picture="art"] > .picture {
+    min-height: calc(var(--tap) + 2 * var(--space-3));
+  }
+}
+
 @media (min-width: 700px) {
   .top {
     --title-size: clamp(1.75rem, 3.2vw, 2.5rem);
