@@ -1,7 +1,8 @@
-import { Limits, type ShoppingList, type StoreSuggestion } from "@boh/contracts";
+import { Limits, type ManualItemRecipe, type ShoppingList, type StoreSuggestion } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Select } from "../../components/ui/Select.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
 import { useOnline } from "../../lib/online.ts";
@@ -11,9 +12,10 @@ import f from "../forms.module.css";
 import { euro } from "../pricing/format.ts";
 import { PriceCredits } from "../pricing/PriceCredit.tsx";
 import styles from "./lists.module.css";
+import { recipeOptions } from "./text.ts";
 
 /** A row as the server takes it (`ManualItemCreate`). */
-type NewRow = Pick<StoreSuggestion, "name"> & { quantityText?: string; department?: StoreSuggestion["department"] };
+type NewRow = Pick<StoreSuggestion, "name"> & { quantityText?: string; recipeId?: string; department?: StoreSuggestion["department"] };
 
 /** «Patatine classiche Marca», with its package as the amount, in its aisle. */
 function rowOf(p: StoreSuggestion): NewRow {
@@ -25,16 +27,20 @@ function rowOf(p: StoreSuggestion): NewRow {
  * What no recipe asks for («patatine», «bicchieri»), always in sight over the food. With a store it is a combobox
  * (ARIA 1.2, like `IngredientPicker`) over what the store sells: the words as they are written come first, so
  * Enter adds them even while the answer is on its way, and a product is a tap or an arrow away.
+ * It can be for a recipe of the list («le patatine per gli hamburger»), or for none.
  */
 export function AddByHand({
   path,
   store,
+  recipes,
   onAdded,
 }: {
   /** Where the rows of this list are added. */
   path: string;
   /** The store of the list; null without one, or when its prices can't be read: the field only takes words. */
   store: { id: string; name: string } | null;
+  /** The recipes of the list (`listRecipes`). Without any there is nothing to choose. */
+  recipes: ManualItemRecipe[];
   onAdded: (next: ShoppingList) => void;
 }) {
   const online = useOnline();
@@ -42,6 +48,9 @@ export function AddByHand({
   const [open, setOpen] = useState(false);
   /** The product under the arrows, by its id: other products may come in while one goes down. Null: the words as they are. */
   const [active, setActive] = useState<string | null>(null);
+  /** Kept for the next thing: they are often for the same recipe. One that has left the list is nobody's. */
+  const [chosen, setChosen] = useState("");
+  const recipe = recipes.find((r) => r.recipeId === chosen) ?? null;
   /** Pressed again after an error it is the same request; another thing is another one. */
   const request = useRef({ of: "", key: "" });
   const id = useId();
@@ -61,7 +70,7 @@ export function AddByHand({
   // The products on screen are for older words; one that is pressed is still the one that goes in.
   const stale = q !== written || suggest.isPlaceholderData;
   const add = useMutation({
-    mutationFn: ({ row }: { row: NewRow; typed: string }) => {
+    mutationFn: ({ row }: { row: NewRow; typed: string; to: string | null }) => {
       const of = JSON.stringify(row);
       if (request.current.of !== of) request.current = { of, key: newIdempotencyKey() };
       return api<ShoppingList>(path, { method: "POST", body: row, idempotencyKey: request.current.key });
@@ -78,7 +87,7 @@ export function AddByHand({
     if (add.isPending || !online) return;
     setOpen(false);
     setActive(null);
-    add.mutate({ row, typed: name });
+    add.mutate({ row: { ...row, ...(recipe ? { recipeId: recipe.recipeId } : {}) }, typed: name, to: recipe?.title ?? null });
   };
   const choose = (n: number) => {
     if (n === 0) return written ? send({ name: written }) : field.current?.focus();
@@ -145,6 +154,8 @@ export function AddByHand({
             setActive(null);
             setOpen(true);
           }}
+          // Back from choosing the recipe, or after «Esc»: what the store has opens again.
+          onClick={() => setOpen(true)}
           onKeyDown={onKeyDown}
           onBlur={() => setOpen(false)}
           {...(store
@@ -161,6 +172,7 @@ export function AddByHand({
           Aggiungi
         </Button>
       </div>
+      {recipes.length > 0 ? <Select label="Per quale ricetta" value={recipe?.recipeId ?? ""} onChange={setChosen} options={recipeOptions(recipes)} className={styles.addRecipe} /> : null}
       {store ? (
         // Pressing in here leaves the focus, and a phone's keyboard, where they are.
         <div ref={found} className={styles.addFound} hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
@@ -196,7 +208,7 @@ export function AddByHand({
       ) : (
         // The new row is further down, among its aisle: here it says it is in.
         <p className={styles.added} role="status">
-          {add.isSuccess ? `${cap(add.variables.row.name)}: in lista.` : null}
+          {add.isSuccess ? `${cap(add.variables.row.name)}: in lista${add.variables.to ? `, per ${add.variables.to}` : ""}.` : null}
         </p>
       )}
     </form>

@@ -1,4 +1,4 @@
-import type { PantryDetail, RecipeDetail, RoomCreated, RoomView, ShoppingList, SuggestionsResponse } from "@boh/contracts";
+import type { PantryDetail, RecipeDetail, RoomCreated, RoomView, ShoppingItem, ShoppingList, SuggestionsResponse } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
 import { parseIngredientsText, parseStepsText } from "@boh/domain";
 import { and, eq, sql } from "drizzle-orm";
@@ -448,11 +448,25 @@ describe("final choice and shared list (spec §14.6, §15.4)", () => {
     expect((await a.req("GET", `/shopping-lists/${list.id}`)).status).toBe(404);
     expect((await b.req("GET", `/shopping-lists/${list.id}`)).status).toBe(404);
 
+    // Anybody adds something for a recipe; which one it is, and what comes off the list, is up to the host.
+    const recipeId = list.items.flatMap((i) => i.content?.recipes ?? [])[0]!.recipeId;
+    const withCups = (await a.req("POST", `/rooms/${id}/list/items`, { name: "Bicchieri", recipeId })).json as ShoppingList;
+    const cups = withCups.items.find((i) => i.name === "Bicchieri")!;
+    expect(cups.forRecipe).toEqual({ recipeId, title: target.title });
+    const left = withCups.items.find((i) => i.origin === "recipe" && !i.checked)!;
+    const patch = (who: Client, item: ShoppingItem, body: Record<string, unknown>) => who.req("PATCH", `/rooms/${id}/list/items/${item.id}`, { ...body, expectedVersion: item.version });
+    expect((await patch(b, cups, { recipeId: null })).status).toBe(403);
+    expect((await patch(b, left, { removed: true })).status).toBe(403);
+    const off = await patch(a, left, { removed: true });
+    expect(off.json).toMatchObject({ state: "not_needed", content: { removed: true } });
+
     // Copy into one's own lists.
     const copy = await c.req("POST", `/rooms/${id}/list/copy`);
     expect(copy.status).toBe(201);
     const mine = (await c.req("GET", `/shopping-lists/${copy.json.listId}`)).json as ShoppingList;
-    expect(mine.items.length).toBe(list.items.length + 1);
+    expect(mine.items.length).toBe(list.items.length + 2);
+    expect(mine.items.find((i) => i.name === "Bicchieri")!.forRecipe).toEqual(cups.forRecipe);
+    expect(mine.items.find((i) => i.name === left.name)).toMatchObject({ state: "not_needed", content: { removed: true } });
     expect(mine.context.pantryId).toBeNull();
   });
 

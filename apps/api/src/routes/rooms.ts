@@ -40,7 +40,7 @@ import { AppError, notFound, versionConflict } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { jsonBody, uuidParam } from "../http/validate.ts";
 import { scanMatches, takenBy } from "../lists/scan.ts";
-import { applyCheck, bumpList, loadRoomList, pantryAnswerPatch, recipeItemValues, settledRow, stillUnticked, toItem } from "../lists/service.ts";
+import { applyCheck, bumpList, forRecipePatch, loadRoomList, recipeItemValues, recipeOfList, settledRow, stillUnticked, toBuyPatch, toItem } from "../lists/service.ts";
 import { evaluateRecipes, loadPantryLots, storeQuote, type Evaluation } from "../pricing/quote-service.ts";
 import { loadContextForSession, loadVisibleContext } from "../pricing/visibility.ts";
 import {
@@ -1151,7 +1151,7 @@ export const roomRoutes = new Hono<AppEnv>()
     const result = await withIdempotency(c, session.principalId, `rooms.list.items.create:${id}`, body, async () => {
       await deps.db.transaction(async (tx) => {
         const { list } = await roomListFor(tx, id, session.principalId, nowOf(deps), true);
-        await tx.insert(s.shoppingItems).values({ listId: list.id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, ...(body.checked ? takenBy(session.principalId) : {}) });
+        await tx.insert(s.shoppingItems).values({ listId: list.id, origin: "manual", name: body.name, quantityText: body.quantityText, forRecipe: body.recipeId ? await recipeOfList(tx, list.id, body.recipeId) : null, department: body.department, ...(body.checked ? takenBy(session.principalId) : {}) });
         await bumpList(tx, list.id);
       });
       return { status: 201 as const, body: (await loadRoomList(deps.db, deps.config, id))! };
@@ -1179,7 +1179,7 @@ export const roomRoutes = new Hono<AppEnv>()
     c.header("Cache-Control", "private, no-store");
     return c.json(await scanMatches(deps.db, session.principalId, list, body));
   })
-  /** Members: note and price paid. Host: also department, and name and quantity of manual rows. */
+  /** Members: note and price paid. Host: also department, name, quantity and recipe of manual rows, and what comes off the list. */
   .patch("/rooms/:id/list/items/:itemId", async (c) => {
     const session = requireSession(c);
     const id = uuidParam(c, "id");
@@ -1189,8 +1189,9 @@ export const roomRoutes = new Hono<AppEnv>()
     const { list, member } = await roomListFor(deps.db, id, session.principalId, nowOf(deps));
     const [item] = await deps.db.select().from(s.shoppingItems).where(and(eq(s.shoppingItems.id, itemId), eq(s.shoppingItems.listId, list.id)));
     if (!item) throw notFound();
-    const structural = body.name !== undefined || body.quantityText !== undefined || body.department !== undefined;
-    if (structural && member.role !== "host") throw new AppError(403, "FORBIDDEN", "Nome, quantità e reparto li cambia chi ha creato la stanza. Puoi aggiungere una nota.");
+    const structural = body.name !== undefined || body.quantityText !== undefined || body.department !== undefined || body.recipeId !== undefined;
+    if (structural && member.role !== "host") throw new AppError(403, "FORBIDDEN", "Nome, quantità, reparto e ricetta li cambia chi ha creato la stanza. Puoi aggiungere una nota.");
+    if (body.removed !== undefined) assertHost(member);
     if (item.origin === "recipe" && (body.name !== undefined || body.quantityText !== undefined)) {
       throw new AppError(422, "VALIDATION_FAILED", "Le righe che vengono dalle ricette cambiano con le ricette e le dosi della lista.");
     }
@@ -1201,7 +1202,8 @@ export const roomRoutes = new Hono<AppEnv>()
       ...(body.note !== undefined ? { note: body.note } : {}),
       ...(body.paidCents !== undefined ? { paidCents: body.paidCents } : {}),
       ...(body.enough ? { toCheck: false } : {}),
-      ...(body.pantryAnswer ? pantryAnswerPatch(item, body.pantryAnswer) : {}),
+      ...(await forRecipePatch(deps.db, item, body.recipeId)),
+      ...toBuyPatch(item, body),
     };
     if (Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v)) return c.json(toItem(await settledRow(deps.db, item)));
     const [row] = await deps.db
@@ -1282,7 +1284,7 @@ export const roomRoutes = new Hono<AppEnv>()
             items.map((i) =>
               i.origin === "recipe" && i.content && i.itemKey
                 ? { ...recipeItemValues(created!.id, i.content as Parameters<typeof recipeItemValues>[1]), note: i.note, checked: i.checked, checkedAt: i.checkedAt, state: i.state, topUp: i.topUp, paidCents: i.paidCents, department: i.department }
-                : { listId: created!.id, origin: "manual" as const, name: i.name, quantityText: i.quantityText, department: i.department, note: i.note, checked: i.checked, checkedAt: i.checkedAt, paidCents: i.paidCents },
+                : { listId: created!.id, origin: "manual" as const, name: i.name, quantityText: i.quantityText, forRecipe: i.forRecipe, department: i.department, note: i.note, checked: i.checked, checkedAt: i.checkedAt, paidCents: i.paidCents },
             ),
           );
         return created!.id;

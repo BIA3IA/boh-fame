@@ -1,0 +1,1 @@
+ALTER TABLE "shopping_items" ADD COLUMN "for_recipe" jsonb;

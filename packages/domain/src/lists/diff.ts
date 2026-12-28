@@ -2,7 +2,7 @@ import type { ItemProduct, ItemSeen, ItemState, ListPriceChange, PantryGap, Pant
 import { D, toDecimalString } from "../decimal.ts";
 import { packagesIn } from "../cost/engine.ts";
 import { fromBase, toBase } from "../quantity.ts";
-import { answerPantry, settlePackages, stateOfItem } from "./pantry-check.ts";
+import { answerPantry, isRemoved, settlePackages, stateOfItem, withRemoved } from "./pantry-check.ts";
 import { asOne, type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
 
 export interface ExistingItem {
@@ -159,6 +159,8 @@ function sameCheck({ pantryCheck: a }: ProposedItem, { pantryCheck: b }: Propose
  * holds for any amount; «c'è» for what it was said for: with more to cook, it is asked again.
  */
 function withAnswer(before: ProposedItem, p: ProposedItem): ProposedItem {
+  // Taken off the list by who shops: another amount doesn't change that.
+  if (before.removed) return withRemoved(withAnswer(withRemoved(before, false), p), true);
   const { answer, answeredFor = null } = before.pantryCheck ?? {};
   if (!answer || !p.pantryCheck) return p;
   if (answer === "buy") return answerPantry(p, answer);
@@ -395,7 +397,8 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     // Those of a recipe that is gone are not in what was computed: they stay on their own.
     const live = all.filter((e) => !frozen.has(e.id));
     // Still to buy, the other way round: the row of the food that stayed is already the right one.
-    const rank = (e: ExistingItem) => (e.checked ? 0 : 2) + ((e.merged ?? false) === e.checked ? 0 : 1);
+    // One taken off the list comes last: the other is still to buy.
+    const rank = (e: ExistingItem) => (e.checked ? 0 : 2) + ((e.merged ?? false) === e.checked ? 0 : 1) + (isRemoved(e) ? 2 : 0);
     return (live.length ? live : all.slice(0, 1)).sort((a, b) => rank(a) - rank(b));
   };
   /**
@@ -478,7 +481,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     }
     const next = withAnswer(e.content!, p);
     if (frozen.has(e.id) && !grown(e.content!, next)) continue;
-    // Still at home: nothing to buy before, nothing now.
+    // Still at home, or still taken off the list: nothing to buy before, nothing now.
     const atHome = e.state === "not_needed" && stateOfItem(next) === "not_needed";
     if (!atHome && (e.state !== stateOfItem(next) || !sameContent(e.content!, next))) {
       ops.push({ op: "update", itemId: e.id, item: next });
@@ -510,7 +513,8 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
       }
     } else if (!unseen || byPantry || !byPast) {
       ops.push({ op: "remove", itemId: e.id });
-      changes.push({ kind: "remove", itemId: e.id, name, before: amount(e.content), after: null });
+      // One already taken off the list goes without a word.
+      if (!isRemoved(e)) changes.push({ kind: "remove", itemId: e.id, name, before: amount(e.content), after: null });
     }
   }
   return { ops, changes, manualKept };

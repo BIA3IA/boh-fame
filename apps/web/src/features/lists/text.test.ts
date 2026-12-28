@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, needText, productText, recipesText, reservedText, restockText, rowQtyLabel, rowReason, spanLabel, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, groupByRecipe, listAsText, listRecipes, listTotal, needText, productText, recipesText, reservedText, restockText, rowQtyLabel, rowReason, spanLabel, withListRecipes, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -344,5 +344,33 @@ describe("spanLabel", () => {
     expect(plain("2026-12-29", "2026-12-29")).toBe("29 dic");
     expect(plain("2027-01-03", "2027-01-06")).toBe("3 – 6 gen");
     expect(plain("2026-12-29", "2027-01-01")).toBe("29 dic – 1 gen");
+  });
+});
+
+describe("what is taken off the list, and what is added to a recipe", () => {
+  const recipe = (n: number, title: string) => ({ recipeId: `22222222-2222-4222-8222-22222222222${n}`, title });
+  const [cake, rice] = [recipe(1, "Torta salata"), recipe(2, "Riso")];
+  const selection = (recipeId: string | null, title: string) => ({ recipeId, title }) as ShoppingList["selections"][number];
+  const forCake = item({ ...spaghetti, id: crypto.randomUUID(), content: { ...spaghetti.content!, recipes: [cake] } });
+  const chips = item({ name: "Patatine", forRecipe: cake });
+
+  it("the recipes to choose from are those of the list, once each; one that can't be opened is found by its rows", () => {
+    expect(listRecipes({ items: [forCake], selections: [selection(rice.recipeId, "Riso"), selection(rice.recipeId, "Riso"), selection(null, "Torta salata"), selection(null, "Zuppa")] })).toEqual([rice, cake]);
+    // A row bought for a recipe that left the list doesn't bring it back.
+    expect(listRecipes({ items: [forCake], selections: [] })).toEqual([]);
+  });
+
+  it("a row added to a recipe is under it, and on its own again once the recipe is gone", () => {
+    expect(recipesText(chips)).toBe("per Torta salata");
+    expect(groupByRecipe([forCake, chips], ["Torta salata"]).map((c) => [c.label, c.items.length])).toEqual([["Torta salata", 2]]);
+    const alone = withListRecipes([chips], [rice]);
+    expect(recipesText(alone[0]!)).toBeNull();
+    expect(groupByRecipe(alone, ["Riso"]).map((c) => c.label)).toEqual(["Altre cose da comprare"]);
+  });
+
+  it("a tick still to send on a row taken off the list shows it as bought", () => {
+    const off = item({ ...forCake, state: "not_needed", content: { ...forCake.content!, removed: true } });
+    expect(withTicks([off], () => true)[0]!.state).toBe("needed");
+    expect(withTicks([off], () => false)[0]).toBe(off);
   });
 });

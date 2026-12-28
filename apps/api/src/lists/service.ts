@@ -1,7 +1,7 @@
-import type { AutoChange, Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
+import type { AutoChange, Category, FreeEntry, ItemAuthor, ItemCheck, ItemRecipeRef, ItemRestock, ItemSeenConflict, ListRecipeRef, ListSelection, ManualItemRecipe, PantryAnswer, PantryFood, ProposedItem, PurchaseAdjustment, Quantity, Quote, ShoppingItem, ShoppingList, ShoppingListSummary, SourcePermissions, SufficiencyConfirmation } from "@boh/contracts";
 import { FreeEntry as FreeEntrySchema, QuoteRecipeInput } from "@boh/contracts";
 import { holdVocabulary, ingredientUsableBy, loadBoughtAs, loadEffectiveIngredients, loadRedirects, recipeReadableBy, schema as s, UNMERGE_ACTION, type Database, type Tx } from "@boh/db";
-import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsOfRequirement, foodsReallyBought, fromBase, isAtHome, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
+import { addBase, answerPantry, asIfBought, buildListItems, type LineUnit, computeQuote, departmentOf, foodsOfRequirement, foodsReallyBought, fromBase, boughtAnyway, lineOfRequirement, listTotals, NO_MERGES, pantryDoubts, pantryFoodsOf, planRecalculation, sameToBuy, seenOf, settlePackages, stateOfItem, withRemoved, toBase, withPantryChecks, zonedDate, type FoodsNow, type ExistingItem, type MealTag, type Check, type Need, type NeedToCheck, type PantryEntry, type RecalculationOp } from "@boh/domain";
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config.ts";
@@ -236,6 +236,7 @@ export function toItem(r: ItemRow, names: HouseNames | null = null, entries: Pan
     restock: r.origin === "restock" ? ((r.restock as ItemRestock | null) ?? null) : null,
     name: r.name,
     quantityText: r.quantityText,
+    ...(r.origin === "manual" ? { forRecipe: (r.forRecipe as ManualItemRecipe | null) ?? null } : {}),
     department: r.department,
     note: r.note,
     checked: r.checked,
@@ -881,8 +882,56 @@ export function pantryAnswerPatch(item: ItemRow, answer: PantryAnswer): { conten
   return { content: next, state: stateOfItem(next) };
 }
 
-/** With an answer: the row is still not ticked. A tick never moves `version`. */
-export const stillUnticked = (body: { pantryAnswer?: PantryAnswer | undefined }): SQL | undefined => (body.pantryAnswer ? eq(s.shoppingItems.checked, false) : undefined);
+/**
+ * «Togli dalla lista» and «Rimetti» on what a recipe asks for: the row stays, or the next recalculation
+ * would write it again. The others are deleted.
+ */
+export function removedPatch(item: ItemRow, removed: boolean): { content?: ProposedItem; state?: ItemRow["state"] } {
+  const content = item.content as ProposedItem | null;
+  if (item.origin !== "recipe" || !content) throw new AppError(422, "VALIDATION_FAILED", "Questa riga non viene da una ricetta: si può eliminare.");
+  if (!!content.removed === removed) return {};
+  if (item.checked) throw new AppError(422, "VALIDATION_FAILED", "Questa riga è già nel carrello: per toglierla, togli prima la spunta.");
+  // Said to be at home, or bought and not needed any more: it is not to buy already.
+  if (removed && item.state !== "needed") throw new AppError(422, "VALIDATION_FAILED", "Questa riga non è già più tra le cose da comprare.");
+  const next = withRemoved(content, removed);
+  return { content: next, state: stateOfItem(next) };
+}
+
+/** What `ItemPatch` says of what is to buy: an answer about the pantry, or the row taken off and put back. */
+export function toBuyPatch(item: ItemRow, body: { pantryAnswer?: PantryAnswer | undefined; removed?: boolean | undefined }): { content?: ProposedItem; state?: ItemRow["state"] } {
+  if (body.pantryAnswer && body.removed !== undefined) throw new AppError(422, "VALIDATION_FAILED", "Una cosa alla volta: la risposta sulla dispensa, o togliere la riga.");
+  if (body.pantryAnswer) return pantryAnswerPatch(item, body.pantryAnswer);
+  return body.removed === undefined ? {} : removedPatch(item, body.removed);
+}
+
+/** With one of those: the row is still not ticked. A tick never moves `version`. */
+export const stillUnticked = (body: { pantryAnswer?: PantryAnswer | undefined; removed?: boolean | undefined }): SQL | undefined =>
+  body.pantryAnswer || body.removed !== undefined ? eq(s.shoppingItems.checked, false) : undefined;
+
+/**
+ * The recipe of the list a row written by hand is said to be for. One of its selections, or one its rows
+ * name: in a copy, a recipe the reader can't open is left only there.
+ */
+export async function recipeOfList(db: Db | Tx, listId: string, recipeId: string): Promise<ManualItemRecipe> {
+  const [sel] = await db
+    .select({ title: s.listRecipeSelections.title })
+    .from(s.listRecipeSelections)
+    .where(and(eq(s.listRecipeSelections.listId, listId), eq(s.listRecipeSelections.recipeId, recipeId)))
+    .limit(1);
+  if (sel) return { recipeId, title: sel.title };
+  const rows = await db.select({ content: s.shoppingItems.content }).from(s.shoppingItems).where(and(eq(s.shoppingItems.listId, listId), eq(s.shoppingItems.origin, "recipe")));
+  const ref = rows.flatMap((r) => (r.content as ProposedItem).recipes).find((r) => r.recipeId === recipeId);
+  if (!ref) throw new AppError(422, "VALIDATION_FAILED", "Questa ricetta non è più nella lista: scegline un'altra, o nessuna.");
+  return { recipeId, title: ref.title };
+}
+
+/** `forRecipe` as `ItemPatch` changes it; nothing when it is already that one. */
+export async function forRecipePatch(db: Db | Tx, item: ItemRow, recipeId: string | null | undefined): Promise<{ forRecipe?: ManualItemRecipe | null }> {
+  if (recipeId === undefined) return {};
+  if (item.origin !== "manual") throw new AppError(422, "VALIDATION_FAILED", "La ricetta si sceglie solo per le righe aggiunte a mano.");
+  if (((item.forRecipe as ManualItemRecipe | null)?.recipeId ?? null) === recipeId) return {};
+  return { forRecipe: recipeId === null ? null : await recipeOfList(db, item.listId, recipeId) };
+}
 
 /**
  * Inside a conditional UPDATE of a row: its list is still one the caller sees
@@ -901,9 +950,9 @@ export const itemStillVisible = (principalId: string): SQL =>
  * A tick is for the amount the page showed (`seen`): the row is locked, so a
  * recalculation comes either before it, and here the amount is another one
  * (409 VERSION_CONFLICT), or after, and finds the row bought.
- * A tick on a row somebody meanwhile said is at home means it was bought: the answer becomes «Da
- * comprare», or the row would be in the cart and not to buy at once. That changes the row itself,
- * so here `version` moves too.
+ * A tick on a row somebody meanwhile said is at home, or took off the list, means it was bought: the
+ * answer becomes «Da comprare», or the row is back, or it would be in the cart and not to buy at
+ * once. That changes the row itself, so here `version` moves too.
  */
 export async function applyCheck(
   db: Db,
@@ -935,7 +984,7 @@ export async function applyCheck(
       return row ?? current;
     }
     const content = current.content as ProposedItem | null;
-    const bought = body.checked && content && isAtHome({ ...current, content }) ? answerPantry(content, "buy") : null;
+    const bought = body.checked ? boughtAnyway({ ...current, content }) : null;
     const now = seenOf({ content, quantityText: current.quantityText });
     const { seen } = body;
     // Ticked where it was still to decide, or already «Da comprare».

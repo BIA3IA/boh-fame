@@ -8156,6 +8156,35 @@ come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**.
     ha un prodotto dietro. Contarlo vorrebbe dire tenere il prodotto sulla riga e ricalcolarlo con gli altri: è un passo a
     parte, da decidere.
 
+## Togliere dalla lista e aggiungere a una ricetta (28/12/2026)
+
+«Devo anche poter eliminare cose dalla lista» e «aggiungerli anche a una ricetta, non per forza a caso»: **richieste della
+proprietaria**, 28/12/2026. Il come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**.
+
+**Togliere.** «Togli dalla lista» è nei dettagli («…») di ogni riga, in cima. Prima c'era solo per le righe scritte a mano e per
+«Da ricomprare».
+
+- **Quello che chiede una ricetta non si cancella: si mette da parte**, in «Tolte dalla lista», chiuso in fondo, con «Rimetti».
+  Cancellandolo, il primo aggiornamento della lista lo riscriverebbe. Non entra nel totale, nella copia né nella stampa.
+- **Resta tolto anche se la lista si aggiorna** e ne serve di più, senza dirlo ogni volta. Rimesso, ha la quantità di adesso. Se la
+  sua ricetta esce dalla lista sparisce anche lui.
+- **Una cosa già spuntata** va prima tolta dal carrello: la riga lo dice. Al contrario, se un telefono senza rete la spunta dopo che
+  un altro l'ha tolta, è stata comprata: torna in lista, spuntata.
+- **Le altre righe** si eliminano davvero, come prima.
+- **In una stanza** lo fa solo chi l'ha creata, come per il resto della lista.
+- La ricetta non cambia, e nemmeno il suo costo.
+
+**Aggiungere a una ricetta.** Sotto «Aggiungi a mano» c'è «Per quale ricetta», con le ricette della lista e «Nessuna in
+particolare», che è la scelta di partenza. Resta quella scelta per la cosa dopo. Si cambia nei dettagli della riga.
+
+- La riga dice «per …» come le altre, e nella vista per ricetta sta nella scheda di quella ricetta.
+- **Serve solo a dire per cosa è**: non entra nella ricetta, nelle dosi o nei costi, e non cambia con le porzioni.
+- Se la ricetta esce dalla lista la riga resta, tra «Altre cose da comprare». Se torna, la ritrova.
+
+**Dati.** Il segno «tolto» sta nel contenuto della riga; la ricetta in una colonna nuova, `shopping_items.for_recipe` (migrazione 0053), vuota per
+tutte le righe che ci sono già. **Ritorno alla versione precedente:** la colonna in più non dà fastidio. Le righe tolte si vedrebbero tra
+quelle «non più necessarie», e un aggiornamento della lista le rimetterebbe da comprare.
+
 ## I propri alimenti doppi (25/12/2026, issue #38)
 
 Che ognuno abbia una pagina per unire i **propri** alimenti privati è una **richiesta della proprietaria** (25/12/2026): era il

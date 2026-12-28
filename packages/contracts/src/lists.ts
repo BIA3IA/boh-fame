@@ -184,6 +184,11 @@ export const ProposedItem = z.object({
    * of `missing`. Ids only: `ListCalendar.reserved` says which meals they are, to who may see them.
    */
   reserved: z.array(z.object({ mealId: Id, quantity: Quantity })).optional(),
+  /**
+   * «Togli dalla lista»: a recipe asks for it, and who shops doesn't want it here. It stays away through every
+   * recalculation, until it is put back or ticked. Only on rows written in a list, never in a proposal.
+   */
+  removed: z.literal(true).optional(),
 });
 export type ProposedItem = z.infer<typeof ProposedItem>;
 
@@ -248,6 +253,10 @@ export type LastLook = z.infer<typeof LastLook>;
 export const PantryFood = z.object({ ingredientId: Id, name: z.string() });
 export type PantryFood = z.infer<typeof PantryFood>;
 
+/** The recipe of the list a row written by hand is for («patatine» for «Aperitivo»). */
+export const ManualItemRecipe = z.object({ recipeId: Id, title: z.string() });
+export type ManualItemRecipe = z.infer<typeof ManualItemRecipe>;
+
 export const ShoppingItem = z.object({
   id: Id,
   /** «restock»: a staple of the list's pantry to buy again (frigo.md §8.2), not a recipe's need. */
@@ -263,6 +272,11 @@ export const ShoppingItem = z.object({
   name: z.string(),
   /** Free quantity text of a manual row ("2 pacchi"). */
   quantityText: z.string().nullable(),
+  /**
+   * Manual rows only: the recipe somebody said it is for. It may have left the list since. It only says
+   * where the row is shown: it never enters the recipe or its doses. Missing on every other row, and from an older server.
+   */
+  forRecipe: ManualItemRecipe.nullable().optional(),
   department: Department,
   note: z.string().nullable(),
   checked: z.boolean(),
@@ -472,6 +486,8 @@ export const ManualItemCreate = z.object({
   department: Department.default("altro"),
   /** «Lo aggiungo come già preso»: written and ticked at once. */
   checked: z.boolean().default(false),
+  /** A recipe of the list this is for; null or missing for none in particular. */
+  recipeId: Id.nullable().optional(),
 });
 export type ManualItemCreate = z.input<typeof ManualItemCreate>;
 
@@ -490,6 +506,10 @@ export const ItemPatch = z.object({
   enough: z.literal(true).optional(),
   /** The answer to `content.pantryCheck`; it can be changed until the row is ticked. */
   pantryAnswer: PantryAnswer.optional(),
+  /** Recipe rows only, not ticked: «Togli dalla lista», and «Rimetti». The others are deleted. */
+  removed: z.boolean().optional(),
+  /** Manual rows only: the recipe of the list it is for; null for none. */
+  recipeId: Id.nullable().optional(),
 });
 export type ItemPatch = z.input<typeof ItemPatch>;
 

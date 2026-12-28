@@ -1,5 +1,5 @@
 import { type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { isAtHome, seenOf } from "@boh/domain";
+import { isAtHome, isRemoved, seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScanBarcode } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
@@ -16,9 +16,9 @@ import { cap } from "../../lib/text.ts";
 import { AddByHand } from "../lists/AddByHand.tsx";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { ListSummary } from "../lists/ListSummary.tsx";
-import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
+import { AtHomeRows, RemovedRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
 import { ScanToCheck } from "../lists/ScanToCheck.tsx";
-import { groupByDepartment, listAsText, listTotal, withTicks } from "../lists/text.ts";
+import { groupByDepartment, listAsText, listRecipes, listTotal, withListRecipes, withTicks } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
 import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
@@ -128,7 +128,8 @@ export function RoomListPage() {
     onSuccess: (item, { patch }) => {
       qc.setQueryData<ShoppingList>(roomKeys.list(roomId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
       // What there is to buy has changed, and the totals are the server's.
-      if (patch.pantryAnswer) void list.refetch();
+      if (patch.pantryAnswer || patch.removed !== undefined) void list.refetch();
+      if (patch.removed !== undefined) say(`${patch.removed ? "Tolto dalla lista" : "Rimesso in lista"}: ${item.name}.`);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) void list.refetch();
@@ -141,7 +142,10 @@ export function RoomListPage() {
   };
   const deleteItem = useMutation({
     mutationFn: (item: ShoppingItem) => api(`/rooms/${roomId}/list/items/${item.id}`, { method: "DELETE" }),
-    onSuccess: () => void list.refetch(),
+    onSuccess: (_, item) => {
+      say(`Tolto dalla lista: ${item.name}.`);
+      void list.refetch();
+    },
   });
   const copyPrivate = useMutation({
     mutationFn: () => api<{ listId: string }>(`/rooms/${roomId}/list/copy`, { method: "POST", idempotencyKey: copyKey.current }),
@@ -179,7 +183,8 @@ export function RoomListPage() {
     return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   }
   const isChecked = (i: ShoppingItem) => (pending[i.id]?.checked ?? i.checked);
-  const l = { ...list.data!, items: withTicks(list.data!.items, isChecked) };
+  const recipes = listRecipes(list.data!);
+  const l = { ...list.data!, items: withListRecipes(withTicks(list.data!.items, isChecked), recipes) };
   const needed = l.items.filter((i) => i.state === "needed");
   const done = needed.filter(isChecked).length;
   const multi = l.selections.length > 1;
@@ -199,7 +204,8 @@ export function RoomListPage() {
   const inList = new Set(l.items.map((i) => i.id));
   const shown = withGoneRows(l.items, notices);
   const atHome = l.items.filter(isAtHome);
-  const notNeeded = shown.filter((i) => i.state === "not_needed" && !isAtHome(i));
+  const removed = l.items.filter(isRemoved);
+  const notNeeded = shown.filter((i) => i.state === "not_needed" && !isAtHome(i) && !isRemoved(i));
   const countOf = (items: ShoppingItem[]) => {
     const here = items.filter((i) => inList.has(i.id));
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
@@ -223,7 +229,16 @@ export function RoomListPage() {
         shared
         onCheck={(v) => check(i, v)}
         onPatch={patchRow(i)}
-        onDelete={isHost && open && (i.origin === "manual" || i.state === "not_needed") ? () => deleteItem.mutate(i) : null}
+        onDelete={
+          isHost && open && (i.origin === "manual" || i.state === "not_needed")
+            ? () => {
+                follow(i.id, "deleted");
+                deleteItem.mutate(i);
+              }
+            : null
+        }
+        canRemove={isHost && open && i.origin === "recipe" && i.state === "needed"}
+        recipes={recipes}
         notice={n && isSayable(n) && !(n.gone && roomGone) ? <RowNotice notice={n} item={i} onReapply={open ? () => check(i, n.wanted) : null} onDismiss={() => dismiss(i.id)} /> : null}
       />
     );
@@ -297,12 +312,13 @@ export function RoomListPage() {
         </p>
       ) : null}
 
-      {needed.length === 0 ? <p className={ls.allSet}>Non manca niente.</p> : null}
+      {needed.length === 0 ? <p className={ls.allSet}>{removed.length > 0 ? "Non c'è altro da comprare." : "Non manca niente."}</p> : null}
       {open ? (
         <div className={ls.listTools}>
           <AddByHand
             path={`/rooms/${roomId}/list/items`}
             store={l.context.storeUsable && l.context.salesContextId ? { id: l.context.salesContextId, name: l.context.storeName ?? "questo negozio" } : null}
+            recipes={recipes}
             onAdded={(next) => qc.setQueryData(roomKeys.list(roomId), next)}
           />
         </div>
@@ -322,6 +338,7 @@ export function RoomListPage() {
         </p>
       ) : null}
       <AtHomeRows items={atHome} busy={!open} onPatch={patchRow} />
+      <RemovedRows items={removed} busy={!open} canPutBack={isHost && open} onPatch={patchRow} />
       {notNeeded.length > 0 ? (
         <section className={ls.department} aria-labelledby="not-needed">
           <h2 id="not-needed" className={ls.departmentTitle}>

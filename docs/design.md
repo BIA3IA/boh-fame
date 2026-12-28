@@ -66,7 +66,8 @@ Su uno schermo largo le cose stanno al centro e in ordine, non ammucchiate a sin
   - Mai «?» al posto di un prezzo, qui e in ogni altra pagina: «circa» o «almeno» davanti alla cifra, e a parole quanti prezzi mancano. Quel numero è un pulsante che mostra solo quelle righe.
   - Un'azione piena alla volta: nessuna finché non si spunta qualcosa, poi «Aggiungi gli acquisti alla dispensa». Quello che serve ogni tanto sta in «Opzioni», un pannello solo diviso per momento.
   - **Un pannello di opzioni** ha gruppi con un titolo («Mentre fai la spesa», «Questa lista»). Ogni azione è una riga intera con la sua icona, mai un pulsante in mezzo al testo; quello che si apre è una tendina `box` con una frase che dice cosa c'è dentro; quello che cancella è rosso e per ultimo.
-  - «Aggiungi a mano» è un campo sempre in vista sopra il cibo. Con un negozio suggerisce i suoi prodotti; la prima scelta è sempre quello che si è scritto.
+  - «Aggiungi a mano» è un campo sempre in vista sopra il cibo. Con un negozio suggerisce i suoi prodotti; la prima scelta è sempre quello che si è scritto. Sotto, «Per quale ricetta».
+  - Ogni riga si toglie dai suoi dettagli; quello che chiede una ricetta va in «Tolte dalla lista», chiuso in fondo, e si può rimettere.
   - «Per reparto / Per ricetta» è un selettore a segmenti sopra il cibo, solo se le ricette sono più di una.
   - Una riga è il nome, sotto cosa comprare e, se le ricette sono più di una, i nomi di tutte con una pentola davanti: interi, mai tagliati né contati (chiesto dalla proprietaria, 28/12/2026). Sul telefono quelle righe usano tutta la larghezza, sotto prezzo e «⋯». Il nome del cibo non si ripete nel prodotto.
   - Il titolo si cambia dov'è: matita accanto, Invio salva, Esc annulla, il fuoco torna alla matita.

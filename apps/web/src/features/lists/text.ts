@@ -1,5 +1,5 @@
-import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type LastLook, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, toBase, unitByKey, zonedDate } from "@boh/domain";
+import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type LastLook, type ManualItemRecipe, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, isRemoved, toBase, unitByKey, zonedDate } from "@boh/domain";
 import { cap, fold, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
 import { euro, ONE_PACKAGE_ESTIMATE, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
@@ -178,9 +178,32 @@ export function productParts(item: ShoppingItem): { name: string; pack: string }
 /** About what a line of a phone holds, under the name of a row. */
 export const ONE_LINE = 36;
 
+/** The recipes a row is for: those that ask for it, or the one it was added to by hand. */
+export const recipesOf = (item: ShoppingItem): ManualItemRecipe[] => (item.forRecipe ? [item.forRecipe] : (item.content?.recipes ?? []));
+
+/**
+ * The recipes something can be added to, in the list's order. In a copy, one the reader can't open is left
+ * only in the rows. A row bought for a recipe that is gone still names it: that one is not in the list.
+ */
+export function listRecipes(list: Pick<ShoppingList, "items" | "selections">): ManualItemRecipe[] {
+  const found = new Map<string, ManualItemRecipe>();
+  for (const s of list.selections) {
+    const recipeId = s.recipeId ?? list.items.flatMap((i) => i.content?.recipes ?? []).find((r) => r.title === s.title)?.recipeId;
+    if (recipeId && !found.has(recipeId)) found.set(recipeId, { recipeId, title: s.title });
+  }
+  return [...found.values()];
+}
+
+/** A row added to a recipe the list no longer has is on its own again, as if no recipe had been said. */
+export const withListRecipes = (items: ShoppingItem[], recipes: readonly ManualItemRecipe[]): ShoppingItem[] =>
+  items.map((i) => (i.forRecipe ? { ...i, forRecipe: recipes.find((r) => r.recipeId === i.forRecipe!.recipeId) ?? null } : i));
+
+/** «Per quale ricetta»: none is an answer too. */
+export const recipeOptions = (recipes: readonly ManualItemRecipe[]) => [{ value: "", label: "Nessuna in particolare" }, ...recipes.map((r) => ({ value: r.recipeId, label: r.title }))];
+
 /** «per Carbonara, Torta salata»: which recipes a row is for. Null for what no recipe asked for. */
 export function recipesText(item: ShoppingItem): string | null {
-  const recipes = item.content?.recipes ?? [];
+  const recipes = recipesOf(item);
   return recipes.length > 0 ? `per ${recipes.map((r) => r.title).join(", ")}` : null;
 }
 
@@ -244,7 +267,7 @@ export function groupByRecipe(items: ShoppingItem[], recipeTitles: readonly stri
   const walked = groupByDepartment(items).flatMap((g) => g.items);
   const cards = new Map<string, ListCard>();
   for (const i of walked) {
-    for (const r of i.content?.recipes ?? []) {
+    for (const r of recipesOf(i)) {
       const card = cards.get(r.recipeId) ?? { key: r.recipeId, label: r.title, items: [] };
       card.items.push(i);
       cards.set(r.recipeId, card);
@@ -254,7 +277,7 @@ export function groupByRecipe(items: ShoppingItem[], recipeTitles: readonly stri
     const at = recipeTitles.indexOf(c.label);
     return at < 0 ? recipeTitles.length : at;
   };
-  const others = walked.filter((i) => !i.content?.recipes.length);
+  const others = walked.filter((i) => recipesOf(i).length === 0);
   return [...[...cards.values()].sort((a, b) => place(a) - place(b)), ...(others.length > 0 ? [{ key: "others", label: "Altre cose da comprare", items: others }] : [])];
 }
 
@@ -295,9 +318,9 @@ export function departmentCost(items: ShoppingItem[]): string | null {
 export const asksPantry = (item: ShoppingItem, checked: boolean): boolean =>
   isPantryQuestion(item) && !checked && !item.topUp && !item.toCheck && !item.addedToPantry;
 
-/** A row somebody said is at home, with a tick here still to send: it was bought, as the server will say too. */
+/** A row said to be at home, or taken off the list, with a tick here still to send: it was bought, as the server will say too. */
 export const withTicks = (items: ShoppingItem[], isChecked: (i: ShoppingItem) => boolean): ShoppingItem[] =>
-  items.map((i) => (isAtHome(i) && isChecked(i) ? { ...i, state: "needed" } : i));
+  items.map((i) => ((isAtHome(i) || isRemoved(i)) && isChecked(i) ? { ...i, state: "needed" } : i));
 
 export interface ListTotal {
   /** «circa 156 €», «almeno 15,20 €», «15,20 €». Null without a store or without any price: never a zero. */
@@ -323,6 +346,8 @@ export function listTotal(list: Pick<ShoppingList, "items" | "totals">): ListTot
 export const unpricedText = (n: number) => (n === 1 ? "1 prodotto senza prezzo" : `${n} prodotti senza prezzo`);
 /** «2 prodotti da cercare in dispensa» */
 export const toCheckText = (n: number) => (n === 1 ? "1 prodotto da cercare in dispensa" : `${n} prodotti da cercare in dispensa`);
+
+export const countLabel = (n: number) => (n === 1 ? "1 cosa" : `${n} cose`);
 
 export const recipesLabel = (n: number) => (n === 0 ? "nessuna ricetta" : n === 1 ? "1 ricetta" : `${n} ricette`);
 
