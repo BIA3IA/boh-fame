@@ -1,7 +1,8 @@
 import type { IngredientRef, OwnDuplicateDecision, OwnFood, OwnFoods, OwnMergeItem } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
-import { Button, ButtonLink } from "../../components/ui/Button.tsx";
+import { NewFoodWindow } from "../../components/ingredients/NewFoodWindow.tsx";
+import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { More, useFirstNewRow } from "../../components/ui/More.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
@@ -25,12 +26,13 @@ const FEW = 5;
 
 const day = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
 
-type Place = "pairs" | "manual" | "merges" | "distinct";
+type Place = "added" | "pairs" | "manual" | "merges" | "distinct";
 /** What was just done, and what «Annulla» would undo. */
-type Done = { did: "merged"; merge: Merge } | { did: "undone"; merge: Merge } | { did: "distinct" | "restored"; a: IngredientRef; b: IngredientRef };
+type Done = { did: "added"; food: IngredientRef } | { did: "merged"; merge: Merge } | { did: "undone"; merge: Merge } | { did: "distinct" | "restored"; a: IngredientRef; b: IngredientRef };
 type OnDone = (done: Done) => void;
 
 const doneText = (done: Done) => {
+  if (done.did === "added") return `${quoted(done.food)} aggiunto: ora lo trovi in dispensa e nelle tue ricette.`;
   if (done.did === "merged") return `${quoted(done.merge.source)} ora è ${quoted(done.merge.target)}.`;
   if (done.did === "undone") return `${quoted(done.merge.source)} e ${quoted(done.merge.target)} sono di nuovo due alimenti.`;
   const names = `${quoted(done.a)} e ${quoted(done.b)}`;
@@ -61,6 +63,7 @@ function Foods({ data: { foods, pairs, distinct } }: { data: OwnFoods }) {
   const title = useRef<HTMLHeadingElement>(null);
   const merges = useQuery(ownMergesQuery);
   const [outcome, setOutcome] = useState<(RowOutcome & { place: Place }) | null>(null);
+  const [adding, setAdding] = useState(false);
   const [undoing, setUndoing] = useState<{ merge: Merge; at: Place; index: number } | null>(null);
 
   /** The outcome goes where the action was, not at the top of the page. */
@@ -101,14 +104,21 @@ function Foods({ data: { foods, pairs, distinct } }: { data: OwnFoods }) {
   });
   const made = merges.data?.items ?? [];
   const none = couples.length === 0 && !outcomeAt("pairs");
+  const add = <Button onClick={() => setAdding(true)}>Aggiungi un alimento</Button>;
   return (
     <>
+      {outcomeAt("added") ? (
+        <div className={styles.added}>
+          <Outcome key={outcome!.id} text={outcome!.text} onClose={list("added").onClose} />
+        </div>
+      ) : null}
+      {foods.length > 0 ? <div className={styles.add}>{add}</div> : null}
       <section className={styles.section} aria-labelledby={titleId}>
         <h2 ref={title} tabIndex={-1} id={titleId} className={none ? "visually-hidden" : styles.title}>
           {couples.length > 0 || none ? "Forse sono doppi" : "Nessun altro doppione"}
         </h2>
         {none ? (
-          <NoPairs foods={foods} />
+          <NoPairs foods={foods} add={add} />
         ) : (
           <Rows items={couples} what="doppioni" {...list("pairs")}>
             {(pair, i) => <PairRow key={`${pair.first.id}:${pair.second.id}`} {...pair} onDone={doneAt("pairs", i)} />}
@@ -117,6 +127,17 @@ function Foods({ data: { foods, pairs, distinct } }: { data: OwnFoods }) {
       </section>
 
       <div className={styles.folded}>
+        {foods.length > 0 ? (
+          <Disclosure title="Tutti i tuoi alimenti" hint={foods.length === 1 ? "Ne hai uno" : `Ne hai ${foods.length}`}>
+            <Rows items={foods} what="alimenti" outcome={null} onClose={() => {}}>
+              {(food) => (
+                <li key={food.id} tabIndex={-1} className={styles.row}>
+                  <FoodName food={food} />
+                </li>
+              )}
+            </Rows>
+          </Disclosure>
+        ) : null}
         {foods.length > 1 || outcomeAt("manual") ? (
           <Disclosure title="Scegli tu due alimenti" hint="Se sono la stessa cosa ma hanno nomi diversi">
             {outcomeAt("manual") ? <Outcome key={outcome!.id} text={outcome!.text} action={outcome!.action} onClose={list("manual").onClose} /> : null}
@@ -146,6 +167,15 @@ function Foods({ data: { foods, pairs, distinct } }: { data: OwnFoods }) {
           </Disclosure>
         ) : null}
       </div>
+      {adding ? (
+        <NewFoodWindow
+          onAdded={(food) => {
+            setAdding(false);
+            doneAt("added")({ did: "added", food });
+          }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       {undoing ? (
         <UndoWindow merge={undoing.merge} onDone={() => doneAt(undoing.at, undoing.index)({ did: "undone", merge: undoing.merge })} onClose={() => setUndoing(null)} />
       ) : null}
@@ -153,14 +183,12 @@ function Foods({ data: { foods, pairs, distinct } }: { data: OwnFoods }) {
   );
 }
 
-function NoPairs({ foods }: { foods: readonly OwnFood[] }) {
+function NoPairs({ foods, add }: { foods: readonly OwnFood[]; add: ReactNode }) {
   if (foods.length === 0) {
     return (
       <Empty art="pantry" title="Non hai aggiunto alimenti">
-        <p>Qui compaiono solo quelli creati da te. Quelli del catalogo li teniamo in ordine noi.</p>
-        <ButtonLink variant="secondary" to="/dispense">
-          Vai alla dispensa
-        </ButtonLink>
+        <p>Se un alimento non lo conosciamo, aggiungilo tu: poi lo usi in dispensa e nelle tue ricette.</p>
+        {add}
       </Empty>
     );
   }

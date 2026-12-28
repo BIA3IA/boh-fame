@@ -49,3 +49,16 @@
   background: var(--primary);
   color: var(--on-primary);
 }
+
+.add {
+  align-self: start;
+  max-width: 100%;
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .add {
+    align-self: stretch;
+  }
+}

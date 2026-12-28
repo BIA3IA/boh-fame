@@ -18,17 +18,24 @@ for (const { name, viewport } of SIZES) {
     await signIn(page, "/impostazioni");
     const { principalId } = await (await page.request.get("/api/v1/me")).json();
     const sql = postgres(process.env.DATABASE_URL, { max: 1 });
-    const headers = { origin: new URL(page.url()).origin };
     const foods = () => sql`select canonical_name as name, status from ingredients where owner_principal_id = ${principalId} order by name`;
     try {
-      for (const food of ["miglio soffiato", "miglio soffiati"]) {
-        const made = await page.request.post("/api/v1/ingredients/proposals", { headers, data: { name: food, baseDimension: "mass" } });
-        expect(made.status()).toBe(201);
-      }
-      // The settings show the way only to whoever has some.
-      await page.reload();
       await page.getByRole("link", { name: "Apri i tuoi alimenti" }).click();
       await expect(page).toHaveURL(/\/alimenti$/);
+      const adding = page.getByRole("dialog", { name: "Aggiungi un alimento" });
+      for (const food of ["miglio soffiato", "miglio soffiati"]) {
+        await page.getByRole("button", { name: "Aggiungi un alimento" }).click();
+        await adding.getByLabel("Nome").fill(food);
+        await adding.getByRole("button", { name: "Aggiungi", exact: true }).click();
+        // One that looks like it is shown first: adding this one too is a choice.
+        const anyway = adding.getByRole("button", { name: "Aggiungi lo stesso" });
+        const added = page.getByRole("status").filter({ hasText: food });
+        await expect(anyway.or(added)).toBeVisible();
+        if (food === "miglio soffiati") await expect(adding.getByText("Miglio soffiato", { exact: false })).toBeVisible();
+        if (await anyway.isVisible()) await anyway.click();
+        await expect(adding).toHaveCount(0);
+        await expect(added).toBeVisible();
+      }
       const row = page.getByRole("listitem").filter({ hasText: "Miglio soffiati" });
       await row.getByRole("button", { name: /^Unisci «Miglio/ }).click();
 

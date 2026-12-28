@@ -179,9 +179,10 @@ describe("OwnFoodsPage", () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 12 }, (_, i) => food(i + 10, i === 11 ? "orzo soffiato" : `alimento ${String.fromCharCode(97 + i)}`));
     serve({ "GET /ingredients/own": () => json(page({ foods: many, pairs: { total: 0, items: [] } })), "GET /ingredients/own/merges/preview": () => json(preview(many[11]!, many[0]!)) });
-    await user.click(await screen.findByText("Scegli tu due alimenti"));
+    const byHand = await screen.findByText("Scegli tu due alimenti");
+    await user.click(byHand);
     expect(screen.getAllByRole("checkbox")).toHaveLength(5);
-    await user.click(screen.getByRole("button", { name: "Mostra altri alimenti" }));
+    await user.click(within(byHand.closest("details")!).getByRole("button", { name: "Mostra altri alimenti" }));
     expect(screen.getAllByRole("checkbox")).toHaveLength(10);
     await user.click(screen.getByRole("checkbox", { name: /Alimento a/ }));
     const search = screen.getByRole("searchbox", { name: "Cerca tra i tuoi alimenti" });
@@ -211,7 +212,7 @@ describe("OwnFoodsPage", () => {
   it("has something useful to say when there is nothing to merge", async () => {
     serve({ "GET /ingredients/own": () => json(page({ foods: [], pairs: { total: 0, items: [] } })) });
     expect(await screen.findByText("Non hai aggiunto alimenti")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Vai alla dispensa" })).toHaveAttribute("href", "/dispense");
+    expect(screen.getByRole("button", { name: "Aggiungi un alimento" })).toBeInTheDocument();
     expect(screen.queryByText("Scegli tu due alimenti")).toBeNull();
   });
 
@@ -224,5 +225,26 @@ describe("OwnFoodsPage", () => {
   it("is for who has an account", async () => {
     serve({}, "none");
     expect(await screen.findByText("I tuoi alimenti sono per chi ha un account")).toBeInTheDocument();
+  });
+
+  it("adds the first food from the empty page, and says it", async () => {
+    const user = userEvent.setup();
+    const nuovo = food(9, "miglio soffiato");
+    let foods: OwnFood[] = [];
+    serve({
+      "GET /ingredients/own": () => json(page({ foods, pairs: { total: 0, items: [] } })),
+      "POST /ingredients/resolve": () => json({ items: [{ name: "miglio soffiato", status: "unresolved", ingredient: null, candidates: [] }] }),
+      "POST /ingredients/proposals": () => {
+        foods = [nuovo];
+        return json({ id: nuovo.id, name: nuovo.name }, 201);
+      },
+    });
+    await screen.findByText("Non hai aggiunto alimenti");
+    await user.click(screen.getByRole("button", { name: "Aggiungi un alimento" }));
+    const win = screen.getByRole("dialog", { name: "Aggiungi un alimento" });
+    await user.type(within(win).getByLabelText("Nome"), "miglio soffiato{Enter}");
+    expect(await screen.findByText(/«Miglio soffiato» aggiunto/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText("Tutti i tuoi alimenti")).toBeInTheDocument();
   });
 });

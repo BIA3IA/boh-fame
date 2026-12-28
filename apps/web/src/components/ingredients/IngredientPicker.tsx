@@ -1,10 +1,13 @@
 import type { IngredientRef } from "@boh/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useDebounced } from "../../lib/hooks.ts";
 import { suggestQuery } from "../../lib/queries.ts";
 import f from "../../features/forms.module.css";
+import { quoted } from "../../features/foods/copy.ts";
+import { Button } from "../ui/Button.tsx";
 import styles from "./IngredientPicker.module.css";
+import { NewFoodWindow } from "./NewFoodWindow.tsx";
 
 /**
  * Combobox over /ingredients/suggest (ARIA 1.2 pattern): type, move with the
@@ -19,6 +22,7 @@ export function IngredientPicker({
   trailing,
   exclude,
   autoFocus,
+  canAdd,
 }: {
   label: string;
   value: IngredientRef | null;
@@ -30,12 +34,16 @@ export function IngredientPicker({
   exclude?: IngredientRef;
   /** Takes the focus when it appears. */
   autoFocus?: boolean;
+  /** Where an account picks a food for itself: one we don't know can be added on the spot. */
+  canAdd?: boolean;
 }) {
   const inputId = useId();
   const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value?.name ?? "");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [adding, setAdding] = useState<string | null>(null);
   const q = useDebounced(text.trim(), 200);
   const suggest = useQuery({ ...suggestQuery(q), placeholderData: keepPreviousData });
   const found = q.length >= 2 ? (suggest.data?.items ?? []) : [];
@@ -76,6 +84,7 @@ export function IngredientPicker({
       </label>
       <div className={styles.line}>
         <input
+          ref={inputRef}
           id={inputId}
           className={f.input}
           role="combobox"
@@ -120,11 +129,40 @@ export function IngredientPicker({
         ))}
       </ul>
       {q.length >= 2 && !stale && suggest.isSuccess && items.length === 0 && value === null ? (
-        <p className={f.hint} role="status">
-          {exclude && found.length > 0
-            ? `Con «${q}» troviamo solo «${exclude.name}», che hai già scelto. Cerca un altro alimento.`
-            : `Non conosciamo «${q}». Prova con un nome più semplice, ad esempio «farina» o «pomodoro».`}
-        </p>
+        <>
+          <p className={f.hint} role="status">
+            {exclude && found.length > 0
+              ? `Con «${q}» troviamo solo «${exclude.name}», che hai già scelto. Cerca un altro alimento.`
+              : `Non conosciamo «${q}». Prova con un nome più semplice, ad esempio «farina» o «pomodoro»${canAdd ? ", oppure aggiungilo tu" : ""}.`}
+          </p>
+          {canAdd ? (
+            <Button
+              variant="secondary"
+              className={styles.add}
+              onClick={() => {
+                // The button goes away once a food is chosen: the window gives the focus back to the field.
+                inputRef.current?.focus();
+                setAdding(q);
+              }}
+            >
+              Aggiungi {quoted({ name: q })}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+      {adding !== null ? (
+        <NewFoodWindow
+          name={adding}
+          onAdded={(food) => {
+            choose(food);
+            setAdding(null);
+          }}
+          onUse={(food) => {
+            choose(food);
+            setAdding(null);
+          }}
+          onClose={() => setAdding(null)}
+        />
       ) : null}
     </div>
   );

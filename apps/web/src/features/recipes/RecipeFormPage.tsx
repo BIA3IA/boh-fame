@@ -362,7 +362,7 @@ export function RecipeForm({
         </div>
         {noted("yield")}
         {noted("ingredients")}
-        <IngredientRows titleId={ids.ingredients} rows={state.ingredients} setRows={(r) => set("ingredients", r)} picks={state.picks} setPicks={(p) => set("picks", p)} {...ingredientErrors} />
+        <IngredientRows titleId={ids.ingredients} rows={state.ingredients} setRows={(r) => set("ingredients", r)} picks={state.picks} setPicks={(p) => set("picks", p)} canAdd={visibility?.value === "private"} {...ingredientErrors} />
       </div>
 
       <div id={fieldId("steps")} data-error={stepErrors.error ? "steps" : undefined} className={styles.section}>
