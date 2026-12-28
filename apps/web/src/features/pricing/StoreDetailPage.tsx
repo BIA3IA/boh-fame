@@ -184,7 +184,7 @@ function NewProductForm({ contextId, inUse }: { contextId: string; inUse: boolea
         </div>
         {/* One filled button per view (docs/design.md, rule 7): while «Usa questo negozio» is
             offered, that one; once the store is in use, this one. */}
-        <Button variant={inUse ? "primary" : "secondary"} onClick={() => setOpen(true)}>
+        <Button className="fill-narrow" variant={inUse ? "primary" : "secondary"} onClick={() => setOpen(true)}>
           Inserisci un prezzo
         </Button>
         {saved ? (

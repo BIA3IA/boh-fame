@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -115,11 +116,13 @@ describe("«Casa» page", { timeout: 20_000 }, () => {
     renderAt(`/casa/${HOUSE}`, { [`GET /houses/${HOUSE}`]: () => json(house("admin")), [`GET /houses/${HOUSE}/invites`]: () => json({ items: [] }) });
     expect(await screen.findByRole("heading", { level: 1, name: "Casa Milano" }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Crea il link" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Nomina amministratore" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Togli dalla casa" })).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Anche gli altri possono invitare" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Elimina la casa" })).toBeInTheDocument();
     expect(screen.getByText(/con il link di Anna/)).toBeInTheDocument();
+    // What one does to a person is behind «⋯», on their row only.
+    expect(screen.getAllByRole("button", { name: /^Altro, / })).toHaveLength(1);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Altro, Bruno" }));
+    expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toEqual(["Nomina amministratore", "Togli dalla casa"]);
   });
 
   it("the «invitare» switch keeps focus while its change is saved", async () => {
@@ -146,7 +149,7 @@ describe("«Casa» page", { timeout: 20_000 }, () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Casa Milano" }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByText("Bruno (tu)")).toBeInTheDocument();
     expect(screen.getByText(/I link d'invito li crea chi amministra la casa: chiedi a Anna/)).toBeInTheDocument();
-    for (const name of ["Crea il link", "Togli dalla casa", "Nomina amministratore", "Elimina la casa"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of ["Crea il link", /^Altro, /, "Elimina la casa"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByRole("button", { name: "Voglio uscire" })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/invites"))).toBe(false);
@@ -155,7 +158,9 @@ describe("«Casa» page", { timeout: 20_000 }, () => {
   it("before leaving says what of one's own stays: comments can go, not every option", async () => {
     renderAt(`/casa/${HOUSE}`, { [`GET /houses/${HOUSE}`]: () => json(house("member")) });
     fireEvent.click(await screen.findByRole("button", { name: "Voglio uscire" }, { timeout: 8000 }));
-    expect(screen.getByText(/I tuoi commenti sui pasti restano in casa: se vuoi, eliminali prima di uscire\. Restano anche le opzioni che hai proposto: puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte/)).toBeInTheDocument();
+    expect(screen.getByText("I tuoi commenti sui pasti restano: se vuoi, eliminali prima di uscire, dopo non puoi più.")).toBeInTheDocument();
+    expect(screen.getByText(/^Restano anche le opzioni che hai proposto: prima di uscire puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte/)).toBeInTheDocument();
+    expect(screen.getByText(/ricette che avevi condiviso con la casa smettono di esserlo/)).toBeInTheDocument();
   });
 
   it("a house one is not in is a page that does not exist", async () => {

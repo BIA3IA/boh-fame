@@ -8088,6 +8088,17 @@ Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
   c'erano due elenchi uguali.
 - Le frasi sotto i titoli di queste pagine sono più corte o tolte, anche sul computer.
 
+### Dispensa, casa e impostazioni sul telefono
+
+Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
+
+- **Dispensa**: «Conta per la spesa» non ripete che le liste di casa usano le dispense di casa. Correggendo un cibo,
+  «Salva» e «Annulla» si dividono la riga e «Togli dalla dispensa» ne ha una sua.
+- **Casa**: liste, dispensa e calendario sono tre pulsanti uguali su una riga. «Nomina amministratore» e «Togli dalla casa»
+  stanno nel «⋯» accanto al nome, anche sul computer. Che cosa resta in casa di chi esce si legge dopo «Voglio uscire», in un
+  elenco, prima di confermare.
+- **Impostazioni**: testi più corti, anche sul computer. L'avviso sulle allergie serie resta.
+
 ## I propri alimenti doppi (25/12/2026, issue #38)
 
 Che ognuno abbia una pagina per unire i **propri** alimenti privati è una **richiesta della proprietaria** (25/12/2026): era il
