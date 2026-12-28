@@ -48,10 +48,9 @@ function ForShopping({ pantryId, name, known, inHouse }: { pantryId: string; nam
       </Switch>
       <p id="shopping-text" className={styles.shoppingText}>
         {active ? "Idee, costi e nuove liste usano quello che c'è qui." : other ? `Ora idee, costi e nuove liste usano ${other}.` : "Ora idee, costi e nuove liste non usano nessuna dispensa."}{" "}
+        Vale solo su questo dispositivo.
         {/* Left out on a phone, where the food comes first. */}
-        <span className={styles.shoppingMore}>
-          {inHouse ? "Vale su questo dispositivo; le liste di casa usano le dispense di casa." : "Vale solo su questo dispositivo."}
-        </span>
+        {inHouse ? <span className={styles.shoppingMore}> Le liste di casa usano le dispense di casa.</span> : null}
       </p>
     </div>
   );

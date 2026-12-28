@@ -158,7 +158,7 @@ describe("«Casa» page", { timeout: 20_000 }, () => {
   it("before leaving says what of one's own stays: comments can go, not every option", async () => {
     renderAt(`/casa/${HOUSE}`, { [`GET /houses/${HOUSE}`]: () => json(house("member")) });
     fireEvent.click(await screen.findByRole("button", { name: "Voglio uscire" }, { timeout: 8000 }));
-    expect(screen.getByText("I tuoi commenti sui pasti restano: se vuoi, eliminali prima di uscire.")).toBeInTheDocument();
+    expect(screen.getByText("I tuoi commenti sui pasti restano: se vuoi, eliminali prima di uscire, dopo non puoi più.")).toBeInTheDocument();
     expect(screen.getByText(/^Restano anche le opzioni che hai proposto: prima di uscire puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte/)).toBeInTheDocument();
     expect(screen.getByText(/ricette che avevi condiviso con la casa smettono di esserlo/)).toBeInTheDocument();
   });

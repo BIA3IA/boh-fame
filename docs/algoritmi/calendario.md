@@ -461,7 +461,7 @@ pasto («io quel giorno torno tardi», «compro io il pesce»).
 
 - **Esce o viene tolta**: i suoi commenti restano alla casa, con «Giulia (non è più in casa)», come i
   pasti che aveva messo (`condivisione.md` §6.2). La finestra di uscita lo dice prima: «I tuoi
-  commenti sui pasti restano: se vuoi, eliminali prima di uscire». Dopo non può più farlo.
+  commenti sui pasti restano: se vuoi, eliminali prima di uscire, dopo non puoi più».
 - **Cancella l'account** (`DELETE /me/data`): i suoi commenti **si cancellano**. Per i pasti e le
   righe `condivisione.md` (decisione 8) li lascia alla casa senza nome, perché la casa ne ha
   bisogno. Un commento invece è un messaggio personale, spesso su di sé («torno tardi»), e la casa

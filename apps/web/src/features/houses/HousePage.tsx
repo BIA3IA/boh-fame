@@ -360,9 +360,9 @@ function LeavePanel({ house }: { house: HouseDetail }) {
             <ul className={`${styles.shares} ${f.hint}`}>
               <li>Le ricette che avevi condiviso con la casa smettono di esserlo.</li>
               <li>Quello che hai scritto resta alla casa, con il tuo nome e «non è più in casa».</li>
-              <li>I tuoi commenti sui pasti restano: se vuoi, eliminali prima di uscire.</li>
+              <li>I tuoi commenti sui pasti restano: se vuoi, eliminali prima di uscire, dopo non puoi più.</li>
               <li>Restano anche le opzioni che hai proposto: prima di uscire puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte.</li>
-              <li>I tuoi «Mi va» restano, ma non contano più.</li>
+              <li>I tuoi «Mi va» restano con il tuo nome, ma non contano più.</li>
             </ul>
           )}
           {last ? (

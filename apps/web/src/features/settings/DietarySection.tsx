@@ -79,7 +79,7 @@ function DietaryForm() {
     >
       <p>
         Le ricette che li contengono non te le proponiamo; nel catalogo hanno l&apos;avviso «Contiene». Valgono anche nelle stanze di gruppo, dove
-        puoi cambiarli.
+        puoi cambiarli solo per quella stanza.
       </p>
       <AllergenChips legend="Allergie e intolleranze" value={value.allergens} onChange={(allergens) => edit({ ...value, allergens })} />
       <AvoidedIngredients label="Non mangio…" value={value.avoided} onChange={(avoided) => edit({ ...value, avoided })} />

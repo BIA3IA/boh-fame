@@ -491,7 +491,13 @@
   margin-left: auto;
 }
 
-/* On a phone «Salva» and «Annulla» halve the row, and what removes the food has one of its own. */
+/* «Salva», «Annulla», and what removes the food at the other end. On a phone the first two halve the row, and the last has one of its own. */
+.editActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 @media (max-width: 480px) {
   .editActions {
     display: grid;
