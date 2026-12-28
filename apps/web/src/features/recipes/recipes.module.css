@@ -231,21 +231,52 @@
   font-size: 0.875rem;
 }
 
+.narrow {
+  display: none;
+}
+
 /* Phones: a compact row (picture on the left), so a screen shows several recipes. */
 @media (max-width: 599px) {
+  .grid {
+    gap: var(--space-3);
+  }
+
+  .wide {
+    display: none !important;
+  }
+
+  .narrow {
+    display: inline;
+  }
+
   .card {
     display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+
+  /* The last fact shown: nothing after it. */
+  .facts div:nth-last-child(2) dd::after {
+    content: none;
+  }
+
+  .badges {
+    margin-top: 0;
+  }
+
+  .badges:not(:has(> :not(.wide))) {
+    display: none;
   }
 
   .cardImage,
   .cardPlaceholder {
     aspect-ratio: auto;
     height: 100%;
-    min-height: 120px;
+    min-height: 104px;
   }
 
   .cardBody {
+    justify-content: center;
+    gap: var(--space-1);
     padding: var(--space-3) var(--space-4);
   }
 }

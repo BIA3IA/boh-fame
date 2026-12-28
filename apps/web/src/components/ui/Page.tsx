@@ -54,7 +54,7 @@ export function PageHeader({
         // A control that belongs to the title (the favourite heart) sits on its line, after it.
         <div className={`${styles.titleRow} ${actionsBeside ? styles.beside : ""}`}>
           {heading}
-          <div className={styles.titleActions}>{actions}</div>
+          <div className={styles.titleActions} data-title-actions>{actions}</div>
         </div>
       ) : (
         heading

@@ -654,31 +654,40 @@ html:has(.bar) {
 }
 
 @media (max-width: 767.98px) {
+  /* Only the first action follows the page: three of them hid a third of the screen. The others
+     wait where the form ends, as wide as it. */
   .bar {
-    /* From edge to edge, down to the end of the screen: clear of the phone's own gesture bar. */
-    padding-bottom: var(--screen-end);
+    display: contents;
   }
 
-  .bar > button {
-    flex: 1 1 auto;
+  .form > .bar > button:first-child {
+    position: sticky;
+    bottom: var(--screen-end);
+    z-index: 10;
+    /* A ring of the page's colour, so what scrolls under it doesn't touch it. */
+    box-shadow: 0 0 0 var(--space-3) var(--bg);
   }
 
   .bar > p {
-    flex-basis: 55%;
+    order: 1;
+  }
+
+  .bar > button:not(:first-child),
+  .apart {
+    order: 2;
   }
 
   .apart {
     display: grid;
-    flex: 1 1 auto;
     margin-inline: 0;
   }
 
-  .apart > button {
-    padding-inline: var(--space-2);
+  .bar > * + * {
+    margin-top: calc(var(--space-3) - var(--space-5));
   }
 
   html:has(.bar) {
-    scroll-padding-bottom: calc(var(--screen-end) + 12rem);
+    scroll-padding-bottom: calc(var(--screen-end) + var(--tap) + var(--space-4));
   }
 
   /* The footer brings its own room: here it would be a gap after the actions. */
@@ -690,7 +699,8 @@ html:has(.bar) {
 /* A low window (a phone on its side, or with a keyboard that takes room from the page): the bar
    would cover what is being written, so it goes back to the end of the form. */
 @media (max-height: 520px) {
-  .bar {
+  .bar,
+  .form > .bar > button:first-child {
     position: static;
   }
 

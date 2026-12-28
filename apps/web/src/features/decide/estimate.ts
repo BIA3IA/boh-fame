@@ -2,6 +2,9 @@ import type { CardEstimate, RecipeEvaluation } from "@boh/contracts";
 import { euro } from "../pricing/format.ts";
 import { gapsText, partialCost } from "../pricing/partial.ts";
 
+/** Said when not one price is known. */
+export const NO_COST = "Non calcolabile";
+
 /**
  * Compact cost of a card (spec §5.1): always the missing purchase, labelled.
  * An unknown price never becomes 0 €.
@@ -16,7 +19,7 @@ export function estimateLabel(e: CardEstimate | null): { value: string; note: st
   const partial = partialCost(e);
   const note = gapsText(e.gaps ?? { prices: e.totalGroups - e.coveredGroups, toConfirm: 0 });
   // The note says what is missing, always beside the amount: an incomplete sum never passes for the whole.
-  return { value: partial ?? "Non calcolabile", note: note || "il conto non è completo", tone: "warning" };
+  return { value: partial ?? NO_COST, note: note || "il conto non è completo", tone: "warning" };
 }
 
 /** "1 ingrediente da comprare" and "2 quantità da confermare" are shown apart (spec §5.1). */

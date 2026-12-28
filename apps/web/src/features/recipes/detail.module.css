@@ -143,6 +143,29 @@
   }
 }
 
+/* Over the picture (recipeTop.module.css): a ground of their own. */
+@media (max-width: 699.98px) {
+  .heart,
+  .manageButton {
+    background: var(--surface);
+  }
+
+  .heart[aria-pressed="true"] {
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--surface);
+  }
+
+  .manageButton:hover,
+  .manageButton[aria-expanded="true"] {
+    background: linear-gradient(var(--primary-soft), var(--primary-soft)) var(--surface);
+  }
+
+  .heartError {
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+  }
+}
+
 /* On a phone, and beside the photo on a tablet, the title needs the room: the gear alone, still
    named for screen readers. */
 @media (max-width: 899px) {
@@ -405,6 +428,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Three to a line, in columns. */
+@media (max-width: 599px) {
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+  }
+}
+
 .layout {
   display: grid;
   gap: var(--space-6);
@@ -449,6 +481,19 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* On a phone the question and its number share a line: the question already says «persone». */
+@media (max-width: 599px) {
+  .scaler:has(> .stepper) {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .scaler > .stepper > span {
+    display: none;
+  }
 }
 
 /* Same look as the shared Stepper: round − and +, the number in between. */
