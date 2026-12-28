@@ -1,6 +1,6 @@
 import type { ItemSeen, ShoppingItem, ShoppingList } from "@boh/contracts";
 import { describe, expect, it } from "vitest";
-import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, needText, productText, reservedText, restockText, rowQtyLabel, rowReason, spanLabel, withTicks } from "./text.ts";
+import { amountChangedText, asksPantry, departmentCost, goneText, groupByDepartment, listAsText, listTotal, needText, productText, recipesInShort, recipesText, reservedText, restockText, rowQtyLabel, rowReason, spanLabel, withTicks } from "./text.ts";
 
 const ts = "2026-12-17T10:00:00.000Z";
 const item = (over: Partial<ShoppingItem>): ShoppingItem => ({
@@ -85,7 +85,30 @@ describe("list text", () => {
   });
 
   it("keeps a number with its unit, in a package label too", () => {
-    expect(productText(spaghetti)).toBe("1 × Spaghetti · 500\u00a0g");
+    expect(productText(spaghetti)).toBe("1 × 500\u00a0g");
+  });
+
+  it("does not say the food's name twice, and keeps the product's when it is another", () => {
+    const of = (over: Partial<NonNullable<NonNullable<ShoppingItem["content"]>["product"]>>) =>
+      productText({ ...spaghetti, content: { ...spaghetti.content!, product: { ...spaghetti.content!.product!, ...over } } });
+    expect(of({ brand: "Marca Demo" })).toBe("1 × Marca Demo · 500\u00a0g");
+    expect(of({ name: "SPAGHETTI", brand: "Marca Demo" })).toBe("1 × Marca Demo · 500\u00a0g");
+    expect(of({ name: "Spaghetti n. 5", brand: "Marca Demo" })).toBe("1 × Spaghetti n. 5 (Marca Demo) · 500\u00a0g");
+    // «1 × 2 x 125 g» would read as a sum.
+    expect(of({ packageLabel: "2 x 125 g" })!.replaceAll("\u00a0", " ")).toBe("1 × Spaghetti · 2 x 125 g");
+  });
+
+  it("names two recipes at a glance and counts the others; all of them in full in the details", () => {
+    const forRecipes = (...titles: string[]) => item({ origin: "recipe", content: { ...spaghetti.content!, recipes: titles.map((title, n) => ({ recipeId: `r${n}`, title })) } });
+    expect(recipesInShort(forRecipes("Carbonara"))).toBe("per Carbonara");
+    expect(recipesInShort(forRecipes("Carbonara", "Torta salata"))).toBe("per Carbonara, Torta salata");
+    expect(recipesInShort(forRecipes("Carbonara", "Torta salata", "Riso"))).toBe("per Carbonara, Torta salata e un'altra");
+    expect(recipesInShort(forRecipes("Carbonara", "Torta salata", "Riso", "Zuppa"))).toBe("per Carbonara, Torta salata e altre 2");
+    const long = "Polpette al sugo della nonna, la ricetta originale con il pane";
+    expect(recipesInShort(forRecipes(long))).toBe("per Polpette al sugo della nonna…");
+    expect(recipesText(forRecipes(long, "Carbonara", "Riso"))).toBe(`per ${long}, Carbonara, Riso`);
+    expect(recipesInShort(item({ name: "Tovaglioli" }))).toBeNull();
+    expect(recipesInShort(forRecipes())).toBeNull();
   });
 
   it("groups by department in the editorial order", () => {
@@ -119,7 +142,10 @@ describe("list text", () => {
     const text = listAsText(list);
     // Plain spaces: pasted elsewhere, «500 g» is found again by who searches it.
     expect(text).not.toContain("\u00a0");
-    expect(text).toContain("[ ] Spaghetti — 1 × Spaghetti · 500 g");
+    expect(text).toContain("[ ] Spaghetti — 1 × 500 g");
+    const forCarbonara = { ...spaghetti, content: { ...spaghetti.content!, recipes: [{ recipeId: "r1", title: "Carbonara" }] } };
+    expect(listAsText({ ...list, items: [forCarbonara] })).not.toContain("per Carbonara");
+    expect(listAsText({ ...list, items: [forCarbonara], recipeTitles: ["Carbonara", "Torta salata"] })).toContain("[ ] Spaghetti — 1 × 500 g · per Carbonara");
     expect(text).toContain("[x] Tovaglioli — 1 pacco");
     expect(text).not.toContain("Vecchio");
     expect(text).toContain("Da spendere: 1,19 €");

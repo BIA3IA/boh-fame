@@ -62,6 +62,12 @@ describe("«Fai la spesa» (§8.1)", () => {
     expect(amount("sale")).toBeNull();
     expect(Object.keys(n)).toHaveLength(8);
 
+    // Each row knows every recipe it is for (the page says it in the row).
+    const recipesOf = (name: string) => row(list, name).content!.recipes.map((r) => r.title).sort();
+    expect(recipesOf("spaghetti")).toEqual(["Amatriciana", "Carbonara"]);
+    expect(recipesOf("pecorino")).toEqual(["Amatriciana", "Carbonara", "Frittata di cipolle"]);
+    expect(recipesOf("pelati")).toEqual(["Amatriciana"]);
+
     expect(list.name).toBe("Spesa di domenica");
     expect(list.owner).toEqual({ kind: "me" });
     expect(list.freeEntries).toEqual([{ id: w.sat.id, date: SAT, slot: "dinner", title: "pizza fuori", reason: "free" }]);

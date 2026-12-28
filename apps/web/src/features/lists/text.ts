@@ -1,6 +1,6 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, toBase, unitByKey, zonedDate } from "@boh/domain";
-import { cap, keepUnits } from "../../lib/text.ts";
+import { cap, fold, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
 import { euro, ONE_PACKAGE_ESTIMATE, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
 import { aboutEuro } from "../pricing/partial.ts";
@@ -12,7 +12,7 @@ const UNCERTAINTY: Record<ItemUncertainty, string | null> = {
   unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
   ingredient_unresolved: "non riconosciamo questo ingrediente",
   no_product: "non è nel listino",
-  not_in_store: "questo negozio non risulta averlo",
+  not_in_store: "non risulta in negozio",
   missing_price: "il negozio non dice il prezzo",
   unavailable: "esaurito",
   variable_weight: "peso variabile: prezzo indicativo",
@@ -134,10 +134,44 @@ export function goneText(name: string | null, coveredByPantry: string[], covered
   return `«${cap(name)}» non è più nella lista${inPantry ? `: è già ${covered}` : ""}.`;
 }
 
+/**
+ * «1 × Rummo · 500 g»: a product called like the food says only what the name above it does not. With
+ * another name it keeps it, and so it does when «1 × 2 x 125 g» would be all that is left.
+ */
 export function productText(item: ShoppingItem): string | null {
   const p = item.content?.product;
   if (!p) return null;
-  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${keepUnits(p.packageLabel)}`;
+  const label = keepUnits(p.packageLabel);
+  const sameName = fold(p.name.trim()) === fold(item.name.trim());
+  if (sameName && p.brand) return `${p.packages} × ${p.brand} · ${label}`;
+  if (sameName && /^\d+([.,]\d+)?\s\p{L}+$/u.test(p.packageLabel)) return `${p.packages} × ${label}`;
+  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${label}`;
+}
+
+/** The recipes a row names at a glance, and how much of each title: some sites write a sentence. */
+const RECIPES_AT_A_GLANCE = 2;
+const TITLE_AT_A_GLANCE = 32;
+
+function shortTitle(title: string): string {
+  if (title.length <= TITLE_AT_A_GLANCE) return title;
+  const cut = title.slice(0, TITLE_AT_A_GLANCE);
+  const word = cut.lastIndexOf(" ");
+  return `${(word > TITLE_AT_A_GLANCE / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:.–-]+$/u, "")}…`;
+}
+
+/** «per Carbonara, Torta salata»: which recipes a row is for. Null for what no recipe asked for. */
+export function recipesText(item: ShoppingItem): string | null {
+  const recipes = item.content?.recipes ?? [];
+  return recipes.length > 0 ? `per ${recipes.map((r) => r.title).join(", ")}` : null;
+}
+
+/** The same for a glance: «per Carbonara, Torta salata e altre 2». */
+export function recipesInShort(item: ShoppingItem): string | null {
+  const recipes = item.content?.recipes ?? [];
+  if (recipes.length === 0) return null;
+  const more = recipes.length - RECIPES_AT_A_GLANCE;
+  const named = recipes.slice(0, RECIPES_AT_A_GLANCE).map((r) => shortTitle(r.title)).join(", ");
+  return `per ${named}${more > 0 ? ` e ${more === 1 ? "un'altra" : `altre ${more}`}` : ""}`;
 }
 
 export function costText(item: ShoppingItem): string | null {
@@ -258,14 +292,17 @@ export function spanLabel({ from, to }: { from: string; to: string }): string {
 /** Plain text for "Copia testo" (spec §15.2): what to buy, by department. */
 export function listAsText(list: ShoppingList): string {
   const needed = list.items.filter((i) => i.state === "needed");
+  // With one recipe every row would say the same.
+  const manyRecipes = (list.recipeTitles?.length ?? 0) > 1;
   const lines = [list.name];
   if (list.context.storeName) lines.push(`Negozio: ${list.context.storeName}`);
   for (const g of groupByDepartment(needed)) {
     lines.push("", g.label.toUpperCase());
     for (const i of g.items) {
       const detail = productText(i) ?? needText(i);
+      const recipes = manyRecipes ? recipesInShort(i) : null;
       const top = `${asksPantry(i, i.checked) ? " (controlla in dispensa)" : ""}${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
-      lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${i.note ? ` · ${i.note}` : ""}`);
+      lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${recipes ? ` · ${recipes}` : ""}${i.note ? ` · ${i.note}` : ""}`);
     }
   }
   if (list.totals.knownCents !== null) {
