@@ -1083,11 +1083,24 @@ a.selectionTitle {
   .writePrice::after {
     content: "";
     position: absolute;
-    inset: -8px 0;
+    inset: -14px 0 -2px;
   }
 
+  /* The 44 px go up, in the margin of the row: below is the line of the product. The dots stay on the name's. */
+  .more,
   .writePrice ~ .more {
-    margin-top: -9px;
+    margin-top: -14px;
+    padding: 10px 0 0;
+  }
+
+  /* No circle, which would touch the price and the pack. */
+  .more:hover,
+  .more[aria-expanded="true"] {
+    border-color: transparent;
+  }
+
+  .more[aria-expanded="true"] {
+    color: var(--primary);
   }
 
   .itemFacts {
@@ -1095,10 +1108,20 @@ a.selectionTitle {
   }
 }
 
-/* The narrowest phones: beside a price a long word may have to break, at least at a syllable. */
+/* The narrowest phones: room for «extravergine» beside «circa 7,29 €». */
 @media (max-width: 340px) {
   .itemName {
-    hyphens: auto;
+    font-size: 1rem;
+  }
+
+  .itemCost {
+    padding-right: 0;
+    font-size: 0.9375rem;
+  }
+
+  .more,
+  .writePrice ~ .more {
+    margin-inline: -8px -12px;
   }
 }
 
