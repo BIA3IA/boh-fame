@@ -8086,6 +8086,17 @@ Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
 - **La ruota**: le idee sono scritte una volta sola, nell'elenco che si modifica, con il colore dello spicchio accanto. Prima
   c'erano due elenchi uguali.
 
+### Dispensa, casa e impostazioni sul telefono
+
+Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
+
+- **Dispensa**: «Conta per la spesa» dice solo quale dispensa si usa, non più anche su quali dispositivi vale. Correggendo un
+  cibo, «Salva» e «Annulla» si dividono la riga e «Togli dalla dispensa» ne ha una sua.
+- **Casa**: liste, dispensa e calendario sono tre pulsanti uguali su una riga. «Nomina amministratore» e «Togli dalla casa»
+  stanno nel «⋯» accanto al nome, anche sul computer. Che cosa resta in casa di chi esce si legge dopo «Voglio uscire», in un
+  elenco, prima di confermare.
+- **Impostazioni**: testi più corti, anche sul computer. L'avviso sulle allergie serie resta.
+
 ## I propri alimenti doppi (25/12/2026, issue #38)
 
 Che ognuno abbia una pagina per unire i **propri** alimenti privati è una **richiesta della proprietaria** (25/12/2026): era il

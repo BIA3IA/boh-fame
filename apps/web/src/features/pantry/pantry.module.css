@@ -128,6 +128,16 @@
   font-size: var(--text-s);
 }
 
+@media (max-width: 767.98px) {
+  .shopping {
+    padding-bottom: var(--space-3);
+  }
+
+  .shoppingMore {
+    display: none;
+  }
+}
+
 /* The colours its fields and lists use and `brand-surface` leaves to the page: on plum they are the
    dark theme's, in both. No overflow here: the list of the ingredients comes out of it. */
 .add {
@@ -479,6 +489,19 @@
 
 .pushEnd {
   margin-left: auto;
+}
+
+/* On a phone «Salva» and «Annulla» halve the row, and what removes the food has one of its own. */
+@media (max-width: 480px) {
+  .editActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .editActions > .pushEnd {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
 }
 
 /* Name and button on one row; inside the empty state it sits centred under the text. */

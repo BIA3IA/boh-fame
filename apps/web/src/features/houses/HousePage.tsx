@@ -1,11 +1,12 @@
 import type { HouseDetail, HouseInvite, HouseInviteCreated, HouseMember, PantryDetail, ShoppingList } from "@boh/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ListChecks, Refrigerator } from "lucide-react";
+import { CalendarDays, ListChecks, Refrigerator, ShieldCheck, ShieldOff, UserMinus } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { Stepper } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
+import { ActionMenu } from "../../components/ui/Menu.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
@@ -52,26 +53,24 @@ function MemberRow({ house, member, canManage }: { house: HouseDetail; member: H
         {member.invitedByName ? `, con il link di ${member.invitedByName}` : ""}
       </p>
       {canManage && !member.isMe ? (
-        <div className={styles.memberActions}>
-          {member.role === "admin" ? (
-            <Button variant="secondary" disabled={patch.isPending} onClick={() => patch.mutate("member")}>
-              Togli il ruolo
-            </Button>
-          ) : (
-            <Button variant="secondary" disabled={patch.isPending} onClick={() => patch.mutate("admin")}>
-              Nomina amministratore
-            </Button>
-          )}
-          <Button
-            variant="danger"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`Togliere ${member.displayName} dalla casa? Perde subito l'accesso a dispense, liste e calendario della casa.`)) remove.mutate();
-            }}
-          >
-            Togli dalla casa
-          </Button>
-        </div>
+        <ActionMenu
+          label={`Altro, ${member.displayName}`}
+          className={styles.memberMenu!}
+          items={[
+            member.role === "admin"
+              ? { id: "role", label: "Togli il ruolo", icon: ShieldOff, disabled: patch.isPending, onAction: () => patch.mutate("member") }
+              : { id: "role", label: "Nomina amministratore", icon: ShieldCheck, disabled: patch.isPending, onAction: () => patch.mutate("admin") },
+            {
+              id: "remove",
+              label: "Togli dalla casa",
+              icon: UserMinus,
+              disabled: remove.isPending,
+              onAction: () => {
+                if (window.confirm(`Togliere ${member.displayName} dalla casa? Perde subito l'accesso a dispense, liste e calendario della casa.`)) remove.mutate();
+              },
+            },
+          ]}
+        />
       ) : null}
       {error ? (
         <p className={f.error} role="alert">
@@ -121,7 +120,7 @@ function InvitesPanel({ house, canManage }: { house: HouseDetail; canManage: boo
       ) : (
         <>
           <p className={styles.panelLead}>
-            Chi apre il link entra come membro, con il suo account. Un link con più usi si può inoltrare: se è per una persona sola, lascia un uso.
+            Chi apre il link entra con il suo account. Con più usi si può inoltrare: per una persona sola, lascia un uso.
           </p>
           <form
             className={styles.inline}
@@ -141,7 +140,7 @@ function InvitesPanel({ house, canManage }: { house: HouseDetail; canManage: boo
               ]}
             />
             <Stepper label="Usi" value={uses} min={1} max={5} onChange={setUses} unit={(n) => (n === 1 ? "persona" : "persone")} />
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" className="fill-narrow" disabled={create.isPending}>
               {create.isPending ? "Creo il link…" : "Crea il link"}
             </Button>
           </form>
@@ -153,7 +152,7 @@ function InvitesPanel({ house, canManage }: { house: HouseDetail; canManage: boo
           <p className={styles.meta}>Il link si vede solo adesso: noi teniamo solo un'impronta, non il link. Se lo perdi, creane un altro.</p>
           <span className={styles.linkText}>{created}</span>
           <div>
-            <Button variant="secondary" onClick={() => void copy(created)}>
+            <Button variant="secondary" className="fill-narrow" onClick={() => void copy(created)}>
               Copia il link
             </Button>
           </div>
@@ -235,7 +234,7 @@ function SettingsPanel({ house }: { house: HouseDetail }) {
           <input id={nameId} className={f.input} value={name} maxLength={60} onChange={(e) => setDraft(e.target.value)} />
         </div>
         {/* aria-disabled, not disabled: once renamed the button keeps focus instead of dropping it. */}
-        <Button type="submit" variant="secondary" aria-disabled={!name.trim() || name.trim() === house.name || patch.isPending || undefined}>
+        <Button type="submit" variant="secondary" className="fill-narrow" aria-disabled={!name.trim() || name.trim() === house.name || patch.isPending || undefined}>
           Rinomina
         </Button>
       </form>
@@ -346,7 +345,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
         Esci dalla casa
       </h2>
       <p className={styles.panelLead}>
-        Perdi subito l'accesso a dispense, liste e calendario della casa. Tieni tutto il tuo personale; le ricette che avevi condiviso con la casa smettono di esserlo. Quello che hai scritto in casa resta alla casa, con il tuo nome e «non è più in casa».
+        Perdi subito l'accesso a dispense, liste e calendario della casa. Le tue cose personali restano tue.
       </p>
       {open ? (
         <form
@@ -358,9 +357,13 @@ function LeavePanel({ house }: { house: HouseDetail }) {
         >
           <CopyBeforeLeaving houseId={house.id} />
           {last ? null : (
-            <p className={f.hint}>
-              I tuoi commenti sui pasti restano in casa: se vuoi, eliminali prima di uscire. Restano anche le opzioni che hai proposto: puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte. I tuoi «Mi va» restano con il tuo nome, ma non contano più. Dopo non potrai più farlo.
-            </p>
+            <ul className={`${styles.shares} ${f.hint}`}>
+              <li>Le ricette che avevi condiviso con la casa smettono di esserlo.</li>
+              <li>Quello che hai scritto resta alla casa, con il tuo nome e «non è più in casa».</li>
+              <li>I tuoi commenti sui pasti restano: se vuoi, eliminali prima di uscire.</li>
+              <li>Restano anche le opzioni che hai proposto: prima di uscire puoi ritirare solo quelle dei pasti ancora da decidere, e resta scritto che le avevi proposte.</li>
+              <li>I tuoi «Mi va» restano, ma non contano più.</li>
+            </ul>
           )}
           {last ? (
             <p className={f.error}>Sei l'ultima persona: uscendo elimini la casa con dispense, liste e calendario. Non si può annullare.</p>
@@ -373,7 +376,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
               options={[{ value: "", label: needsSuccessor ? "Scegli una persona…" : "Chi è in casa da più tempo" }, ...others.map((m) => ({ value: m.id, label: m.displayName }))]}
             />
           ) : null}
-          <div className={f.actions}>
+          <div className="fill-rows">
             <Button type="submit" variant="danger" disabled={leave.isPending || (needsSuccessor && !successor)}>
               {last ? "Esci ed elimina la casa" : "Esci dalla casa"}
             </Button>
@@ -385,7 +388,7 @@ function LeavePanel({ house }: { house: HouseDetail }) {
         </form>
       ) : (
         <div>
-          <Button variant="danger" onClick={() => setOpen(true)}>
+          <Button variant="danger" className="fill-narrow" onClick={() => setOpen(true)}>
             Voglio uscire
           </Button>
         </div>
@@ -415,6 +418,7 @@ function DeletePanel({ house }: { house: HouseDetail }) {
       <div>
         <Button
           variant="danger"
+          className="fill-narrow"
           disabled={remove.isPending}
           onClick={() => {
             if (window.confirm(`Eliminare «${house.name}» per tutti? Non si può annullare.`)) remove.mutate();
@@ -425,6 +429,16 @@ function DeletePanel({ house }: { house: HouseDetail }) {
       </div>
       {remove.isError ? <ErrorState error={remove.error} /> : null}
     </section>
+  );
+}
+
+/** «Liste di casa»: one piece of text for the button; on a phone only the first word shows. */
+function HouseLink({ children }: { children: string }) {
+  return (
+    <span>
+      {children}
+      <span className={styles.ofHouse}> di casa</span>
+    </span>
   );
 }
 
@@ -448,16 +462,16 @@ function HousePageContent() {
   return (
     <>
       <PageHeader title={h.name} lead={`${memberCountLabel(h.members.length)} su ${h.maxMembers} · gestisce la casa: ${managers.join(", ")}`}>
-        <div className={styles.inline}>
+        <div className={styles.shortcuts}>
           {/* Links to the house's things: outlined, so the page's one main action stays «Crea il link». */}
           <ButtonLink to="/liste" variant="secondary" onClick={choose}>
-            <Icon as={ListChecks} size={18} /> Liste di casa
+            <Icon as={ListChecks} size={18} /> <HouseLink>Liste</HouseLink>
           </ButtonLink>
           <ButtonLink to={housePantryHref(h.id)} variant="secondary">
-            <Icon as={Refrigerator} size={18} /> Dispensa di casa
+            <Icon as={Refrigerator} size={18} /> <HouseLink>Dispensa</HouseLink>
           </ButtonLink>
           <ButtonLink to={`/calendario?casa=${h.id}`} variant="secondary" onClick={choose}>
-            <Icon as={CalendarDays} size={18} /> Calendario di casa
+            <Icon as={CalendarDays} size={18} /> <HouseLink>Calendario</HouseLink>
           </ButtonLink>
         </div>
       </PageHeader>
@@ -478,7 +492,7 @@ function HousePageContent() {
               ))}
             </ul>
             <p className={f.hint}>
-              In casa tutti vedono e cambiano dispense, liste e calendario della casa. Nessuno vede le tue cose personali: storico, preferiti, ricette private, dispense, liste e calendario tuoi.
+              In casa tutti vedono e cambiano dispense, liste e calendario della casa. Le tue cose personali le vedi solo tu.
             </p>
             {h.me.canInvite ? null : <p className={f.hint}>I link d'invito li crea chi amministra la casa: chiedi a {managers.join(" o ")}.</p>}
             {canManage ? null : (

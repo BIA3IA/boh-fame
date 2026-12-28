@@ -78,14 +78,14 @@ function DietaryForm() {
       }}
     >
       <p>
-        Le ricette che li contengono non te le proponiamo in «Boh, scegli tu» e nella ruota; nel catalogo le vedi con l&apos;avviso «Contiene». Quando
-        apri o entri in una stanza di gruppo partono da qui, e lì li puoi cambiare solo per quella stanza.
+        Le ricette che li contengono non te le proponiamo; nel catalogo hanno l&apos;avviso «Contiene». Valgono anche nelle stanze di gruppo, dove
+        puoi cambiarli.
       </p>
       <AllergenChips legend="Allergie e intolleranze" value={value.allergens} onChange={(allergens) => edit({ ...value, allergens })} />
       <AvoidedIngredients label="Non mangio…" value={value.avoided} onChange={(avoided) => edit({ ...value, avoided })} />
       <p className={f.hint}>
-        Ci basiamo sugli ingredienti scritti nelle ricette: se uno non lo riconosciamo, la ricetta resta «da controllare», mai sicura. Non è una
-        garanzia medica: per un&apos;allergia seria leggi sempre le etichette.
+        Se non riconosciamo un ingrediente, la ricetta resta «da controllare», mai sicura. Non è una garanzia medica: per un&apos;allergia seria
+        leggi sempre le etichette.
       </p>
       {save.isError ? <ErrorState error={save.error} /> : null}
       <div className={styles.save}>
