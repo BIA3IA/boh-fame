@@ -236,7 +236,8 @@ function ListDetailPageContent() {
   const done = needed.filter(isChecked).length;
   const pendingCount = Object.keys(queue).length;
   const house = l.owner.kind === "house" ? l.owner : null;
-  const multi = l.selections.length > 1;
+  // The same recipe for two meals is one: every row would say the same.
+  const multi = l.recipeTitles.length > 1;
   // «Aggiungi gli acquisti alla dispensa» (frigo.md §4.1): the main action once something is in the cart.
   const toAdd = l.items.filter(inPurchases);
   const shopped = toAdd.some(isChecked);
