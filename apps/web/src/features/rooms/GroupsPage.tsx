@@ -77,7 +77,7 @@ function CreateRoom() {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby="create-title">
+    <section className={`${styles.panel} ${styles.create}`} aria-labelledby="create-title">
       <h2 id="create-title" className={styles.panelTitle}>
         Apri una stanza
       </h2>
@@ -240,11 +240,10 @@ export function GroupsPage() {
     <>
       <PageHeader title="Boh, decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi." />
       <div className={styles.groupsGrid}>
+        {/* First what is already going on: who comes back is looking for that room. */}
+        <OpenRooms />
         <CreateRoom />
-        <div className={styles.stack}>
-          <JoinByCode />
-          <OpenRooms />
-        </div>
+        <JoinByCode />
       </div>
     </>
   );

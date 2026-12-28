@@ -51,6 +51,11 @@
   display: grid;
 }
 
+.entry[data-winner] .entryLabel {
+  font-weight: 700;
+  color: var(--accent);
+}
+
 .entryLabel {
   overflow-wrap: anywhere;
 }

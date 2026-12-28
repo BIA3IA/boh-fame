@@ -8072,6 +8072,20 @@ Deciso su delega della proprietaria, 28/12/2026: si può cambiare. Dal tablet in
 - **Nel modulo resta ferma in basso solo l'azione principale** («Salva»). Tre pulsanti coprivano un terzo dello schermo: gli
   altri sono in fondo al modulo, larghi uguali.
 
+### Scegliere sul telefono
+
+Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
+
+- **Scegli**: i sei filtri su due righe da tre, senza icona; il nome lungo di un negozio si ferma alla seconda riga e si legge
+  intero aprendo il filtro. «Altre idee» e «Non lo so, sorprendimi» stanno sulla stessa riga. Una proposta senza foto ha il disegno
+  piccolo accanto al titolo e non ripete il tempo. Così la prima si vede senza scorrere (prima cominciava a 1269 px).
+- **Decidiamo insieme**: prima le stanze aperte, poi «Apri una stanza» e l'invito, anche sul computer. Lo stato della stanza sta
+  sotto il nome.
+- **Il voto**: quando hanno votato tutti, «Ecco com'è andata» sale sopra i voti, anche sul computer. Solo il primo piatto ha il
+  pulsante pieno.
+- **La ruota**: le idee sono scritte una volta sola, nell'elenco che si modifica, con il colore dello spicchio accanto. Prima
+  c'erano due elenchi uguali.
+
 ## I propri alimenti doppi (25/12/2026, issue #38)
 
 Che ognuno abbia una pagina per unire i **propri** alimenti privati è una **richiesta della proprietaria** (25/12/2026): era il

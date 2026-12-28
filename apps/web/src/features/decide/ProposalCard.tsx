@@ -49,7 +49,7 @@ export function ProposalCard({ result, index, indicative = false }: { result: Se
 
         <ul className={styles.reasons} aria-label="Perché te la proponiamo">
           {result.reasons.map((r) => (
-            <li key={r.kind + r.text} data-tone={r.tone}>
+            <li key={r.kind + r.text} data-tone={r.tone} data-kind={r.kind}>
               <span aria-hidden="true" className={styles.reasonIcon}>
                 {TONE_ICON[r.tone]}
               </span>

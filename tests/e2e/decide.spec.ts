@@ -333,3 +333,13 @@ test.describe("mobile viewport", () => {
     await expect(page.getByText(/^1 di \d+ presi$/)).toBeVisible();
   });
 });
+
+test("on a phone the first proposal shows without scrolling (28/12)", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/scegli");
+  const first = page.getByRole("link", { name: /^Cucina: / }).first();
+  await expect(first).toBeVisible();
+  const title = (await page.getByRole("heading", { level: 3 }).first().boundingBox())!;
+  expect(title.y + title.height).toBeLessThan(740);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});

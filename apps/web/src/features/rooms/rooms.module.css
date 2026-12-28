@@ -132,11 +132,18 @@
 @media (min-width: 900px) {
   .groupsGrid {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    /* The last row takes the form's extra height, so the two panels beside it stay together. */
+    grid-template-rows: auto 1fr;
     gap: var(--space-5);
+  }
+
+  .create {
+    grid-column: 1;
+    grid-row: 1 / span 2;
   }
 }
 
-.groupsGrid > .panel:first-child {
+.create {
   background: var(--surface);
 }
 
@@ -308,6 +315,24 @@
 .roomMeta {
   color: var(--text-muted);
   font-size: 0.875rem;
+}
+
+/* Phones: how it stands goes under the name, which keeps the whole line. */
+@media (max-width: 599.98px) {
+  .roomItem {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .roomItem > .stateBadge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .roomIcon {
+    grid-row: 1 / span 2;
+  }
 }
 
 .stateBadge {
@@ -1171,6 +1196,17 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+/* Phones: place, picture and name on one line, the button under them. */
+@media (max-width: 599.98px) {
+  .result {
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .resultBody {
+    flex-basis: calc(100% - 32px - 52px - 2 * var(--space-3));
+  }
 }
 
 .outcome {

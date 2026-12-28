@@ -69,6 +69,10 @@ test("three people vote, agree and share one list", async ({ browser, baseURL })
   await vote(carla, ["Sì", "No", "Sì"]);
 
   for (const p of [anna, bruno, carla]) await expect(p.getByRole("heading", { name: "Ecco com'è andata" })).toBeVisible({ timeout: 15_000 });
+  // How it went comes before the ballots (28/12).
+  const results = (await anna.getByRole("heading", { name: "Ecco com'è andata" }).boundingBox())!;
+  const ballots = (await anna.getByRole("heading", { name: "Vota ogni piatto" }).boundingBox())!;
+  expect(results.y).toBeLessThan(ballots.y);
   await expect(anna.getByText("Accordo unanime", { exact: true })).toHaveCount(1);
   await expect(anna.getByText("Non condivisa da tutti", { exact: true })).toHaveCount(2);
   // Only the host chooses, and only a dish with no "No".

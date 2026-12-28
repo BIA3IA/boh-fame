@@ -318,6 +318,9 @@ function QuotePrompt({
   );
 }
 
+/** Every ballot is in, or the round is over: the ranking counts. */
+const votingDone = (round: NonNullable<RoomView["round"]>) => round.status !== "voting" || round.progress.every((p) => p.voted === p.total);
+
 function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void }) {
   const round = room.round!;
   const isHost = room.me.role === "host";
@@ -336,9 +339,8 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
   }, [choose.error, choose.variables]);
 
   const ranked = [...round.candidates].sort((a, b) => a.result.rank - b.result.rank);
-  const allVoted = round.progress.every((p) => p.voted === p.total);
   // Until the last ballot nothing is selectable, and a partial ranking only nudges the others.
-  if (!allVoted && round.status === "voting")
+  if (!votingDone(round))
     return isHost && room.state === "voting" ? (
       <div className={styles.hostBar}>
         <p>I risultati arrivano quando hanno votato tutti.</p>
@@ -353,7 +355,7 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
         Ecco com'è andata
       </h2>
       <ol className={styles.results}>
-        {ranked.map((c) => (
+        {ranked.map((c, i) => (
           <li key={c.id} className={styles.result} data-tone={OUTCOME_TONE[c.result.outcome]}>
             <span className={styles.rank} aria-label={`Posizione ${c.result.rank}`}>
               {c.result.rank}
@@ -371,7 +373,7 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
               </span>
             </span>
             {isHost && c.result.selectable && room.state === "voting" ? (
-              <Button className="fill-narrow" onClick={() => choose.mutate({ candidateId: c.id, quoteId: c.quoteId })} disabled={choose.isPending}>
+              <Button variant={i === 0 ? "primary" : "secondary"} className="fill-narrow" onClick={() => choose.mutate({ candidateId: c.id, quoteId: c.quoteId })} disabled={choose.isPending}>
                 Scegli questa
               </Button>
             ) : null}
@@ -467,8 +469,13 @@ export function VotePanel({ room }: { room: RoomView }) {
       </section>
     );
 
+  const results = <Results room={room} onNewRound={() => setReplanning(true)} />;
+  const done = votingDone(round);
   return (
     <>
+      {/* Once everyone has voted, how it went comes first. The ballots stay mounted where they are,
+          so who has just voted keeps the focus. */}
+      {done ? results : null}
       <section className={styles.panel} aria-labelledby="vote-title">
         <div className={styles.rowBetween}>
           <h2 id="vote-title" className={styles.panelTitle}>
@@ -495,7 +502,7 @@ export function VotePanel({ room }: { room: RoomView }) {
           </p>
         )}
       </section>
-      <Results room={room} onNewRound={() => setReplanning(true)} />
+      {done ? null : results}
     </>
   );
 }

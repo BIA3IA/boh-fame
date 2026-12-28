@@ -36,6 +36,8 @@ export type FortuneWheelProps = {
    * the result is only announced, because the page shows it below in its own block.
    */
   stacked?: boolean;
+  /** False where the page has its own list of what is on the wheel, with a `WheelSwatch` in each row. */
+  legend?: boolean;
   /** Bring the wheel on screen when it turns; false for who didn't ask for it: their page stays still. */
   follow?: boolean;
 };
@@ -58,6 +60,7 @@ export function FortuneWheel({
   label = "Ruota della fortuna",
   instant = false,
   stacked = false,
+  legend = true,
   follow = true,
 }: FortuneWheelProps) {
   const [rotation, setRotation] = useState(0);
@@ -121,7 +124,7 @@ export function FortuneWheel({
   const maxChars = Math.max(4, Math.floor((LABEL_OUTER - LABEL_INNER) / (fontSize * 0.56)));
 
   return (
-    <figure className={styles.wheel} data-empty={count === 0 || undefined} data-stacked={stacked || undefined} aria-labelledby={`${legendId}-caption`}>
+    <figure className={styles.wheel} data-alone={count === 0 || !legend || undefined} data-stacked={stacked || undefined} aria-labelledby={`${legendId}-caption`}>
       <figcaption id={`${legendId}-caption`} className="visually-hidden">
         {label}
       </figcaption>
@@ -183,11 +186,11 @@ export function FortuneWheel({
         </svg>
       </div>
 
-      {count > 0 ? (
+      {count > 0 && legend ? (
         <ol className={styles.legend} id={legendId} aria-label="Piatti sulla ruota">
           {entries.map((entry, i) => (
             <li key={entry.id} className={settledIndex === i ? styles.legendWinner : undefined}>
-              <span className={`${styles.swatch} ${styles[`fill${fillIndex(i, count)}`]}`} aria-hidden="true" />
+              <WheelSwatch index={i} count={count} />
               <span className={styles.legendText}>
                 <span className={styles.legendLabel}>{entry.label}</span>
                 {entry.detail && <span className={styles.legendDetail}>{entry.detail}</span>}
@@ -207,6 +210,11 @@ export function FortuneWheel({
       </p>
     </figure>
   );
+}
+
+/** The colour of a slice, beside its name. */
+export function WheelSwatch({ index, count }: { index: number; count: number }) {
+  return <span className={`${styles.swatch} ${styles[`fill${fillIndex(index, count)}`]}`} aria-hidden="true" />;
 }
 
 /**
