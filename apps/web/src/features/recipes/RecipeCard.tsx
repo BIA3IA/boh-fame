@@ -64,7 +64,7 @@ export function RecipeCard({
         </dl>
         {cost ? (
           <p className={`${styles.cardCost} ${cost.value === NO_COST ? styles.wide : ""}`}>
-            <span className={`${styles.cardCostLabel} ${styles.wide}`}>Da spendere</span> <strong className={styles.cardCostValue}>{cost.value}</strong>
+            <span className={`${styles.cardCostLabel} ${styles.spoken}`}>Da spendere</span> <strong className={styles.cardCostValue}>{cost.value}</strong>
             {cost.note ? <span className={`${styles.cardCostLabel} ${styles.wide}`}>{DOT}{cost.note}</span> : null}
             {partial ? <span className={`${styles.cardCostLabel} ${styles.narrow}`}>{DOT}incompleto</span> : null}
           </p>

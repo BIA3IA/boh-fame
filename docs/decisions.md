@@ -8060,7 +8060,8 @@ Il resto è **deciso su delega della proprietaria, 28/12/2026, si può cambiare*
 
 ### Le ricette sul telefono
 
-Deciso su delega della proprietaria, 28/12/2026: si può cambiare. Dal tablet in su non cambia niente.
+Deciso su delega della proprietaria, 28/12/2026: si può cambiare. Dal tablet in su cambia solo una cosa: il
+catalogo non ha più la frase sotto il titolo.
 
 - **Le schede del catalogo sono più basse**: titolo, categoria, tempo, difficoltà e quanto si spende. Quante cose mancano, quante
   sono da confermare e le porzioni stanno nella pagina della ricetta: è una deviazione da `docs/spec.md` §5.1, solo sul telefono.
