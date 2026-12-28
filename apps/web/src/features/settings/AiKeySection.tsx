@@ -72,8 +72,8 @@ function AiKeyPanel() {
 
   const purpose = (
     <p>
-      Serve per importare le ricette dai video TikTok, e per leggere le pagine di altri siti dove da soli troviamo solo titolo e foto. In questi
-      casi il testo lo legge un&apos;AI, con la tua chiave. Quello che consumi lo paghi tu, sul tuo conto Anthropic.
+      Serve per importare le ricette dai video TikTok e dalle pagine dove da soli troviamo solo titolo e foto: le legge un&apos;AI, con la tua chiave. Quello
+      che consumi lo paghi tu, sul tuo conto Anthropic.
     </p>
   );
   // Already there while the key is read: less of the page moves when it comes.

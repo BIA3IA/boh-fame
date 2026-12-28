@@ -53,7 +53,7 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   await expect(members.getByText("Bruno (tu)")).toBeVisible();
   await expect(members.getByText(/con il link di Anna/)).toBeVisible();
   // A member sees an explanation, not the admin controls.
-  await expect(bruno.getByRole("button", { name: "Togli dalla casa" })).toHaveCount(0);
+  await expect(bruno.getByRole("button", { name: /^Altro, / })).toHaveCount(0);
   await expect(bruno.getByRole("button", { name: "Elimina la casa" })).toHaveCount(0);
   await expect(bruno.getByText(/I link d'invito li crea chi amministra la casa/)).toBeVisible();
 
@@ -94,6 +94,17 @@ test("two accounts share a house: invite, join, one list, ticks with names", asy
   }
   await bruno.setViewportSize(before);
   await bruno.goto(houseUrl);
+  // On a phone the house's three places are on one row, all the same size, with their whole word (28/12).
+  await bruno.setViewportSize({ width: 360, height: 800 });
+  const places = [];
+  for (const name of ["Liste di casa", "Dispensa di casa", "Calendario di casa"]) {
+    const link = bruno.getByRole("link", { name, exact: true });
+    expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const box = (await link.boundingBox())!;
+    places.push([Math.round(box.y), Math.round(box.width), Math.round(box.height)]);
+  }
+  expect(new Set(places.map(String)).size).toBe(1);
+  await bruno.setViewportSize(before);
   await bruno.getByRole("link", { name: "Dispensa di casa" }).click();
   await expect(pantries.getByRole("link", { name: house })).toHaveAttribute("aria-current", "page");
   // «Indietro» goes back to the house, not into the page that only opens a pantry.

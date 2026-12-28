@@ -9,7 +9,7 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import { Phrase } from "../../components/ui/Logo.tsx";
 import { PageHeader } from "../../components/ui/Page.tsx";
 import { Loading } from "../../components/ui/Status.tsx";
-import { FortuneWheel } from "../../components/wheel/FortuneWheel.tsx";
+import { FortuneWheel, WheelSwatch } from "../../components/wheel/FortuneWheel.tsx";
 import { api } from "../../lib/api.ts";
 import { meQuery, recipeQuery } from "../../lib/queries.ts";
 import { useAccount } from "../account/account.ts";
@@ -136,7 +136,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
 
   return (
     <>
-      <PageHeader title="Boh, sceglie la ruota" lead="Scrivi tu le idee, anche «pizza da asporto» o il giapponese sotto casa, poi gira. Se non ti viene niente, la riempiamo noi." />
+      <PageHeader title="Boh, sceglie la ruota" lead="Scrivi le idee e gira. Se non ti viene niente, la riempiamo noi." />
       <div className={styles.layout}>
         <div className={styles.main}>
           <section className={rooms.wheelStage} aria-labelledby="personal-wheel-title">
@@ -150,6 +150,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
               spinId={spin?.id}
               onSettled={() => setSettled(spin?.id ?? null)}
               label="La tua ruota"
+              legend={false}
             />
             <div className={rooms.spinBar}>
               <Button size="large" variant="accent" className={`${styles.spinButton} fill-narrow`} onClick={doSpin} disabled={entries.length < 2 || busy}>
@@ -197,7 +198,7 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
                   setText(e.target.value);
                   setError(null);
                 }}
-                placeholder="Kebab, avanzi di ieri…"
+                placeholder="Kebab, avanzi…"
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${inputId}-error` : undefined}
               />
@@ -214,9 +215,10 @@ function PersonalWheel({ storageKey }: { storageKey: string }) {
           {full ? <p className={f.hint}>La ruota è piena: togli qualcosa per aggiungere altro.</p> : null}
 
           {entries.length > 0 ? (
-            <ul className={styles.entries}>
+            <ul className={styles.entries} aria-label="Piatti sulla ruota">
               {entries.map((e, i) => (
-                <li key={e.id} className={styles.entry} data-entry={e.id}>
+                <li key={e.id} className={styles.entry} data-entry={e.id} data-winner={winner?.id === e.id || undefined}>
+                  <WheelSwatch index={i} count={entries.length} />
                   <span className={styles.entryBody}>
                     <span className={styles.entryLabel}>{e.label}</span>
                     {e.note ? <span className={styles.entryNote}>{e.note}</span> : null}

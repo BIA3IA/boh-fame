@@ -118,8 +118,8 @@ export function SettingsPage() {
                 <>
                   <p>Sono salvati sul servizio, non su questo dispositivo.</p>
                   <p className={f.hint}>
-                    Conserviamo l&apos;account finché lo usi. Se non accedi per molto tempo (di norma due anni) lo cancelliamo, con tutti i dati. Su
-                    questo browser resti dentro fino al {longDate(me.data.expiresAt)} se non torni prima.
+                    Se non accedi per molto tempo (di norma due anni) cancelliamo l&apos;account, con tutti i dati. Su questo browser resti dentro
+                    fino al {longDate(me.data.expiresAt)} se non torni prima.
                   </p>
                 </>
               )}

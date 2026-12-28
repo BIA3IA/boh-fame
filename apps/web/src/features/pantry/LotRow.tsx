@@ -345,7 +345,7 @@ function FixPanel({ pantryId, lot, onClose, onSaved, onRemoved }: { pantryId: st
           onAccept={(d) => set({ expiresOn: d, expirySource: "suggested" })}
         />
       </div>
-      <div className={f.actions}>
+      <div className={styles.editActions}>
         <Button type="submit" disabled={save.isPending || (mode === "known" && !value)}>
           Salva
         </Button>

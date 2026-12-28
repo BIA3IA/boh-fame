@@ -14,8 +14,8 @@
   .status {
     grid-column: 1 / -1;
   }
-  /* No names beside it yet: the wheel stays in the middle. */
-  .wheel[data-empty]:not([data-stacked]) {
+  /* No names beside it: the wheel stays in the middle. */
+  .wheel[data-alone]:not([data-stacked]) {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
   }

@@ -89,7 +89,7 @@ export function IngredientPicker({
           autoFocus={autoFocus}
           value={text}
           maxLength={80}
-          placeholder="Scrivi almeno 2 lettere, es. spaghetti"
+          placeholder="Es. spaghetti"
           onChange={(e) => {
             setText(e.target.value);
             setActive(0);

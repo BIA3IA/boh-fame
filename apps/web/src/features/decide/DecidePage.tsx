@@ -196,7 +196,7 @@ export function DecidePage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Boh, scegli tu" lead="Tre idee che rispettano i tuoi vincoli. Se non ti convincono, rimescoliamo." />
+      <PageHeader title="Boh, scegli tu" />
       <ConnectionBanner />
 
       {/* What the proposals are based on: each filter shows its value and opens its control;

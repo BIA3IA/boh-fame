@@ -77,7 +77,7 @@ function CreateRoom() {
   };
 
   return (
-    <section className={styles.panel} aria-labelledby="create-title">
+    <section className={`${styles.panel} ${styles.create}`} aria-labelledby="create-title">
       <h2 id="create-title" className={styles.panelTitle}>
         Apri una stanza
       </h2>
@@ -126,10 +126,10 @@ function CreateRoom() {
           </div>
         </div>
         {create.error ? <ErrorState error={create.error} /> : null}
-        {/* The hint on the left, the button on the right, where the form ends (the owner's choice). */}
+        {/* The hint on the left, the button on the right, where the form ends (the owner's choice); on a phone the button fills the row, like the ones below. */}
         <div className={styles.createFoot}>
           <p className={f.hint}>Riceverai un link da mandare agli altri. Nessuno deve registrarsi: basta un nome.</p>
-          <Button type="submit" size="large" disabled={create.isPending || waitingProfile}>
+          <Button type="submit" size="large" className="fill-narrow" disabled={create.isPending || waitingProfile}>
             {create.isPending ? "Un attimo…" : mode === "wheel" ? "Crea la ruota" : "Crea la stanza"}
           </Button>
         </div>
@@ -240,11 +240,10 @@ export function GroupsPage() {
     <>
       <PageHeader title="Boh, decidiamo insieme" lead="Una stanza, un link da mandare nel gruppo e in pochi minuti sapete cosa cucinare. Nessuno deve registrarsi." />
       <div className={styles.groupsGrid}>
+        {/* First what is already going on: who comes back is looking for that room. */}
+        <OpenRooms />
         <CreateRoom />
-        <div className={styles.stack}>
-          <JoinByCode />
-          <OpenRooms />
-        </div>
+        <JoinByCode />
       </div>
     </>
   );
