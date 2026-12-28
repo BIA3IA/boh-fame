@@ -36,7 +36,7 @@
 }
 
 .title {
-  flex: none;
+  min-width: 0;
   font-weight: var(--weight-strong);
 }
 
@@ -60,6 +60,11 @@
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Never one letter of it: a long title goes on two lines first. */
+.summary:not(:empty) {
+  min-width: 3.5rem;
 }
 
 /* Next to «1 nuovo» a narrow row has no room for a sentence: gone, better than «Marc…». */

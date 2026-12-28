@@ -50,5 +50,5 @@ export function splitText(split: { own: number; leftovers: ReadonlyArray<{ date:
 /** «1 pasto», in the summary of «Cucina anche per un altro pasto»: where and when are inside, there is no room here. */
 export const leftoversSummary = (meal: Pick<Meal, "leftovers">): string => {
   const n = meal.leftovers?.length ?? 0;
-  return n === 0 ? "avanzi" : n === 1 ? "1 pasto" : `${n} pasti`;
+  return n === 1 ? "1 pasto" : `${n} pasti`;
 };

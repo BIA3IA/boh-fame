@@ -550,7 +550,8 @@ export function MealPanel({
           <MealRow
             level={5}
             title={cooked ? "Avanzi per un altro pasto" : "Cucina anche per un altro pasto"}
-            summary={leftoversSummary(meal)}
+            // With none the title says it all, and a phone has no room for more.
+            summary={meal.leftovers?.length ? leftoversSummary(meal) : null}
             unsaved={anotherDraft}
             open={open.has("another")}
             onToggle={() => toggle("another")}

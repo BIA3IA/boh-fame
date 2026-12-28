@@ -790,8 +790,8 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   `decisions.md`, «La settimana come un'agenda».)
 - **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
-- **In fondo alla pagina**, ferma sul bordo dello schermo: l'azione principale «Crea la lista della spesa»
-  (zucca). (Fino al 24/12/2026 accanto c'era «Riempi i giorni vuoti», ora un'icona accanto all'ingranaggio.)
+- **Accanto al titolo della pagina**: l'azione principale, «Crea la lista» con il carrello (il nome accessibile è
+  intero: «Crea la lista della spesa»). (Fino al 28/12/2026 stava ferma in fondo allo schermo, e copriva un pasto.) (Fino al 24/12/2026 accanto c'era «Riempi i giorni vuoti», ora un'icona accanto all'ingranaggio.)
 
 ### 13.3 Desktop (1440 px)
 

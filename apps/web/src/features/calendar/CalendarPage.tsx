@@ -4,6 +4,7 @@ import { addDays, isIsoDate, mondayOf, zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -135,6 +136,8 @@ function CalendarContent() {
   const qc = useQueryClient();
   const { house, houses, choose, fallBack, ready, unknownHouse } = useCalendarScope();
   const [left, setLeft] = useState<string | null>(null);
+  const wide = useWideScreen();
+  const [shopSlot, setShopSlot] = useState<HTMLElement | null>(null);
   const calendar = calendars.data?.items.find((c) => (house ? c.owner.kind === "house" && c.owner.houseId === house.id : c.owner.kind === "me")) ?? null;
 
   // A link to a house one is not in (any more): its own calendar, with a word on why (§13.6).
@@ -174,6 +177,7 @@ function CalendarContent() {
     <>
       <div className={styles.head}>
         <PageHeader title="Boh, calendario" />
+        {wide ? null : <div ref={setShopSlot} className={styles.shopSlot} />}
         {ready ? <ScopePicker scope={house ? { kind: "house", house } : { kind: "me" }} houses={houses} onChange={pick} label="Di chi è il calendario" mine="Il mio" /> : null}
       </div>
       {left ? (
@@ -186,7 +190,7 @@ function CalendarContent() {
       ) : calendars.isError ? (
         <ErrorState error={calendars.error} onRetry={() => void calendars.refetch()} />
       ) : calendar ? (
-        <Week key={calendar.id} calendar={calendar} house={house} poll={house ? HOUSE_POLL_MS : houses.length > 0 ? PERSONAL_POLL_MS : false} onGone={onGone} />
+        <Week key={calendar.id} calendar={calendar} house={house} poll={house ? HOUSE_POLL_MS : houses.length > 0 ? PERSONAL_POLL_MS : false} onGone={onGone} shopSlot={shopSlot} />
       ) : house ? (
         // The house is in the list but its calendar not yet: the list is older than the house.
         <Loading />
@@ -197,7 +201,20 @@ function CalendarContent() {
   );
 }
 
-function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; house: HouseSummary | null; poll: number | false; onGone: (houseName: string) => void }) {
+function Week({
+  calendar,
+  house,
+  poll,
+  onGone,
+  shopSlot,
+}: {
+  calendar: CalendarSummary;
+  house: HouseSummary | null;
+  poll: number | false;
+  onGone: (houseName: string) => void;
+  /** Beside the title of the page: there is «Crea la lista della spesa» when the screen is not wide. */
+  shopSlot: HTMLElement | null;
+}) {
   const [monday, setMonday] = useWeek();
   const [params, setParams] = useSearchParams();
   const rawDate = params.get("data") ?? "";
@@ -539,7 +556,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   // The week: which places are open, by device (owner's choice, 24/12/2026).
   const openSlots = useOpenSlots(data?.days ?? [], calendar.settings.pinnedSlots);
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
-  // «Crea la lista della spesa»: on the line of the views on wide screens, still at the bottom of the screen on phones (§13.2, §13.3).
+  // «Crea la lista della spesa»: on the line of the views on wide screens, beside the title on the others (§13.2, §13.3).
   const shop = <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen} />;
 
   return (
@@ -735,8 +752,8 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
             ) : null}
           </div>
         ) : null}
-        {!wide ? shop : null}
       </div>
+      {!wide && shopSlot ? createPortal(shop, shopSlot) : null}
 
       {!daily && selection?.kind === "meal" && selectedMeal && data ? (
         <MealPanel

@@ -93,11 +93,14 @@ test("dal calendario alla lista: crea, spunta, cambia le persone, aggiorna", asy
   await expect(page.getByRole("region", { name: "Il calendario è cambiato" })).toHaveCount(0);
 });
 
-test("«Crea la lista della spesa» sul telefono: a portata di pollice, senza allargare la pagina", async ({ page }) => {
+test("«Crea la lista della spesa» sul telefono: accanto al titolo, senza allargare la pagina", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, "/calendario");
   const button = page.getByRole("button", { name: "Crea la lista della spesa" });
-  await expect(button).toBeInViewport();
+  await expect(button).toBeInViewport({ ratio: 1 });
+  // On the line of the title, so that it lies over no meal.
+  const [title, action] = await Promise.all([page.getByRole("heading", { level: 1 }).boundingBox(), button.boundingBox()]);
+  expect(action!.y).toBeLessThan(title!.y + title!.height);
   const width = await watchPageWidth(page);
   await button.click();
   const dialog = page.getByRole("dialog", { name: "Lista della spesa dai pasti" });

@@ -29,6 +29,11 @@
   margin: 0;
 }
 
+/* As tall as the button that comes with the calendar: nothing moves when it does. */
+.shopSlot {
+  min-height: var(--tap);
+}
+
 /* One line: when, with its arrows, then how one looks at it and, on desktop, «Crea la lista della
    spesa» (docs/design.md, «La barra del calendario»). On a phone, two rows as wide as the screen. */
 .bar {
