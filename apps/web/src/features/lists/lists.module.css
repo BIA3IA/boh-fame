@@ -398,6 +398,7 @@
 .addByHand {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   min-width: 0;
 }
@@ -432,7 +433,7 @@
 }
 
 .addFound > ul {
-  max-height: 300px;
+  max-height: min(300px, 45dvh);
   overflow-y: auto;
   margin: 0;
   padding: var(--space-1);

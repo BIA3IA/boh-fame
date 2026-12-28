@@ -1,6 +1,6 @@
 import { Limits, type ShoppingList, type StoreSuggestion } from "@boh/contracts";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { api, newIdempotencyKey } from "../../lib/api.ts";
 import { useDebounced } from "../../lib/hooks.ts";
@@ -46,6 +46,8 @@ export function AddByHand({
   const request = useRef({ of: "", key: "" });
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const found = useRef<HTMLDivElement>(null);
   const written = name.trim();
   const q = useDebounced(written, 300);
   const suggest = useQuery({
@@ -83,6 +85,12 @@ export function AddByHand({
     const product = products[n - 1];
     if (product) send(rowOf(product));
   };
+  // On a phone what the store has would open under the keyboard: the field goes up, once, to leave it room.
+  useEffect(() => {
+    if (!shown || !found.current) return;
+    const seen = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight;
+    if (found.current.getBoundingClientRect().bottom > seen) form.current?.scrollIntoView?.({ block: "start" });
+  }, [shown, products.length]);
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // An accent or a word still being composed: the keys are its own.
     if (e.nativeEvent.isComposing) return;
@@ -112,6 +120,7 @@ export function AddByHand({
 
   return (
     <form
+      ref={form}
       className={styles.addByHand}
       onSubmit={(e) => {
         e.preventDefault();
@@ -154,7 +163,7 @@ export function AddByHand({
       </div>
       {store ? (
         // Pressing in here leaves the focus, and a phone's keyboard, where they are.
-        <div className={styles.addFound} hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
+        <div ref={found} className={styles.addFound} hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
           <ul id={`${id}-list`} role="listbox" aria-label={`Cose di ${store.name}`} aria-busy={stale || undefined}>
             <li {...option(0)}>
               <span>
