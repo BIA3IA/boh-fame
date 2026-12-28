@@ -1,5 +1,5 @@
-import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
-import { CookingPot, Ellipsis, Pencil } from "lucide-react";
+import type { Department, ItemPatch, ManualItemRecipe, ShoppingItem } from "@boh/contracts";
+import { CookingPot, Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -13,11 +13,11 @@ import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
 import { insteadText } from "../pricing/labels.ts";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, ONE_LINE, productParts, productText, recipesText, restockText, rowReason } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, ONE_LINE, productParts, productText, recipeOptions, recipesOf, recipesText, restockText, rowReason } from "./text.ts";
 import styles from "./lists.module.css";
 
 /** What was touched in the form of a row, and not saved yet. */
-export type RowDraft = { quantity?: string; note?: string; department?: Department; paid?: string };
+export type RowDraft = { quantity?: string; note?: string; department?: Department; paid?: string; recipe?: string };
 
 export function ItemRow({
   item,
@@ -28,6 +28,8 @@ export function ItemRow({
   onCheck,
   onPatch,
   onDelete,
+  canRemove = false,
+  recipes = [],
   busy,
   canEditDepartment = true,
   locked = false,
@@ -51,7 +53,12 @@ export function ItemRow({
   within?: string | null;
   onCheck: (checked: boolean) => void;
   onPatch: (patch: Omit<ItemPatch, "expectedVersion">) => Promise<unknown>;
+  /** A row nobody's recipe asks for goes for good. */
   onDelete: (() => void) | null;
+  /** What a recipe asks for can be taken off the list, and put back (`RemovedRows`). */
+  canRemove?: boolean;
+  /** The recipes of the list, for a row written by hand to be of one of them. */
+  recipes?: ManualItemRecipe[];
   /** This row can't be changed right now (being removed, or the list is closed). */
   busy: boolean;
   /** Shared room lists: only the host changes the structure (spec §15.4). */
@@ -104,6 +111,8 @@ export function ItemRow({
   // The amount of what a recipe or the pantry asks for is theirs; of a row written by hand it is only this one.
   const canSayHowMuch = item.origin === "manual" && canEditDepartment;
   const quantity = written.quantity ?? item.quantityText ?? "";
+  // Changed by whoever changes its amount. One that left the list meanwhile is no choice any more.
+  const recipe = [written.recipe, item.forRecipe?.recipeId].find((r) => r === "" || recipes.some((x) => x.recipeId === r)) ?? "";
   const department = written.department ?? item.department;
   const paid = written.paid ?? (item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
   // Saving and its error belong to this row: on a phone the top of the page is far away.
@@ -135,20 +144,30 @@ export function ItemRow({
   const reason = rowReason(item);
   const notNeeded = item.state === "not_needed";
   const question = asksPantry(item, checked);
-  const recipes = recipesText(item);
+  const recipesSaid = recipesText(item);
   // Never cut nor counted: whoever is shopping reads which ones they are (the owner's choice).
-  const named = showRecipes && !notNeeded;
-  const recipesHere = named ? (item.content?.recipes ?? []).filter((r) => r.recipeId !== within) : [];
+  // Of what was added by hand it was said on purpose: with one recipe too.
+  const named = (showRecipes || !!item.forRecipe) && !notNeeded;
+  const recipesHere = named ? recipesOf(item).filter((r) => r.recipeId !== within) : [];
   // «Da comprare» was a tap: so is changing one's mind, until it is in the cart.
   const canSayHave = item.content?.pantryCheck?.answer === "buy" && !notNeeded && !checked && !item.checked && !item.addedToPantry;
   // No price from the store: the one written by hand takes its place, or the button to write it.
   const unpriced = item.content !== null && !item.content.product && !notNeeded && item.content.uncertainty !== "in_other_package";
+  const takeOff = () => {
+    if (onDelete) return onDelete();
+    setSaving(true);
+    setSaveError(null);
+    onPatch({ removed: true })
+      .catch((err: unknown) => setSaveError(err instanceof Error ? err.message : "Non siamo riusciti a toglierla: riprova."))
+      .finally(() => setSaving(false));
+  };
   const save = (more: Pick<ItemPatch, "pantryAnswer"> = {}) => {
     setSaving(true);
     setSaveError(null);
     const sent = written;
     onPatch({
       ...(written.quantity !== undefined && canSayHowMuch ? { quantityText: quantity.trim() || null } : {}),
+      ...(written.recipe !== undefined && canSayHowMuch ? { recipeId: recipe || null } : {}),
       ...(written.note !== undefined ? { note: note.trim() || null } : {}),
       ...(written.department !== undefined && canEditDepartment ? { department } : {}),
       ...(written.paid !== undefined ? { paidCents: paid.trim() ? parseEuroToCents(paid) : null } : {}),
@@ -183,7 +202,7 @@ export function ItemRow({
       {offer && !notNeeded && !compact ? <span className={styles.muted}>{offer}</span> : null}
       {choice && !notNeeded && !compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
       {/* Unless the row already names them. */}
-      {(compact || showRecipes) && recipes && !named ? <span className={styles.muted}>{recipes}</span> : null}
+      {(compact || showRecipes) && recipesSaid && !named ? <span className={styles.muted}>{recipesSaid}</span> : null}
       {reason?.kind === "price" && !notNeeded ? <span className={styles.muted}>{reason.text}</span> : null}
       {asWritten.length > 0 && !notNeeded ? (
         <span className={styles.warn}>dosi scritte in {asWritten.map((r) => `«${r.title}»`).join(", ")}: non dice per quante persone è</span>
@@ -354,6 +373,15 @@ export function ItemRow({
               {paidText}
             </p>
           ) : null}
+          {onDelete || (canRemove && !checked) ? (
+            <div className={styles.takeOff}>
+              <Button variant="danger" onClick={takeOff} disabled={busy || saving}>
+                <Icon as={Trash2} size={18} /> Togli dalla lista
+              </Button>
+            </div>
+          ) : canRemove ? (
+            <p className={`${f.hint} ${styles.takeOff}`}>È già nel carrello: per toglierla dalla lista, togli prima la spunta.</p>
+          ) : null}
           {productsOf && canChangeProduct(item, checked) ? <ChangeProduct item={item} listId={productsOf} house={house} disabled={busy || saving} /> : null}
           {canSayHowMuch ? (
             <div className={f.field}>
@@ -363,6 +391,7 @@ export function ItemRow({
               <input id={`${id}-quantity`} className={f.input} value={quantity} maxLength={40} onChange={(e) => write({ quantity: e.target.value })} placeholder="es. 2 pacchi" />
             </div>
           ) : null}
+          {canSayHowMuch && recipes.length > 0 ? <Select label="Per quale ricetta" value={recipe} onChange={(v) => write({ recipe: v })} options={recipeOptions(recipes)} /> : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-note`}>
               Nota
@@ -404,11 +433,6 @@ export function ItemRow({
             {canSayHave ? (
               <Button variant="secondary" disabled={busy || saving || paidInvalid} onClick={() => save({ pantryAnswer: "have" })}>
                 C'è già
-              </Button>
-            ) : null}
-            {onDelete ? (
-              <Button variant="danger" onClick={onDelete} disabled={busy || saving}>
-                Togli dalla lista
               </Button>
             ) : null}
           </div>

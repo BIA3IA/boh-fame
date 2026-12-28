@@ -1051,6 +1051,8 @@ Ogni riga riporta ingrediente/prodotto, quantità richiesta, quantità mancante,
 
 Righe strutturate derivanti da ricette e righe aggiunte a mano sono distinte. Una nota “tovaglioli” non deve essere reinterpretata come ingrediente della ricetta.
 
+Una riga aggiunta a mano può essere assegnata a una ricetta della lista, senza entrare nella ricetta né nelle sue dosi. Ogni riga si può togliere; quella chiesta da una ricetta si può rimettere e resta tolta quando la lista si ricalcola.
+
 ### 15.2 Interazioni
 
 Raggruppamento per reparto: ortofrutta, carne/pesce, latticini/uova, dispensa, surgelati e altro. I reparti sono indicativi e modificabili, non una mappa garantita del negozio.

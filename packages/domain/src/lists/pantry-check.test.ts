@@ -4,7 +4,7 @@ import { computeQuote, type EngineInput } from "../cost/engine.ts";
 import { input, line, lot, observation, product, recipe } from "../cost/fixtures.ts";
 import { buildListItems, listTotals } from "./build.ts";
 import { type ExistingItem, planRecalculation } from "./diff.ts";
-import { answerPantry, asIfBought, doubtOldFood, isAtHome, isPantryQuestion, pantryDoubts, settlePackages, stateOfItem, withPantryChecks } from "./pantry-check.ts";
+import { answerPantry, asIfBought, boughtAnyway, doubtOldFood, isAtHome, isPantryQuestion, isRemoved, pantryDoubts, settlePackages, stateOfItem, withPantryChecks, withRemoved } from "./pantry-check.ts";
 
 const refs = new Map<string, ItemRecipeRef>();
 function rows(over: Partial<EngineInput>, { past = [], hasStore = true }: { past?: string[]; hasStore?: boolean } = {}) {
@@ -228,5 +228,33 @@ describe("the answers after a recalculation", () => {
     const buy = existing(answerPantry(row("300"), "buy"), { checked: true });
     expect(plan(buy, [row("300")]).ops.filter((o) => o.op === "keep_checked")).toMatchObject([{ topUp: null }]);
     expect(plan(buy, [row("400")]).changes).not.toMatchObject([{ kind: "to_check" }]);
+  });
+
+  it("what was taken off the list stays off, for any amount and without a word, and knows the new amount", () => {
+    const [plain, more] = [rows(need("300"))[0]!, rows(need("600"))[0]!];
+    const off = existing(withRemoved(plain, true));
+    expect(off.state).toBe("not_needed");
+    expect(plan(off, [plain]).changes).toEqual([]);
+    const grown = plan(off, [more]);
+    expect(grown.changes).toEqual([]);
+    expect(updated(grown)).toMatchObject({ removed: true, missing: { value: "600", unit: "g" } });
+    // Put back later, it is what the recipes need now.
+    expect(stateOfItem(withRemoved(updated(grown)!, false))).toBe("needed");
+  });
+
+  it("its recipe gone, it goes too, without a word", () => {
+    const p = plan(existing(withRemoved(rows(need("300"))[0]!, true)), []);
+    expect(p.ops).toEqual([{ op: "remove", itemId: "i1" }]);
+    expect(p.changes).toEqual([]);
+  });
+
+  it("bought all the same: a tick puts it back as it was", () => {
+    const plain = rows(need("300"))[0]!;
+    const off = { content: withRemoved(plain, true), state: "not_needed" as const, checked: false };
+    expect(isRemoved(off)).toBe(true);
+    expect(isAtHome(off)).toBe(false);
+    expect(boughtAnyway(off)).toEqual(plain);
+    expect(boughtAnyway({ ...off, checked: true })).toBeNull();
+    expect(boughtAnyway({ content: plain, state: "needed", checked: false })).toBeNull();
   });
 });

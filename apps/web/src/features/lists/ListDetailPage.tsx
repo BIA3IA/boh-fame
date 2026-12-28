@@ -1,5 +1,5 @@
 import { DEPARTMENT_ORDER, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
-import { isAtHome, sharesPackage } from "@boh/domain";
+import { isAtHome, isRemoved, sharesPackage } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, ChevronDown, ChevronsDownUp, ChevronsUpDown, CookingPot, Copy, House, type LucideIcon, Printer, Refrigerator, ScanBarcode, Trash2 } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -26,10 +26,10 @@ import { LastLook } from "./LastLook.tsx";
 import { ListSummary } from "./ListSummary.tsx";
 import { ListTitle } from "./ListTitle.tsx";
 import { ListViewSwitch, useListView } from "./ListViewSwitch.tsx";
-import { AtHomeRows, useFollowAnswered } from "./PantryCheck.tsx";
+import { AtHomeRows, RemovedRows, useFollowAnswered } from "./PantryCheck.tsx";
 import { AutoChanged, DosesChanged } from "./PantryChanged.tsx";
 import { type PendingAdd, RecipesEditor } from "./RecipesEditor.tsx";
-import { asksPantry, DEPARTMENT_OPTIONS, departmentCost, listAsText, listCards, type ListCard, listTotal, recipesLabel, reservedText, spanLabel, withTicks } from "./text.ts";
+import { asksPantry, countLabel, DEPARTMENT_OPTIONS, departmentCost, listAsText, listCards, type ListCard, listRecipes, listTotal, recipesLabel, reservedText, spanLabel, withListRecipes, withTicks } from "./text.ts";
 import { ScanToCheck } from "./ScanToCheck.tsx";
 import { StoreComparison } from "./StoreComparison.tsx";
 import { GoneRow, RowNotice } from "./TickNotice.tsx";
@@ -41,8 +41,6 @@ import { CopyToMine, MoveToHouse } from "../houses/MoveCopy.tsx";
 import { useAisles } from "./useAisles.ts";
 import { useChecks } from "./useChecks.ts";
 import { inPurchases, PurchasesPanel, purchasesMessage } from "./PurchasesPanel.tsx";
-
-const countLabel = (n: number) => (n === 1 ? "1 cosa" : `${n} cose`);
 
 /**
  * Where the second column starts, on a wide screen: the first cards on the left, the rest on the right, about
@@ -155,7 +153,8 @@ function ListDetailPageContent() {
   const [coveredOpen, setCoveredOpen] = useState(false);
   const [notNeededOpen, setNotNeededOpen] = useState(false);
   const isChecked = (i: ShoppingItem) => queue[i.id]?.checked ?? i.checked;
-  const items = list.data ? withTicks(list.data.items, isChecked) : null;
+  const recipes = list.data ? listRecipes(list.data) : [];
+  const items = list.data ? withListRecipes(withTicks(list.data.items, isChecked), recipes) : null;
   const inCart = (rows: ShoppingItem[]) => rows.length > 0 && rows.every(isChecked);
   // The same recipe for two meals is one: every row would say the same.
   const recipeTitles = list.data?.recipeTitles ?? [];
@@ -189,13 +188,16 @@ function ListDetailPageContent() {
       void navigate("/liste");
     },
   });
+  /** The row goes from where it was: who listens to the page hears where to. */
+  const [said, setSaid] = useState("");
   const patchItem = useMutation({
     mutationFn: ({ item, patch }: { item: ShoppingItem; patch: Omit<ItemPatch, "expectedVersion"> }) =>
       api<ShoppingItem>(`/shopping-lists/${listId}/items/${item.id}`, { method: "PATCH", body: { ...patch, expectedVersion: item.version } }),
     onSuccess: (item, { patch }) => {
       qc.setQueryData<ShoppingList>(queryKeys.list(listId), (old) => (old ? { ...old, items: old.items.map((i) => (i.id === item.id ? item : i)) } : old));
       // What there is to buy has changed, and the totals are the server's.
-      if (patch.pantryAnswer) void list.refetch();
+      if (patch.pantryAnswer || patch.removed !== undefined) void list.refetch();
+      if (patch.removed !== undefined) setSaid(`${patch.removed ? "Tolto dalla lista" : "Rimesso in lista"}: ${item.name}.`);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) void list.refetch();
@@ -208,7 +210,10 @@ function ListDetailPageContent() {
   };
   const deleteItem = useMutation({
     mutationFn: (item: ShoppingItem) => api(`/shopping-lists/${listId}/items/${item.id}`, { method: "DELETE" }),
-    onSuccess: () => void list.refetch(),
+    onSuccess: (_, item) => {
+      setSaid(`Tolto dalla lista: ${item.name}.`);
+      void list.refetch();
+    },
   });
 
   if (list.isPending) return <Loading />;
@@ -244,7 +249,8 @@ function ListDetailPageContent() {
   const inList = new Set(l.items.map((i) => i.id));
   const shown = withGoneRows(l.items, notices);
   const atHome = l.items.filter(isAtHome);
-  const notNeeded = shown.filter((i) => i.state === "not_needed" && !isAtHome(i));
+  const removed = l.items.filter(isRemoved);
+  const notNeeded = shown.filter((i) => i.state === "not_needed" && !isAtHome(i) && !isRemoved(i));
   const countOf = (items: ShoppingItem[]) => {
     const here = items.filter((i) => inList.has(i.id));
     return here.length > 0 ? `${here.filter(isChecked).length}/${here.length}` : null;
@@ -280,7 +286,16 @@ function ListDetailPageContent() {
         busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
         onCheck={(v) => check(i, v)}
         onPatch={patchRow(i)}
-        onDelete={i.origin !== "recipe" || i.state === "not_needed" ? () => deleteItem.mutate(i) : null}
+        onDelete={
+          i.origin !== "recipe" || i.state === "not_needed"
+            ? () => {
+                follow(i.id, "deleted");
+                deleteItem.mutate(i);
+              }
+            : null
+        }
+        canRemove={i.origin === "recipe" && i.state === "needed"}
+        recipes={recipes}
         reserved={l.status === "active" ? reservedText(i, l.calendar?.reserved) : null}
         compact
         hidden={only !== null && !only.has(i.id)}
@@ -312,6 +327,9 @@ function ListDetailPageContent() {
         ) : null}
       </ListTitle>
       <ConnectionBanner pending={pendingCount} />
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
       {l.notice && l.notice !== "doses_changed" ? (
         <p className={styles.listNotice} role="status">
           {LIST_NOTICES[l.notice]}
@@ -499,11 +517,12 @@ function ListDetailPageContent() {
 
       {leaving && l.status === "active" && l.context.pantryId ? <LastLook list={l} /> : null}
       {neverSeen.length > 0 ? <ul className={styles.items}>{neverSeen.map(goneRow)}</ul> : null}
-      {needed.length === 0 ? <p className={styles.allSet}>Non manca niente: hai già tutto quello che serve.</p> : null}
+      {needed.length === 0 ? <p className={styles.allSet}>{removed.length > 0 ? "Non c'è altro da comprare." : "Non manca niente: hai già tutto quello che serve."}</p> : null}
       <div className={styles.listTools}>
         <AddByHand
           path={`/shopping-lists/${l.id}/items`}
           store={l.context.storeUsable && l.context.salesContextId ? { id: l.context.salesContextId, name: l.context.storeName ?? "questo negozio" } : null}
+          recipes={recipes}
           onAdded={(next) => {
             qc.setQueryData(queryKeys.list(l.id), next);
             void qc.invalidateQueries({ queryKey: queryKeys.lists, exact: true });
@@ -542,6 +561,7 @@ function ListDetailPageContent() {
 
       <div className={styles.after} hidden={only !== null}>
         <AtHomeRows items={atHome} busy={false} onPatch={patchRow} />
+        <RemovedRows items={removed} busy={false} onPatch={patchRow} />
         <NotInShopping list={l} />
         {l.coveredByPantry.length > 0 ? (
           // Printed open: on paper it is what not to buy.

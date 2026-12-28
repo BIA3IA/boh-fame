@@ -1,10 +1,11 @@
-import type { ItemPatch, PantryAnswer, ShoppingItem } from "@boh/contracts";
+import type { ItemPatch, ShoppingItem } from "@boh/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
+import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { cap, keepDots } from "../../lib/text.ts";
 import f from "../forms.module.css";
 import styles from "./lists.module.css";
-import { needText } from "./text.ts";
+import { countLabel, needText } from "./text.ts";
 
 type OnPatch = (patch: Omit<ItemPatch, "expectedVersion">) => Promise<unknown>;
 
@@ -14,11 +15,11 @@ const FAILED = "Non siamo riusciti a salvare: riprova.";
 function useAnswer(onPatch: OnPatch, busy: boolean) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const answer = (pantryAnswer: PantryAnswer) => {
+  const answer = (patch: Pick<ItemPatch, "pantryAnswer" | "removed">) => {
     if (saving || busy) return;
     setSaving(true);
     setError(null);
-    onPatch({ pantryAnswer })
+    onPatch(patch)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : FAILED))
       .finally(() => setSaving(false));
   };
@@ -40,10 +41,10 @@ export function PantryQuestion({ item, shared, busy, onPatch }: { item: Shopping
     <div className={styles.toCheck} role="group" aria-label={`Da controllare: ${item.name}`}>
       <span>{text}</span>
       <span className={styles.answers}>
-        <Button variant="secondary" aria-label={`C'è: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer("have")}>
+        <Button variant="secondary" aria-label={`C'è: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer({ pantryAnswer: "have" })}>
           C'è
         </Button>
-        <Button variant="secondary" aria-label={`Da comprare: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer("buy")}>
+        <Button variant="secondary" aria-label={`Da comprare: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer({ pantryAnswer: "buy" })}>
           Da comprare
         </Button>
       </span>
@@ -52,7 +53,8 @@ export function PantryQuestion({ item, shared, busy, onPatch }: { item: Shopping
   );
 }
 
-function AtHomeRow({ item, busy, onPatch }: { item: ShoppingItem; busy: boolean; onPatch: OnPatch }) {
+/** A row that is not to buy, with the one button that puts it back. `back` null: whoever looks can't. */
+function QuietRow({ item, busy, back, onPatch }: { item: ShoppingItem; busy: boolean; back: { label: string; patch: Pick<ItemPatch, "pantryAnswer" | "removed"> } | null; onPatch: OnPatch }) {
   const { answer, error, disabled } = useAnswer(onPatch, busy);
   const need = needText(item);
   return (
@@ -67,9 +69,11 @@ function AtHomeRow({ item, busy, onPatch }: { item: ShoppingItem; busy: boolean;
             </span>
           ) : null}
         </span>
-        <Button variant="secondary" aria-label={`Da comprare: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer("buy")}>
-          Da comprare
-        </Button>
+        {back ? (
+          <Button variant="secondary" aria-label={`${back.label}: ${item.name}`} aria-disabled={disabled || undefined} onClick={() => answer(back.patch)}>
+            {back.label}
+          </Button>
+        ) : null}
       </div>
     </li>
   );
@@ -86,29 +90,63 @@ export function AtHomeRows({ items, busy, onPatch }: { items: ShoppingItem[]; bu
       <p className={f.hint}>Controllate: non serve comprarle.</p>
       <ul className={styles.items}>
         {items.map((i) => (
-          <AtHomeRow key={i.id} item={i} busy={busy} onPatch={onPatch(i)} />
+          <QuietRow key={i.id} item={i} busy={busy} back={{ label: "Da comprare", patch: { pantryAnswer: "buy" } }} onPatch={onPatch(i)} />
         ))}
       </ul>
     </section>
   );
 }
 
+/** What a recipe asks for and somebody took off the list: closed, and there to put it back. */
+export function RemovedRows({ items, busy, canPutBack = true, onPatch }: { items: ShoppingItem[]; busy: boolean; canPutBack?: boolean; onPatch: (item: ShoppingItem) => OnPatch }) {
+  if (items.length === 0) return null;
+  return (
+    <div data-removed className={styles.noPrint}>
+      <Disclosure look="box" heading="h2" title="Tolte dalla lista" hint={countLabel(items.length)}>
+        <ul className={styles.items}>
+          {items.map((i) => (
+            <QuietRow key={i.id} item={i} busy={busy} back={canPutBack ? { label: "Rimetti", patch: { removed: false } } : null} onPatch={onPatch(i)} />
+          ))}
+        </ul>
+      </Disclosure>
+    </div>
+  );
+}
+
+/** What was asked for a row, and how one sees that it has happened. */
+type Change = Pick<ItemPatch, "pantryAnswer" | "removed"> | "deleted";
+
+const happened = (change: Change, item: ShoppingItem | undefined): boolean => {
+  if (change === "deleted") return !item;
+  if (!item) return false;
+  if (change.removed !== undefined) return !!item.content?.removed === change.removed;
+  return item.content?.pantryCheck?.answer === change.pantryAnswer;
+};
+
 /**
  * The buttons go with the question, and the row may go to another section: the focus they had
- * follows the row, without moving the page. Whoever is somewhere else keeps their place.
+ * follows the row, without moving the page. Taken off the list there is no row to follow: it goes to the
+ * header of its card, or of «Tolte dalla lista». Whoever is somewhere else keeps their place.
  */
 export function useFollowAnswered(items: ShoppingItem[] | undefined) {
-  const wanted = useRef<{ id: string; answer: PantryAnswer; card: Element | null } | null>(null);
+  const wanted = useRef<{ id: string; change: Change; card: Element | null } | null>(null);
   useEffect(() => {
     const w = wanted.current;
-    if (!w || items?.find((i) => i.id === w.id)?.content?.pantryCheck?.answer !== w.answer) return;
+    if (!w || !items || !happened(w.change, items.find((i) => i.id === w.id))) return;
     wanted.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
+    const focus = (el: Element | null | undefined) => (el instanceof HTMLElement ? (el.focus({ preventScroll: true }), true) : false);
+    if (w.change === "deleted" || w.change.removed) {
+      const header = w.card?.isConnected && !w.card.closest("[hidden]") ? w.card.querySelector("button") : null;
+      focus(header ?? document.querySelector("[data-removed] button"));
+      return;
+    }
     // Seen by recipe, the same food can be in more than one card.
     const rows = [...document.querySelectorAll(`[data-item="${w.id}"]`)];
-    (rows.find((r) => w.card?.contains(r)) ?? rows[0])?.querySelector<HTMLElement>(":is(input, button)")?.focus({ preventScroll: true });
+    focus((rows.find((r) => w.card?.contains(r)) ?? rows[0])?.querySelector(":is(input, button)"));
   }, [items]);
-  return useCallback((id: string, patch: Pick<ItemPatch, "pantryAnswer">) => {
-    if (patch.pantryAnswer) wanted.current = { id, answer: patch.pantryAnswer, card: document.activeElement?.closest("[data-aisle]") ?? null };
+  return useCallback((id: string, change: Change) => {
+    if (change !== "deleted" && !change.pantryAnswer && change.removed === undefined) return;
+    wanted.current = { id, change, card: document.activeElement?.closest("[data-aisle]") ?? null };
   }, []);
 }

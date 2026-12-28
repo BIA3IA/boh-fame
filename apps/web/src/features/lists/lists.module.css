@@ -418,7 +418,11 @@
   flex: none;
 }
 
-/* What the store has, over the list: opening it moves nothing. */
+.addRecipe {
+  margin-top: var(--space-2);
+}
+
+/* What the store has, over the list: opening it moves nothing, and the recipe above it stays in sight. */
 .addFound {
   position: absolute;
   z-index: 20;
@@ -992,6 +996,7 @@
 }
 
 .itemEdit > :last-child,
+.itemEdit > .takeOff,
 .itemEdit > .itemFacts,
 .itemEdit > .change {
   grid-column: 1 / -1;

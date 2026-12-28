@@ -1245,6 +1245,8 @@ export const shoppingItems = pgTable(
     content: jsonb("content"),
     name: text("name").notNull(),
     quantityText: text("quantity_text"),
+    /** `ManualItemRecipe`: the recipe a row written by hand is for, by its id and the title it had. Not a reference: the recipe can go, the row stays. */
+    forRecipe: jsonb("for_recipe"),
     department: department("department").notNull().default("altro"),
     note: text("note"),
     checked: boolean("checked").notNull().default(false),

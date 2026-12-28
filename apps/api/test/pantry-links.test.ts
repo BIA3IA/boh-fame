@@ -266,3 +266,75 @@ describe("What the pantry may have, asked in the list (spesa.md §4.3)", () => {
     expect(rowOf(await read(a, list.id), "spaghetti").state).toBe("not_needed");
   });
 });
+
+describe("«Togli dalla lista» and «Per quale ricetta» (docs/decisions.md, «Togliere dalla lista e aggiungere a una ricetta»)", () => {
+  const patch = (c: Client, list: ShoppingList, item: ShoppingItem, body: Record<string, unknown>) => c.req("PATCH", `/shopping-lists/${list.id}/items/${item.id}`, { ...body, expectedVersion: item.version });
+  const tick = (c: Client, list: ShoppingList, item: ShoppingItem, checked: boolean) => c.req("PUT", `/shopping-lists/${list.id}/items/${item.id}/check`, { checked });
+  const setup = async () => {
+    const a = await ctx.account();
+    const r = await recipe(a, input("Spaghetti in bianco", 2, "200 g di spaghetti\n50 g di pecorino romano"));
+    return { a, r, list: await listOf(a, r, null, { salesContextId: DEMO_IDS.contextAlfa }) };
+  };
+  async function recalculate(c: Client, list: ShoppingList, r: RecipeDetail, servings: string) {
+    const res = await c.req("POST", `/shopping-lists/${list.id}/recalculate`, { recipes: [{ recipeVersionId: r.shownVersion.id, targetYield: { kind: "servings", value: servings } }], salesContextId: DEMO_IDS.contextAlfa });
+    expect(res.status, JSON.stringify(res.json)).toBe(201);
+    const applied = await c.req("POST", `/shopping-lists/${list.id}/apply-recalculation`, { recalculationId: res.json.recalculationId, expectedVersion: res.json.baseListVersion });
+    expect(applied.status, JSON.stringify(applied.json)).toBe(200);
+    return applied.json as ShoppingList;
+  }
+
+  it("what a recipe asks for goes out of the total, stays off through a recalculation, and comes back with what is needed now", async () => {
+    const { a, r, list } = await setup();
+    const off = await patch(a, list, rowOf(list, "spaghetti"), { removed: true });
+    expect(off.status, JSON.stringify(off.json)).toBe(200);
+    expect(off.json).toMatchObject({ state: "not_needed", content: { removed: true } });
+    expect((await read(a, list.id)).totals.knownCents).toBeLessThan(list.totals.knownCents!);
+    // Said twice it is one.
+    expect((await patch(a, list, off.json as ShoppingItem, { removed: true })).json.version).toBe(off.json.version);
+
+    const more = rowOf(await recalculate(a, list, r, "4"), "spaghetti");
+    expect(more).toMatchObject({ state: "not_needed", content: { removed: true } });
+    const back = await patch(a, list, more, { removed: false });
+    expect(back.json).toMatchObject({ state: "needed", content: { missing: { value: "400", unit: "g" } } });
+    expect(back.json.content.removed).toBeUndefined();
+  });
+
+  it("not one in the cart, nor one written by hand, nor a stranger's; a late tick brings it back as bought", async () => {
+    const { a, list } = await setup();
+    const row = rowOf(list, "spaghetti");
+    expect((await tick(a, list, row, true)).status).toBe(200);
+    expect((await patch(a, list, row, { removed: true })).status).toBe(422);
+    expect((await tick(a, list, row, false)).status).toBe(200);
+    expect((await patch(await ctx.account(), list, row, { removed: true })).status).toBe(404);
+    expect((await patch(a, list, rowOf(await read(a, list.id), "spaghetti"), { removed: true })).status).toBe(200);
+    const late = await tick(a, list, row, true);
+    expect(late.status, JSON.stringify(late.json)).toBe(200);
+    const bought = rowOf(await read(a, list.id), "spaghetti");
+    expect(bought).toMatchObject({ checked: true, state: "needed" });
+    expect(bought.content!.removed).toBeUndefined();
+
+    const added = (await a.req("POST", `/shopping-lists/${list.id}/items`, { name: "Bicchieri" })).json as ShoppingList;
+    const glasses = added.items.find((i) => i.name === "Bicchieri")!;
+    expect(glasses.forRecipe).toBeNull();
+    expect((await patch(a, list, glasses, { removed: true })).status).toBe(422);
+    expect((await a.req("DELETE", `/shopping-lists/${list.id}/items/${glasses.id}`)).status).toBeLessThan(300);
+  });
+
+  it("added by hand for a recipe of the list; changed, taken off, never one the list doesn't have; a recalculation leaves it", async () => {
+    const { a, r, list } = await setup();
+    const other = await recipe(a, input("Riso in bianco", 2, "200 g di riso"));
+    const add = (body: Record<string, unknown>) => a.req("POST", `/shopping-lists/${list.id}/items`, body);
+    const added = await add({ name: "Patatine", recipeId: r.id });
+    expect(added.status, JSON.stringify(added.json)).toBe(201);
+    const chips = (l: ShoppingList) => l.items.find((i) => i.name === "Patatine")!;
+    expect(chips(added.json as ShoppingList).forRecipe).toEqual({ recipeId: r.id, title: "Spaghetti in bianco" });
+    expect((await add({ name: "Altro", recipeId: other.id })).status).toBe(422);
+    expect((await patch(a, list, chips(added.json as ShoppingList), { recipeId: other.id })).status).toBe(422);
+    expect((await patch(a, list, rowOf(list, "spaghetti"), { recipeId: r.id })).status).toBe(422);
+
+    expect(chips(await recalculate(a, list, r, "4")).forRecipe).toEqual({ recipeId: r.id, title: "Spaghetti in bianco" });
+    const none = await patch(a, list, chips(await read(a, list.id)), { recipeId: null });
+    expect(none.json).toMatchObject({ forRecipe: null });
+    expect((await patch(a, list, none.json as ShoppingItem, { recipeId: r.id })).json).toMatchObject({ forRecipe: { recipeId: r.id } });
+  });
+});

@@ -37,7 +37,9 @@ import {
   listSummaries,
   loadList,
   lockItems,
-  pantryAnswerPatch,
+  forRecipePatch,
+  recipeOfList,
+  toBuyPatch,
   planFor,
   recipeItemValues,
   requireList,
@@ -318,7 +320,7 @@ export const listRoutes = new Hono<AppEnv>()
       await inTransaction(db, async (tx) => {
         const list = await requireList(tx, session.principalId, id, true);
         const taken = body.checked ? { ...takenBy(session.principalId), purchasedGtin: isPersonal(list) ? (code?.gtin ?? null) : null } : {};
-        await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, department: body.department, createdByPrincipalId: session.principalId, ...taken });
+        await tx.insert(s.shoppingItems).values({ listId: id, origin: "manual", name: body.name, quantityText: body.quantityText, forRecipe: body.recipeId ? await recipeOfList(tx, id, body.recipeId) : null, department: body.department, createdByPrincipalId: session.principalId, ...taken });
         await bumpList(tx, id);
       });
       return { status: 201, body: (await loadList(db, config, session.principalId, id, nowOf(c)))! };
@@ -373,7 +375,8 @@ export const listRoutes = new Hono<AppEnv>()
       ...(body.paidCents !== undefined ? { paidCents: body.paidCents } : {}),
       // The need it was asked for stays: it is asked again only for a bigger one.
       ...(body.enough ? { toCheck: false } : {}),
-      ...(body.pantryAnswer ? pantryAnswerPatch(item, body.pantryAnswer) : {}),
+      ...(await forRecipePatch(db, item, body.recipeId)),
+      ...toBuyPatch(item, body),
     };
     const same = Object.entries(patch).every(([k, v]) => (item as Record<string, unknown>)[k] === v);
     const names = await namesFor(db, list);

@@ -148,8 +148,8 @@ export function answerPantry(item: ProposedItem, answer: PantryAnswer, answeredF
   return { ...item, ...row, pantryCheck: { ...check, answer, answeredFor } };
 }
 
-/** «C'è» takes the row off what is to buy. */
-export const stateOfItem = (item: Pick<ProposedItem, "pantryCheck">): ItemState => (item.pantryCheck?.answer === "have" ? "not_needed" : "needed");
+/** «C'è» and «Togli dalla lista» take the row off what is to buy. */
+export const stateOfItem = (item: Pick<ProposedItem, "pantryCheck" | "removed">): ItemState => (item.removed || item.pantryCheck?.answer === "have" ? "not_needed" : "needed");
 
 type Row = { content: ProposedItem | null; state: ItemState };
 
@@ -157,4 +157,20 @@ type Row = { content: ProposedItem | null; state: ItemState };
 export const isPantryQuestion = (i: Row): boolean => i.state === "needed" && !!i.content?.pantryCheck && !i.content.pantryCheck.answer;
 
 /** Somebody said it is at home, and nobody has bought it since. */
-export const isAtHome = (i: Row & { checked: boolean }): boolean => !i.checked && i.state === "not_needed" && i.content?.pantryCheck?.answer === "have";
+export const isAtHome = (i: Row & { checked: boolean }): boolean => !i.checked && i.state === "not_needed" && i.content?.pantryCheck?.answer === "have" && !i.content.removed;
+
+/** «Togli dalla lista» on what a recipe asks for, and nobody has bought it since. */
+export const isRemoved = (i: Row & { checked: boolean }): boolean => !i.checked && i.state === "not_needed" && !!i.content?.removed;
+
+/** The row taken off the list, or put back as it was. */
+export function withRemoved(item: ProposedItem, removed: boolean): ProposedItem {
+  const { removed: _, ...rest } = item;
+  return removed ? { ...rest, removed: true } : rest;
+}
+
+/** What a tick makes of a row that was not to buy: somebody bought it all the same. Null when it was to buy already. */
+export function boughtAnyway(i: Row & { checked: boolean }): ProposedItem | null {
+  if (!i.content || i.checked) return null;
+  if (isAtHome(i)) return answerPantry(i.content, "buy");
+  return isRemoved(i) ? withRemoved(i.content, false) : null;
+}

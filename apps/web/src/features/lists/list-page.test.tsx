@@ -379,6 +379,105 @@ describe("«Aggiungi a mano»", { timeout: 20_000 }, () => {
   });
 });
 
+describe("«Togli dalla lista»", { timeout: 20_000 }, () => {
+  function page(over: Record<string, unknown>[] = []) {
+    let now = list({ items: [row(1, "zucca", "ortofrutta", 250), { ...row(2, "farina", "dispensa", null), ...over[0] }] });
+    const sent: unknown[] = [];
+    open(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`PATCH /shopping-lists/${LIST}/items/${id(1)}`]: (init) => {
+        const { removed, ...rest } = bodyOf(init);
+        sent.push({ removed, ...rest });
+        now = { ...now, items: now.items.map((i) => (i.id === id(1) ? { ...i, state: removed ? "not_needed" : "needed", version: i.version + 1, content: { ...i.content, removed: removed ? true : undefined } as never } : i)) };
+        return json(now.items[0]);
+      },
+    });
+    return sent;
+  }
+
+  it("what a recipe asks for goes under «Tolte dalla lista», and «Rimetti» puts it back", async () => {
+    const user = userEvent.setup();
+    const sent = page();
+    await user.click(await screen.findByRole("button", { name: "Dettagli di zucca" }, LAZY));
+    await user.click(screen.getByRole("button", { name: "Togli dalla lista" }));
+    const off = await screen.findByRole("button", { name: /^Tolte dalla lista/ });
+    expect(screen.queryByRole("checkbox", { name: /^Zucca/ })).toBeNull();
+    expect(screen.getByText("Tolto dalla lista: zucca.")).toBeInTheDocument();
+    // Its card went with it: the focus is where it can be put back.
+    await waitFor(() => expect(off).toHaveFocus());
+    await user.click(off);
+    await user.click(screen.getByRole("button", { name: "Rimetti: zucca" }));
+    expect(await screen.findByRole("checkbox", { name: /^Zucca/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Tolte dalla lista/ })).toBeNull();
+    expect(sent).toEqual([{ removed: true, expectedVersion: 0 }, { removed: false, expectedVersion: 1 }]);
+  });
+
+  it("one in the cart says what to do first", async () => {
+    const user = userEvent.setup();
+    page([{ checked: true }]);
+    // All of its aisle is in the cart: folded.
+    await user.click(await screen.findByRole("button", { name: /^Dispensa/ }, LAZY));
+    await user.click(screen.getByRole("button", { name: "Dettagli di farina" }));
+    expect(screen.queryByRole("button", { name: "Togli dalla lista" })).toBeNull();
+    expect(screen.getByText(/togli prima la spunta/)).toBeInTheDocument();
+  });
+});
+
+describe("«Per quale ricetta»", { timeout: 20_000 }, () => {
+  const [cake, rice] = [{ recipeId: id(200), title: "Torta salata" }, { recipeId: id(201), title: "Riso" }];
+  const selection = (r: typeof cake) => ({ ...r, recipeVersionId: id(500), input: { recipeVersionId: id(500), targetYield: null }, yieldKind: "servings", originalYield: "4", meal: null });
+
+  it("a thing is added to a recipe of the list, the next one too, and it can be changed in its row", async () => {
+    const user = userEvent.setup();
+    let now = list({ selections: [selection(cake), selection(rice)] });
+    const sent: unknown[] = [];
+    open(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`POST /shopping-lists/${LIST}/items`]: (init) => {
+        const body = bodyOf(init);
+        sent.push(body);
+        const forRecipe = [cake, rice].find((r) => r.recipeId === body.recipeId) ?? null;
+        now = { ...now, items: [...now.items, { ...row(10 + sent.length, String(body.name), "altro", null), origin: "manual", content: null, forRecipe } as never] };
+        return json(now, 201);
+      },
+      [`PATCH /shopping-lists/${LIST}/items/${id(11)}`]: (init) => {
+        sent.push(bodyOf(init));
+        now = { ...now, items: now.items.map((i) => (i.id === id(11) ? ({ ...i, forRecipe: cake, version: 1 } as never) : i)) };
+        return json(now.items.find((i) => i.id === id(11)));
+      },
+    });
+    const choose = async (where: HTMLElement, title: string) => {
+      await user.click(within(where).getByRole("button", { name: /Per quale ricetta/ }));
+      await user.click(await screen.findByRole("option", { name: title }));
+    };
+    const choice = await screen.findByRole("button", { name: /Per quale ricetta/ }, LAZY);
+    expect(choice).toHaveTextContent("Nessuna in particolare");
+    await choose(document.body, "Riso");
+    const field = screen.getByLabelText("Aggiungi a mano");
+    await user.type(field, "patatine{Enter}");
+    expect(await screen.findByText("Patatine: in lista, per Riso.")).toBeInTheDocument();
+    expect(choice).toHaveTextContent("Riso");
+    await choose(document.body, "Nessuna in particolare");
+    await user.type(field, "bicchieri{Enter}");
+    await screen.findByText("Bicchieri: in lista.");
+    expect(sent).toEqual([{ name: "patatine", recipeId: rice.recipeId }, { name: "bicchieri" }]);
+    expect(screen.getByRole("checkbox", { name: /^Patatine/ }).closest("li")).toHaveTextContent("per Riso");
+
+    await user.click(screen.getByRole("button", { name: "Dettagli di patatine" }));
+    const chips = screen.getByRole("checkbox", { name: /^Patatine/ }).closest("li")!;
+    await choose(chips, "Torta salata");
+    await user.click(within(chips).getByRole("button", { name: "Salva" }));
+    await waitFor(() => expect(sent[2]).toEqual({ recipeId: cake.recipeId, expectedVersion: 0 }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Patatine/ }).closest("li")).toHaveTextContent("per Torta salata"));
+  });
+
+  it("a list without recipes has nothing to ask", async () => {
+    open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(list()) });
+    await screen.findByLabelText("Aggiungi a mano", {}, LAZY);
+    expect(screen.queryByText("Per quale ricetta")).toBeNull();
+  });
+});
+
 describe("one main action at a time", { timeout: 20_000 }, () => {
   it("the pantry is offered once something is in the cart; before, it waits in «Opzioni»", async () => {
     const user = userEvent.setup();
