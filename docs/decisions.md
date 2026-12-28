@@ -3078,10 +3078,10 @@ l'impaginazione migliorata dove è ancora debole».
   come nelle pagine di lettura. I tempi stanno due per riga sul telefono e quattro da 560 px.
 - **Le righe di un modulo allineano i campi in alto**: nella modifica di una riga della lista
   Nota, Reparto e Prezzo pagato stanno in colonne e il suggerimento del prezzo va sotto il suo
-  campo; i pulsanti hanno una riga loro. «Aggiungi a mano» (lista e lista della stanza) mette il
+  campo; i pulsanti hanno una riga loro. ~~«Aggiungi a mano» (lista e lista della stanza) mette il
   nome su una riga, Quanto e Reparto sotto, il pulsante su tutta la riga sul telefono; su una
   riga sola quando la colonna supera 40rem (container query, così conta anche la colonna di
-  destra della lista a 960 px).
+  destra della lista a 960 px).~~ Dal 28/12/2026 è un campo solo con il suo pulsante accanto.
 - **I lotti della dispensa vanno in colonne** (minimo 22rem, tre a 1440 px) invece che in righe
   da 1200 px con le matite a un metro dal nome. Il modulo di un lotto si apre dentro la sua
   scheda. Con uno o due lotti su desktop restano tracce vuote a destra (`auto-fill`): è voluto,
@@ -6963,7 +6963,8 @@ alfabetico, tagliati senza dirlo, e i primi erano luci LED e tappetini per anima
 **Solo cibo. Deciso dalla proprietaria, 23/12/2026**: «non devi mostrare cose che non sono alimentari, solo quello che matcha
 i cibi». Nelle pagine dei negozi un prodotto c'è solo se è abbinato a un alimento, con un abbinamento approvato che chi
 guarda può vedere. Vale per i reparti, per la ricerca e per i numeri, e lo decide l'API
-(`/sales-contexts/:id/departments` e `/sales-contexts/:id/products`), non la pagina. Quindi:
+(`/sales-contexts/:id/departments` e `/sales-contexts/:id/products`), non la pagina. Il campo «Aggiungi a mano» della
+lista, dal 28/12/2026, cerca invece tra tutto quello che il negozio vende: lì servono anche i bicchieri. Quindi:
 
 - «45 cibi con prezzo» (`coverage.pricedProducts`) conta la stessa cosa in ogni pagina: cibi abbinati con almeno un prezzo
   intero in quel negozio. Il numero grezzo resta solo nell'API di caricamento dei cataloghi, per chi li carica.
@@ -7678,8 +7679,9 @@ le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/202
   dello stesso giorno. Il come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**:
   - solo se la lista ha più di una ricetta, altrimenti ogni riga direbbe la stessa cosa. Vale per ogni lista così, non solo
     per quelle dal calendario;
-  - in grigio e in una riga sola di telefono (circa 36 caratteri): il primo titolo, il secondo solo se ci sta intero, poi «e
-    un'altra» o «e altre N». Tutti e interi stanno nei dettagli della riga. La stessa ricetta in due pasti conta una volta;
+  - ~~in grigio e in una riga sola di telefono (circa 36 caratteri): il primo titolo, il secondo solo se ci sta intero, poi «e
+    un'altra» o «e altre N». Tutti e interi stanno nei dettagli della riga.~~ Ora tutti, interi e in vista («La lista:
+    ricette, opzioni e aggiunte»). La stessa ricetta in due pasti conta una volta;
   - niente sulle righe scritte a mano, su «Da ricomprare» e su quelle che non servono più;
   - anche in stampa e in «Copia testo». La lista di una stanza dice ancora tutti i titoli, e sul telefono ha
     la stessa disposizione della riga;
@@ -7951,11 +7953,12 @@ Il resto è **deciso su delega della proprietaria, 24/12/2026, si può cambiare*
 - **I reparti sono tutti aperti.** Uno finito si chiude da solo dopo un attimo, anche mentre si fa la spesa, e si riapre se
   qualcosa torna da prendere. Non si chiude se dentro si sta scrivendo o se sta sopra quello che si guarda: la pagina non
   salta. Aperto o chiuso non si ricorda più: dei reparti chiusi giorni prima erano una lista senza cibo.
-- **Un'azione principale alla volta.** Finché non c'è niente nel carrello le azioni sono «Aggiungi a mano» e «Opzioni», tutte e
-  due secondarie: la cosa da fare è spuntare. Dalla prima spunta quella principale è «Aggiungi gli acquisti alla dispensa»;
+- **Un'azione principale alla volta.** Finché non c'è niente nel carrello le azioni sono ~~«Aggiungi a mano» e «Opzioni», tutte e
+  due secondarie~~ «Opzioni», secondaria, e il campo «Aggiungi a mano» sopra il cibo: la cosa da fare è spuntare. Dalla prima spunta quella principale è «Aggiungi gli acquisti alla dispensa»;
   prima sta in «Opzioni».
 - **«Opzioni»** raccoglie quello che serve ogni tanto: «Spunta con il codice», chiudere i reparti, ricette, negozio e
-  dispensa, altri negozi, gestione della lista. Non «Altro», che è già il nome di un reparto.
+  dispensa, altri negozi, gestione della lista. Non «Altro», che è già il nome di un reparto. Com'è diviso dal 28/12/2026:
+  «La lista: ricette, opzioni e aggiunte».
 - **Mai un punto interrogativo al posto di un prezzo**, né nella lista, né nelle schede di «Cosa cucino», né nelle stanze.
   Il totale è «circa 156 €» e sotto c'è «23 prodotti senza prezzo», un pulsante che mostra solo quelli. Un totale incompleto
   ha sempre accanto quanti ne mancano; con prezzi tutti certi dice «almeno». Se non c'è nessun prezzo non c'è una cifra.
@@ -8114,6 +8117,44 @@ Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
   stanno nel «⋯» accanto al nome, anche sul computer. Che cosa resta in casa di chi esce si legge dopo «Voglio uscire», in un
   elenco, prima di confermare.
 - **Impostazioni**: testi più corti, anche sul computer. L'avviso sulle allergie serie resta.
+
+## La lista: ricette, opzioni e aggiunte (28/12/2026)
+
+Cinque richieste della proprietaria, 28/12/2026, dopo aver usato la lista sul telefono. Le richieste sono **decisioni sue**; il
+come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**.
+
+- **«Deve essere più chiaro e del tutto leggibile a che ricette si riferisce».** Sotto ogni cibo ci sono i nomi di tutte le
+  sue ricette, interi, con una pentola davanti: mai tagliati, mai «e altre 2». Una riga può quindi essere più alta. Con una
+  ricetta sola non si ripete su ogni riga, come prima.
+- **«La visualizzazione per ricetta anche, non solo per reparto».** Un selettore «Per reparto / Per ricetta» sopra il cibo,
+  solo se le ricette sono più di una. Lo ricorda il dispositivo, per tutte le liste.
+  - Per ricetta c'è una scheda per ognuna, nell'ordine della lista, e in fondo «Altre cose da comprare» per quello che non
+    chiede nessuna ricetta. Un cibo di due ricette sta sotto tutte e due («anche per …»): è la stessa riga, e spuntarla in
+    una la spunta nell'altra. Quello che si sta scrivendo in una riga resta se si cambia vista.
+  - La quantità è quella da comprare per tutta la lista, non la parte di quella ricetta. Per questo la scheda di una ricetta
+    non ha un prezzo: sommando le schede si conterebbe due volte lo stesso pacco.
+  - «N prodotti senza prezzo», la stampa e «Copia testo»: il primo mostra sempre i reparti, e il testo copiato resta per
+    reparto con le ricette accanto. La stampa segue quello che si vede.
+- **«Queste opzioni sono molto confuse».** Il pannello è diviso per momento: «Mentre fai la spesa», «Cosa cucini e dove
+  compri», «Questa lista», e per una lista di casa anche di chi è. Ogni azione è una riga intera con il suo disegno; quello che
+  si apre ha un riquadro suo e una frase che dice cosa c'è dentro. «Gestisci lista» non c'è più: copia, stampa, archivia ed
+  elimina si vedono subito, elimina in rosso.
+- **«Voglio poter aggiungere a mano qualcosa alla lista», «tipo patatine, bicchieri».** Si poteva, ma dietro un pulsante che non
+  si trovava. Il campo «Aggiungi a mano» sta sempre sopra il cibo, anche nella lista di una stanza aperta. Uno solo: scrivi,
+  Invio, e il campo è pronto per la cosa dopo. «Quanto» si scrive nel nome («2 pacchi di tovaglioli») o dopo, nei dettagli
+  della riga, dove c'è anche il reparto. In una stanza quei due campi li ha solo
+  chi l'ha creata, come prima: gli altri scrivono quanto nel nome o nella nota.
+- **«Una select che si popola con le cose del negozio, con ricerca, e puoi inserire se non è nella lista».** Se la lista ha un
+  negozio, da due lettere in su sotto il campo compaiono fino a 12 suoi prodotti con marca, confezione e prezzo
+  (`GET /sales-contexts/:id/suggestions`). La prima riga è sempre quello che hai scritto, e Invio aggiunge quella: non si
+  finisce per comprare un prodotto non scelto. Toccando un prodotto entrano nome, marca, confezione e reparto.
+  - Si cerca tra tutto quello che il negozio vende, anche quello che non si mangia: è l'unico posto (vedi «La pagina di un
+    negozio»). Un prodotto non abbinato a un alimento va in «Altro».
+  - Prima quelli che cominciano con le parole scritte, poi quelli che le hanno nella parte del nome che dice cos'è, poi i
+    nomi più corti.
+  - **Il prezzo si vede nei suggerimenti ma non entra nel totale**: la riga aggiunta resta una riga scritta a mano, che non
+    ha un prodotto dietro. Contarlo vorrebbe dire tenere il prodotto sulla riga e ricalcolarlo con gli altri: è un passo a
+    parte, da decidere.
 
 ## I propri alimenti doppi (25/12/2026, issue #38)
 

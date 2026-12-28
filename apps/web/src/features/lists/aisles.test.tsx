@@ -195,7 +195,6 @@ describe("aisles that close", { timeout: 20_000 }, () => {
     open();
     await user.click(await screen.findByRole("button", { name: "Opzioni" }, LAZY));
     await user.click(screen.getByRole("button", { name: "Chiudi tutti i reparti" }));
-    await user.click(screen.getByRole("button", { name: /^Gestisci lista/ }));
     await user.click(screen.getByRole("button", { name: "Copia testo" }));
     // userEvent puts a clipboard of its own in the page.
     let text = "";

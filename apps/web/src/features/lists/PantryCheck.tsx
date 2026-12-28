@@ -98,15 +98,17 @@ export function AtHomeRows({ items, busy, onPatch }: { items: ShoppingItem[]; bu
  * follows the row, without moving the page. Whoever is somewhere else keeps their place.
  */
 export function useFollowAnswered(items: ShoppingItem[] | undefined) {
-  const wanted = useRef<{ id: string; answer: PantryAnswer } | null>(null);
+  const wanted = useRef<{ id: string; answer: PantryAnswer; card: Element | null } | null>(null);
   useEffect(() => {
     const w = wanted.current;
     if (!w || items?.find((i) => i.id === w.id)?.content?.pantryCheck?.answer !== w.answer) return;
     wanted.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
-    document.querySelector<HTMLElement>(`[data-item="${w.id}"] :is(input, button)`)?.focus({ preventScroll: true });
+    // Seen by recipe, the same food can be in more than one card.
+    const rows = [...document.querySelectorAll(`[data-item="${w.id}"]`)];
+    (rows.find((r) => w.card?.contains(r)) ?? rows[0])?.querySelector<HTMLElement>(":is(input, button)")?.focus({ preventScroll: true });
   }, [items]);
   return useCallback((id: string, patch: Pick<ItemPatch, "pantryAnswer">) => {
-    if (patch.pantryAnswer) wanted.current = { id, answer: patch.pantryAnswer };
+    if (patch.pantryAnswer) wanted.current = { id, answer: patch.pantryAnswer, card: document.activeElement?.closest("[data-aisle]") ?? null };
   }, []);
 }

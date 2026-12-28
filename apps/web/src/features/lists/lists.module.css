@@ -118,8 +118,6 @@
   --title-size: clamp(1.5rem, 4vw, 2.25rem);
   display: flex;
   flex-direction: column;
-  /* The room list's «Aggiungi a mano» sizes itself on this column (.manualForm). */
-  container-type: inline-size;
 }
 
 .detail > header {
@@ -254,7 +252,7 @@
   margin: var(--space-4) 0;
 }
 
-/* On a phone the main action has its own row, and the other two share one. */
+/* On a phone the main action has its own row. */
 @media (max-width: 640px) {
   .toolbar > button {
     flex: 1 1 0;
@@ -265,7 +263,7 @@
   }
 }
 
-/* «Aggiungi a mano» and «Opzioni», opened: a panel under the row of buttons. */
+/* Something opened: a panel under the row of buttons. */
 .panel {
   display: grid;
   gap: var(--space-3);
@@ -280,10 +278,225 @@
   display: none;
 }
 
-.manageActions {
+/* «Opzioni» (docs/design.md, «Un pannello di opzioni»): a title per group, and under it one card of rows. */
+.options {
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.options > section {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.optionsTitle {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+  font-weight: var(--weight-strong);
+}
+
+/* The gaps are the lines between the rows; what is short shares a row, the odd one out has it all. */
+.optionRows {
   display: flex;
   flex-wrap: wrap;
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--border-soft);
+}
+
+.optionRows > * {
+  flex: 1 1 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+
+/* The corners of the card. What opens may have a menu that comes out of it: that one is not clipped. */
+.optionRows:not(:has(> div)) {
+  overflow: hidden;
+}
+
+.optionRows:has(> div) > :first-child {
+  border-start-start-radius: calc(var(--radius-m) - 1px);
+  border-start-end-radius: calc(var(--radius-m) - 1px);
+}
+
+.optionRows:has(> div) > :last-child {
+  border-end-start-radius: calc(var(--radius-m) - 1px);
+  border-end-end-radius: calc(var(--radius-m) - 1px);
+}
+
+.optionRows > .option {
+  flex-basis: 18rem;
+}
+
+.optionRows[data-short] > .option {
+  flex-basis: 9rem;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  line-height: 1.35;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.option > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.option:hover,
+.option:hover > svg {
+  color: var(--primary);
+}
+
+.option[data-danger],
+.option[data-danger] > svg {
+  color: var(--danger);
+}
+
+.option:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The card clips what is outside it: the ring goes inside. */
+.optionRows :is(.option, button):focus-visible {
+  outline-offset: -3px;
+}
+
+/* Over the food: what to add, and how to look at it. */
+.listTools {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+@media (min-width: 960px) {
+  .listTools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+
+.addByHand {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.addLine {
+  position: relative;
+  display: flex;
   gap: var(--space-2);
+}
+
+.addLine > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.addLine > button {
+  flex: none;
+}
+
+/* What the store has, over the list: opening it moves nothing. */
+.addFound {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
+
+.addFound > ul {
+  max-height: min(300px, 45dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+}
+
+.addFound > p {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-soft);
+  font-size: var(--text-s);
+}
+
+.addFound > p:empty {
+  display: none;
+}
+
+.addOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.addOption > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.addOption > :last-child:not(:first-child) {
+  flex: none;
+}
+
+.addFacts {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+.addOption[aria-selected="true"],
+.addOption:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.addOption[aria-selected="true"] .addFacts,
+.addOption:hover .addFacts {
+  color: inherit;
+}
+
+.added {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-s);
+}
+
+/* Empty it takes no room, but stays there for who listens to the page. */
+.added:empty {
+  position: absolute;
 }
 
 /* «Spunta con il codice», opened (codice-a-barre.md §6): the reader, then what it found. */
@@ -463,7 +676,6 @@
   margin-bottom: 0;
 }
 
-.panel .addForm,
 .panel .recipes {
   margin: 0;
   padding: 0;
@@ -615,6 +827,27 @@
 }
 
 .muted {
+  color: var(--text-muted);
+}
+
+/* The recipes a row is for: on lines of their own, each name whole behind its pot. Two short ones share a line. */
+.itemDetail > .rowRecipes {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+
+.rowRecipes > span {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowRecipes svg {
+  flex: none;
+  height: 1lh;
   color: var(--text-muted);
 }
 
@@ -855,52 +1088,6 @@
   color: var(--text-muted);
   font-size: 0.9375rem;
   margin-bottom: var(--space-5);
-}
-
-.addForm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  margin-bottom: var(--space-4);
-}
-
-.addForm:not(.manualForm) > :first-child {
-  max-width: 32rem;
-}
-
-.narrow {
-  flex: 0 1 160px;
-}
-
-/* «Aggiungi a mano» (list and room list): name on its own row, Quanto | Reparto, then
-   the button across on a phone; one row, bottoms aligned, once the column has room.
-   The column is the container. */
-.manualForm {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-}
-
-.manualForm > :first-child,
-.manualForm > button,
-.manualForm > p {
-  grid-column: 1 / -1;
-}
-
-@container (min-width: 40rem) {
-  .manualForm {
-    grid-template-columns: minmax(0, 2fr) 9rem 10rem auto;
-  }
-
-  .manualForm > :first-child,
-  .manualForm > button {
-    grid-column: auto;
-  }
 }
 
 .recipes {
@@ -1207,7 +1394,7 @@ a.selectionTitle {
   .more,
   .answers,
   .atHome button,
-  .addForm,
+  .listTools,
   .noPrint {
     display: none !important;
   }

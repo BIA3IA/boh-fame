@@ -92,6 +92,7 @@ export function Stepper({
   unit,
   row = false,
   field = false,
+  hideLabel = false,
 }: {
   label: string;
   value: number;
@@ -101,6 +102,8 @@ export function Stepper({
   unit?: (n: number) => string;
   row?: boolean;
   field?: boolean;
+  /** The label is only read aloud: what the number is for is already written over it. */
+  hideLabel?: boolean;
 }) {
   const id = useId();
   // What the person is typing; null when the field just shows the value.
@@ -115,7 +118,7 @@ export function Stepper({
   };
   return (
     <div className={[styles.stepperWrap, row && styles.stepperRow, field && styles.stepperField].filter(Boolean).join(" ")}>
-      <label htmlFor={id} className={styles.stepperLabel}>
+      <label htmlFor={id} className={hideLabel ? "visually-hidden" : styles.stepperLabel}>
         {label}
       </label>
       <div className={styles.stepper}>

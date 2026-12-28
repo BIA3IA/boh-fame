@@ -37,6 +37,7 @@ import type {
   SourceRegistry,
   StoreDepartments,
   StoreProducts,
+  StoreSuggestions,
 } from "@boh/contracts";
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api, ApiError } from "./api.ts";
@@ -55,6 +56,7 @@ export const queryKeys = {
   salesContext: (id: string) => ["sales-contexts", "one", id] as const,
   /** Under "products": a new price refreshes the counts and the rows of its store. */
   storeDepartments: (contextId: string) => ["products", contextId, "departments"] as const,
+  storeSuggestions: (contextId: string, q: string) => ["products", contextId, "suggestions", q] as const,
   storeProducts: (contextId: string, filter: StoreFilter) => ["products", contextId, "list", filter.department ?? "", filter.q ?? ""] as const,
   productsAll: ["products"] as const,
   quotes: ["quotes"] as const,
@@ -257,6 +259,16 @@ export const storeDepartmentsQuery = (contextId: string) =>
   queryOptions({
     queryKey: queryKeys.storeDepartments(contextId),
     queryFn: ({ signal }) => api<StoreDepartments>(`/sales-contexts/${encodeURIComponent(contextId)}/departments`, { signal }),
+  });
+
+/** What to propose for the words of «Aggiungi a mano»; from two letters. */
+export const storeSuggestionsQuery = (contextId: string, q: string) =>
+  queryOptions({
+    queryKey: queryKeys.storeSuggestions(contextId, q),
+    queryFn: ({ signal }) => api<StoreSuggestions>(`/sales-contexts/${encodeURIComponent(contextId)}/suggestions?${new URLSearchParams({ q })}`, { signal }),
+    staleTime: 60_000,
+    // Without them one still writes: not worth waiting for a second try.
+    retry: false,
   });
 
 export const storeProductsQuery = (contextId: string, filter: StoreFilter) =>

@@ -6,14 +6,13 @@ import {
   type ManualPriceCreate,
   type ManualPriceResult,
   OSM_ATTRIBUTION,
-  type PriceAttribution,
   type ProductWithPrice,
   STORE_PRODUCTS_PAGE,
   type Unit,
 } from "@boh/contracts";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
-import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 import { IngredientPicker } from "../../components/ingredients/IngredientPicker.tsx";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
@@ -37,7 +36,7 @@ import { euro, observedLabel, parseAmount, parseEuroToCents, todayInRome, UNIT_O
 import { contextDetails, contextName, coverageLabel, offerLabel, ONLY_STORE_HINT } from "./labels.ts";
 import { LoyaltyCheck } from "./LoyaltyCheck.tsx";
 import styles from "./pricing.module.css";
-import { PriceCredit } from "./PriceCredit.tsx";
+import { PriceCredits } from "./PriceCredit.tsx";
 
 const AVAILABILITY: Array<{ value: Availability; label: string }> = [
   { value: "available", label: "C'era" },
@@ -366,27 +365,6 @@ function ProductRow({ contextId, product, canPrice, latest, editing, wide, onEdi
   );
 }
 
-/** Whose prices these are, once under the list instead of on every row. */
-function Credits({ items }: { items: ProductWithPrice[] }) {
-  const sources = new Map<string, PriceAttribution>();
-  for (const { observation } of items) {
-    const a = observation?.attribution;
-    if (a) sources.set([a.label, a.url, a.licence].join("|"), a);
-  }
-  if (sources.size === 0) return null;
-  return (
-    <p className={f.hint}>
-      Prezzi da{" "}
-      {[...sources].map(([key, a], i) => (
-        <Fragment key={key}>
-          <PriceCredit attribution={a} prefix={i ? "; " : ""} />
-        </Fragment>
-      ))}
-      .
-    </p>
-  );
-}
-
 /**
  * On two columns an open form would leave a hole beside it: its row takes the whole line, and so does
  * the one before when it would be left alone on the left. The order never changes.
@@ -472,7 +450,7 @@ function ProductList({ contextId, filter, canPrice, name }: { contextId: string;
           ) : products.hasNextPage ? (
             <More shown={items.length} total={total} what="cibi" loading={products.isFetchingNextPage} onMore={more} />
           ) : null}
-          <Credits items={items} />
+          <PriceCredits items={items} />
         </>
       )}
     </div>

@@ -1,4 +1,6 @@
-import type { PriceAttribution } from "@boh/contracts";
+import type { PriceAttribution, ProductWithPrice } from "@boh/contracts";
+import { Fragment } from "react";
+import f from "../forms.module.css";
 
 /**
  * Credit line for a price from a real provider: source, licence and link
@@ -18,5 +20,26 @@ export function PriceCredit({ attribution, prefix = " · fonte " }: { attributio
       )}
       {attribution.licence ? `, licenza ${attribution.licence}` : ""}
     </>
+  );
+}
+
+/** Whose prices these are, once under the list instead of on every row. */
+export function PriceCredits({ items }: { items: ProductWithPrice[] }) {
+  const sources = new Map<string, PriceAttribution>();
+  for (const { observation } of items) {
+    const a = observation?.attribution;
+    if (a) sources.set([a.label, a.url, a.licence].join("|"), a);
+  }
+  if (sources.size === 0) return null;
+  return (
+    <p className={f.hint}>
+      Prezzi da{" "}
+      {[...sources].map(([key, a], i) => (
+        <Fragment key={key}>
+          <PriceCredit attribution={a} prefix={i ? "; " : ""} />
+        </Fragment>
+      ))}
+      .
+    </p>
   );
 }

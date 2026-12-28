@@ -205,20 +205,20 @@ describe("owner selector and house lists", () => {
     expect(screen.getByText("aggiunta a mano da una persona che non è più in casa")).toBeVisible();
     // Not the creator nor a manager: archive, not delete; and a copy is always possible.
     fireEvent.click(screen.getByRole("button", { name: "Opzioni" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Gestisci lista/ }));
     expect(screen.getByRole("button", { name: "Archivia" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Elimina" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Fanne una copia per te/ }));
     expect(screen.getByRole("button", { name: "Copia tra le mie" })).toBeInTheDocument();
   });
 
-  it("closing «Gestisci lista» does not forget a copy that failed: the retry keeps its key", async () => {
+  it("closing «Fanne una copia per te» does not forget a copy that failed: the retry keeps its key", async () => {
     const fetchMock = renderAt(`/liste/${LIST}`, {
       [`GET /shopping-lists/${LIST}`]: () => json(houseList),
       [`GET /houses/${HOUSE}/pantries`]: () => json({ items: [] }),
       [`POST /shopping-lists/${LIST}/copy`]: () => json({ error: { code: "INTERNAL", message: "Copia non riuscita.", fieldErrors: {}, retryable: true, requestId: "r" } }, 500),
     });
     fireEvent.click(await screen.findByRole("button", { name: "Opzioni" }, { timeout: 3000 }));
-    const manage = screen.getByRole("button", { name: /^Gestisci lista/ });
+    const manage = screen.getByRole("button", { name: /^Fanne una copia per te/ });
     const keys = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/copy")).map(([, init]) => new Headers(init?.headers).get("idempotency-key"));
     fireEvent.click(manage);
     fireEvent.click(screen.getByRole("button", { name: "Copia tra le mie" }));

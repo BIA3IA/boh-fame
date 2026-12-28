@@ -1,6 +1,7 @@
 import type { Recalculation, ShoppingList, StoreComparison as Comparison, StoreSplit, StoreTotal, TwoStoresPolicy } from "@boh/contracts";
 import { zonedDate } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Store } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
@@ -199,7 +200,7 @@ export function StoreComparison({ list }: { list: ShoppingList }) {
   );
 
   return (
-    <Disclosure heading="h2" title="Altri negozi" hint="Quanto costa la stessa lista altrove" open={open} onOpenChange={setOpen} className={styles.noPrint}>
+    <Disclosure look="box" heading="h3" icon={Store} title="Altri negozi" hint="Quanto costa la stessa lista altrove" open={open} onOpenChange={setOpen} className={styles.noPrint}>
       <div ref={box} tabIndex={-1} role="group" aria-label="Altri negozi">
         {preview ? (
           <Preview

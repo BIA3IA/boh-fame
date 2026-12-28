@@ -178,29 +178,10 @@ export function productParts(item: ShoppingItem): { name: string; pack: string }
 /** About what a line of a phone holds, under the name of a row. */
 export const ONE_LINE = 36;
 
-function shortTitle(title: string, room: number): string {
-  if (title.length <= room) return title;
-  const cut = title.slice(0, room - 1);
-  const word = cut.lastIndexOf(" ");
-  return `${(word > room / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:.–-]+$/u, "")}…`;
-}
-
 /** «per Carbonara, Torta salata»: which recipes a row is for. Null for what no recipe asked for. */
 export function recipesText(item: ShoppingItem): string | null {
   const recipes = item.content?.recipes ?? [];
   return recipes.length > 0 ? `per ${recipes.map((r) => r.title).join(", ")}` : null;
-}
-
-/** The same in one line: «per Carbonara, Riso e altre 2». The second is named only whole, or the count would lie. */
-export function recipesInShort(item: ShoppingItem): string | null {
-  const titles = (item.content?.recipes ?? []).map((r) => r.title);
-  const [first] = titles;
-  if (first === undefined) return null;
-  const others = (n: number) => (n === 0 ? "" : n === 1 ? " e un'altra" : ` e altre ${n}`);
-  const two = `per ${titles.slice(0, 2).join(", ")}${others(Math.max(titles.length - 2, 0))}`;
-  if (titles.length > 1 && two.length <= ONE_LINE) return two;
-  const rest = others(titles.length - 1);
-  return `per ${shortTitle(first, ONE_LINE - "per ".length - rest.length)}${rest}`;
 }
 
 export function costText(item: ShoppingItem): string | null {
@@ -245,6 +226,41 @@ export function groupByDepartment(items: ShoppingItem[]) {
     (g) => g.items.length > 0,
   );
 }
+
+export type ListView = "aisle" | "recipe";
+
+/** A card of the list: an aisle, or a recipe. `key` is the department, or the recipe's id. */
+export interface ListCard {
+  key: string;
+  label: string;
+  items: ShoppingItem[];
+}
+
+/**
+ * The rows by the recipe that asks for them, in the list's order; last what no recipe asked for («patatine»).
+ * A food of two recipes is under both: it is one row, ticked in both at once. In each, in shop order.
+ */
+export function groupByRecipe(items: ShoppingItem[], recipeTitles: readonly string[]): ListCard[] {
+  const walked = groupByDepartment(items).flatMap((g) => g.items);
+  const cards = new Map<string, ListCard>();
+  for (const i of walked) {
+    for (const r of i.content?.recipes ?? []) {
+      const card = cards.get(r.recipeId) ?? { key: r.recipeId, label: r.title, items: [] };
+      card.items.push(i);
+      cards.set(r.recipeId, card);
+    }
+  }
+  const place = (c: ListCard) => {
+    const at = recipeTitles.indexOf(c.label);
+    return at < 0 ? recipeTitles.length : at;
+  };
+  const others = walked.filter((i) => !i.content?.recipes.length);
+  return [...[...cards.values()].sort((a, b) => place(a) - place(b)), ...(others.length > 0 ? [{ key: "others", label: "Altre cose da comprare", items: others }] : [])];
+}
+
+/** The cards of a list, as it is being looked at. */
+export const listCards = (items: ShoppingItem[], view: ListView, recipeTitles: readonly string[]): ListCard[] =>
+  view === "recipe" ? groupByRecipe(items, recipeTitles) : groupByDepartment(items).map((g) => ({ key: g.department, label: g.label, items: g.items }));
 
 /**
  * A row the total can't count: to buy, with no price from the store and none written by hand. What
@@ -329,7 +345,7 @@ export function listAsText(list: ShoppingList): string {
     lines.push("", g.label.toUpperCase());
     for (const i of g.items) {
       const detail = productText(i) ?? needText(i);
-      const recipes = manyRecipes ? recipesInShort(i) : null;
+      const recipes = manyRecipes ? recipesText(i) : null;
       const top = `${asksPantry(i, i.checked) ? " (controlla in dispensa)" : ""}${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
       lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${recipes ? ` · ${recipes}` : ""}${i.note ? ` · ${i.note}` : ""}`);
     }

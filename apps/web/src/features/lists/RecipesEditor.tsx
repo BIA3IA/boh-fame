@@ -288,6 +288,7 @@ export function RecipesEditor({ list, pendingAdd, onAddConsumed }: { list: Shopp
               {s.meal ? <p className={f.hint}>{mealPlace(s.meal)}{splitOf(s.meal, value)}{s.meal.cooked ? ". Già cucinato: non conta più nella spesa" : isPast(s.meal.date, today) ? ". Già passato: non conta più nella spesa" : ""}</p> : null}
               {s.yieldKind === "servings" || s.yieldKind === "pieces" ? (
                 <Stepper
+                  hideLabel
                   label={`${s.yieldKind === "servings" ? "Persone" : "Pezzi"} per ${s.title}${s.meal ? `, ${mealPlace(s.meal).toLowerCase()}` : ""}`}
                   value={Number.isFinite(value) && value > 0 ? value : 1}
                   min={1}

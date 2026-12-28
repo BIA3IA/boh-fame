@@ -1,9 +1,9 @@
-import { type StoreProducts, StoreProductsQuery } from "@boh/contracts";
+import { type StoreProducts, StoreProductsQuery, type StoreSuggestions, StoreSuggestionsQuery } from "@boh/contracts";
 import { type Context, Hono } from "hono";
 import { AppError, notFound } from "../http/errors.ts";
 import type { AppEnv } from "../http/env.ts";
 import { uuidParam } from "../http/validate.ts";
-import { type ProductCursor, storeDepartments, storeProducts, type StoreView } from "../pricing/store-products.ts";
+import { type ProductCursor, storeDepartments, storeProducts, storeSuggestions, type StoreView } from "../pricing/store-products.ts";
 import { loadContextForSession, withPrices } from "../pricing/visibility.ts";
 import { accountIdOf } from "../security/session.ts";
 
@@ -50,4 +50,16 @@ export const storeProductRoutes = new Hono<AppEnv>()
     const items = await withPrices(db, rows, view.contextId, view.principalId, view.now);
     c.header("Cache-Control", "private, no-store");
     return c.json({ items, total, nextCursor: next && encodeCursor(next) } satisfies StoreProducts);
+  })
+  /** What to propose while one writes in «Aggiungi a mano» (docs/decisions.md, «La lista: ricette, opzioni e aggiunte»). */
+  .get("/sales-contexts/:id/suggestions", async (c) => {
+    const view = await storeView(c);
+    const parsed = StoreSuggestionsQuery.safeParse(c.req.query());
+    if (!parsed.success) throw new AppError(422, "VALIDATION_FAILED", "Parametri non validi.");
+    const { db } = c.get("deps");
+    const found = await storeSuggestions(db, view, parsed.data.q);
+    const departments = new Map(found.map((r) => [r.product.id, r.department]));
+    const items = await withPrices(db, found.map((r) => r.product), view.contextId, view.principalId, view.now);
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ items: items.map((i) => ({ ...i, department: departments.get(i.id)! })) } satisfies StoreSuggestions);
   });

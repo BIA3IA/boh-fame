@@ -224,7 +224,8 @@ Cosa funziona oggi (M0–M6):
   card, solo dati già nel database.
 - **Liste della spesa** (`/liste`): da una o più ricette con dosi indipendenti, righe aggregate
   per confezioni intere e per reparto, quantità richiesta e mancante, prezzo, motivo
-  dell'incertezza, ricette che contribuiscono; righe a mano; spunte esplicite (anche offline:
+  dell'incertezza, ricette che contribuiscono, vista per reparto o per ricetta; righe a mano, anche
+  scelte tra i prodotti del negozio; spunte esplicite (anche offline:
   restano «non salvate» e partono al ritorno della connessione); note, reparto e prezzo pagato;
   copia testo e stampa; dopo la spesa, «Aggiungi gli acquisti alla dispensa» porta in una
   dispensa le confezioni intere prese (quantità correggibili, vuoto vuol dire «non so quanto»,
