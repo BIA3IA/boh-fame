@@ -8168,6 +8168,8 @@ proprietaria**, 28/12/2026. Il come è **deciso su delega della proprietaria, 28
   Cancellandolo, il primo aggiornamento della lista lo riscriverebbe. Non entra nel totale, nella copia né nella stampa.
 - **Resta tolto anche se la lista si aggiorna** e ne serve di più, senza dirlo ogni volta. Rimesso, ha la quantità di adesso. Se la
   sua ricetta esce dalla lista sparisce anche lui.
+- **Vale anche per una cosa già messa in dispensa**: chi l'ha tolta non ne vuole altra, e un aggiornamento la lascia com'è. E vale
+  se la lista mette insieme o divide le righe in un altro modo («tuorlo, uovo» in una riga, poi in due), purché fosse tolto tutto.
 - **Una cosa già spuntata** va prima tolta dal carrello: la riga lo dice. Al contrario, se un telefono senza rete la spunta dopo che
   un altro l'ha tolta, è stata comprata: torna in lista, spuntata.
 - **Le altre righe** si eliminano davvero, come prima.

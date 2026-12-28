@@ -299,6 +299,20 @@ describe("«Togli dalla lista» and «Per quale ricetta» (docs/decisions.md, «
     expect(back.json.content.removed).toBeUndefined();
   });
 
+  it("one already in the pantry stays off too, and taking it off twice is still off", async () => {
+    const { a, r, list } = await setup();
+    const pantry = await pantryOf(a);
+    const row = rowOf(list, "spaghetti");
+    expect((await tick(a, list, row, true)).status).toBe(200);
+    const bought = await a.req("POST", `/shopping-lists/${list.id}/purchases`, { operationId: crypto.randomUUID(), pantryId: pantry.id, lines: [{ itemId: row.id, quantity: { value: "200", unit: "g" } }] });
+    expect(bought.status, JSON.stringify(bought.json)).toBe(201);
+    expect((await tick(a, list, row, false)).status).toBe(200);
+    expect((await patch(a, list, rowOf(await read(a, list.id), "spaghetti"), { removed: true })).status).toBe(200);
+    const after = rowOf(await recalculate(a, list, r, "6"), "spaghetti");
+    expect(after).toMatchObject({ state: "not_needed", content: { removed: true } });
+    expect((await patch(a, list, after, { removed: true })).json).toMatchObject({ state: "not_needed" });
+  });
+
   it("not one in the cart, nor one written by hand, nor a stranger's; a late tick brings it back as bought", async () => {
     const { a, list } = await setup();
     const row = rowOf(list, "spaghetti");

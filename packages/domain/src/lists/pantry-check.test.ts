@@ -185,6 +185,13 @@ describe("one package for two rows", () => {
     expect(listTotals(rowsNow, true)).toEqual({ knownCents: 259, undeterminedRows: 0, estimatedCents: 259, unpricedRows: 0, complete: true });
     expect(listTotals(shown(split.map((i) => answerPantry(i, "buy"))), true).knownCents).toBe(259);
   });
+  it("the row with the package taken off the list: the other one buys it, and gives it back", () => {
+    const items = buyAll(list("2", ["uovo"])).map((i) => (i.name === "tuorlo" ? withRemoved(i, true) : i));
+    expect(named(items, "tuorlo").pantryCheck).toBeUndefined();
+    expect(shown(items).find((r) => r.state === "needed")!.content).toMatchObject({ name: "uovo", uncertainty: null, product: { packages: 1, costCents: 259 } });
+    expect(listTotals(shown(items), true)).toEqual({ knownCents: 259, undeterminedRows: 0, estimatedCents: 259, unpricedRows: 0, complete: true });
+    expect(listTotals(shown(items.map((i) => withRemoved(i, false))), true).knownCents).toBe(259);
+  });
   it("without the other row the price is not known", () => {
     const uovo = answerPantry(named(list("2", ["uovo"]), "uovo"), "buy");
     expect(shown([uovo])[0]!.content.uncertainty).toBe("missing_price");
@@ -240,6 +247,33 @@ describe("the answers after a recalculation", () => {
     expect(updated(grown)).toMatchObject({ removed: true, missing: { value: "600", unit: "g" } });
     // Put back later, it is what the recipes need now.
     expect(stateOfItem(withRemoved(updated(grown)!, false))).toBe("needed");
+  });
+
+  it("stays off when its needs are grouped in another way, and only if it was all of them", () => {
+    const [one] = rows(need("300"));
+    const part = (name: string, ids = [`need-${name}`]): ProposedItem => ({ ...one!, key: `k-${name}`, name, requirementIds: ids });
+    const both = part("tuorlo, uovo", ["need-tuorlo", "need-uovo"]);
+    const [yolk, egg] = [part("tuorlo"), part("uovo")];
+    const offRow = (i: ProposedItem) => existing(withRemoved(i, true), { id: i.name });
+
+    const split = planRecalculation([offRow(both)], [yolk, egg]);
+    expect(split.ops).toMatchObject([{ op: "add", item: { name: "tuorlo", removed: true } }, { op: "add", item: { name: "uovo", removed: true } }, { op: "remove", itemId: "tuorlo, uovo" }]);
+    expect(split.changes).toEqual([]);
+
+    const joined = planRecalculation([offRow(yolk), offRow(egg)], [both]);
+    expect(joined.ops[0]).toMatchObject({ op: "add", item: { removed: true } });
+    expect(joined.changes).toEqual([]);
+
+    const half = planRecalculation([offRow(yolk), existing(egg, { id: "uovo" })], [both]);
+    expect(half.ops[0]).toMatchObject({ op: "add" });
+    expect(half.ops[0]).not.toHaveProperty("item.removed");
+    expect(half.changes).toContainEqual(expect.objectContaining({ kind: "add", name: "tuorlo, uovo" }));
+  });
+
+  it("already in a pantry and taken off: a recalculation leaves it alone, for more of it and with its recipe gone", () => {
+    const [plain, more] = [rows(need("300"))[0]!, rows(need("600"))[0]!];
+    const off = existing(withRemoved(plain, true), { checked: true });
+    for (const proposed of [[plain], [more], []]) expect(plan(off, proposed)).toMatchObject({ ops: [], changes: [] });
   });
 
   it("its recipe gone, it goes too, without a word", () => {
