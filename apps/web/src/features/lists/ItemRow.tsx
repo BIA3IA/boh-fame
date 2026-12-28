@@ -204,7 +204,8 @@ export function ItemRow({
           <span id={`${id}-detail`} className={styles.itemDetail}>
             {/* Without a product, what is needed is how much to buy. */}
             {productHere ? (
-              <span className={styles.product}>
+              // Cut only where the details have it whole.
+              <span className={compact ? styles.product : undefined}>
                 <span>{keepDots(productHere.name)}</span>
                 <span>{keepDots(productHere.pack)}</span>
               </span>
