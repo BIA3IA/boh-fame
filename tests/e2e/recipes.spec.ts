@@ -139,7 +139,9 @@ test("new recipe on a phone: rows by keyboard, pasted, moved, removed; times fro
   // The actions stay on screen, and a field reached from the keyboard is never behind them.
   await ingredients.first().focus();
   const save = (await page.getByRole("button", { name: "Salva ricetta" }).boundingBox())!;
-  expect(save.y + save.height).toBeLessThanOrEqual(844);
+  // On the edge of the screen: only the bar's own margin (12 px) under them.
+  expect(844 - (save.y + save.height)).toBeGreaterThanOrEqual(8);
+  expect(844 - (save.y + save.height)).toBeLessThanOrEqual(16);
   await steps.nth(2).focus();
   const last = (await steps.nth(2).boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual((await page.getByRole("button", { name: "Salva ricetta" }).boundingBox())!.y);

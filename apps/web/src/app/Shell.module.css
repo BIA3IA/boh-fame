@@ -17,7 +17,7 @@
 .header {
   position: sticky;
   top: 0;
-  /* Above what a page keeps in view (2), so an open header panel is never covered by it. */
+  /* Above what a page keeps in view (up to 10), so an open header panel is never covered by it. */
   z-index: 30;
   background: var(--bg);
   border-bottom: 1px solid var(--border-soft);
@@ -259,8 +259,14 @@
 @media (max-width: 639.98px) {
   .panelWide .panelGroup {
     display: grid;
-    grid-template-columns: 6.75rem minmax(0, 1fr);
+    grid-template-columns: 7rem minmax(0, 1fr);
     align-items: start;
+  }
+
+  /* Close rows: 580 px in all, less than what a browser with its own bars leaves on most phones. */
+  .panelWide .panelGroup + .panelGroup {
+    margin-top: var(--space-1);
+    padding-top: var(--space-1);
   }
 
   .panelWide .panelHeading {

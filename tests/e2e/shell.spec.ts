@@ -79,7 +79,7 @@ test.describe("the phone's menu, the only navigation there", () => {
   for (const width of [360, 390]) {
     test(`shows the whole site at once at ${width}px, one line and a full target each`, async ({ page }) => {
       // Android Chrome with its own bar on a common phone; the demo banner takes a part of it.
-      await page.setViewportSize({ width, height: 780 });
+      await page.setViewportSize({ width, height: 730 });
       await page.goto("/dispense");
       await page.evaluate(() => document.fonts.ready);
       const menu = page.getByRole("navigation", { name: "Sezioni", exact: true });
@@ -90,7 +90,7 @@ test.describe("the phone's menu, the only navigation there", () => {
         expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
         // Two lines would be taller.
         expect(box.height).toBeLessThan(50);
-        expect(box.bottom).toBeLessThanOrEqual(780);
+        expect(box.bottom).toBeLessThanOrEqual(730);
       }
       const panel = links.first().locator("xpath=ancestor::div[2]");
       expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);

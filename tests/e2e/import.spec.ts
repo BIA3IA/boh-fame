@@ -281,7 +281,7 @@ test("«Non la voglio»: from the review to the next one, from the list, all tog
   await expect(page).toHaveURL(batchUrl);
   const undo = page.getByRole("button", { name: /^Annulla: rimetti / });
   await expect(undo).toBeVisible();
-  // Not only inside the window: nothing, like the bar at the bottom, is over it.
+  // Not only inside the window: nothing is over it.
   await expect.poll(() => undo.evaluate((e) => {
     const r = e.getBoundingClientRect();
     return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));

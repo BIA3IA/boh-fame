@@ -495,7 +495,7 @@ dispensa non sono nel conto. Conta le righe, non i soldi: non diciamo «80% del 
 | Motivo | Cosa vedi | Cosa puoi fare |
 |---|---|---|
 | Nessun prodotto abbinato | «non è nel listino» | Scrivi il prezzo (scegliere un prodotto: non ancora) |
-| Il listino della catena non l'ha mai avuto | «questo negozio non risulta averlo» | Scrivi il prezzo, o compralo altrove |
+| Il listino della catena non l'ha mai avuto | «non risulta in negozio» | Scrivi il prezzo, o compralo altrove |
 | Prodotto senza prezzo | «il negozio non dice il prezzo» | Scrivi il prezzo |
 | Non disponibile | «esaurito» | Scrivi il prezzo, o compralo altrove |
 | Ingrediente non riconosciuto | «non riconosciamo questo ingrediente» | Scrivi il prezzo |

@@ -633,14 +633,6 @@
   gap: var(--space-2);
 }
 
-/* The narrowest phones: the button goes under the price, or the name breaks inside a word. */
-@media (max-width: 340px) {
-  .itemSide {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
-  }
-}
 
 .itemTopUp {
   display: block;
@@ -1026,8 +1018,59 @@ a.selectionTitle {
     padding-left: 0;
   }
 
+  /* The name shares its line with the price and «⋯»; what is under it has the whole width. */
+  .itemMain {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .itemLabel {
+    grid-area: 1 / 2 / auto / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .itemName {
+    grid-column: 1;
+  }
+
+  .itemTopUp,
   .itemDetail {
+    grid-column: 1 / -1;
+  }
+
+  /* Over the label, which now goes under it. */
+  .itemSide {
+    grid-area: 1 / 3;
+    position: relative;
+    gap: 0;
+  }
+
+  /* As high as the line of the name; the finger still has its 44 px. */
+  :root .writePrice {
+    min-height: 32px;
+    margin-top: -3px;
+    padding: 0 var(--space-2);
+  }
+
+  .writePrice::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .writePrice ~ .more {
+    margin-top: -9px;
+  }
+
+  .itemFacts {
     flex-direction: column;
+  }
+}
+
+/* The narrowest phones: only the pencil, or the name breaks inside a word. */
+@media (max-width: 340px) {
+  .writePriceShort {
+    display: none;
   }
 }
 
