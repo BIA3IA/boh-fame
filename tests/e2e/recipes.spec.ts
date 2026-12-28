@@ -156,3 +156,28 @@ test("new recipe on a phone: rows by keyboard, pasted, moved, removed; times fro
   await expect(page.getByRole("heading", { level: 3, name: "Per servire" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Procedimento" }).getByRole("listitem")).toHaveCount(2);
 });
+
+test("recipes on a phone: low cards, a title as wide as the page, one action that stays (28/12)", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signIn(page, "/ricette?q=spaghetti");
+  const title = "Spaghetti aglio, olio e peperoncino";
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title }) });
+  await expect(card).toBeVisible();
+  expect((await card.boundingBox())!.height).toBeLessThan(200);
+  await expect(card.getByText("Ricetta per")).toBeHidden();
+
+  await page.getByRole("link", { name: title }).click();
+  const heading = page.getByRole("heading", { level: 1, name: title });
+  const h = (await heading.boundingBox())!;
+  const heart = (await page.getByRole("button", { name: /preferit/i }).first().boundingBox())!;
+  // The heart is over the picture, not beside the title.
+  expect(heart.y + heart.height).toBeLessThanOrEqual(h.y);
+  expect(h.height).toBeLessThan(110);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await page.goto("/ricette/nuova");
+  const save = page.getByRole("button", { name: /^Salva/ }).first();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const s = (await save.boundingBox())!;
+  expect(740 - (s.y + s.height)).toBeLessThan(40);
+});

@@ -8058,6 +8058,20 @@ Il resto è **deciso su delega della proprietaria, 28/12/2026, si può cambiare*
 - **Le righe di un pasto** non mostrano più una lettera sola a destra («a» di «avanzi»): se il titolo è lungo va su due righe.
 - **La finestra della lista**: i due giorni affiancati dove ci stanno e i due pulsanti sulla stessa riga, così «Scegli i pasti» si vede.
 
+### Le ricette sul telefono
+
+Deciso su delega della proprietaria, 28/12/2026: si può cambiare. Dal tablet in su non cambia niente.
+
+- **Le schede del catalogo sono più basse**: titolo, categoria, tempo, difficoltà e quanto si spende. Quante cose mancano, quante
+  sono da confermare e le porzioni stanno nella pagina della ricetta: è una deviazione da `docs/spec.md` §5.1, solo sul telefono.
+  Un costo parziale dice «incompleto»; uno che non si può calcolare non si scrive.
+- **«Come la vuoi?» e i modi di partire di Scegli** sono schede basse con il solo nome. La spiegazione resta per chi usa un
+  lettore di schermo.
+- **Nella pagina di una ricetta il cuore e «Gestisci» stanno sopra la foto**, così il titolo ha tutta la riga e non si spezza in
+  quattro.
+- **Nel modulo resta ferma in basso solo l'azione principale** («Salva»). Tre pulsanti coprivano un terzo dello schermo: gli
+  altri sono in fondo al modulo, larghi uguali.
+
 ## I propri alimenti doppi (25/12/2026, issue #38)
 
 Che ognuno abbia una pagina per unire i **propri** alimenti privati è una **richiesta della proprietaria** (25/12/2026): era il
