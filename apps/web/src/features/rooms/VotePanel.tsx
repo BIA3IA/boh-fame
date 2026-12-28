@@ -339,6 +339,8 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
   }, [choose.error, choose.variables]);
 
   const ranked = [...round.candidates].sort((a, b) => a.result.rank - b.result.rank);
+  // One filled button: the first dish that can be chosen, which is not always the first of the ranking.
+  const best = ranked.find((c) => c.result.selectable);
   // Until the last ballot nothing is selectable, and a partial ranking only nudges the others.
   if (!votingDone(round))
     return isHost && room.state === "voting" ? (
@@ -355,7 +357,7 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
         Ecco com'è andata
       </h2>
       <ol className={styles.results}>
-        {ranked.map((c, i) => (
+        {ranked.map((c) => (
           <li key={c.id} className={styles.result} data-tone={OUTCOME_TONE[c.result.outcome]}>
             <span className={styles.rank} aria-label={`Posizione ${c.result.rank}`}>
               {c.result.rank}
@@ -373,7 +375,7 @@ function Results({ room, onNewRound }: { room: RoomView; onNewRound: () => void 
               </span>
             </span>
             {isHost && c.result.selectable && room.state === "voting" ? (
-              <Button variant={i === 0 ? "primary" : "secondary"} className="fill-narrow" onClick={() => choose.mutate({ candidateId: c.id, quoteId: c.quoteId })} disabled={choose.isPending}>
+              <Button variant={c === best ? "primary" : "secondary"} className="fill-narrow" onClick={() => choose.mutate({ candidateId: c.id, quoteId: c.quoteId })} disabled={choose.isPending}>
                 Scegli questa
               </Button>
             ) : null}
