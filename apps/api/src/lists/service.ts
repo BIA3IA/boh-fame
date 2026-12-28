@@ -889,7 +889,7 @@ export function pantryAnswerPatch(item: ItemRow, answer: PantryAnswer): { conten
 export function removedPatch(item: ItemRow, removed: boolean): { content?: ProposedItem; state?: ItemRow["state"] } {
   const content = item.content as ProposedItem | null;
   if (item.origin !== "recipe" || !content) throw new AppError(422, "VALIDATION_FAILED", "Questa riga non viene da una ricetta: si può eliminare.");
-  if (!!content.removed === removed) return {};
+  if (!!content.removed === removed && (!removed || item.state === "not_needed")) return {};
   if (item.checked) throw new AppError(422, "VALIDATION_FAILED", "Questa riga è già nel carrello: per toglierla, togli prima la spunta.");
   // Said to be at home, or bought and not needed any more: it is not to buy already.
   if (removed && item.state !== "needed") throw new AppError(422, "VALIDATION_FAILED", "Questa riga non è già più tra le cose da comprare.");

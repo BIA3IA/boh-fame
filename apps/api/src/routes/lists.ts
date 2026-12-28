@@ -459,7 +459,7 @@ export const listRoutes = new Hono<AppEnv>()
       await requireList(tx, session.principalId, id, true);
       const item = await requireItem(tx, id, itemId);
       if (item.origin === "recipe" && item.state === "needed") {
-        throw new AppError(422, "VALIDATION_FAILED", "Questa riga viene da una ricetta: togli la ricetta o cambia le dosi per non averla più.");
+        throw new AppError(422, "VALIDATION_FAILED", "Questa riga viene da una ricetta e non si può eliminare: usa «Togli dalla lista».");
       }
       await tx.delete(s.shoppingItems).where(eq(s.shoppingItems.id, itemId));
       await bumpList(tx, id);

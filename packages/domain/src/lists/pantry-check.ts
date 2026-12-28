@@ -118,7 +118,7 @@ export function withPantryChecks(
 
 /**
  * The rows as they are to show: «in the package of another row» is true only while that row buys it.
- * When it doesn't («c'è», or nobody has said yet), the first row that counted on it has the package.
+ * When it doesn't («c'è», taken off the list, or nobody has said yet), the first row that counted on it has the package.
  */
 export function settlePackages<T extends Row>(rows: readonly T[]): T[] {
   const buyer = new Map<string, string>();
@@ -128,7 +128,8 @@ export function settlePackages<T extends Row>(rows: readonly T[]): T[] {
     if (!content || !key || content.uncertainty !== "in_other_package" || row.state !== "needed") return row;
     const holder = rows.find((x) => x.content?.key === key);
     if ((holder?.state === "needed" && holder.content!.product) || (buyer.has(key) && buyer.get(key) !== content.key)) return row;
-    const spare = holder?.content?.pantryCheck?.ifBought;
+    // A row taken off the list still has its own purchase written.
+    const spare = holder?.content?.pantryCheck?.ifBought ?? (holder?.content?.removed ? holder.content : undefined);
     if (!spare?.product) return { ...row, content: { ...content, uncertainty: "missing_price" as const } };
     buyer.set(key, content.key);
     return { ...row, content: { ...content, product: spare.product, uncertainty: spare.uncertainty } };

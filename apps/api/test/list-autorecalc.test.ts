@@ -142,7 +142,9 @@ describe("each cause of change brings the list up to date when read", () => {
     const old = item.content!.product!.estimatedCostCents;
     const [obs] = await ctx.db.select().from(s.priceObservations).where(and(eq(s.priceObservations.productId, productId!), eq(s.priceObservations.contextId, DEMO_IDS.contextBeta))).limit(1);
     const { id: _id, createdAt: _c, ...rest } = obs!;
-    await ctx.db.insert(s.priceObservations).values({ ...rest, priceCents: obs!.priceCents * 3, observedAt: new Date(clock.getTime() - 1000), fetchedAt: clock });
+    // The seed dates its prices from the real clock, which may be ahead of the one of these tests.
+    const newer = new Date(Math.max(clock.getTime() - 1000, obs!.observedAt.getTime() + 1000));
+    await ctx.db.insert(s.priceObservations).values({ ...rest, priceCents: obs!.priceCents * 3, observedAt: newer, fetchedAt: clock });
     const after = await read(c, list.id);
     expect(row(after, "spaghetti").content!.product!.estimatedCostCents).toBeGreaterThan(old);
     expect(after.autoChange?.change.changed).toBeGreaterThanOrEqual(1);

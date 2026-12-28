@@ -2,7 +2,7 @@ import type { ItemProduct, ItemSeen, ItemState, ListPriceChange, PantryGap, Pant
 import { D, toDecimalString } from "../decimal.ts";
 import { packagesIn } from "../cost/engine.ts";
 import { fromBase, toBase } from "../quantity.ts";
-import { answerPantry, isRemoved, settlePackages, stateOfItem, withRemoved } from "./pantry-check.ts";
+import { answerPantry, settlePackages, stateOfItem, withRemoved } from "./pantry-check.ts";
 import { asOne, type FoodsNow, foodsOfRequirement, NO_MERGES, readGaps, readRows, together } from "./merged.ts";
 
 export interface ExistingItem {
@@ -388,6 +388,11 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
   /** A row that is in this pantry as one of its foods, or as what stood in for it, and as which. */
   const wentInAs = (e: ExistingItem) => (e.entered ?? []).flatMap((x) => (x.here && x.as ? [foods.into.get(x.as) ?? x.as] : []));
 
+  /** Taken off the list: in a pantry or not, it stays off, and without a word. */
+  const takenOff = (e: ExistingItem) => e.state === "not_needed" && !!e.content!.removed;
+  /** What those rows were for. Needs can be grouped in another way («tuorlo, uovo» in one row, then in two). */
+  const unwanted = new Set(rows.filter(takenOff).flatMap((e) => e.content!.requirementIds));
+
   const matched = new Set<string>();
   const proposedKeys = new Set(proposed.map((p) => p.key));
   /** The rows of a need, the one to write on first: bought, then of the food that went, whose words tell what was said before from what is said now. */
@@ -398,7 +403,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     const live = all.filter((e) => !frozen.has(e.id));
     // Still to buy, the other way round: the row of the food that stayed is already the right one.
     // One taken off the list comes last: the other is still to buy.
-    const rank = (e: ExistingItem) => (e.checked ? 0 : 2) + ((e.merged ?? false) === e.checked ? 0 : 1) + (isRemoved(e) ? 2 : 0);
+    const rank = (e: ExistingItem) => (e.checked ? 0 : 2) + ((e.merged ?? false) === e.checked ? 0 : 1) + (takenOff(e) ? 4 : 0);
     return (live.length ? live : all.slice(0, 1)).sort((a, b) => rank(a) - rank(b));
   };
   /**
@@ -439,6 +444,10 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     const p = parts.length > 1 ? { ...one, ...asOne(parts), key: wider!.content!.key, name: parts.map((i) => i.name).join(", "), ingredientId: null, product: null, pantryCheck: undefined } : one;
     const [e, ...others] = wider ? [wider] : same;
     if (!e) {
+      if (p.requirementIds.length > 0 && p.requirementIds.every((id) => unwanted.has(id))) {
+        ops.push({ op: "add", item: withRemoved(p, true) });
+        continue;
+      }
       ops.push({ op: "add", item: p });
       changes.push({ kind: "add", itemId: null, name: p.name, before: null, after: amount(p) });
       continue;
@@ -447,8 +456,10 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     // Before the row that takes its place, which may take its key too.
     for (const r of others) if (!r.checked) {
       ops.push({ op: "remove", itemId: r.id });
-      changes.push({ kind: "remove", itemId: r.id, name: r.content!.name, before: amount(r.content), after: null });
+      if (!takenOff(r)) changes.push({ kind: "remove", itemId: r.id, name: r.content!.name, before: amount(r.content), after: null });
     }
+    // Already in a pantry, and whoever took it off doesn't want more of it.
+    if (e.checked && takenOff(e)) continue;
     if (e.checked) {
       const bought = [e, ...others.filter((r) => r.checked)];
       const first = bought.reduce((a, b) => ((b.content!.countedFrom ?? "") < (a.content!.countedFrom ?? "") ? b : a));
@@ -502,6 +513,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     const byPantry = isCovered(name, coveredNow) || (wentInAs(e).length > 0 && name.split(", ").some((n) => coveredNow.has(n)));
     // Only meals gone by needed it.
     const byPast = need !== future && !ownIn(future, e) && (ownIn(need, e) !== undefined || isCovered(name, new Set(need.covered)));
+    if (e.checked && takenOff(e)) continue;
     if (e.checked) {
       if (byPantry || byPast) {
         // Covered by the pantry, or eaten: nothing is missing, not even what was to top up.
@@ -514,7 +526,7 @@ export function planRecalculation(written: readonly ExistingItem[], proposed: re
     } else if (!unseen || byPantry || !byPast) {
       ops.push({ op: "remove", itemId: e.id });
       // One already taken off the list goes without a word.
-      if (!isRemoved(e)) changes.push({ kind: "remove", itemId: e.id, name, before: amount(e.content), after: null });
+      if (!takenOff(e)) changes.push({ kind: "remove", itemId: e.id, name, before: amount(e.content), after: null });
     }
   }
   return { ops, changes, manualKept };

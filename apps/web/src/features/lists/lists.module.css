@@ -1002,6 +1002,13 @@
   grid-column: 1 / -1;
 }
 
+/* As wide as «Cambia prodotto» under it. */
+@media (max-width: 640px) {
+  .takeOff > button {
+    width: 100%;
+  }
+}
+
 .changePanel {
   display: grid;
   gap: var(--space-3);
