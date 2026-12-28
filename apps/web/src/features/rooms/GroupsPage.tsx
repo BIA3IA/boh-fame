@@ -126,10 +126,10 @@ function CreateRoom() {
           </div>
         </div>
         {create.error ? <ErrorState error={create.error} /> : null}
-        {/* The hint on the left, the button on the right, where the form ends (the owner's choice). */}
+        {/* The hint on the left, the button on the right, where the form ends (the owner's choice); on a phone the button fills the row, like the ones below. */}
         <div className={styles.createFoot}>
           <p className={f.hint}>Riceverai un link da mandare agli altri. Nessuno deve registrarsi: basta un nome.</p>
-          <Button type="submit" size="large" disabled={create.isPending || waitingProfile}>
+          <Button type="submit" size="large" className="fill-narrow" disabled={create.isPending || waitingProfile}>
             {create.isPending ? "Un attimo…" : mode === "wheel" ? "Crea la ruota" : "Crea la stanza"}
           </Button>
         </div>
