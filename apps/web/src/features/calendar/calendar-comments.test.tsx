@@ -286,6 +286,8 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await openRow(user, panel, "Commenti");
     expect(await within(panel).findByText(/Ancora nessun commento/)).toBeInTheDocument();
     const field = within(panel).getByLabelText("Scrivi un commento");
+    // Pinned at the bottom of the panel it would lie over that line.
+    expect(field.closest("form")).not.toHaveAttribute("data-pinned");
     expect(within(panel).getByText(/Allergie e cibi che non mangi non scriverli qui/)).toBeInTheDocument();
     expect(within(panel).queryByText(/caratteri rimasti/)).toBeNull();
     await user.click(field);
@@ -296,6 +298,7 @@ describe("i commenti dei pasti di casa", { timeout: 20_000 }, () => {
     await user.click(within(panel).getByRole("button", { name: "Invia" }));
     await waitFor(() => expect(callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)).toHaveLength(1));
     const call = callsTo(fetchMock, "POST", `/meals/${MEAL}/comments`)[0]!;
+    await waitFor(() => expect(field.closest("form")).toHaveAttribute("data-pinned"));
     expect(bodyOf(call)).toEqual({ body: "Compro io il pesce\n\nhttps://esempio.it" });
     expect(new Headers((call[1] as RequestInit).headers).get("idempotency-key")).toBeTruthy();
     // The address stays text: no link in the comment.

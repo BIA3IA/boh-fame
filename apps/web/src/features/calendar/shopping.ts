@@ -7,6 +7,8 @@ import { dayInSentence, dayTitle, SLOT_IN_SENTENCE, SLOT_LABEL, weekdayOf } from
 
 /** The page's button and its dialog: one word, «lista della spesa», everywhere. */
 export const SHOP_BUTTON = "Crea la lista della spesa";
+/** How it begins, for a phone. */
+export const SHOP_BUTTON_SHORT = "Crea la lista";
 export const SHOP_TITLE = "Lista della spesa dai pasti";
 
 /** The days it starts from (§8.1): the week on screen from today on; for a week already past, this one. */

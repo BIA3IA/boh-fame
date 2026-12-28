@@ -8062,8 +8062,17 @@ Il resto è **deciso su delega della proprietaria, 28/12/2026, si può cambiare*
   Dai 640 px in su le spiegazioni restano.
 - **Niente pulsanti in più nella barra in alto** per lista e dispensa: con logo, Menu e omino su un telefono da 360 px non ci
   stanno, e sarebbe di nuovo una seconda navigazione.
-- **Le azioni ferme in basso** (salva una ricetta, «Crea la lista della spesa», la scelta nei gruppi) scendono sul bordo dello schermo,
+- **Le azioni ferme in basso** (salva una ricetta, la scelta nei gruppi) scendono sul bordo dello schermo,
   sopra la barra dei gesti del telefono (`--screen-end`).
+
+### Il calendario sul telefono
+
+- **«Crea la lista della spesa» sale accanto al titolo**, come «Crea la lista» con il carrello. In fondo copriva sempre un pasto,
+  nella settimana e nel giorno.
+- **Il pannello di un pasto comincia più in alto**: senza foto il disegno è alto 80 px e non 128, così si vedono prima i comandi e
+  i commenti. Senza commenti il campo per scriverne non resta fermo in fondo: copriva la riga «Ancora nessun commento».
+- **Le righe di un pasto** non mostrano più una lettera sola a destra («a» di «avanzi»): se il titolo è lungo va su due righe.
+- **La finestra della lista**: i due giorni affiancati dove ci stanno e i due pulsanti sulla stessa riga, così «Scegli i pasti» si vede.
 
 ## I propri alimenti doppi (25/12/2026, issue #38)
 

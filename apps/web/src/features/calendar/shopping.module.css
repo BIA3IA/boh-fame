@@ -1,37 +1,19 @@
 /* «Crea la lista della spesa» (docs/algoritmi/calendario.md §13.2, §13.3, §13.5). */
 
-/* Phones: still at the bottom of the screen. */
+/* On the line of the views on wide screens; on the others beside the title of the page, where it
+   lies over no meal. */
 .bar {
-  position: sticky;
-  bottom: var(--screen-end);
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  flex: none;
 }
 
-.bar > button {
-  flex: 1 1 auto;
-  box-shadow: var(--shadow-m);
-}
-
-/* What takes the focus stops above this bar (base.css). */
-@media (max-width: 1023.98px) {
-  html:has(.bar) {
-    scroll-padding-bottom: calc(var(--screen-end) + 3rem + var(--space-3));
-  }
-}
-
-/* Wide screens: on the line of the views. */
-@media (min-width: 1024px) {
-  .bar {
-    position: static;
-    flex: none;
-  }
-
+@media (max-width: 599.98px) {
   .bar > button {
-    flex: none;
-    box-shadow: none;
+    gap: var(--space-1);
+    padding-inline: var(--space-3);
+  }
+
+  .rest {
+    display: none;
   }
 }
 
@@ -100,7 +82,7 @@
 
 .days {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9.25rem, 1fr));
   gap: var(--space-3);
 }
 
