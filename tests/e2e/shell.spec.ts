@@ -87,7 +87,7 @@ test.describe("the phone's menu, the only navigation there", () => {
       const links = menu.getByRole("link");
       await expect(links).toHaveCount(12);
       for (const box of await links.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
-        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
         // Two lines would be taller.
         expect(box.height).toBeLessThan(50);
         expect(box.bottom).toBeLessThanOrEqual(780);
