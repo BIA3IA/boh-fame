@@ -24,6 +24,14 @@
   flex: 1 1 200px;
 }
 
+/* Phones: side by side while the words fit, so the choices keep the room. */
+@media (max-width: 639.98px) {
+  .foot > button,
+  .foot > a {
+    flex: 1 1 auto;
+  }
+}
+
 .slots {
   margin: 0;
   padding: 0;

@@ -238,8 +238,13 @@
     height: 128px;
   }
 
+  /* With no photo the drawing takes less: what one does with the meal, and the comments, come up. */
+  .hero:not(:has(img)) {
+    height: 80px;
+  }
+
   .hero .photo svg {
-    width: 88px;
-    height: 88px;
+    width: 64px;
+    height: 64px;
   }
 }

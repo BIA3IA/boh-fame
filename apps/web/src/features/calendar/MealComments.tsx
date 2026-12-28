@@ -271,8 +271,9 @@ export function MealComments({
           personal={!meal.houseId}
           compact={pinned}
           hintElsewhere={hintId}
-          // One field at a time: while editing a comment this one doesn't stay on top of it.
-          pinned={pinned && !Object.keys(drafts.edits ?? {}).length}
+          // One field at a time: while editing a comment this one doesn't stay on top of it. With no
+          // comments there is nothing to scroll under it: it follows the line that says so.
+          pinned={pinned && shown.length > 0 && !Object.keys(drafts.edits ?? {}).length}
           list={data}
           onNotice={setNotice}
           onSent={(ok) => {

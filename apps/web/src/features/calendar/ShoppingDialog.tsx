@@ -19,7 +19,7 @@ import { restockNames } from "../lists/PutInList.tsx";
 import { calendarKeys, daysQuery } from "./data.ts";
 import fill from "./fill.module.css";
 import { MealPicker } from "./MealPicker.tsx";
-import { defaultDays, freeEntryText, holdingLists, holdingText, joinsByItself, mealsLabel, needsNumbers, offeredByDay, SHOP_BUTTON, SHOP_TITLE, shoppingLead, shoppingSummary } from "./shopping.ts";
+import { defaultDays, freeEntryText, holdingLists, holdingText, joinsByItself, mealsLabel, needsNumbers, offeredByDay, SHOP_BUTTON, SHOP_BUTTON_SHORT, SHOP_TITLE, shoppingLead, shoppingSummary } from "./shopping.ts";
 import styles from "./shopping.module.css";
 import own from "./MealPanel.module.css";
 
@@ -38,9 +38,13 @@ export function ShopForDays({ calendar, monday, today, quiet }: { calendar: Cale
   const [open, setOpen] = useState(false);
   return (
     <div className={styles.bar}>
-      <Button variant={quiet ? "secondary" : "primary"} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Button variant={quiet ? "secondary" : "primary"} aria-label={SHOP_BUTTON} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon as={ShoppingCart} />
-        {SHOP_BUTTON}
+        {/* Beside the title of a phone there is room for the first words: the cart says the others. */}
+        <span>
+          {SHOP_BUTTON_SHORT}
+          <span className={styles.rest}>{SHOP_BUTTON.slice(SHOP_BUTTON_SHORT.length)}</span>
+        </span>
       </Button>
       {/* React Aria's modal, not a native <dialog>: the date and list popovers must open above it. */}
       <ModalOverlay className={styles.overlay} isOpen={open} onOpenChange={setOpen} isDismissable>
