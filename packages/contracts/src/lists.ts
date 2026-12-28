@@ -221,11 +221,28 @@ export type ProductChoiceRequest = z.infer<typeof ProductChoiceRequest>;
  * as it was then. It is not recomputed: the pantry keeps changing, the list is what you buy.
  */
 export const ItemRestock = z.object({
-  reason: RestockReason,
+  /** «looked»: added by hand from «Dai un'occhiata prima di uscire» (`LastLook`), not proposed. */
+  reason: z.enum([...RestockReason.options, "looked"]),
   recorded: Quantity.nullable(),
   threshold: Quantity.nullable(),
 });
 export type ItemRestock = z.infer<typeof ItemRestock>;
+
+/**
+ * «Dai un'occhiata prima di uscire» (docs/decisions.md): the staples of the list's pantry that
+ * still result there and are in no list, for whoever is about to go. Only facts: when each came
+ * in last, oldest first, and null where nothing says it. Never an estimate of what is left.
+ */
+export const LastLook = z.object({
+  items: z.array(
+    z.object({
+      ingredient: z.object({ id: Id, name: z.string() }),
+      /** «added»: put in the pantry by hand, so when it was bought isn't known. */
+      last: z.object({ on: z.string(), as: z.enum(["bought", "added"]) }).nullable(),
+    }),
+  ),
+});
+export type LastLook = z.infer<typeof LastLook>;
 
 /** An ingredient a purchase can go into a pantry as. */
 export const PantryFood = z.object({ ingredientId: Id, name: z.string() });

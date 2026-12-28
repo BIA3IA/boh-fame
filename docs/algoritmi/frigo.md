@@ -433,6 +433,8 @@ non conta ancora: `docs/decisions.md`, «Frigo, passo 7».*
   - le voci da un fatto e quelle con fiducia alta sono **già selezionate**;
   - quelle con fiducia media ci sono, ma **da selezionare**: comprare l'olio una settimana prima
     costa poco, ma decidi tu.
+- **Prima di uscire**, la lista mostra le altre cose da tenere sempre, con da quanto ci sono: niente stime, si
+  guarda e si aggiunge con un tocco (`docs/decisions.md`, «Dai un'occhiata prima di uscire»).
 - **Si sottrae solo quello che si sa** (spec §10.2, #40): le quantità dei lotti, come oggi. Una
   stima non si sottrae mai.
 - Se però la stima dice che ne resta **meno di quanto serve**, la riga diventa **«da controllare»**:
@@ -915,6 +917,8 @@ la trasforma in confezioni.
 | `DELETE /pantries/:id/staples/:ingredientId` | toglie il segno (idempotente, 204). Fatto al passo 3 |
 | `GET /pantries/:id/outlook` | `{ restock: [...], runningLow: [...], expiring: [...] }`, ognuno con alimento, motivo, fiducia, quantità proposta e date. Al passo 3 risponde `{ pantryId, staples, restock }`, solo dai fatti; `runningLow` ed `expiring` arrivano con i passi 4 e 5 |
 | `POST /pantries/:id/expiry-suggestions` | A.3 |
+| `GET /shopping-lists/:id/last-look` | `{ items: [{ ingredient, last: { on, as: "bought" \| "added" } \| null }] }`: le cose da tenere sempre che risultano ancora e non sono in nessuna lista, dalla più vecchia. Non cambia niente |
+| `PUT /shopping-lists/:id/last-look/:ingredientId` | ne mette una nella lista, una volta sola: una riga `restock` con motivo `looked`. Risponde con la lista |
 | `POST /shopping-lists/:id/purchases` | «Aggiungi gli acquisti alla dispensa». Blocca la lista (`FOR UPDATE`), prende le righe scelte con `added_to_pantry_at` vuoto (di default quelle spuntate), scrive un evento `purchase` sulla dispensa scelta (una che la lista può usare) e segna le righe nella stessa transazione. `operationId` = `list:<listId>:<operationId del browser>`. Due persone che premono insieme: la seconda trova le righe già segnate e non aggiunge niente. Fatto al passo 2 |
 
 Tutti i tipi stanno in `packages/contracts` (Zod). Le rotte filtrano per la persona della sessione

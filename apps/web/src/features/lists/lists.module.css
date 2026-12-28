@@ -378,6 +378,64 @@
   border-bottom: 0;
 }
 
+/* «Dai un'occhiata prima di uscire»: two columns where there is room, the button at the end of its row. */
+.lastLook {
+  margin-bottom: var(--space-4);
+}
+
+.lookSaid {
+  margin: 0;
+}
+
+/* Empty it takes no room, but stays there for who listens to the page. */
+.lookSaid:empty {
+  position: absolute;
+}
+
+.lookRow button {
+  flex: none;
+}
+
+.lookRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  column-gap: var(--space-5);
+}
+
+.lookRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.lookFood {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lookName {
+  font-weight: 650;
+}
+
+.lookWhen {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+@media print {
+  .lastLook {
+    display: none;
+  }
+}
+
 /* Under the food: what is not to buy. */
 .after {
   display: grid;
