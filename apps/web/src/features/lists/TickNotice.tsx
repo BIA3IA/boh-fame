@@ -85,10 +85,10 @@ function amountNow({ amount, was }: TickNotice, item: ShoppingItem): ItemSeen {
 }
 
 /**
- * A row at the bottom of the screen opens its notice below the edge, or under the bottom bar: it is
+ * A row at the bottom of the screen opens its notice below the edge: it is
  * brought in view, and once more when the list was read again (the rows above may have grown). Not
  * later: if the amount changes again, whoever is reading elsewhere stays there. Only next to a row
- * that is in sight, between the two bars: a notice found when the network is back does not move the page.
+ * that is in sight, under the header: a notice found when the network is back does not move the page.
  */
 function useKeptInView(box: RefObject<HTMLElement | null>, notice: TickNotice) {
   const { read } = notice;

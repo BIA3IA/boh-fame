@@ -77,7 +77,8 @@
      one, for the tag picker and the ingredient textarea. */
   --page-form: 900px;
   --page-gutter: var(--space-4);
-  --bottom-nav-h: 68px;
+  /* The room under what stays at the bottom of the screen (a page's own actions). */
+  --screen-end: max(var(--space-3), env(safe-area-inset-bottom));
   /* The sticky top bar: 64 px of bar plus its 1 px rule. Sticky columns and scroll
      targets start below it (docs/design.md, «Impaginazione»). */
   --header-h: 65px;

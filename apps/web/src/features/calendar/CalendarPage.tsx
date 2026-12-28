@@ -539,7 +539,7 @@ function Week({ calendar, house, poll, onGone }: { calendar: CalendarSummary; ho
   // The week: which places are open, by device (owner's choice, 24/12/2026).
   const openSlots = useOpenSlots(data?.days ?? [], calendar.settings.pinnedSlots);
   const canAddHere = !!data && data.days.some((d) => (daily ? d.date >= data.writableFrom && d.date <= data.writableTo : addableFromWeek(data, today)(d.date)));
-  // «Crea la lista della spesa»: on the line of the views on wide screens, still above the bottom bar on phones (§13.2, §13.3).
+  // «Crea la lista della spesa»: on the line of the views on wide screens, still at the bottom of the screen on phones (§13.2, §13.3).
   const shop = <ShopForDays calendar={calendar} monday={shownMonday} today={today} quiet={panelOpen} />;
 
   return (

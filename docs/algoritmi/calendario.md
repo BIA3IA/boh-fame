@@ -755,6 +755,7 @@ Nella sezione **Cucina** della barra in alto (dal 23/12/2026 in **Calendario**),
 mangiate nei prossimi giorni». Indirizzo `/calendario`, e `/calendario?casa=<id>` per una casa. La
 barra in basso del telefono non cambia: le sue quattro mete le ha scelte la proprietaria, e il
 calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la prima cosa da proporle.
+(Dal 28/12/2026 la barra in basso non c'è più, per scelta sua: `decisions.md`, «Via la barra in basso dal telefono».)
 
 > **Dal 22/12/2026** l'aspetto della settimana, della testata e del pannello è quello di
 > `docs/design.md` («La barra del calendario», «La settimana», «Controlli che tornano») e di
@@ -789,7 +790,7 @@ calendario si raggiunge dal menu e dalla home. Se lo userà ogni giorno, è la p
   `decisions.md`, «La settimana come un'agenda».)
 - **Toccando «Aggiungi»**: un foglio con il posto da scegliere (già sul primo vuoto), la ricerca delle ricette, e in cima «Proposte per questo posto» (tre
   proposte con la loro frase), «Voce libera», «Avanzi di…».
-- **In fondo alla pagina**, ferma sopra la barra in basso: l'azione principale «Crea la lista della spesa»
+- **In fondo alla pagina**, ferma sul bordo dello schermo: l'azione principale «Crea la lista della spesa»
   (zucca). (Fino al 24/12/2026 accanto c'era «Riempi i giorni vuoti», ora un'icona accanto all'ingranaggio.)
 
 ### 13.3 Desktop (1440 px)
@@ -1070,6 +1071,7 @@ così. Ognuna si può cambiare: basta dirlo, e il documento si aggiorna prima de
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 27. **Il calendario sta in Cucina, «Boh, calendario»; la barra in basso non cambia** (§13.1). Perché: la
     barra in basso l'ha scelta la proprietaria; se il calendario diventa quotidiano, glielo proponiamo.
+    (Dal 28/12/2026 la barra in basso non c'è più, per scelta sua.)
     *Deciso su delega della proprietaria, 20/12/2026, si può cambiare.*
 28. **Spostare un pasto in un altro giorno azzera le assenze; gli ospiti restano con una domanda; un
     pasto chiuso non cambia più le sue persone** (§3.3, §4.4, §6). Perché: chi c'è è un fatto del

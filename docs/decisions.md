@@ -2803,6 +2803,8 @@ suono e i dati restano quelli della sezione qui sopra.
 
 ## Le frasi della proprietaria e «Boh,» nella barra in basso (19/12/2026, issue #35)
 
+> **Dal 28/12/2026** la barra in basso non c'è più: «Via la barra in basso dal telefono», più sotto.
+
 Deciso su delega della proprietaria, 19/12/2026, si può cambiare. Lei aveva chiesto le sue
 frasi «kind of», «I mean», «non lo so», colorate come il «Boh,», «su qualche pulsante o titolo, e
 anche nel menu se ci stanno bene», senza metterle ovunque; e «Boh,» anche nella barra in basso
@@ -8044,6 +8046,24 @@ Il resto, e tutto il **pannello**, è **deciso su delega della proprietaria, 24/
   cambia un contratto.
 
 **Ritorno alla versione precedente.** Cambia solo il sito: nessuna migrazione, nessuna modifica all'API.
+
+## Via la barra in basso dal telefono (28/12/2026)
+
+**Scelta della proprietaria**: «in mobile la barra sotto non ha senso», e in generale le pagine sul telefono si vedono male e
+confondono. La barra in basso (§4.4, issue #35) è tolta: con quella in alto faceva due navigazioni, e insieme prendevano quasi
+un quinto dello schermo.
+
+Il resto è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**:
+
+- **Tutto dal «Menu» in alto.** Aveva già le stesse pagine: «Boh, scopri» era la home, cioè il logo; «Boh, gruppi» è «Boh, decidiamo
+  insieme». Dispensa e lista sono a due tocchi da ogni pagina.
+- **Il Menu si vede tutto insieme.** Prima era più lungo dello schermo e la Spesa restava sotto: per arrivare alla lista bisognava
+  scorrere. Ora il nome della sezione è a sinistra e le sue pagine a destra, una riga ciascuna, senza la spiegazione sotto.
+  Dai 640 px in su le spiegazioni restano.
+- **Niente pulsanti in più nella barra in alto** per lista e dispensa: con logo, Menu e omino su un telefono da 360 px non ci
+  stanno, e sarebbe di nuovo una seconda navigazione.
+- **Le azioni ferme in basso** (salva una ricetta, «Crea la lista della spesa», la scelta nei gruppi) scendono sul bordo dello schermo,
+  sopra la barra dei gesti del telefono (`--screen-end`).
 
 ## I propri alimenti doppi (25/12/2026, issue #38)
 

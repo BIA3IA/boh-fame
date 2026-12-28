@@ -622,8 +622,7 @@
   margin: 0;
 }
 
-/* The actions stay at the bottom of the screen, above the phone's bar and under its menus, until
-   the form ends; the page under them stops above (scroll-padding below). */
+/* The actions stay at the bottom of the screen, under the header's menus, until the form ends; the page under them stops above (scroll-padding below). */
 .bar {
   position: sticky;
   bottom: 0;
@@ -656,8 +655,8 @@ html:has(.bar) {
 
 @media (max-width: 767.98px) {
   .bar {
-    /* The height of the phone's bar (Shell.module.css .bottomNav), safe area included. */
-    bottom: calc(var(--bottom-nav-h) + max(0px, env(safe-area-inset-bottom) - 6px));
+    /* From edge to edge, down to the end of the screen: clear of the phone's own gesture bar. */
+    padding-bottom: var(--screen-end);
   }
 
   .bar > button {
@@ -679,10 +678,10 @@ html:has(.bar) {
   }
 
   html:has(.bar) {
-    scroll-padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 12rem);
+    scroll-padding-bottom: calc(var(--screen-end) + 12rem);
   }
 
-  /* The room for the phone's bar is under the footer already: here it would be a gap after the actions. */
+  /* The footer brings its own room: here it would be a gap after the actions. */
   main:has(.bar) {
     padding-bottom: 0;
   }
@@ -696,11 +695,11 @@ html:has(.bar) {
   }
 
   html:has(.bar) {
-    scroll-padding-bottom: calc(var(--bottom-nav-h) + var(--space-3));
+    scroll-padding-bottom: var(--screen-end);
   }
 }
 
-/* As wide as the form it belongs to; on a phone it goes from edge to edge, like the bar under it. */
+/* As wide as the form it belongs to; on a phone it goes from edge to edge. */
 @media (min-width: 768px) {
   .bar {
     margin-inline: 0;

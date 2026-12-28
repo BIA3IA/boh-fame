@@ -20,49 +20,7 @@ test.describe("AC-01 responsive home without login", () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, "no horizontal scrolling").toBeLessThanOrEqual(0);
 
-      // The main action must not sit under the mobile bottom bar.
-      const ctaBox = (await cta.boundingBox())!;
-      const bar = page.getByRole("navigation", { name: "Principale (mobile)" });
-      if (await bar.isVisible()) {
-        const barBox = (await bar.boundingBox())!;
-        expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(barBox.y);
-      }
       await expect(page.getByRole("note")).toContainText("Modalità demo");
-    });
-  }
-});
-
-test.describe("phone bottom bar with «Boh,» (issue #35)", () => {
-  for (const width of [320, 360, 390]) {
-    test(`fits at ${width}px without clipping or small targets`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto("/dispense");
-      const bar = page.getByRole("navigation", { name: "Principale (mobile)" });
-      await expect(bar.getByRole("link", { name: "Boh, dispensa" })).toHaveAttribute("aria-current", "page");
-      await page.evaluate(() => document.fonts.ready);
-      const boxes = await bar.getByRole("link").evaluateAll((links) =>
-        links.map((a) => {
-          const r = a.getBoundingClientRect();
-          const label = a.lastElementChild as HTMLElement;
-          const l = label.getBoundingClientRect();
-          const icon = (a.firstElementChild as HTMLElement).getBoundingClientRect();
-          // The label box grows with its text: overflowing means leaving its own quarter.
-          const clipped = l.left < r.left - 0.5 || l.right > r.right + 0.5;
-          const lines = Math.round(label.scrollHeight / parseFloat(getComputedStyle(label).lineHeight));
-          return { w: r.width, h: r.height, clipped, lines, iconTop: icon.top };
-        }),
-      );
-      expect(boxes).toHaveLength(4);
-      for (const b of boxes) {
-        expect(b.w).toBeGreaterThanOrEqual(44);
-        expect(b.h).toBeGreaterThanOrEqual(44);
-        expect(b.clipped).toBe(false);
-        // From 360 px up every label is one line; narrower, «Boh,» may wrap above the word.
-        if (width >= 360) expect(b.lines).toBe(1);
-      }
-      // The icons stay on one line even where a label wraps.
-      expect(new Set(boxes.map((b) => Math.round(b.iconTop))).size).toBe(1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     });
   }
 });
@@ -112,6 +70,31 @@ test.describe("header sections", () => {
       await menu.getByRole("link", { name: /Boh, casa/ }).click();
       await expect(page).toHaveURL(/\/casa$/);
       await expect(menu.getByRole("list")).toHaveCount(0);
+    });
+  }
+});
+
+// docs/decisions.md, «Via la barra in basso dal telefono».
+test.describe("the phone's menu, the only navigation there", () => {
+  for (const width of [360, 390]) {
+    test(`shows the whole site at once at ${width}px, one line and a full target each`, async ({ page }) => {
+      // Android Chrome with its own bar on a common phone; the demo banner takes a part of it.
+      await page.setViewportSize({ width, height: 730 });
+      await page.goto("/dispense");
+      await page.evaluate(() => document.fonts.ready);
+      const menu = page.getByRole("navigation", { name: "Sezioni", exact: true });
+      await menu.getByRole("button", { name: "Menu" }).click();
+      const links = menu.getByRole("link");
+      await expect(links).toHaveCount(12);
+      for (const box of await links.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
+        expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
+        // Two lines would be taller.
+        expect(box.height).toBeLessThan(50);
+        expect(box.bottom).toBeLessThanOrEqual(730);
+      }
+      const panel = links.first().locator("xpath=ancestor::div[2]");
+      expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+      await expect(menu.getByRole("link", { name: /Boh, dispensa/ })).toHaveAttribute("aria-current", "page");
     });
   }
 });

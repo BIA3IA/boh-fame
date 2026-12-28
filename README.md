@@ -112,7 +112,7 @@ OIDC_ISSUER=http://127.0.0.1:4175 OIDC_CLIENT_ID=e2e-client OIDC_CLIENT_SECRET=e
 
 Cosa funziona oggi (M0–M6):
 
-- Home con le scorciatoie, navigazione mobile (barra in basso) e desktop, tema scuro/chiaro.
+- Home con le scorciatoie, navigazione dalla barra in alto (sul telefono un unico «Menu»), tema scuro/chiaro.
   La ricetta di oggi e le altre idee seguono feste e stagione (e i tuoi gusti, con un account),
   sono pensate per un pasto principale tutto il giorno, ognuna con il suo perché; con un account
   almeno tre delle nove sono ricette che non hai mai cucinato, finché ce ne sono. Le liste della
