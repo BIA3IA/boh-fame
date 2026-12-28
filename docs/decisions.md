@@ -8060,7 +8060,8 @@ Il resto è **deciso su delega della proprietaria, 28/12/2026, si può cambiare*
 
 ### Le ricette sul telefono
 
-Deciso su delega della proprietaria, 28/12/2026: si può cambiare. Dal tablet in su non cambia niente.
+Deciso su delega della proprietaria, 28/12/2026: si può cambiare. Dal tablet in su cambia solo una cosa: il
+catalogo non ha più la frase sotto il titolo.
 
 - **Le schede del catalogo sono più basse**: titolo, categoria, tempo, difficoltà e quanto si spende. Quante cose mancano, quante
   sono da confermare e le porzioni stanno nella pagina della ricetta: è una deviazione da `docs/spec.md` §5.1, solo sul telefono.
@@ -8081,10 +8082,11 @@ Deciso su delega della proprietaria, 28/12/2026: si può cambiare.
   piccolo accanto al titolo e non ripete il tempo. Così la prima si vede senza scorrere (prima cominciava a 1269 px).
 - **Decidiamo insieme**: prima le stanze aperte, poi «Apri una stanza» e l'invito, anche sul computer. Lo stato della stanza sta
   sotto il nome.
-- **Il voto**: quando hanno votato tutti, «Ecco com'è andata» sale sopra i voti, anche sul computer. Solo il primo piatto ha il
-  pulsante pieno.
+- **Il voto**: quando hanno votato tutti, «Ecco com'è andata» sale sopra i voti, anche sul computer. Solo il primo piatto
+  che si può scegliere ha il pulsante pieno.
 - **La ruota**: le idee sono scritte una volta sola, nell'elenco che si modifica, con il colore dello spicchio accanto. Prima
   c'erano due elenchi uguali.
+- Le frasi sotto i titoli di queste pagine sono più corte o tolte, anche sul computer.
 
 ### Dispensa, casa e impostazioni sul telefono
 
