@@ -11,13 +11,12 @@ export async function openOptions(page: Page, row?: string): Promise<void> {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
-/** «Aggiungi a mano»: the form behind its button. */
-export async function addByHand(page: Page, what: string, howMuch?: string): Promise<void> {
-  const open = page.getByRole("button", { name: "Aggiungi a mano" });
-  if ((await open.getAttribute("aria-expanded")) === "false") await open.click();
-  await page.getByLabel("Cosa", { exact: true }).fill(what);
-  if (howMuch) await page.getByLabel("Quanto", { exact: true }).fill(howMuch);
-  await page.getByRole("button", { name: "Aggiungi", exact: true }).click();
+/** «Aggiungi a mano»: the field over the food. Enter adds the words as they are, whatever the store suggests. */
+export async function addByHand(page: Page, what: string): Promise<void> {
+  const field = page.getByLabel("Aggiungi a mano", { exact: true });
+  await field.fill(what);
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
 }
 
 /** A row is ticked. Its aisle closes by itself once it is all in the cart, so it may have to be opened again. */

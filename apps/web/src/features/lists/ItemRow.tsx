@@ -1,5 +1,5 @@
 import type { Department, ItemPatch, ShoppingItem } from "@boh/contracts";
-import { Ellipsis, Pencil } from "lucide-react";
+import { CookingPot, Ellipsis, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
@@ -13,7 +13,7 @@ import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
 import { insteadText } from "../pricing/labels.ts";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, ONE_LINE, productParts, productText, recipesInShort, recipesText, restockText, rowReason } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, ONE_LINE, productParts, productText, recipesText, restockText, rowReason } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -21,6 +21,7 @@ export function ItemRow({
   checked,
   pending,
   showRecipes,
+  within = null,
   onCheck,
   onPatch,
   onDelete,
@@ -41,6 +42,8 @@ export function ItemRow({
   pending: boolean;
   /** The list has more than one recipe: each row says which ones it is for. */
   showRecipes: boolean;
+  /** The recipe whose card the row is in, which already names it: only the others are said. */
+  within?: string | null;
   onCheck: (checked: boolean) => void;
   onPatch: (patch: Omit<ItemPatch, "expectedVersion">) => Promise<unknown>;
   onDelete: (() => void) | null;
@@ -74,7 +77,7 @@ export function ItemRow({
   const [editing, setEditing] = useState(false);
   // Only what was touched here. The rest is read from the row, and is not sent: someone else may have
   // written it meanwhile, and saving a price must not take their note away.
-  const [written, setWritten] = useState<{ note?: string; department?: Department; paid?: string }>({});
+  const [written, setWritten] = useState<{ quantity?: string; note?: string; department?: Department; paid?: string }>({});
   const write = (change: typeof written) => setWritten((now) => ({ ...now, ...change }));
   const unsaved = Object.keys(written).length > 0;
   // For the answer to a save, which comes back to an older render.
@@ -83,6 +86,9 @@ export function ItemRow({
     latest.current = written;
   }, [written]);
   const note = written.note ?? item.note ?? "";
+  // The amount of what a recipe or the pantry asks for is theirs; of a row written by hand it is only this one.
+  const canSayHowMuch = item.origin === "manual" && canEditDepartment;
+  const quantity = written.quantity ?? item.quantityText ?? "";
   const department = written.department ?? item.department;
   const paid = written.paid ?? (item.paidCents !== null ? (item.paidCents / 100).toFixed(2).replace(".", ",") : "");
   // Saving and its error belong to this row: on a phone the top of the page is far away.
@@ -115,7 +121,9 @@ export function ItemRow({
   const notNeeded = item.state === "not_needed";
   const question = asksPantry(item, checked);
   const recipes = recipesText(item);
-  const recipesHere = compact && showRecipes && !notNeeded ? recipesInShort(item) : null;
+  // Never cut nor counted: whoever is shopping reads which ones they are (the owner's choice).
+  const named = showRecipes && !notNeeded;
+  const recipesHere = named ? (item.content?.recipes ?? []).filter((r) => r.recipeId !== within) : [];
   // «Da comprare» was a tap: so is changing one's mind, until it is in the cart.
   const canSayHave = item.content?.pantryCheck?.answer === "buy" && !notNeeded && !checked && !item.checked && !item.addedToPantry;
   // No price from the store: the one written by hand takes its place, or the button to write it.
@@ -125,6 +133,7 @@ export function ItemRow({
     setSaveError(null);
     const sent = written;
     onPatch({
+      ...(written.quantity !== undefined && canSayHowMuch ? { quantityText: quantity.trim() || null } : {}),
       ...(written.note !== undefined ? { note: note.trim() || null } : {}),
       ...(written.department !== undefined && canEditDepartment ? { department } : {}),
       ...(written.paid !== undefined ? { paidCents: paid.trim() ? parseEuroToCents(paid) : null } : {}),
@@ -158,8 +167,8 @@ export function ItemRow({
       {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
       {offer && !notNeeded && !compact ? <span className={styles.muted}>{offer}</span> : null}
       {choice && !notNeeded && !compact ? <span className={styles.muted}>{keepDots(choice)}</span> : null}
-      {/* All of them, unless the row already names them all. */}
-      {(compact || showRecipes) && recipes && recipes !== recipesHere ? <span className={styles.muted}>{recipes}</span> : null}
+      {/* Unless the row already names them. */}
+      {(compact || showRecipes) && recipes && !named ? <span className={styles.muted}>{recipes}</span> : null}
       {reason?.kind === "price" && !notNeeded ? <span className={styles.muted}>{reason.text}</span> : null}
       {asWritten.length > 0 && !notNeeded ? (
         <span className={styles.warn}>dosi scritte in {asWritten.map((r) => `«${r.title}»`).join(", ")}: non dice per quante persone è</span>
@@ -222,7 +231,19 @@ export function ItemRow({
             {/* Another food instead of the one asked for: never only in the details. */}
             {instead && !notNeeded ? <span className={styles.warn}>{instead}</span> : null}
             {reason && reason.kind !== "price" && !question && !notNeeded ? <span className={reason.kind === "check" ? styles.warn : styles.muted}>{reason.text}</span> : null}
-            {recipesHere ? <span className={styles.muted}>{recipesHere}</span> : null}
+            {recipesHere.length > 0 ? (
+              <span className={styles.rowRecipes}>
+                {recipesHere.map((r, n) => (
+                  <span key={r.recipeId}>
+                    <Icon as={CookingPot} size={16} />
+                    <span>
+                      <span className={within && n === 0 ? undefined : "visually-hidden"}>{n > 0 ? ", " : within ? "anche per " : "per "}</span>
+                      {r.title}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            ) : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {compact ? null : paidText}
             {pending ? <span className={styles.warn}>non ancora salvata</span> : ticked}
@@ -319,6 +340,14 @@ export function ItemRow({
             </p>
           ) : null}
           {productsOf && canChangeProduct(item, checked) ? <ChangeProduct item={item} listId={productsOf} house={house} disabled={busy || saving} /> : null}
+          {canSayHowMuch ? (
+            <div className={f.field}>
+              <label className={f.label} htmlFor={`${id}-quantity`}>
+                Quanto
+              </label>
+              <input id={`${id}-quantity`} className={f.input} value={quantity} maxLength={40} onChange={(e) => write({ quantity: e.target.value })} placeholder="es. 2 pacchi" />
+            </div>
+          ) : null}
           <div className={f.field}>
             <label className={f.label} htmlFor={`${id}-note`}>
               Nota

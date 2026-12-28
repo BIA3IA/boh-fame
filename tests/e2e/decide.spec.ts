@@ -78,8 +78,12 @@ test("full journey: proposals, list with recalculation, cook mode and 'Ho cucina
   const spaghetti = page.getByRole("checkbox", { name: /^Spaghetti/ });
   await expect(spaghetti).toBeVisible();
   await spaghetti.check();
-  await addByHand(page, "Tovaglioli", "1 pacco");
+  await addByHand(page, "Tovaglioli");
   await expect(page.getByRole("checkbox", { name: /^Tovaglioli/ })).toBeVisible();
+  // The same field looks among what the store sells.
+  await page.getByRole("combobox", { name: "Aggiungi a mano" }).fill("penne");
+  await page.getByRole("listbox", { name: /^Cose di Bottega Demo Alfa/ }).getByRole("option", { name: /^Penne rigate/ }).click();
+  await expect(page.getByRole("checkbox", { name: /^Penne rigate Marca Demo/ })).toBeVisible();
   await page.reload();
   await expectTaken(page, /^Spaghetti/);
 

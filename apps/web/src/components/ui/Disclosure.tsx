@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import styles from "./Disclosure.module.css";
 import { Icon } from "./Icon.tsx";
@@ -17,6 +17,7 @@ export function Disclosure({
   title,
   hint,
   aside,
+  icon,
   look = "plain",
   heading,
   printOpen = false,
@@ -30,6 +31,8 @@ export function Disclosure({
   hint?: ReactNode;
   /** Short facts at the end of the row, before the chevron (only with `heading`). */
   aside?: ReactNode;
+  /** Before the title, where rows next to it have one too (only with `heading`). */
+  icon?: LucideIcon;
   look?: "box" | "plain";
   heading?: "h2" | "h3";
   /** Closed, it still prints open (only with `heading`). */
@@ -49,7 +52,7 @@ export function Disclosure({
   );
   if (heading) {
     return (
-      <HeadingDisclosure cls={cls} heading={heading} title={title} hint={hint} aside={aside} printOpen={printOpen} open={open} onOpenChange={onOpenChange}>
+      <HeadingDisclosure cls={cls} heading={heading} title={title} hint={hint} aside={aside} icon={icon} printOpen={printOpen} open={open} onOpenChange={onOpenChange}>
         {children}
       </HeadingDisclosure>
     );
@@ -76,6 +79,7 @@ function HeadingDisclosure({
   title,
   hint,
   aside,
+  icon,
   printOpen,
   open,
   onOpenChange,
@@ -86,6 +90,7 @@ function HeadingDisclosure({
   title: ReactNode;
   hint: ReactNode;
   aside: ReactNode;
+  icon: LucideIcon | undefined;
   printOpen: boolean;
   open: boolean | undefined;
   onOpenChange: ((open: boolean) => void) | undefined;
@@ -109,6 +114,7 @@ function HeadingDisclosure({
             onOpenChange?.(!isOpen);
           }}
         >
+          {icon ? <Icon as={icon} /> : null}
           <span className={styles.text}>
             <span id={`${id}-title`} className={styles.title}>
               {title}

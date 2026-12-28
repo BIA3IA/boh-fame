@@ -1,4 +1,4 @@
-import { DEPARTMENT_ORDER, type Department, type StoreDepartments } from "@boh/contracts";
+import { DEPARTMENT_ORDER, type Department, STORE_SUGGESTIONS, type StoreDepartments } from "@boh/contracts";
 import { effectiveIngredients, schema as s, type Database } from "@boh/db";
 import { and, type Column, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
 import { foodMatch, observationVisible, pricePayable, pricesOf, productVisible } from "./visibility.ts";
@@ -169,4 +169,31 @@ export async function storeProducts(
   const rows = page.slice(0, limit);
   const last = page.length > limit ? rows.at(-1)! : null;
   return { rows, total: count!.n, next: last ? [last.name, last.usableQuantity, last.id] : null };
+}
+
+/**
+ * The products of the store closest to what is being written, food or not: first those whose name starts
+ * with it, then those it names (`DESCRIBES`), then the shorter names, which say less besides.
+ */
+export async function storeSuggestions(db: Database, view: StoreView, q: string): Promise<Array<{ product: typeof s.products.$inferSelect; department: Department }>> {
+  const phrase = folded(q);
+  if (!phrase) return [];
+  const { food, priced, visible } = storeFoods(db, view);
+  const name = foldedSql(s.products.name);
+  const rows = await db
+    .select({ product: getTableColumns(s.products), position: food.position })
+    .from(s.products)
+    .innerJoin(priced, eq(priced.productId, s.products.id))
+    .leftJoin(food, eq(food.productId, s.products.id))
+    .where(and(visible, await searchFilter(db, q, view.principalId, sql`${food.foodIds}`)))
+    .orderBy(
+      sql`${name} like ${` ${phrase}%`} desc`,
+      sql`${namingPart(name)} like ${`% ${phrase}%`} desc`,
+      sql`length(${s.products.name})`,
+      s.products.name,
+      s.products.usableQuantity,
+      s.products.id,
+    )
+    .limit(STORE_SUGGESTIONS);
+  return rows.map((r) => ({ product: r.product, department: r.position === null ? "altro" : DEPARTMENT_ORDER[r.position - 1]! }));
 }

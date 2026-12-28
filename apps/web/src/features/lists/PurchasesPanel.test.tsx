@@ -1,5 +1,5 @@
 import type { ListPurchasesResult, ProposedItem, ShoppingItem, ShoppingList } from "@boh/contracts";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../../app/router.tsx";
@@ -190,7 +190,7 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     await user.type(amounts[0]!, "1000");
     await user.click(within(panel).getByRole("button", { name: "Aggiungi 2 acquisti" }));
 
-    expect(await screen.findByRole("status", {}, { timeout: 4000 })).toHaveTextContent("2 acquisti sono nella dispensa «Cantina»: Spaghetti, Pecorino.");
+    await waitFor(() => expect(screen.getAllByRole("status").map((s) => s.textContent)).toContainEqual(expect.stringContaining("2 acquisti sono nella dispensa «Cantina»: Spaghetti, Pecorino.")), { timeout: 4000 });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       pantryId: OTHER_PANTRY,
@@ -276,7 +276,7 @@ describe("«Aggiungi gli acquisti alla dispensa»", { timeout: 20_000 }, () => {
     expect(within(choice).getByRole("radio", { name: "Uovo" })).toBeChecked();
     await user.click(within(panel).getByRole("button", { name: "Aggiungi 1 acquisto" }));
     // The answer names what went in, not the whole row.
-    expect(await screen.findByRole("status", {}, { timeout: 4000 })).toHaveTextContent("Uovo è nella dispensa «Cantina».");
+    await waitFor(() => expect(screen.getAllByRole("status").map((s) => s.textContent)).toContainEqual(expect.stringContaining("Uovo è nella dispensa «Cantina».")), { timeout: 4000 });
     expect(sent[0]!.lines).toEqual([{ itemId: several().id, quantity: { value: "6", unit: "piece" }, expiresOn: null, ingredientId: id(301) }]);
   });
 

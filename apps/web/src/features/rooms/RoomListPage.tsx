@@ -1,24 +1,24 @@
-import { type Department, type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
+import { type ItemCheck, type ItemPatch, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { isAtHome, seenOf } from "@boh/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScanBarcode } from "lucide-react";
-import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/ui/Button.tsx";
 import { ConnectionBanner } from "../../components/ui/Controls.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
 import { Badge, PageHeader } from "../../components/ui/Page.tsx";
-import { Select } from "../../components/ui/Select.tsx";
 import { ErrorState, Loading } from "../../components/ui/Status.tsx";
 import { api, ApiError, newIdempotencyKey } from "../../lib/api.ts";
 import { useOnline } from "../../lib/online.ts";
 import { queryKeys } from "../../lib/queries.ts";
 import { cap } from "../../lib/text.ts";
+import { AddByHand } from "../lists/AddByHand.tsx";
 import { ItemRow } from "../lists/ItemRow.tsx";
 import { ListSummary } from "../lists/ListSummary.tsx";
 import { AtHomeRows, useFollowAnswered } from "../lists/PantryCheck.tsx";
 import { ScanToCheck } from "../lists/ScanToCheck.tsx";
-import { DEPARTMENT_OPTIONS, groupByDepartment, listAsText, listTotal, withTicks } from "../lists/text.ts";
+import { groupByDepartment, listAsText, listTotal, withTicks } from "../lists/text.ts";
 import { GoneRow, RowNotice } from "../lists/TickNotice.tsx";
 import { amountConflict, failedText, isSayable, type Place, placeOf, type Refusal, type TickNotice, withGoneRows, withNotice, withoutNotice, withRead } from "../lists/tickNotices.ts";
 import { NotFoundPage } from "../misc/NotFoundPage.tsx";
@@ -96,58 +96,6 @@ function useRoomChecks(roomId: string, list: ShoppingList | undefined) {
   }, [online, pending, send]);
   const dismiss = (itemId: string) => setNotices((all) => withoutNotice(all, itemId));
   return { pending, check, notices, dismiss };
-}
-
-function AddRow({ roomId }: { roomId: string }) {
-  const qc = useQueryClient();
-  const online = useOnline();
-  const [name, setName] = useState("");
-  const [qty, setQty] = useState("");
-  const [department, setDepartment] = useState<Department>("altro");
-  const key = useRef(newIdempotencyKey());
-  const ids = { name: useId(), qty: useId() };
-  const add = useMutation({
-    mutationFn: () =>
-      api<ShoppingList>(`/rooms/${roomId}/list/items`, { method: "POST", body: { name: name.trim(), quantityText: qty.trim() || null, department }, idempotencyKey: key.current }),
-    onSuccess: (next) => {
-      qc.setQueryData(roomKeys.list(roomId), next);
-      key.current = newIdempotencyKey();
-      setName("");
-      setQty("");
-      document.getElementById(ids.name)?.focus();
-    },
-  });
-  return (
-    <form
-      className={`${ls.addForm} ${ls.manualForm}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) add.mutate();
-      }}
-    >
-      <div className={f.field}>
-        <label htmlFor={ids.name} className={f.label}>
-          Aggiungi a mano
-        </label>
-        <input id={ids.name} className={f.input} value={name} maxLength={300} placeholder="es. vino, tovaglioli" onChange={(e) => setName(e.target.value)} />
-      </div>
-      <div className={`${f.field} ${ls.narrow}`}>
-        <label htmlFor={ids.qty} className={f.label}>
-          Quanto
-        </label>
-        <input id={ids.qty} className={f.input} value={qty} maxLength={40} placeholder="es. 2 bottiglie" onChange={(e) => setQty(e.target.value)} />
-      </div>
-      <Select label="Reparto" value={department} onChange={(v) => setDepartment(v as Department)} options={DEPARTMENT_OPTIONS} className={ls.narrow} />
-      <Button type="submit" disabled={!name.trim() || add.isPending || !online}>
-        Aggiungi
-      </Button>
-      {add.isError ? (
-        <p className={f.error} role="alert">
-          {(add.error as Error).message}
-        </p>
-      ) : null}
-    </form>
-  );
 }
 
 export function RoomListPage() {
@@ -350,6 +298,15 @@ export function RoomListPage() {
       ) : null}
 
       {needed.length === 0 ? <p className={ls.allSet}>Non manca niente.</p> : null}
+      {open ? (
+        <div className={ls.listTools}>
+          <AddByHand
+            path={`/rooms/${roomId}/list/items`}
+            store={l.context.storeUsable && l.context.salesContextId ? { id: l.context.salesContextId, name: l.context.storeName ?? "questo negozio" } : null}
+            onAdded={(next) => qc.setQueryData(roomKeys.list(roomId), next)}
+          />
+        </div>
+      ) : null}
       {groupByDepartment(shown.filter((i) => i.state === "needed")).map((g) => (
         <section key={g.department} className={ls.department} aria-labelledby={`dep-${g.department}`}>
           <h2 id={`dep-${g.department}`} className={ls.departmentTitle}>
@@ -373,7 +330,6 @@ export function RoomListPage() {
           <ul className={ls.items}>{notNeeded.map(row)}</ul>
         </section>
       ) : null}
-      {open ? <AddRow roomId={roomId} /> : null}
     </article>
   );
 }

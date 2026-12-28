@@ -36,3 +36,19 @@ export const StoreProducts = z.object({
   nextCursor: z.string().nullable(),
 });
 export type StoreProducts = z.infer<typeof StoreProducts>;
+
+/** How many products a search from the list's «Aggiungi a mano» brings: few, the closest first. */
+export const STORE_SUGGESTIONS = 12;
+
+/**
+ * GET /sales-contexts/:id/suggestions?q=. Of everything priced in the store, food or not: unlike the page of the
+ * store, who writes «bicchieri» in a shopping list wants the glasses.
+ */
+export const StoreSuggestionsQuery = z.object({ q: SearchText.min(2) });
+
+/** `department`: where the list would put it; «altro» for what is not a food. */
+export const StoreSuggestion = ProductWithPrice.extend({ department: Department });
+export type StoreSuggestion = z.infer<typeof StoreSuggestion>;
+
+export const StoreSuggestions = z.object({ items: z.array(StoreSuggestion) });
+export type StoreSuggestions = z.infer<typeof StoreSuggestions>;

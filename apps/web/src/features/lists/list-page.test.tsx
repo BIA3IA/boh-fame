@@ -192,21 +192,41 @@ describe("for which recipe each food is", { timeout: 20_000 }, () => {
     });
   const line = async (name: string) => (await screen.findByText(name, {}, LAZY)).closest("li")!;
 
-  it("the row says it without opening anything; the ones it cuts are in its details", async () => {
-    const user = userEvent.setup();
+  it("the row names them all, whole and never counted", async () => {
     open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(week(three)) });
-    expect(within(await line("Zucca")).getByText("per Torta salata")).toBeInTheDocument();
-    const flour = await line("Farina");
-    expect(within(flour).getByText("per Torta salata, Riso e altre 2")).toBeInTheDocument();
+    expect(await line("Zucca")).toHaveTextContent("per Torta salata");
+    expect(await line("Farina")).toHaveTextContent("per Torta salata, Riso, Zuppa di zucca, Focaccia");
     expect(await line("Tovaglioli")).not.toHaveTextContent(/per /);
     // «Burro» is not needed any more: nothing to buy, for no recipe.
-    expect(screen.queryByText("per Riso")).toBeNull();
+    expect((await line("Burro")).querySelector("label")).not.toHaveTextContent("Riso");
+  });
 
-    await user.click(within(flour).getByRole("button", { name: /^Dettagli di/ }));
-    expect(within(flour).getByText("per Torta salata, Riso, Zuppa di zucca, Focaccia")).toBeInTheDocument();
-    // Said once when the row already names them all.
-    await user.click(within(await line("Zucca")).getByRole("button", { name: /^Dettagli di/ }));
-    expect(screen.getAllByText("per Torta salata")).toHaveLength(1);
+  it("«Per ricetta»: a card for each recipe, what is shared is under both, and this device remembers it", async () => {
+    const user = userEvent.setup();
+    let now = week(three);
+    const handlers: Record<string, Handler> = {
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`PUT /shopping-lists/${LIST}/items/${id(2)}/check`]: () => {
+        now = { ...now, items: now.items.map((i) => (i.id === id(2) ? { ...i, checked: true, checkVersion: 1 } : i)) };
+        return json(now.items[1]);
+      },
+    };
+    const { unmount } = open(`/liste/${LIST}`, handlers);
+    const cards = () => [...document.querySelectorAll("[data-aisle]")].map((c) => c.querySelector("h2")!.textContent);
+    await user.click(await screen.findByRole("button", { name: "Per ricetta" }, LAZY));
+    expect(cards()).toEqual([/^Torta salata/, /^Riso/, /^Zuppa di zucca/, /^Focaccia/, /^Altre cose da comprare/].map((t) => expect.stringMatching(t)));
+    const cake = screen.getByRole("heading", { level: 2, name: /^Torta salata/ }).closest<HTMLElement>("[data-aisle]")!;
+    expect(cake).toHaveTextContent("0/2");
+    // Its card already says «Torta salata»: only the others are named.
+    expect(within(cake).getByText("Farina").closest("li")).toHaveTextContent("anche per Riso, Zuppa di zucca, Focaccia");
+    // One food: ticked under a recipe, it is ticked under all of them.
+    await user.click(within(cake).getByRole("checkbox", { name: /^Farina/ }));
+    await waitFor(() => expect(cake).toHaveTextContent("1/2"));
+    expect(screen.getByRole("heading", { level: 2, name: /^Riso/ })).toHaveTextContent("1/1");
+
+    unmount();
+    open(`/liste/${LIST}`, handlers);
+    expect(await screen.findByRole("button", { name: "Per ricetta" }, LAZY)).toHaveAttribute("aria-pressed", "true");
   });
 
   it("a list of one recipe does not repeat it on every row", async () => {
@@ -214,8 +234,129 @@ describe("for which recipe each food is", { timeout: 20_000 }, () => {
     open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(week(["Torta salata"])) });
     const pumpkin = await line("Zucca");
     expect(within(pumpkin).queryByText("per Torta salata")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Per ricetta" })).toBeNull();
     await user.click(within(pumpkin).getByRole("button", { name: /^Dettagli di/ }));
     expect(within(pumpkin).getByText("per Torta salata")).toBeInTheDocument();
+  });
+});
+
+describe("«Aggiungi a mano»", { timeout: 20_000 }, () => {
+  const SHOP = id(900);
+  const product = (n: number, name: string, over: Record<string, unknown> = {}) => ({
+    id: id(400 + n), name, brand: "Marca", packageLabel: "200 g", department: "snack_dolci",
+    observation: { price: { amountCents: 199, currency: "EUR" }, attribution: null }, ...over,
+  });
+  /** The list, whose rows added by hand are in it; `sent` is what was asked for. */
+  function shop({ store = true, found = [] as unknown[], add }: { store?: boolean; found?: unknown[]; add?: (n: number) => Response | null } = {}) {
+    let now = list(store ? { context: { ...list().context, salesContextId: SHOP } } : {});
+    const sent: Array<Record<string, unknown>> = [];
+    const keys: Array<string | null> = [];
+    open(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`GET /sales-contexts/${SHOP}/suggestions`]: () => json({ items: found }),
+      [`POST /shopping-lists/${LIST}/items`]: (init) => {
+        sent.push(bodyOf(init));
+        keys.push(new Headers(init?.headers).get("idempotency-key"));
+        const failed = add?.(sent.length);
+        if (failed) return failed;
+        now = { ...now, items: [...now.items, { ...row(9, String(sent.at(-1)!.name), "altro", null), origin: "manual", content: null } as never] };
+        return json(now, 201);
+      },
+    });
+    return { sent, keys };
+  }
+
+  it("without a store: a plain field in sight; Enter adds it, says so, and waits for the next one", async () => {
+    const user = userEvent.setup();
+    const { sent } = shop({ store: false });
+    const field = await screen.findByLabelText("Aggiungi a mano", {}, LAZY);
+    expect(screen.queryByRole("combobox", { name: "Aggiungi a mano" })).toBeNull();
+    await user.type(field, "bicchieri{Enter}");
+    expect(await screen.findByText("Bicchieri: in lista.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Bicchieri/ })).toBeInTheDocument();
+    expect(sent).toEqual([{ name: "bicchieri" }]);
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+  });
+
+  it("with a store: what it sells, with its price; one is chosen with a press", async () => {
+    const user = userEvent.setup();
+    const { sent } = shop({ found: [product(1, "Patatine classiche"), product(2, "Patatine Marca al lime", { packageLabel: "150 g" })] });
+    await user.type(await screen.findByRole("combobox", { name: "Aggiungi a mano" }, LAZY), "patatine");
+    const box = screen.getByRole("listbox", { name: "Cose di Bottega" });
+    const first = await within(box).findByRole("option", { name: /^Patatine classiche/ });
+    expect(first).toHaveTextContent(/Marca · 200\sg.*1,99\s€/);
+    expect(within(box).getAllByRole("option")[0]).toHaveTextContent("«patatine»");
+    await user.click(first);
+    expect(await screen.findByText("Patatine classiche Marca: in lista.")).toBeInTheDocument();
+    expect(sent).toEqual([{ name: "Patatine classiche Marca", quantityText: "200 g", department: "snack_dolci" }]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("with the arrows too; Esc closes the list and keeps the words, which Enter adds as they are", async () => {
+    const user = userEvent.setup();
+    const { sent } = shop({ found: [product(1, "Patatine classiche"), product(2, "Patatine Marca al lime")] });
+    const field = await screen.findByRole("combobox", { name: "Aggiungi a mano" }, LAZY);
+    await user.type(field, "patatine");
+    const lime = await screen.findByRole("option", { name: /al lime/ });
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(field).toHaveAttribute("aria-activedescendant", lime.id);
+    await user.keyboard("{Escape}");
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    expect(field).toHaveValue("patatine");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toEqual([{ name: "patatine" }]));
+    await waitFor(() => expect(field).toHaveValue(""));
+    await user.type(field, "patatine");
+    await screen.findByRole("option", { name: /al lime/ });
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    // Its brand is in its name already.
+    await waitFor(() => expect(sent[1]).toMatchObject({ name: "Patatine Marca al lime" }));
+  });
+
+  it("what the store does not have goes in all the same", async () => {
+    const user = userEvent.setup();
+    const { sent } = shop();
+    await user.type(await screen.findByRole("combobox", { name: "Aggiungi a mano" }, LAZY), "candeline");
+    expect(await screen.findByText("Da Bottega non lo troviamo: puoi aggiungerlo lo stesso.")).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /candeline/ }));
+    await waitFor(() => expect(sent).toEqual([{ name: "candeline" }]));
+  });
+
+  it("not saved: it says why and keeps the words; tried again it is the same request, another thing is another one", async () => {
+    const user = userEvent.setup();
+    const { keys } = shop({ store: false, add: (n) => (n <= 2 ? apiError(500, "INTERNAL", "Non salvata.") : null) });
+    const field = await screen.findByLabelText("Aggiungi a mano", {}, LAZY);
+    await user.type(field, "piatti{Enter}");
+    expect(await screen.findByText("Non salvata.")).toBeInTheDocument();
+    expect(field).toHaveValue("piatti");
+    await user.type(field, "{Enter}");
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(await screen.findByText("Non salvata.")).toBeInTheDocument();
+    await user.type(field, " fondi{Enter}");
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("how much of it is written later, in its row; not in the row of a recipe", async () => {
+    const user = userEvent.setup();
+    let now = list({ items: [row(1, "zucca", "ortofrutta", 250), { ...row(4, "tovaglioli", "altro", null), origin: "manual", content: null }] });
+    const sent: unknown[] = [];
+    open(`/liste/${LIST}`, {
+      [`GET /shopping-lists/${LIST}`]: () => json(now),
+      [`PATCH /shopping-lists/${LIST}/items/${id(4)}`]: (init) => {
+        sent.push(bodyOf(init));
+        now = { ...now, items: now.items.map((i) => (i.id === id(4) ? { ...i, quantityText: "2 pacchi" as never, version: 1 } : i)) };
+        return json(now.items[1]);
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Dettagli di zucca" }, LAZY));
+    expect(screen.queryByLabelText("Quanto")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Dettagli di tovaglioli" }));
+    await user.type(screen.getByLabelText("Quanto"), "2 pacchi{Enter}");
+    await waitFor(() => expect(sent).toEqual([{ quantityText: "2 pacchi", expectedVersion: 0 }]));
+    expect((await screen.findByText("Tovaglioli")).closest("li")).toHaveTextContent("2 pacchi");
   });
 });
 

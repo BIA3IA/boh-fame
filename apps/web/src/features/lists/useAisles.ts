@@ -14,7 +14,9 @@ const boxOf = (aisle: string) => document.querySelector<HTMLElement>(`[data-aisl
  * aisle is finished, or unfinished, again. Nothing is remembered: closed aisles, days later, were a list
  * that showed no food.
  *
- * `doneNow`: the aisles all in the cart; null until the list is here.
+ * Seen by recipe, the cards are the recipes and do the same.
+ *
+ * `doneNow`: the aisles and recipes all in the cart; null until the list is here.
  */
 export function useAisles(doneNow: string[] | null) {
   const [closed, setClosed] = useState<ReadonlySet<string> | null>(null);
@@ -37,8 +39,10 @@ export function useAisles(doneNow: string[] | null) {
     timers.current.delete(aisle);
     const box = boxOf(aisle);
     const was = box?.getBoundingClientRect();
+    // Not on the page (the list is seen by recipe, or by aisle): nothing moves.
+    if (!box || !was) return put([aisle], false);
     // Somebody is writing in it, or it is above what one is looking at: closing would lose the words, or move the page.
-    if (!box || !was || box.querySelector("form") || was.bottom < 0) return;
+    if (box.querySelector("form") || was.bottom < 0) return;
     const header = box.querySelector("button");
     if (box.contains(document.activeElement)) header?.focus({ preventScroll: true });
     flushSync(() => put([aisle], false));

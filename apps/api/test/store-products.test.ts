@@ -1,4 +1,4 @@
-import { type Department, SalesContext, StoreDepartments, StoreProducts } from "@boh/contracts";
+import { type Department, SalesContext, StoreDepartments, StoreProducts, StoreSuggestions } from "@boh/contracts";
 import { DEMO_IDS, schema as s } from "@boh/db";
 import { zonedDate, zonedHour } from "@boh/domain";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -286,12 +286,54 @@ describe("GET /sales-contexts/:id/products", () => {
   });
 });
 
-it("a foreign, unknown or malformed store is a 404 for both reads", async () => {
+describe("GET /sales-contexts/:id/suggestions", () => {
+  const suggest = async (c: Client, q: string, id = store) => {
+    const r = await c.req("GET", `/sales-contexts/${id}/suggestions?q=${encodeURIComponent(q)}`);
+    expect(r.status, q).toBe(200);
+    return StoreSuggestions.parse(r.json).items;
+  };
+
+  it("finds what is not a food too, the closest name first, with department and price", async () => {
+    const shop = await newStore();
+    await addProducts(
+      [
+        { name: "Portauovo e bicchieri assortiti" },
+        { name: "Bicchieri di carta colorati grandi" },
+        { name: "Bicchieri di carta" },
+        { name: "Vermicellini", foods: [food.spaghetti!] },
+        { name: "Bicchieri senza prezzo", priced: false },
+      ],
+      shop,
+    );
+    const glasses = await suggest(guest(), "bicchieri", shop);
+    expect(glasses.map((i) => i.name)).toEqual(["Bicchieri di carta", "Bicchieri di carta colorati grandi", "Portauovo e bicchieri assortiti"]);
+    expect(glasses[0]).toMatchObject({ department: "altro", packageLabel: "500 g", observation: { price: { amountCents: 102 } } });
+    // By the name of its food, as on the page of the store.
+    expect((await suggest(guest(), "spaghetti", shop)).map((i) => [i.name, i.department])).toEqual([["Vermicellini", "dispensa"]]);
+    expect(await suggest(guest(), "!!", shop)).toEqual([]);
+  });
+
+  it("brings a few, and private things only to their owner", async () => {
+    expect(await suggest(guest(), "spaghetti")).toHaveLength(12);
+    expect((await suggest(owner, "formaggio")).map((i) => i.name)).toEqual(["Mio formaggio"]);
+    for (const c of [other, guest()]) expect(await suggest(c, "formaggio")).toEqual([]);
+    // The product is everybody's, the food it was linked to is not.
+    for (const c of [other, guest()]) expect((await suggest(c, "bibita segreta")).map((i) => i.department)).toEqual(["altro"]);
+    expect((await suggest(owner, "bibita segreta")).map((i) => i.department)).toEqual(["bevande"]);
+    expect(await suggest(other, "zz segreto")).toEqual([]);
+  });
+
+  it("422 without two letters or with a NUL", async () => {
+    for (const q of ["", "?q=a", "?q=a%00b", `?q=${"a".repeat(81)}`]) expect((await guest().req("GET", `/sales-contexts/${store}/suggestions${q}`)).status, q).toBe(422);
+  });
+});
+
+it("a foreign, unknown or malformed store is a 404 for every read", async () => {
   const mine = await newStore(ownerId);
   await addProducts([{ name: "Riservato", foods: [food.burro!] }], mine);
   expect((await departments(owner, mine)).total).toBe(1);
   for (const id of [mine, "00000000-0000-4000-8000-000000000000", "non-un-id"]) {
-    for (const read of ["departments", "products"]) {
+    for (const read of ["departments", "products", "suggestions?q=riservato"]) {
       expect((await other.req("GET", `/sales-contexts/${id}/${read}`)).status, `${id} ${read}`).toBe(404);
       expect((await guest().req("GET", `/sales-contexts/${id}/${read}`)).status, `${id} ${read}`).toBe(404);
     }
