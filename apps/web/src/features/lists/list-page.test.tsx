@@ -199,6 +199,8 @@ describe("for which recipe each food is", { timeout: 20_000 }, () => {
     const flour = await line("Farina");
     expect(within(flour).getByText("per Torta salata, Riso e altre 2")).toBeInTheDocument();
     expect(await line("Tovaglioli")).not.toHaveTextContent(/per /);
+    // «Burro» is not needed any more: nothing to buy, for no recipe.
+    expect(screen.queryByText("per Riso")).toBeNull();
 
     await user.click(within(flour).getByRole("button", { name: /^Dettagli di/ }));
     expect(within(flour).getByText("per Torta salata, Riso, Zuppa di zucca, Focaccia")).toBeInTheDocument();

@@ -7679,7 +7679,8 @@ le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/202
   - in grigio e in una riga sola di telefono (circa 36 caratteri): il primo titolo, il secondo solo se ci sta intero, poi «e
     un'altra» o «e altre N». Tutti e interi stanno nei dettagli della riga. La stessa ricetta in due pasti conta una volta;
   - niente sulle righe scritte a mano, su «Da ricomprare» e su quelle che non servono più;
-  - anche in stampa e in «Copia testo». La lista di una stanza resta com'era, con tutti i titoli;
+  - anche in stampa e in «Copia testo». La lista di una stanza dice ancora tutti i titoli, e sul telefono ha
+    la stessa disposizione della riga;
   - il giorno del pasto non c'è: non è stato chiesto e allungherebbe la riga;
   - chi vede la lista vedeva già gli stessi titoli tra le ricette della lista: nessuno ne vede di nuovi;
   - sul telefono le righe sotto il nome usano tutta la larghezza. Il prodotto non ripete il nome del cibo quando è lo

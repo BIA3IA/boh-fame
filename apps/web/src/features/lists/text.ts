@@ -136,7 +136,7 @@ export function goneText(name: string | null, coveredByPantry: string[], covered
 
 /**
  * «1 × Rummo · 500 g»: a product called like the food says only what the name above it does not. With
- * another name it keeps it, and so it does when «1 × 2 x 125 g» would be all that is left.
+ * another name it keeps it, and so it does when «1 × 2 x 125 g» or «1 × 1 pezzo» would be all that is left.
  */
 export function productText(item: ShoppingItem): string | null {
   const parts = productParts(item);
@@ -150,7 +150,7 @@ export function productParts(item: ShoppingItem): { name: string; pack: string }
   const label = keepUnits(p.packageLabel);
   const sameName = fold(p.name.trim()) === fold(item.name.trim());
   if (sameName && p.brand) return { name: `${p.packages} × ${p.brand}`, pack: ` · ${label}` };
-  if (sameName && /^\d+([.,]\d+)?\s\p{L}+$/u.test(p.packageLabel)) return { name: "", pack: `${p.packages} × ${label}` };
+  if (sameName && /^\d+([.,]\d+)?\s(g|kg|ml|cl|l)$/iu.test(p.packageLabel)) return { name: "", pack: `${p.packages} × ${label}` };
   return { name: `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""}`, pack: ` · ${label}` };
 }
 

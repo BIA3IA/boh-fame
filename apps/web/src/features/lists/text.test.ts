@@ -94,6 +94,7 @@ describe("list text", () => {
     expect(of({ brand: "Marca Demo" })).toBe("1 × Marca Demo · 500\u00a0g");
     expect(of({ name: "SPAGHETTI", brand: "Marca Demo" })).toBe("1 × Marca Demo · 500\u00a0g");
     expect(of({ name: "Spaghetti n. 5", brand: "Marca Demo" })).toBe("1 × Spaghetti n. 5 (Marca Demo) · 500\u00a0g");
+    expect(of({ packageLabel: "1 pezzo" })!.replaceAll("\u00a0", " ")).toBe("1 × Spaghetti · 1 pezzo");
     // «1 × 2 x 125 g» would read as a sum.
     expect(of({ packageLabel: "2 x 125 g" })!.replaceAll("\u00a0", " ")).toBe("1 × Spaghetti · 2 x 125 g");
   });

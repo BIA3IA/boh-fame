@@ -1042,18 +1042,18 @@ a.selectionTitle {
   }
 
   /* One line: the end of the name goes, never how much is in the pack. All of it is in the details. */
-  .itemDetail > .product {
+  .itemDetail > .productLine {
     display: flex;
     max-width: 100%;
     white-space: pre;
   }
 
-  .product > span {
+  .productLine > span {
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .product > span:last-child {
+  .productLine > span:last-child {
     flex: none;
     max-width: 70%;
   }
