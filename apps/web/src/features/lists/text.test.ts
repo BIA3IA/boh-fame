@@ -98,14 +98,17 @@ describe("list text", () => {
     expect(of({ packageLabel: "2 x 125 g" })!.replaceAll("\u00a0", " ")).toBe("1 × Spaghetti · 2 x 125 g");
   });
 
-  it("names two recipes at a glance and counts the others; all of them in full in the details", () => {
+  it("names in one line the recipes that fit and counts the others; all of them in full in the details", () => {
     const forRecipes = (...titles: string[]) => item({ origin: "recipe", content: { ...spaghetti.content!, recipes: titles.map((title, n) => ({ recipeId: `r${n}`, title })) } });
     expect(recipesInShort(forRecipes("Carbonara"))).toBe("per Carbonara");
     expect(recipesInShort(forRecipes("Carbonara", "Torta salata"))).toBe("per Carbonara, Torta salata");
-    expect(recipesInShort(forRecipes("Carbonara", "Torta salata", "Riso"))).toBe("per Carbonara, Torta salata e un'altra");
-    expect(recipesInShort(forRecipes("Carbonara", "Torta salata", "Riso", "Zuppa"))).toBe("per Carbonara, Torta salata e altre 2");
+    expect(recipesInShort(forRecipes("Carbonara", "Riso", "Zuppa"))).toBe("per Carbonara, Riso e un'altra");
+    expect(recipesInShort(forRecipes("Carbonara", "Riso", "Zuppa", "Torta salata"))).toBe("per Carbonara, Riso e altre 2");
+    // The second does not fit whole: it is one of the others.
+    expect(recipesInShort(forRecipes("Penne al pomodoro", "Polpette al sugo"))).toBe("per Penne al pomodoro e un'altra");
     const long = "Polpette al sugo della nonna, la ricetta originale con il pane";
     expect(recipesInShort(forRecipes(long))).toBe("per Polpette al sugo della nonna…");
+    expect(recipesInShort(forRecipes(long, "Riso", "Zuppa"))).toBe("per Polpette al sugo… e altre 2");
     expect(recipesText(forRecipes(long, "Carbonara", "Riso"))).toBe(`per ${long}, Carbonara, Riso`);
     expect(recipesInShort(item({ name: "Tovaglioli" }))).toBeNull();
     expect(recipesInShort(forRecipes())).toBeNull();

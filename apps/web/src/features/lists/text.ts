@@ -139,24 +139,29 @@ export function goneText(name: string | null, coveredByPantry: string[], covered
  * another name it keeps it, and so it does when «1 × 2 x 125 g» would be all that is left.
  */
 export function productText(item: ShoppingItem): string | null {
+  const parts = productParts(item);
+  return parts && parts.name + parts.pack;
+}
+
+/** The same in two: on a phone the name is cut where the line ends, the pack never. */
+export function productParts(item: ShoppingItem): { name: string; pack: string } | null {
   const p = item.content?.product;
   if (!p) return null;
   const label = keepUnits(p.packageLabel);
   const sameName = fold(p.name.trim()) === fold(item.name.trim());
-  if (sameName && p.brand) return `${p.packages} × ${p.brand} · ${label}`;
-  if (sameName && /^\d+([.,]\d+)?\s\p{L}+$/u.test(p.packageLabel)) return `${p.packages} × ${label}`;
-  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${label}`;
+  if (sameName && p.brand) return { name: `${p.packages} × ${p.brand}`, pack: ` · ${label}` };
+  if (sameName && /^\d+([.,]\d+)?\s\p{L}+$/u.test(p.packageLabel)) return { name: "", pack: `${p.packages} × ${label}` };
+  return { name: `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""}`, pack: ` · ${label}` };
 }
 
-/** The recipes a row names at a glance, and how much of each title: some sites write a sentence. */
-const RECIPES_AT_A_GLANCE = 2;
-const TITLE_AT_A_GLANCE = 32;
+/** About what a line of a phone holds, under the name of a row. */
+export const ONE_LINE = 36;
 
-function shortTitle(title: string): string {
-  if (title.length <= TITLE_AT_A_GLANCE) return title;
-  const cut = title.slice(0, TITLE_AT_A_GLANCE);
+function shortTitle(title: string, room: number): string {
+  if (title.length <= room) return title;
+  const cut = title.slice(0, room - 1);
   const word = cut.lastIndexOf(" ");
-  return `${(word > TITLE_AT_A_GLANCE / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:.–-]+$/u, "")}…`;
+  return `${(word > room / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:.–-]+$/u, "")}…`;
 }
 
 /** «per Carbonara, Torta salata»: which recipes a row is for. Null for what no recipe asked for. */
@@ -165,13 +170,16 @@ export function recipesText(item: ShoppingItem): string | null {
   return recipes.length > 0 ? `per ${recipes.map((r) => r.title).join(", ")}` : null;
 }
 
-/** The same for a glance: «per Carbonara, Torta salata e altre 2». */
+/** The same in one line: «per Carbonara, Riso e altre 2». The second is named only whole, or the count would lie. */
 export function recipesInShort(item: ShoppingItem): string | null {
-  const recipes = item.content?.recipes ?? [];
-  if (recipes.length === 0) return null;
-  const more = recipes.length - RECIPES_AT_A_GLANCE;
-  const named = recipes.slice(0, RECIPES_AT_A_GLANCE).map((r) => shortTitle(r.title)).join(", ");
-  return `per ${named}${more > 0 ? ` e ${more === 1 ? "un'altra" : `altre ${more}`}` : ""}`;
+  const titles = (item.content?.recipes ?? []).map((r) => r.title);
+  const [first] = titles;
+  if (first === undefined) return null;
+  const others = (n: number) => (n === 0 ? "" : n === 1 ? " e un'altra" : ` e altre ${n}`);
+  const two = `per ${titles.slice(0, 2).join(", ")}${others(Math.max(titles.length - 2, 0))}`;
+  if (titles.length > 1 && two.length <= ONE_LINE) return two;
+  const rest = others(titles.length - 1);
+  return `per ${shortTitle(first, ONE_LINE - "per ".length - rest.length)}${rest}`;
 }
 
 export function costText(item: ShoppingItem): string | null {

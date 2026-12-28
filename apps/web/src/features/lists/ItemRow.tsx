@@ -13,7 +13,7 @@ import { authorLabel, whenLabel } from "../houses/data.ts";
 import { canChangeProduct, ChangeProduct } from "./ChangeProduct.tsx";
 import { PantryQuestion } from "./PantryCheck.tsx";
 import { insteadText } from "../pricing/labels.ts";
-import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, productText, recipesInShort, recipesText, restockText, rowReason } from "./text.ts";
+import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, ONE_LINE, productParts, productText, recipesInShort, recipesText, restockText, rowReason } from "./text.ts";
 import styles from "./lists.module.css";
 
 export function ItemRow({
@@ -103,6 +103,7 @@ export function ItemRow({
   }, [editing, id]);
   const paidInvalid = paid.trim() !== "" && parseEuroToCents(paid) === null;
   const product = productText(item);
+  const productHere = productParts(item);
   const need = needText(item);
   const asWritten = item.content?.recipes.filter((r) => r.asWritten) ?? [];
   const cost = costText(item);
@@ -150,6 +151,8 @@ export function ItemRow({
   // What is worth reading, not acting on: in the row, or in its panel when `compact`.
   const facts = (
     <>
+      {/* The row of a phone may have cut it. */}
+      {compact && product && product.length > ONE_LINE ? <span className={styles.phoneOnly}>{keepDots(product)}</span> : null}
       {restock ? <span className={styles.muted}>{keepDots(restock)}</span> : null}
       {need && (!compact || product) ? <span className={styles.muted}>{keepDots(need)}</span> : null}
       {reserved && !notNeeded ? <span className={styles.muted}>{reserved}</span> : null}
@@ -200,8 +203,12 @@ export function ItemRow({
           ) : null}
           <span id={`${id}-detail`} className={styles.itemDetail}>
             {/* Without a product, what is needed is how much to buy. */}
-            {product ? <span>{keepDots(product)}</span> : compact && need ? <span>{keepDots(need)}</span> : null}
-            {recipesHere ? <span className={styles.muted}>{recipesHere}</span> : null}
+            {productHere ? (
+              <span className={styles.product}>
+                <span>{keepDots(productHere.name)}</span>
+                <span>{keepDots(productHere.pack)}</span>
+              </span>
+            ) : compact && need ? <span>{keepDots(need)}</span> : null}
             {credit}
             {compact ? null : facts}
             {/* What happened to the row stays in sight: in the pantry already, who ticked it. */}
@@ -214,6 +221,7 @@ export function ItemRow({
             {/* Another food instead of the one asked for: never only in the details. */}
             {instead && !notNeeded ? <span className={styles.warn}>{instead}</span> : null}
             {reason && reason.kind !== "price" && !question && !notNeeded ? <span className={reason.kind === "check" ? styles.warn : styles.muted}>{reason.text}</span> : null}
+            {recipesHere ? <span className={styles.muted}>{recipesHere}</span> : null}
             {item.note ? <span className={styles.note}>«{item.note}»</span> : null}
             {compact ? null : paidText}
             {pending ? <span className={styles.warn}>non ancora salvata</span> : ticked}
@@ -234,10 +242,10 @@ export function ItemRow({
                 setEditing(true);
               }}
             >
-              {/* On a phone the pencil says «scrivi»: the words are the food's. */}
+              {/* On a phone the pencil says «scrivi» and the sign what: the words are the food's. */}
               <Icon as={Pencil} size={16} />
               <span className={styles.writePriceLong}>Scrivi il prezzo</span>
-              <span className={styles.writePriceShort}>Prezzo</span>
+              <span className={styles.writePriceShort}>€</span>
             </Button>
           ) : null}
           <button
