@@ -198,7 +198,7 @@ I filtri combinabili devono rimanere attivi navigando avanti e indietro. Riprist
 
 ### 4.4 Navigazione
 
-Su mobile: barra inferiore con **Scopri**, **Dispensa**, **Lista**, **Gruppi**; preferiti e importazione raggiungibili dal menu. Su desktop: navigazione superiore o laterale coerente. L'azione principale non deve essere coperta dalla barra su schermi piccoli.
+Su mobile: tutte le pagine dal «Menu» nella barra in alto, senza barra inferiore (scelta della proprietaria, 28/12/2026: `docs/decisions.md`, «Via la barra in basso dal telefono»). Su desktop: navigazione superiore o laterale coerente. L'azione principale non deve essere coperta da una barra su schermi piccoli.
 
 | Route proposta | Scopo |
 |---|---|

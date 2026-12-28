@@ -167,14 +167,18 @@ describe("which pantry «Boh, dispensa» opens", { timeout: 20_000 }, () => {
   });
 });
 
-it("«Dispensa» in the bar, pressed from a pantry, leaves no second step for «Indietro»", { timeout: 20_000 }, async () => {
+it("«Dispensa» in the menu, pressed from a pantry, leaves no second step for «Indietro»", { timeout: 20_000 }, async () => {
   const user = userEvent.setup();
   const { router } = renderAt("/liste", [HOME, CELLAR]);
   await screen.findByRole("heading", { level: 1, name: "Boh, lista della spesa" }, LAZY);
-  const bar = screen.getByRole("navigation", { name: "Principale (mobile)" });
-  await user.click(within(bar).getByRole("link", { name: /dispensa/i }));
+  const nav = screen.getByRole("navigation", { name: "Sezioni" });
+  const toPantry = async () => {
+    await user.click(within(nav).getByRole("button", { name: "Menu" }));
+    await user.click(within(nav).getByRole("link", { name: /Boh, dispensa/ }));
+  };
+  await toPantry();
   await opened(HOME);
-  await user.click(within(bar).getByRole("link", { name: /dispensa/i }));
+  await toPantry();
   await opened(HOME);
   await act(() => router.navigate(-1));
   await screen.findByRole("heading", { level: 1, name: "Boh, lista della spesa" }, LAZY);

@@ -352,7 +352,7 @@ indipendenti: questa serie non le tocca e non le unisce.
 Scelte su delega della proprietaria, 21/12/2026, **si possono cambiare**:
 
 - **La settimana non viene sostituita**: la vista Giorno è un secondo modo di leggere lo stesso
-  giorno, non la pagina principale. Non si toccano le quattro mete della barra del telefono.
+  giorno, non la pagina principale. Non si toccano le quattro mete della barra del telefono (tolta il 28/12/2026).
 - **La foto è della ricetta, non del pasto**: non si memorizza un'immagine nel pasto e non si copia
   quella della fonte. Se la ricetta non è più leggibile, la foto sparisce; il titolo salvato resta.
 - **Un solo filo per pasto, non un forum per giorno**: commentare la cena non mette un commento

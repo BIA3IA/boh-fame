@@ -62,12 +62,17 @@ describe("routing (AC-02)", () => {
     expect(await screen.findByText("Le dispense sono per chi ha un account")).toBeInTheDocument();
   });
 
-  it("starts the phone's bottom bar labels with «Boh,», read as plain words (issue #35)", async () => {
+  it("has only the header to move around: no bar at the bottom of the phone (28/12/2026)", async () => {
     renderAt("/dispense");
-    const bar = await screen.findByRole("navigation", { name: "Principale (mobile)" });
-    const links = within(bar).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Boh, scopri", "Boh, dispensa", "Boh, lista", "Boh, gruppi"]);
-    expect(within(bar).getByRole("link", { name: "Boh, dispensa" })).toHaveAttribute("aria-current", "page");
+    const user = userEvent.setup();
+    const phone = await screen.findByRole("navigation", { name: "Sezioni" });
+    expect(screen.getAllByRole("navigation").map((n) => n.getAttribute("aria-label"))).toEqual(["Principale", "Sezioni"]);
+    // What the bar had is two taps away; the home is the logo.
+    await user.click(within(phone).getByRole("button", { name: "Menu" }));
+    expect(within(phone).getByRole("link", { name: /Boh, dispensa/ })).toHaveAttribute("aria-current", "page");
+    expect(within(phone).getByRole("link", { name: /Boh, lista della spesa/ })).toHaveAttribute("href", "/liste");
+    expect(within(phone).getByRole("link", { name: /Boh, decidiamo insieme/ })).toHaveAttribute("href", "/gruppi");
+    expect(screen.getByRole("link", { name: "Boh, fame. — home" })).toHaveAttribute("href", "/");
   });
 
   it("labels the demo mode visibly (AC-53)", async () => {

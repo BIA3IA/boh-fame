@@ -136,11 +136,10 @@ test("new recipe on a phone: rows by keyboard, pasted, moved, removed; times fro
   await page.getByRole("button", { name: "Sì, 55 min" }).click();
   await expect(page.getByLabel("In tutto")).toHaveValue("55");
 
-  // The actions stay on screen, above the phone's bar, and a field reached from the keyboard is never behind them.
+  // The actions stay on screen, and a field reached from the keyboard is never behind them.
   await ingredients.first().focus();
   const save = (await page.getByRole("button", { name: "Salva ricetta" }).boundingBox())!;
-  const nav = (await page.getByRole("navigation", { name: "Principale (mobile)" }).boundingBox())!;
-  expect(save.y + save.height).toBeLessThanOrEqual(nav.y + 1);
+  expect(save.y + save.height).toBeLessThanOrEqual(844);
   await steps.nth(2).focus();
   const last = (await steps.nth(2).boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual((await page.getByRole("button", { name: "Salva ricetta" }).boundingBox())!.y);

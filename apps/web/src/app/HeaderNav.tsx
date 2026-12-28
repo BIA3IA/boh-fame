@@ -81,7 +81,7 @@ function split(to: string): { path: string; query: string } {
  * `/dispense` opens a pantry in its place: pressed from a pantry it must not leave a second step
  * for «Indietro» to go through.
  */
-export const opensInPlace = (to: string, pathname: string) => to === "/dispense" && pathname.startsWith("/dispense");
+const opensInPlace = (to: string, pathname: string) => to === "/dispense" && pathname.startsWith("/dispense");
 
 /**
  * How well an item matches the address: the length of its longest path that is the current
@@ -260,7 +260,10 @@ export function SectionNav({ open, onOpenChange }: { open: string | null; onOpen
   );
 }
 
-/** Phones and narrow tablets: the same sections in one panel, each with its heading. */
+/**
+ * Phones and narrow tablets: the same sections in one panel, each with its heading. It is the only
+ * navigation there: no bar at the bottom (the owner's choice, 28/12/2026).
+ */
 export function PhoneMenu({ open, onOpenChange }: { open: string | null; onOpenChange: (id: string | null) => void }) {
   const base = useId();
   return (
