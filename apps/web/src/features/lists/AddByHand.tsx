@@ -40,23 +40,23 @@ export function AddByHand({
   const online = useOnline();
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
-  /** 0: the words as they are; then the products. */
-  const [active, setActive] = useState(0);
+  /** The product under the arrows, by its id: other products may come in while one goes down. Null: the words as they are. */
+  const [active, setActive] = useState<string | null>(null);
   /** Pressed again after an error it is the same request; another thing is another one. */
   const request = useRef({ of: "", key: "" });
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const written = name.trim();
-  const q = useDebounced(written, 200);
+  const q = useDebounced(written, 300);
   const suggest = useQuery({
     ...storeSuggestionsQuery(store?.id ?? "", q.slice(0, 80)),
     enabled: store !== null && q.length >= 2,
     placeholderData: keepPreviousData,
   });
   const products = store && q.length >= 2 ? (suggest.data?.items ?? []) : [];
-  const at = Math.min(active, products.length);
+  const at = products.findIndex((p) => p.id === active) + 1;
   const shown = store !== null && open && written.length >= 2;
-  // The products on screen are for older words: nothing is chosen from them.
+  // The products on screen are for older words; one that is pressed is still the one that goes in.
   const stale = q !== written || suggest.isPlaceholderData;
   const add = useMutation({
     mutationFn: ({ row }: { row: NewRow; typed: string }) => {
@@ -73,22 +73,25 @@ export function AddByHand({
     },
   });
   const send = (row: NewRow) => {
+    if (add.isPending || !online) return;
     setOpen(false);
-    setActive(0);
-    if (!add.isPending && online) add.mutate({ row, typed: name });
+    setActive(null);
+    add.mutate({ row, typed: name });
   };
   const choose = (n: number) => {
     if (n === 0) return written ? send({ name: written }) : field.current?.focus();
     const product = products[n - 1];
-    if (product && !stale) send(rowOf(product));
+    if (product) send(rowOf(product));
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // An accent or a word still being composed: the keys are its own.
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (store === null) return;
       e.preventDefault();
       setOpen(true);
       const n = Math.max(0, Math.min(at + (e.key === "ArrowDown" ? 1 : -1), products.length));
-      setActive(n);
+      setActive(products[n - 1]?.id ?? null);
       document.getElementById(`${id}-${n}`)?.scrollIntoView?.({ block: "nearest" });
     } else if (e.key === "Enter" && shown && at > 0) {
       e.preventDefault();
@@ -130,7 +133,7 @@ export function AddByHand({
           placeholder={store ? "Cerca o scrivi, es. patatine" : "es. patatine"}
           onChange={(e) => {
             setName(e.target.value);
-            setActive(0);
+            setActive(null);
             setOpen(true);
           }}
           onKeyDown={onKeyDown}

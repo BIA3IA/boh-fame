@@ -16,6 +16,9 @@ import { insteadText } from "../pricing/labels.ts";
 import { asksPantry, choiceText, costText, DEPARTMENT_OPTIONS, needText, offerText, ONE_LINE, productParts, productText, recipesText, restockText, rowReason } from "./text.ts";
 import styles from "./lists.module.css";
 
+/** What was touched in the form of a row, and not saved yet. */
+export type RowDraft = { quantity?: string; note?: string; department?: Department; paid?: string };
+
 export function ItemRow({
   item,
   checked,
@@ -36,6 +39,8 @@ export function ItemRow({
   compact = false,
   creditBelow = false,
   hidden = false,
+  drafts = null,
+  again = false,
 }: {
   item: ShoppingItem;
   checked: boolean;
@@ -72,14 +77,24 @@ export function ItemRow({
   creditBelow?: boolean;
   /** Out of sight for now («N prodotti senza prezzo»), with what was being written in it kept. */
   hidden?: boolean;
+  /** Where the page keeps what is being written in its rows: seen by recipe instead of by aisle, they are other rows. */
+  drafts?: Map<string, RowDraft> | null;
+  /** The same food is above too, under another recipe: what was left written opens there. */
+  again?: boolean;
 }) {
   const id = useId();
-  const [editing, setEditing] = useState(false);
   // Only what was touched here. The rest is read from the row, and is not sent: someone else may have
   // written it meanwhile, and saving a price must not take their note away.
-  const [written, setWritten] = useState<{ quantity?: string; note?: string; department?: Department; paid?: string }>({});
+  const [written, setWritten] = useState<RowDraft>(() => (again ? {} : (drafts?.get(item.id) ?? {})));
   const write = (change: typeof written) => setWritten((now) => ({ ...now, ...change }));
   const unsaved = Object.keys(written).length > 0;
+  const [editing, setEditing] = useState(unsaved);
+  const kept = useRef(unsaved);
+  useEffect(() => {
+    if (unsaved) drafts?.set(item.id, written);
+    else if (kept.current) drafts?.delete(item.id);
+    kept.current = unsaved;
+  }, [drafts, item.id, unsaved, written]);
   // For the answer to a save, which comes back to an older render.
   const latest = useRef(written);
   useEffect(() => {

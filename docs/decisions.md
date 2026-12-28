@@ -8130,7 +8130,7 @@ come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**.
   solo se le ricette sono più di una. Lo ricorda il dispositivo, per tutte le liste.
   - Per ricetta c'è una scheda per ognuna, nell'ordine della lista, e in fondo «Altre cose da comprare» per quello che non
     chiede nessuna ricetta. Un cibo di due ricette sta sotto tutte e due («anche per …»): è la stessa riga, e spuntarla in
-    una la spunta nell'altra.
+    una la spunta nell'altra. Quello che si sta scrivendo in una riga resta se si cambia vista.
   - La quantità è quella da comprare per tutta la lista, non la parte di quella ricetta. Per questo la scheda di una ricetta
     non ha un prezzo: sommando le schede si conterebbe due volte lo stesso pacco.
   - «N prodotti senza prezzo», la stampa e «Copia testo»: il primo mostra sempre i reparti, e il testo copiato resta per
@@ -8142,14 +8142,16 @@ come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**.
 - **«Voglio poter aggiungere a mano qualcosa alla lista», «tipo patatine, bicchieri».** Si poteva, ma dietro un pulsante che non
   si trovava. Il campo «Aggiungi a mano» sta sempre sopra il cibo, anche nella lista di una stanza aperta. Uno solo: scrivi,
   Invio, e il campo è pronto per la cosa dopo. «Quanto» si scrive nel nome («2 pacchi di tovaglioli») o dopo, nei dettagli
-  della riga, dove c'è anche il reparto.
+  della riga, dove c'è anche il reparto. In una stanza quei due campi li ha solo
+  chi l'ha creata, come prima: gli altri scrivono quanto nel nome o nella nota.
 - **«Una select che si popola con le cose del negozio, con ricerca, e puoi inserire se non è nella lista».** Se la lista ha un
   negozio, da due lettere in su sotto il campo compaiono fino a 12 suoi prodotti con marca, confezione e prezzo
   (`GET /sales-contexts/:id/suggestions`). La prima riga è sempre quello che hai scritto, e Invio aggiunge quella: non si
   finisce per comprare un prodotto non scelto. Toccando un prodotto entrano nome, marca, confezione e reparto.
   - Si cerca tra tutto quello che il negozio vende, anche quello che non si mangia: è l'unico posto (vedi «La pagina di un
     negozio»). Un prodotto non abbinato a un alimento va in «Altro».
-  - Prima quelli che cominciano con le parole scritte, poi i nomi più corti.
+  - Prima quelli che cominciano con le parole scritte, poi quelli che le hanno nella parte del nome che dice cos'è, poi i
+    nomi più corti.
   - **Il prezzo si vede nei suggerimenti ma non entra nel totale**: la riga aggiunta resta una riga scritta a mano, che non
     ha un prodotto dietro. Contarlo vorrebbe dire tenere il prodotto sulla riga e ricalcolarlo con gli altri: è un passo a
     parte, da decidere.

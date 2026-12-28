@@ -21,7 +21,7 @@ import { observedLabel } from "../pricing/format.ts";
 import { PriceCredit } from "../pricing/PriceCredit.tsx";
 import { AddByHand } from "./AddByHand.tsx";
 import { CalendarChanged, NotInShopping } from "./FromCalendar.tsx";
-import { ItemRow } from "./ItemRow.tsx";
+import { ItemRow, type RowDraft } from "./ItemRow.tsx";
 import { LastLook } from "./LastLook.tsx";
 import { ListSummary } from "./ListSummary.tsx";
 import { ListTitle } from "./ListTitle.tsx";
@@ -131,6 +131,7 @@ function ListDetailPageContent() {
   }, [notFound, forget]);
   const [copied, setCopied] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [drafts] = useState(() => new Map<string, RowDraft>());
   const [buying, setBuying] = useState(false);
   /** «Dai un'occhiata prima di uscire» is for before the shop; once here it stays, or the first tick would move the rows. */
   const [leaving, setLeaving] = useState<boolean | null>(null);
@@ -261,7 +262,7 @@ function ListDetailPageContent() {
   const sharedCredit = credits.length > 0 && credits.every((c) => c && c.providerKey === credits[0]!.providerKey) ? credits[0]! : null;
   const goneRow = (n: TickNotice) => <GoneRow key={n.itemId} notice={n} list={l} covered="in dispensa" onDismiss={() => dismiss(n.itemId)} />;
   const neverSeen = notices.filter((n) => !n.was && !inList.has(n.itemId));
-  const row = (i: ShoppingItem, within: string | null = null) => {
+  const row = (i: ShoppingItem, within: string | null = null, again = false) => {
     const n = notices.find((x) => x.itemId === i.id);
     if (n && !inList.has(i.id)) return goneRow(n);
     return (
@@ -272,6 +273,8 @@ function ListDetailPageContent() {
         pending={i.id in queue}
         showRecipes={multi}
         within={within}
+        drafts={drafts}
+        again={again}
         house={house !== null}
         productsOf={l.context.salesContextId && l.context.storeUsable && i.content && !sharesPackage(i.content, l.items) ? listId : null}
         busy={deleteItem.isPending && deleteItem.variables?.id === i.id}
@@ -525,7 +528,7 @@ function ListDetailPageContent() {
                 open={isOpen(c)}
                 onOpenChange={(o) => aisles.set([c.key], o)}
               >
-                <ul className={styles.items}>{c.items.map((i) => row(i, view === "recipe" ? c.key : null))}</ul>
+                <ul className={styles.items}>{c.items.map((i) => row(i, view === "recipe" ? c.key : null, cards.find((x) => x.items.includes(i)) !== c))}</ul>
               </Disclosure>
             </div>
           );

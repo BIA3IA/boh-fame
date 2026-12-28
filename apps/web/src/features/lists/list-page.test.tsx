@@ -240,6 +240,25 @@ describe("for which recipe each food is", { timeout: 20_000 }, () => {
   });
 });
 
+describe("what is being written in a row", { timeout: 20_000 }, () => {
+  it("is still there, once, when the list is seen by recipe and back; «Annulla» forgets it", async () => {
+    const user = userEvent.setup();
+    const shared = row(1, "zucca", "ortofrutta", 250);
+    shared.content.recipes.push({ recipeId: id(201), title: "Riso" });
+    open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(list({ items: [shared, row(2, "farina", "dispensa", 100)] })) });
+    await user.click(await screen.findByRole("button", { name: "Dettagli di zucca" }, LAZY));
+    await user.type(screen.getByLabelText("Nota"), "quella piccola");
+    await user.click(screen.getByRole("button", { name: "Per ricetta" }));
+    expect(screen.getAllByRole("button", { name: "Dettagli di zucca" })).toHaveLength(2);
+    expect(screen.getByLabelText("Nota")).toHaveValue("quella piccola");
+    await user.click(screen.getByRole("button", { name: "Per reparto" }));
+    expect(screen.getByLabelText("Nota")).toHaveValue("quella piccola");
+    await user.click(screen.getByRole("button", { name: "Annulla" }));
+    await user.click(screen.getByRole("button", { name: "Per ricetta" }));
+    expect(screen.queryByLabelText("Nota")).toBeNull();
+  });
+});
+
 describe("«Aggiungi a mano»", { timeout: 20_000 }, () => {
   const SHOP = id(900);
   const product = (n: number, name: string, over: Record<string, unknown> = {}) => ({
