@@ -7667,10 +7667,26 @@ le varie sezioni?». Il come è **deciso su delega della proprietaria, 24/12/202
 - **«Chiudi tutti i reparti» / «Apri tutti i reparti»** ~~sopra i reparti~~, quando ce n'è più di uno.
 - ~~**Aperto o chiuso si ricorda per lista e per dispositivo** (`localStorage`, chiave `boh:list-aisles:<id lista>`), per nome
   del reparto e non per posizione: resta uguale quando la lista si rilegge o si ricalcola e le righe cambiano.~~
-- **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, «per quali ricette», «aggiunta a
+- **Righe più leggere**: nome, quanto comprare e prezzo. «Servono…», l'offerta scelta, ~~«per quali ricette»,~~ «aggiunta a
   mano» e quanto hai pagato stanno nei dettagli della riga (il «⋯», ora «Dettagli di …»), insieme a quello che si modifica.
   Restano in vista gli avvisi che chiedono di fare qualcosa, «spuntata da…», «messo in dispensa», il dubbio sul prezzo
   e «la tua marca qui non c'è».
+- **Per quale ricetta serve ogni cibo si legge nella riga** (chiesto dalla proprietaria il 28/12/2026, per le liste fatte
+  dalla settimana in calendario: decisione sua, non delegata). Anche la riga più corta sul telefono è una sua richiesta
+  dello stesso giorno. Il come è **deciso su delega della proprietaria, 28/12/2026, si può cambiare**:
+  - solo se la lista ha più di una ricetta, altrimenti ogni riga direbbe la stessa cosa. Vale per ogni lista così, non solo
+    per quelle dal calendario;
+  - in grigio e in una riga sola di telefono (circa 36 caratteri): il primo titolo, il secondo solo se ci sta intero, poi «e
+    un'altra» o «e altre N». Tutti e interi stanno nei dettagli della riga. La stessa ricetta in due pasti conta una volta;
+  - niente sulle righe scritte a mano, su «Da ricomprare» e su quelle che non servono più;
+  - anche in stampa e in «Copia testo». La lista di una stanza dice ancora tutti i titoli, e sul telefono ha
+    la stessa disposizione della riga;
+  - il giorno del pasto non c'è: non è stato chiesto e allungherebbe la riga;
+  - chi vede la lista vedeva già gli stessi titoli tra le ricette della lista: nessuno ne vede di nuovi;
+  - sul telefono le righe sotto il nome usano tutta la larghezza. Il prodotto non ripete il nome del cibo quando è lo
+    stesso («1 × Marca · 500 g»), e «questo negozio non risulta averlo» è diventato «non risulta in negozio». Un prodotto
+    lungo si taglia nel nome, mai nella confezione, e intero sta nei dettagli. Il pulsante «Prezzo» è diventato «€» con la
+    matita: basso 32 px ma si tocca su almeno 44, e lascia posto al nome.
 - **La fonte dei prezzi una volta sola**: se tutte le righe con un prezzo vengono dalla stessa fonte, la fonte e la licenza
   si scrivono una volta sotto i reparti, non su ogni riga. Con fonti diverse resta su ogni riga.
 - **«Spunta con il codice» si apre nella finestra** (`Window`), come «In calendario», non dentro la pagina. «Gestisci lista»

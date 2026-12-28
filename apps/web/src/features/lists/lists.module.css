@@ -552,6 +552,10 @@
   color: var(--text-muted);
 }
 
+.itemDetail > .phoneOnly {
+  display: none;
+}
+
 .muted {
   color: var(--text-muted);
 }
@@ -631,15 +635,6 @@
   align-items: flex-start;
   flex: none;
   gap: var(--space-2);
-}
-
-/* The narrowest phones: the button goes under the price, or the name breaks inside a word. */
-@media (max-width: 340px) {
-  .itemSide {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
-  }
 }
 
 .itemTopUp {
@@ -1026,8 +1021,116 @@ a.selectionTitle {
     padding-left: 0;
   }
 
+  /* The name shares its line with the price and «⋯»; what is under it has the whole width. */
+  .itemMain {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .itemLabel {
+    grid-area: 1 / 2 / auto / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .itemName {
+    grid-column: 1;
+  }
+
+  .itemTopUp,
   .itemDetail {
+    grid-column: 1 / -1;
+  }
+
+  /* One line: the end of the name goes, never how much is in the pack. All of it is in the details. */
+  .itemDetail > .productLine {
+    display: flex;
+    max-width: 100%;
+    white-space: pre;
+  }
+
+  .productLine > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .productLine > span:last-child {
+    flex: none;
+    max-width: 70%;
+  }
+
+  .itemDetail > .phoneOnly {
+    display: inline;
+  }
+
+  .itemCost {
+    padding-right: var(--space-1);
+  }
+
+  /* Over the label, which now goes under it: only its buttons take the finger, the rest ticks the row. */
+  .itemSide {
+    grid-area: 1 / 3;
+    position: relative;
+    gap: 0;
+    pointer-events: none;
+  }
+
+  .itemSide > button {
+    pointer-events: auto;
+  }
+
+  /* As high as the line of the name; the finger still has its 44 px. */
+  :root .writePrice {
+    min-height: 32px;
+    margin-top: -3px;
+    padding: 0 var(--space-2);
+  }
+
+  .writePrice::after {
+    content: "";
+    position: absolute;
+    inset: -14px 0 -2px;
+  }
+
+  /* The 44 px go up, in the margin of the row: below is the line of the product. The dots stay on the name's. */
+  .more,
+  .writePrice ~ .more {
+    margin-top: -14px;
+    padding: 10px 0 0;
+  }
+
+  /* No circle, which would touch the price and the pack. */
+  .more:hover,
+  .more[aria-expanded="true"] {
+    border-color: transparent;
+  }
+
+  .more[aria-expanded="true"] {
+    color: var(--primary);
+  }
+
+  .itemFacts {
     flex-direction: column;
+  }
+}
+
+/* The narrowest phones: room for «extravergine» beside «circa 7,29 €». */
+@media (max-width: 340px) {
+  .itemName {
+    font-size: 1rem;
+    line-height: 1.625rem;
+  }
+
+  .itemCost {
+    padding-right: 0;
+    font-size: 0.9375rem;
+  }
+
+  .more {
+    margin-right: -12px;
+  }
+
+  .itemCost ~ .more {
+    margin-left: -8px;
   }
 }
 

@@ -176,6 +176,49 @@ describe("rows without a price", { timeout: 20_000 }, () => {
   });
 });
 
+describe("for which recipe each food is", { timeout: 20_000 }, () => {
+  const recipes = (...titles: string[]) => titles.map((title, n) => ({ recipeId: id(200 + n), title }));
+  const of = (r: ReturnType<typeof row>, over: Record<string, unknown>, titles: string[]) => ({ ...r, ...over, content: { ...r.content, recipes: recipes(...titles) } });
+  const three = ["Torta salata", "Riso", "Zuppa di zucca", "Focaccia"];
+  const week = (recipeTitles: string[]) =>
+    list({
+      recipeTitles,
+      items: [
+        of(row(1, "zucca", "ortofrutta", 250), {}, ["Torta salata"]),
+        of(row(2, "farina", "dispensa", null), {}, three),
+        of(row(3, "burro", "latticini_uova", null), { state: "not_needed" }, ["Riso"]),
+        { ...row(4, "tovaglioli", "altro", null), origin: "manual", content: null },
+      ],
+    });
+  const line = async (name: string) => (await screen.findByText(name, {}, LAZY)).closest("li")!;
+
+  it("the row says it without opening anything; the ones it cuts are in its details", async () => {
+    const user = userEvent.setup();
+    open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(week(three)) });
+    expect(within(await line("Zucca")).getByText("per Torta salata")).toBeInTheDocument();
+    const flour = await line("Farina");
+    expect(within(flour).getByText("per Torta salata, Riso e altre 2")).toBeInTheDocument();
+    expect(await line("Tovaglioli")).not.toHaveTextContent(/per /);
+    // «Burro» is not needed any more: nothing to buy, for no recipe.
+    expect(screen.queryByText("per Riso")).toBeNull();
+
+    await user.click(within(flour).getByRole("button", { name: /^Dettagli di/ }));
+    expect(within(flour).getByText("per Torta salata, Riso, Zuppa di zucca, Focaccia")).toBeInTheDocument();
+    // Said once when the row already names them all.
+    await user.click(within(await line("Zucca")).getByRole("button", { name: /^Dettagli di/ }));
+    expect(screen.getAllByText("per Torta salata")).toHaveLength(1);
+  });
+
+  it("a list of one recipe does not repeat it on every row", async () => {
+    const user = userEvent.setup();
+    open(`/liste/${LIST}`, { [`GET /shopping-lists/${LIST}`]: () => json(week(["Torta salata"])) });
+    const pumpkin = await line("Zucca");
+    expect(within(pumpkin).queryByText("per Torta salata")).toBeNull();
+    await user.click(within(pumpkin).getByRole("button", { name: /^Dettagli di/ }));
+    expect(within(pumpkin).getByText("per Torta salata")).toBeInTheDocument();
+  });
+});
+
 describe("one main action at a time", { timeout: 20_000 }, () => {
   it("the pantry is offered once something is in the cart; before, it waits in «Opzioni»", async () => {
     const user = userEvent.setup();

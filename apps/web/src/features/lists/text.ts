@@ -1,6 +1,6 @@
 import { DEPARTMENT_LABELS, DEPARTMENT_ORDER, type ItemProduct, type ItemSeen, type ProposedItem, type Quantity, type ItemUncertainty, type RestockReason, type ShoppingItem, type ShoppingList } from "@boh/contracts";
 import { addBase, type BaseQuantity, D, fromBase, isAtHome, isPantryQuestion, toBase, unitByKey, zonedDate } from "@boh/domain";
-import { cap, keepUnits } from "../../lib/text.ts";
+import { cap, fold, keepUnits } from "../../lib/text.ts";
 import { dayInSentence, dayLong, SLOT_IN_SENTENCE } from "../calendar/data.ts";
 import { euro, ONE_PACKAGE_ESTIMATE, qtyLabel, unmeasuredLabel } from "../pricing/format.ts";
 import { aboutEuro } from "../pricing/partial.ts";
@@ -12,7 +12,7 @@ const UNCERTAINTY: Record<ItemUncertainty, string | null> = {
   unit_not_convertible: "non sappiamo quanto pesa: decidi tu quanto prenderne",
   ingredient_unresolved: "non riconosciamo questo ingrediente",
   no_product: "non è nel listino",
-  not_in_store: "questo negozio non risulta averlo",
+  not_in_store: "non risulta in negozio",
   missing_price: "il negozio non dice il prezzo",
   unavailable: "esaurito",
   variable_weight: "peso variabile: prezzo indicativo",
@@ -134,10 +134,52 @@ export function goneText(name: string | null, coveredByPantry: string[], covered
   return `«${cap(name)}» non è più nella lista${inPantry ? `: è già ${covered}` : ""}.`;
 }
 
+/**
+ * «1 × Rummo · 500 g»: a product called like the food says only what the name above it does not. With
+ * another name it keeps it, and so it does when «1 × 2 x 125 g» or «1 × 1 pezzo» would be all that is left.
+ */
 export function productText(item: ShoppingItem): string | null {
+  const parts = productParts(item);
+  return parts && parts.name + parts.pack;
+}
+
+/** The same in two: on a phone the name is cut where the line ends, the pack never. */
+export function productParts(item: ShoppingItem): { name: string; pack: string } | null {
   const p = item.content?.product;
   if (!p) return null;
-  return `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""} · ${keepUnits(p.packageLabel)}`;
+  const label = keepUnits(p.packageLabel);
+  const sameName = fold(p.name.trim()) === fold(item.name.trim());
+  if (sameName && p.brand) return { name: `${p.packages} × ${p.brand}`, pack: ` · ${label}` };
+  if (sameName && /^\d+([.,]\d+)?\s(g|kg|ml|cl|l)$/iu.test(p.packageLabel)) return { name: "", pack: `${p.packages} × ${label}` };
+  return { name: `${p.packages} × ${p.name}${p.brand ? ` (${p.brand})` : ""}`, pack: ` · ${label}` };
+}
+
+/** About what a line of a phone holds, under the name of a row. */
+export const ONE_LINE = 36;
+
+function shortTitle(title: string, room: number): string {
+  if (title.length <= room) return title;
+  const cut = title.slice(0, room - 1);
+  const word = cut.lastIndexOf(" ");
+  return `${(word > room / 2 ? cut.slice(0, word) : cut).replace(/[\s,;:.–-]+$/u, "")}…`;
+}
+
+/** «per Carbonara, Torta salata»: which recipes a row is for. Null for what no recipe asked for. */
+export function recipesText(item: ShoppingItem): string | null {
+  const recipes = item.content?.recipes ?? [];
+  return recipes.length > 0 ? `per ${recipes.map((r) => r.title).join(", ")}` : null;
+}
+
+/** The same in one line: «per Carbonara, Riso e altre 2». The second is named only whole, or the count would lie. */
+export function recipesInShort(item: ShoppingItem): string | null {
+  const titles = (item.content?.recipes ?? []).map((r) => r.title);
+  const [first] = titles;
+  if (first === undefined) return null;
+  const others = (n: number) => (n === 0 ? "" : n === 1 ? " e un'altra" : ` e altre ${n}`);
+  const two = `per ${titles.slice(0, 2).join(", ")}${others(Math.max(titles.length - 2, 0))}`;
+  if (titles.length > 1 && two.length <= ONE_LINE) return two;
+  const rest = others(titles.length - 1);
+  return `per ${shortTitle(first, ONE_LINE - "per ".length - rest.length)}${rest}`;
 }
 
 export function costText(item: ShoppingItem): string | null {
@@ -258,14 +300,17 @@ export function spanLabel({ from, to }: { from: string; to: string }): string {
 /** Plain text for "Copia testo" (spec §15.2): what to buy, by department. */
 export function listAsText(list: ShoppingList): string {
   const needed = list.items.filter((i) => i.state === "needed");
+  // With one recipe every row would say the same.
+  const manyRecipes = (list.recipeTitles?.length ?? 0) > 1;
   const lines = [list.name];
   if (list.context.storeName) lines.push(`Negozio: ${list.context.storeName}`);
   for (const g of groupByDepartment(needed)) {
     lines.push("", g.label.toUpperCase());
     for (const i of g.items) {
       const detail = productText(i) ?? needText(i);
+      const recipes = manyRecipes ? recipesInShort(i) : null;
       const top = `${asksPantry(i, i.checked) ? " (controlla in dispensa)" : ""}${i.toCheck ? " (controlla se basta)" : ""}${i.topUp ? ` (da integrare: +${qtyLabel(i.topUp)})` : ""}`;
-      lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${i.note ? ` · ${i.note}` : ""}`);
+      lines.push(`${i.checked ? "[x]" : "[ ]"} ${cap(i.name)}${detail ? ` — ${detail}` : ""}${top}${recipes ? ` · ${recipes}` : ""}${i.note ? ` · ${i.note}` : ""}`);
     }
   }
   if (list.totals.knownCents !== null) {
